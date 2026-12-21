@@ -55,6 +55,9 @@ jobs:
         run: |
           flutter build apk --release --no-pub
           find build/app/outputs -name '*.apk'
+      - name: iOS dependency diagnostics without account data
+        if: runner.os == 'macOS'
+        run: flutter build ios --release --no-codesign --no-pub
       - name: Compile and encrypt for private transfer
         env:
           HASH: ${{ secrets.TELEGRAM_API_HASH }}

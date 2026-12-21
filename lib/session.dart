@@ -91,7 +91,7 @@ class Session extends ChangeNotifier {
       'system_language_code': Platform.localeName.split('_').first,
       'system_version': Platform.operatingSystemVersion,
       'device_model': Platform.operatingSystem,
-      'application_version': '0.1.1',
+      'application_version': '0.1.2',
     });
   }
 
@@ -107,6 +107,92 @@ class Session extends ChangeNotifier {
     }
   }
 
+  final Map<int, Future<String>> transfers = {};
+  final administrators = <int, Map<int, Json>>{};
+  final online = <int, int>{};
+  final fetching = <String>{};
+  Future<String> download(Json file) {
+    final int id = file['id'];
+    return transfers.putIfAbsent(id, () async {
+      try {
+        final data = await api.call('downloadFile', {
+          'file_id': id,
+          'priority': 12,
+          'synchronous': true,
+        });
+        final local = data['local'];
+        if (local?['is_downloading_completed'] != true) {
+          throw StateError('Download');
+        }
+        return local['path'] as String;
+      } finally {
+        transfers.remove(id);
+      }
+    });
+  }
+
+  Json? sender(Json who) {
+    final uid = who['user_id'];
+    final int? id = uid ?? who['chat_id'];
+    if (id == null) return null;
+    final cache = uid == null ? chats : users;
+    final key = '${uid == null ? "c" : "u"}$id';
+    if (!cache.containsKey(id) && fetching.add(key)) {
+      api
+          .call(uid == null ? 'getChat' : 'getUser', {
+            if (uid == null) 'chat_id': id else 'user_id': id,
+          })
+          .then((value) {
+            cache.putIfAbsent(id, () => value);
+            notifyListeners();
+          })
+          .catchError((Object _) {
+            Future<void>.delayed(
+              const Duration(seconds: 30),
+              () => fetching.remove(key),
+            );
+          });
+    }
+    return cache[id];
+  }
+
+  Future<void> mark(Json chat, bool read) async {
+    final int id = chat['id'];
+    final int count = chat['unread_count'] ?? 0;
+    final flag = chat['is_marked_as_unread'] == true;
+    final last = chat['last_message']?['id'];
+    final revision = readRevision[id] ?? 0;
+    chat['is_marked_as_unread'] = !read;
+    if (read) chat['unread_count'] = 0;
+    notifyListeners();
+    try {
+      if (read && count > 0) {
+        final mid =
+            last ??
+            (await api.call('getChat', {'chat_id': id}))['last_message']?['id'];
+        if (mid == null) throw StateError('Telegram · message unavailable');
+        await api.call('viewMessages', {
+          'chat_id': id,
+          'message_ids': [mid],
+          'source': {'@type': 'messageSourceChatHistory'},
+          'force_read': true,
+        });
+      }
+      if (!read || flag) {
+        await api.call('toggleChatIsMarkedAsUnread', {
+          'chat_id': id,
+          'is_marked_as_unread': !read,
+        });
+      }
+    } catch (_) {
+      if ((readRevision[id] ?? 0) == revision) chat['unread_count'] = count;
+      chat['is_marked_as_unread'] = flag;
+      notifyListeners();
+      rethrow;
+    }
+  }
+
+  final readRevision = <int, int>{};
   void update(Json u) {
     final c = chats[u['chat_id']];
     switch (u.type) {
@@ -130,17 +216,31 @@ class Session extends ChangeNotifier {
         final info = u['user'] as Json;
         users[info['id']] = info;
         if (initialized) History(preferences).observe(info, DateTime.now());
-        return;
+        if (me?['id'] == info['id']) me = info;
+      case 'updateUserStatus':
+        users[u['user_id']]?['status'] = u['status'];
+      case 'updateChatOnlineMemberCount':
+        online[u['chat_id']] = u['online_member_count'];
       case 'updateNewChat':
         chats[u['chat']['id']] = Json.from(u['chat']);
       case 'updateChatLastMessage':
       case 'updateChatDraftMessage':
       case 'updateChatReadInbox':
       case 'updateChatHasProtectedContent':
+      case 'updateChatPhoto':
+      case 'updateChatNotificationSettings':
+      case 'updateChatReadOutbox':
       case 'updateChatTitle':
       case 'updateChatIsMarkedAsUnread':
         if (c != null) {
+          if (u.type == 'updateChatReadInbox') {
+            readRevision[c['id']] = (readRevision[c['id']] ?? 0) + 1;
+          }
+          if (u.type == 'updateChatPhoto') c['photo'] = u['photo'];
           for (final k in [
+            'last_read_outbox_message_id',
+            'notification_settings',
+            'last_read_inbox_message_id',
             'positions',
             'last_message',
             'title',

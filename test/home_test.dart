@@ -48,17 +48,18 @@ void main() {
       expect(find.text('Entry 1'), findsOneWidget);
       expect(find.text('Entry 2'), findsOneWidget);
       expect(find.text('Entry 3'), findsNothing);
-      expect(
-        tester.getCenter(find.text('All · 3')).dy,
-        tester.getCenter(find.text('Archived · 3')).dy,
-      );
+      final rowY = tester.getCenter(find.text('All · 3')).dy;
+      expect(tester.getCenter(find.text('Private · 1')).dy, rowY);
       await tester.tap(find.text('Private · 1'));
       await tester.pumpAndSettle();
       expect(find.text('Entry 2'), findsNothing);
       await tester.drag(
-        find.byType(SingleChildScrollView).first,
+        find.byType(ReorderableListView).first,
         const Offset(-600, 0),
       );
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(find.text('Archived · 3')).dy, rowY);
+      await tester.ensureVisible(find.text('Archived · 3'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Archived · 3'));
       await tester.pumpAndSettle();

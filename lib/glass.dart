@@ -1,0 +1,415 @@
+import 'dart:ui' show ImageFilter;
+import 'dart:io';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_colorpicker/flutter_colorpicker.dart';
+
+import 'session.dart';
+import 'appearance.dart';
+import 'telegram.dart';
+import 'preferences.dart';
+
+class Glass extends StatelessWidget {
+  final Widget child;
+  final double radius, blur, opacity;
+  final Color? color;
+  final bool edge, metal;
+  const Glass(
+    this.child, {
+    super.key,
+    this.radius = 24,
+    this.blur = 12,
+    this.opacity = .78,
+    this.color,
+    this.edge = true,
+    this.metal = false,
+  });
+  @override
+  Widget build(BuildContext c) {
+    final bg = (color ?? Theme.of(c).colorScheme.surface).withValues(
+      alpha: opacity,
+    );
+    Widget face = DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(radius),
+        border: edge
+            ? Border.all(color: Colors.white.withValues(alpha: .28), width: .7)
+            : null,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color.alphaBlend(
+              Colors.white.withValues(alpha: metal ? 0.26 : .05),
+              bg,
+            ),
+            bg,
+            if (metal) Color.alphaBlend(Colors.black12, bg),
+          ],
+        ),
+      ),
+      child: child,
+    );
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: blur == 0
+          ? face
+          : BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+              child: face,
+            ),
+    );
+  }
+}
+
+class RemoteImage extends StatefulWidget {
+  final Session session;
+  final Json file;
+  final double size;
+  final BoxFit fit;
+  const RemoteImage(
+    this.session,
+    this.file, {
+    this.size = 48,
+    this.fit = BoxFit.cover,
+    super.key,
+  });
+  @override
+  State<RemoteImage> createState() => _RemoteImage();
+}
+
+class _RemoteImage extends State<RemoteImage> {
+  late Future<String> path = widget.session.download(widget.file);
+  @override
+  void didUpdateWidget(RemoteImage old) {
+    super.didUpdateWidget(old);
+    if (old.file['id'] != widget.file['id'] || widget.session != old.session) {
+      path = widget.session.download(widget.file);
+    }
+  }
+
+  @override
+  Widget build(BuildContext c) => SizedBox.square(
+    dimension: widget.size,
+    child: FutureBuilder<String>(
+      future: path,
+      builder: (c, s) {
+        Widget retry() => GestureDetector(
+          onTap: () =>
+              setState(() => path = widget.session.download(widget.file)),
+          child: const Center(child: Icon(Icons.refresh, size: 17)),
+        );
+        if (s.hasError) return retry();
+        if (s.data == null) {
+          return const Center(
+            child: SizedBox.square(
+              dimension: 14,
+              child: CircularProgressIndicator(strokeWidth: 1.6),
+            ),
+          );
+        }
+        return Image.file(
+          File(s.data!),
+          fit: widget.fit,
+          cacheWidth: (widget.size * MediaQuery.devicePixelRatioOf(c)).round(),
+          errorBuilder: (_, _, _) => retry(),
+        );
+      },
+    ),
+  );
+}
+
+String display(Json? u) =>
+    u?['title'] ??
+    [u?['first_name'], u?['last_name']].whereType<String>().join(' ').trim();
+String clock(BuildContext c, int? seconds) => seconds == null
+    ? ''
+    : TimeOfDay.fromDateTime(
+        DateTime.fromMillisecondsSinceEpoch(seconds * 1000),
+      ).format(c);
+String day(BuildContext c, int seconds) =>
+    MaterialLocalizations.of(c)
+        .formatMediumDate(DateTime.fromMillisecondsSinceEpoch(seconds * 1000));
+String presence(BuildContext c, Json? u) {
+  final s = u?['status'];
+  final t = s?['was_online'];
+  if (u?['type']?['@type'] == 'userTypeBot') return 'Bot';
+  if (t is int && t > 0) {
+    return '${tr(c, "Zuletzt online", "Last seen")} · ${day(c, t)} ${clock(c, t)}';
+  }
+  return switch (s?['@type']) {
+    'userStatusOnline' => 'Online',
+    'userStatusRecently' => tr(c, 'Kürzlich online', 'Last seen recently'),
+    'userStatusLastWeek' => tr(c, 'Diese Woche online', 'Within a week'),
+    'userStatusLastMonth' => tr(c, 'Diesen Monat online', 'Within a month'),
+    _ => '',
+  };
+}
+
+class Avatar extends StatelessWidget {
+  final Session session;
+  final Json? data;
+  final double size;
+  final bool pin;
+  const Avatar(
+    this.session,
+    this.data, {
+    super.key,
+    this.size = 46,
+    this.pin = false,
+  });
+  @override
+  Widget build(BuildContext c) {
+    final file = data?['photo']?['small'] ?? data?['profile_photo']?['small'];
+    final label = display(data);
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        CircleAvatar(
+          radius: size / 2,
+          child: file != null
+              ? ClipOval(child: RemoteImage(session, file, size: size))
+              : label.isEmpty
+              ? Icon(Icons.person_outline, size: size * .5)
+              : Text(
+                  label.characters.first.toUpperCase(),
+                  style: TextStyle(fontSize: size * .39),
+                ),
+        ),
+        if (pin)
+          Positioned(
+            right: -2,
+            bottom: 0,
+            child: CircleAvatar(
+              radius: 9,
+              backgroundColor: Theme.of(c).colorScheme.primary,
+              child: Icon(
+                Icons.push_pin,
+                size: 12,
+                color: Theme.of(c).colorScheme.onPrimary,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+const styles = [
+  'Standard',
+  'Liquid Glass',
+  'Metallic 3D',
+  'Classic',
+  'Soft Rounded',
+];
+Color bubbleColor(BuildContext c, Preferences p, bool own) {
+  final s = Theme.of(c).colorScheme;
+  return p.color(own ? 'sent' : 'received') ??
+      (own
+          ? Color.alphaBlend(s.primary.withValues(alpha: .17), s.surface)
+          : s.surface);
+}
+
+class Bubble extends StatelessWidget {
+  final Preferences prefs;
+  final bool own, selected;
+  final Widget child;
+  const Bubble(
+    this.prefs,
+    this.own,
+    this.child, {
+    this.selected = false,
+    super.key,
+  });
+  @override
+  Widget build(BuildContext c) {
+    final o = prefs.options;
+    final style = o['bubble'] ?? 'Standard';
+    final bg = bubbleColor(c, prefs, own);
+    return Glass(
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 10),
+        child: DefaultTextStyle.merge(
+          style: TextStyle(
+            color: readable(bg, prefs.color('font')),
+            fontSize: (o['size'] ?? 16).toDouble(),
+          ),
+          child: child,
+        ),
+      ),
+      radius: switch (style) {
+        'Classic' => 5,
+        'Soft Rounded' => 22,
+        'Liquid Glass' => 18,
+        _ => 12,
+      },
+      opacity: (o['opacity'] ?? (style == 'Liquid Glass' ? 0.71 : .95))
+          .toDouble(),
+      blur: (o['blur'] ?? (style == 'Liquid Glass' ? 12 : 0)).toDouble(),
+      edge: selected || (o['edge'] ?? style == 'Liquid Glass'),
+      metal: style == 'Metallic 3D',
+      color: selected ? Theme.of(c).colorScheme.primaryContainer : bg,
+    );
+  }
+}
+
+class BubbleSettings extends StatelessWidget {
+  final Preferences p;
+  const BubbleSettings(this.p, {super.key});
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: p,
+    builder: (c, _) {
+      final o = p.options;
+      final glass = o['bubble'] == 'Liquid Glass';
+      return Scaffold(
+        appBar: AppBar(title: Text(tr(c, 'Sprechblasen', 'Chat Bubble Style'))),
+        body: SafeArea(
+          child: Column(
+            children: [
+              Container(
+                margin: const EdgeInsets.all(12),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(20),
+                  color: p.color('room') ?? Theme.of(c).scaffoldBackgroundColor,
+                  image: p.image(o['wallpaper']) == null
+                      ? null
+                      : DecorationImage(
+                          image: p.image(o['wallpaper'])!,
+                          fit: BoxFit.cover,
+                        ),
+                ),
+                child: Column(
+                  children: [
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Bubble(
+                        p,
+                        false,
+                        Text(tr(c, 'Hallo 👋', 'Hello 👋')),
+                      ),
+                    ),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: Bubble(
+                        p,
+                        true,
+                        Text(tr(c, 'Bis gleich!', 'See you!')),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  children: [
+                    Wrap(
+                      spacing: 6,
+                      children: [
+                        for (final s in styles)
+                          ChoiceChip(
+                            label: Text(s),
+                            selected: (o['bubble'] ?? 'Standard') == s,
+                            onSelected: (_) => p.set('bubble', s),
+                          ),
+                      ],
+                    ),
+                    for (final item in [
+                      (
+                        'blur',
+                        tr(c, 'Unschärfe', 'Blur'),
+                        24.0,
+                        glass ? 12.0 : 0.0,
+                      ),
+                      (
+                        'opacity',
+                        tr(c, 'Deckkraft', 'Opacity'),
+                        1.0,
+                        glass ? 0.71 : .95,
+                      ),
+                    ]) ...[
+                      Text(item.$2),
+                      Slider(
+                        value: (o[item.$1] ?? item.$4).toDouble(),
+                        min: item.$1 == 'opacity' ? 0.35 : 0,
+                        max: item.$3,
+                        onChanged: (v) => p.set(item.$1, v),
+                      ),
+                    ],
+                    SwitchListTile(
+                      title: Text(tr(c, 'Konturen', 'Outline')),
+                      value: o['edge'] ?? glass,
+                      onChanged: (v) => p.set('edge', v),
+                    ),
+                    for (final pair in [
+                      ('sent', tr(c, 'Gesendet', 'Sent')),
+                      ('received', tr(c, 'Empfangen', 'Received')),
+                      ('room', tr(c, 'Hintergrund', 'Background')),
+                      ('font', tr(c, 'Schrift', 'Text')),
+                    ])
+                      ExpansionTile(
+                        title: Text(pair.$2),
+                        leading: CircleAvatar(
+                          radius: 12,
+                          backgroundColor: p.color(pair.$1),
+                        ),
+                        children: [
+                          Wrap(
+                            spacing: 6,
+                            children: [
+                              for (final color in [
+                                ...Colors.primaries,
+                                Colors.white,
+                                Colors.black,
+                              ])
+                                GestureDetector(
+                                  onTap: () => p.set(pair.$1, color.toARGB32()),
+                                  child: CircleAvatar(
+                                    radius: 12,
+                                    backgroundColor: color,
+                                  ),
+                                ),
+                            ],
+                          ),
+                          ColorPicker(
+                            pickerColor:
+                                p.color(pair.$1) ??
+                                Theme.of(c).colorScheme.primary,
+                            onColorChanged: (v) => p.set(pair.$1, v.toARGB32()),
+                            enableAlpha: false,
+                            hexInputBar: true,
+                          ),
+                        ],
+                      ),
+                    TextButton(
+                      onPressed: () {
+                        for (final k in [
+                          'bubble',
+                          'sent',
+                          'received',
+                          'font',
+                          'room',
+                          'opacity',
+                          'blur',
+                          'edge',
+                        ]) {
+                          o.remove(k);
+                        }
+                        p.changed();
+                      },
+                      child: Text(
+                        tr(c, 'Standard wiederherstellen', 'Reset to Default'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}

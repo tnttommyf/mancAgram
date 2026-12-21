@@ -1,3 +1,13 @@
+import 'package:flutter/services.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+
+import 'glass.dart';
+import 'timeline.dart';
+import 'group.dart' show report;
+import 'main.dart' show ask;
+import 'privacy.dart';
+import 'search.dart';
+
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -29,6 +39,7 @@ class _Profile extends State<Profile> {
   late final history = History(prefs);
   late final uid = widget.uid;
   late final args = {'user_id': uid};
+  int current = 0;
   late final details = Future.wait([
     api.call('getUser', args),
     api.call('getUserFullInfo', args),
@@ -61,7 +72,9 @@ class _Profile extends State<Profile> {
         return InteractiveViewer(
           child: Image.file(
             File(s.data!['local']['path']),
-            fit: BoxFit.contain,
+            fit: BoxFit.cover,
+            width: double.infinity,
+            height: double.infinity,
             errorBuilder: (_, _, _) => const Icon(Icons.broken_image),
           ),
         );
@@ -137,9 +150,96 @@ class _Profile extends State<Profile> {
       },
     ),
   );
+  Future<void> find([String? filter]) async {
+    final chat = await api.call('createPrivateChat', args);
+    if (!mounted) return;
+    final hit = await Navigator.push<Json>(
+      context,
+      MaterialPageRoute(
+        builder: (_) =>
+            Search(widget.session, chat: chat['id'], startFilter: filter),
+      ),
+    );
+    if (hit != null && mounted) await showContext(context, widget.session, hit);
+  }
+
+  Future<void> edit(Json u) async {
+    final first = await ask(
+      context,
+      tr(context, 'Vorname', 'First name'),
+      u['first_name'],
+    );
+    if (first == null || first.isEmpty || !mounted) return;
+    final last = await ask(
+      context,
+      tr(context, 'Nachname', 'Last name'),
+      u['last_name'],
+    );
+    if (last == null) return;
+    await api.call('setName', {'first_name': first, 'last_name': last});
+    if (mounted) {
+      setState(() {
+        u['first_name'] = first;
+        u['last_name'] = last;
+      });
+    }
+  }
+
+  Future<void> status() async {
+    final ids = await api.call('getDefaultEmojiStatuses');
+    final stickers = await api.call('getCustomEmojiStickers', {
+      'custom_emoji_ids': ids['custom_emoji_ids'],
+    });
+    if (!mounted) return;
+    final choice = await showModalBottomSheet<Json>(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => GridView.count(
+        crossAxisCount: 6,
+        children: [
+          IconButton(
+            onPressed: () => Navigator.pop(c, <String, dynamic>{}),
+            icon: const Icon(Icons.clear),
+          ),
+          for (final v in stickers['stickers'])
+            GestureDetector(
+              onTap: () => Navigator.pop(c, v),
+              child: StickerTile(widget.session, v, size: 45),
+            ),
+        ],
+      ),
+    );
+    if (choice != null) {
+      await api.call('setEmojiStatus', {
+        'emoji_status': choice.isEmpty
+            ? null
+            : {
+                '@type': 'emojiStatus',
+                'type': {
+                  '@type': 'emojiStatusTypeCustomEmoji',
+                  'custom_emoji_id': choice['full_type']['custom_emoji_id'],
+                },
+                'expiration_date': 0,
+              },
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(tr(context, 'Profil', 'Profile'))),
+    extendBodyBehindAppBar: true,
+    appBar: AppBar(
+      backgroundColor: Colors.transparent,
+      leading: const Glass(BackButton()),
+      actions: [
+        Glass(
+          IconButton(
+            icon: const Icon(Icons.search),
+            onPressed: () => widget.session.guard(() => find()),
+          ),
+        ),
+      ],
+    ),
     body: FutureBuilder<List<Json>>(
       future: details,
       builder: (c, s) {
@@ -147,42 +247,213 @@ class _Profile extends State<Profile> {
         if (!s.hasData) return const Center(child: CircularProgressIndicator());
         final u = s.data!.first, info = s.data!.last;
         final date = info['birthdate'];
-        final status = u['status'];
-        final time = status?['was_online'];
         final own = uid == widget.session.me!['id'];
+        final handle = username(u);
+        final public = info['public_photo']?['sizes']?.firstOrNull?['photo'];
         return ListView(
-          padding: const EdgeInsets.all(16),
+          padding: EdgeInsets.zero,
           children: [
-            FutureBuilder<Json>(
-              future: photos,
-              builder: (_, p) {
-                if (p.hasError) return const Icon(Icons.broken_image);
-                final items = p.data?['photos'] as List?;
-                if (items == null || items.isEmpty) {
-                  return const SizedBox.shrink();
-                }
-                return SizedBox(
-                  height: 270,
-                  child: PageView.builder(
-                    itemCount: items.length,
-                    itemBuilder: (_, i) => photo(items[i]),
+            SizedBox(
+              height: MediaQuery.sizeOf(c).width.clamp(250, 460).toDouble(),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  FutureBuilder<Json>(
+                    future: photos,
+                    builder: (_, p) {
+                      final items = (p.data?['photos'] as List? ?? []).toList();
+                      if (items.isEmpty && info['photo'] != null) {
+                        items.add(info['photo']);
+                      }
+                      if (items.isEmpty) {
+                        return Center(
+                          child: Avatar(widget.session, u, size: 150),
+                        );
+                      }
+                      return Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          PageView.builder(
+                            onPageChanged: (v) => setState(() => current = v),
+                            itemCount: items.length,
+                            itemBuilder: (_, i) => photo(items[i]),
+                          ),
+                          if (items.length > 1)
+                            Positioned(
+                              left: 14,
+                              right: 14,
+                              top: MediaQuery.paddingOf(c).top + 58,
+                              child: LinearProgressIndicator(
+                                value: (current + 1) / items.length,
+                                minHeight: 3,
+                                color: Colors.white,
+                                backgroundColor: Colors.white38,
+                              ),
+                            ),
+                        ],
+                      );
+                    },
                   ),
-                );
-              },
-            ),
-            Text(
-              '${u['first_name']} ${u['last_name']}',
-              style: Theme.of(c).textTheme.headlineSmall,
-            ),
-            if (status?['@type'] == 'userStatusOnline') const Text('Online'),
-            if (time is int && time > 0)
-              Text(
-                '${tr(c, "Zuletzt online", "Last seen")} · ${DateTime.fromMillisecondsSinceEpoch(time * 1000)}',
+                  const IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Colors.black26,
+                            Colors.transparent,
+                            Colors.black87,
+                          ],
+                          stops: [0, .51, 1],
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    bottom: 15,
+                    left: 16,
+                    right: 14,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                display(u),
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 26,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              Text(
+                                presence(c, u),
+                                style: const TextStyle(color: Colors.white70),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (public != null)
+                          Tooltip(
+                            message: tr(c, 'Öffentliches Bild', 'Public photo'),
+                            child: ClipOval(
+                              child: RemoteImage(
+                                widget.session,
+                                public,
+                                size: 54,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-            SelectableText('ID · $uid'),
-            if (username(u) != null) SelectableText('@${username(u)}'),
-            if ((u['phone_number'] ?? '').isNotEmpty)
-              SelectableText('+${u['phone_number']}'),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Glass(
+                Column(
+                  children: [
+                    if (handle != null)
+                      ListTile(
+                        title: SelectableText('@$handle'),
+                        trailing: IconButton(
+                          icon: const Icon(Icons.qr_code),
+                          onPressed: () => showDialog(
+                            context: c,
+                            builder: (_) => AlertDialog(
+                              backgroundColor: Colors.white,
+                              content: SizedBox.square(
+                                dimension: 210,
+                                child: QrImageView(
+                                  data: 'https://t.me/$handle',
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    if ((u['phone_number'] ?? '').isNotEmpty)
+                      ListTile(title: SelectableText('+${u['phone_number']}')),
+                    ListTile(
+                      title: SelectableText('ID · $uid'),
+                      trailing: IconButton(
+                        icon: const Icon(Icons.copy),
+                        onPressed: () =>
+                            Clipboard.setData(ClipboardData(text: '$uid')),
+                      ),
+                    ),
+                    if (own) ...[
+                      ListTile(
+                        leading: const Icon(Icons.edit_outlined),
+                        title: Text(tr(c, 'Profil bearbeiten', 'Edit profile')),
+                        onTap: () => widget.session.guard(() => edit(u)),
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.photo_camera_outlined),
+                        title: Text(
+                          tr(c, 'Profilbild ändern', 'Change profile photo'),
+                        ),
+                        onTap: () => Navigator.push(
+                          c,
+                          MaterialPageRoute(
+                            builder: (_) => Privacy(
+                              widget.session,
+                              photoRule,
+                              tr(c, 'Profilbild', 'Profile picture'),
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (u['is_premium'] == true)
+                        ListTile(
+                          leading: const Icon(Icons.emoji_emotions_outlined),
+                          title: Text(
+                            tr(c, 'Emoji-Status ändern', 'Change emoji status'),
+                          ),
+                          onTap: () => widget.session.guard(status),
+                        ),
+                    ],
+                    ListTile(
+                      leading: const Icon(Icons.collections_outlined),
+                      title: Text(tr(c, 'Gemeinsame Medien', 'Shared media')),
+                      onTap: () =>
+                          widget.session.guard(() => find('PhotoAndVideo')),
+                    ),
+                    if (!own)
+                      ListTile(
+                        leading: const Icon(Icons.flag_outlined),
+                        title: Text(tr(c, 'Benutzer melden', 'Report user')),
+                        onTap: () => widget.session.guard(() async {
+                          final chat = await api.call(
+                            'createPrivateChat',
+                            args,
+                          );
+                          if (!c.mounted) return;
+                          if (chat['can_be_reported'] == true) {
+                            await report(c, widget.session, chat['id']);
+                          } else {
+                            ScaffoldMessenger.of(c).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  tr(
+                                    c,
+                                    'Telegram erlaubt diese Meldung nicht',
+                                    'Reporting unavailable',
+                                  ),
+                                ),
+                              ),
+                            );
+                          }
+                        }),
+                      ),
+                  ],
+                ),
+              ),
+            ),
             if (date != null)
               Text(
                 '${date['day']}.${date['month']}.${date['year'] == 0 ? '' : date['year']}',
@@ -193,13 +464,17 @@ class _Profile extends State<Profile> {
               label: const Text('User History'),
               onPressed: () => showHistory(u),
             ),
-            TextFormField(
-              initialValue: prefs.options['note-$uid'],
-              decoration: InputDecoration(
-                labelText: tr(c, 'Lokale Notizen', 'Local notes'),
-              ),
-              maxLines: 3,
-              onChanged: (value) => prefs.set('note-$uid', value),
+            ListTile(
+              leading: const Icon(Icons.note_alt_outlined),
+              title: Text(tr(c, 'Lokale Notizen', 'Local notes')),
+              onTap: () async {
+                final v = await ask(
+                  c,
+                  tr(c, 'Notiz', 'Note'),
+                  prefs.options['note-$uid'] ?? '',
+                );
+                if (v != null) prefs.set('note-$uid', v);
+              },
             ),
             if (!own) ...[
               ListTile(

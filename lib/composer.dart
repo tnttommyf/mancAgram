@@ -1,0 +1,787 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:record/record.dart';
+import 'package:emoji_picker_flutter/emoji_picker_flutter.dart' as ep;
+import 'package:emoji_picker_flutter/locales/emoji_set_de.dart';
+import 'package:emoji_picker_flutter/locales/emoji_set_en.dart';
+import 'package:file_selector/file_selector.dart';
+import 'package:path_provider/path_provider.dart';
+
+import 'glass.dart';
+import 'session.dart';
+import 'telegram.dart';
+import 'timeline.dart';
+import 'appearance.dart';
+import 'images.dart';
+import 'main.dart' show ask, confirm;
+
+List<String> suggestions(String text) {
+  final word = RegExp(
+    r'[a-zäöüß]+$',
+    caseSensitive: false,
+  ).firstMatch(text)?.group(0)?.toLowerCase();
+  if (word == null || word.length < 2) return [];
+  const pairs = {
+    'augen eyes': '👀 👁️',
+    'herz heart': '❤️ 💙',
+    'lachen laugh': '😂 🤣',
+    'film movie cinema kino': '🎬 🍿',
+    'liebe love': '❤️ 🥰',
+    'boxen boxing': '🥊 🏆',
+    'feuer fire': '🔥',
+    'danke thanks': '🙏 😊',
+    'kuss kiss': '😘 💋',
+    'hallo hello': '👋',
+    'geburtstag birthday': '🎂 🎉',
+    'happy glücklich': '😄 😊',
+    'hund dog': '🐶',
+    'katze cat': '🐱',
+    'essen food': '🍕 🍔',
+    'kaffee coffee': '☕',
+    'musik music': '🎶 🎧',
+    'traurig sad': '😢 😭',
+    'sonne sun': '☀️',
+  };
+  return {
+    for (final e in pairs.entries)
+      if (e.key.split(' ').any((v) => v.startsWith(word)))
+        ...e.value.split(' '),
+  }.take(6).toList();
+}
+
+Json formatted(String text) => {
+  '@type': 'formattedText',
+  'text': text,
+  'entities': [],
+};
+
+class Composer extends StatefulWidget {
+  final Session session;
+  final Json chat;
+  final TextEditingController input;
+  final VoidCallback send;
+  final bool busy;
+  final int? reply;
+  final VoidCallback sent;
+  const Composer(
+    this.session,
+    this.chat,
+    this.input,
+    this.send,
+    this.busy,
+    this.reply,
+    this.sent, {
+    super.key,
+  });
+  @override
+  State<Composer> createState() => _Composer();
+}
+
+class _Composer extends State<Composer> {
+  final focus = FocusNode();
+  final mic = AudioRecorder();
+  DateTime? start;
+  bool panel = false, large = false, working = false;
+  Session get s => widget.session;
+  int get id => widget.chat['id'];
+  bool can(String k) => widget.chat['permissions']?['can_send_$k'] == true;
+  Future<void> guard(Future<void> Function() task) async {
+    if (working || widget.busy) return;
+    setState(() => working = true);
+    try {
+      await task();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.toString())));
+      }
+    } finally {
+      if (mounted) setState(() => working = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    focus.dispose();
+    mic.dispose();
+    super.dispose();
+  }
+
+  Future<void> sendItem(Json data) async {
+    final inline = data['query_id'] != null;
+    await s.api.call(inline ? 'sendInlineQueryResultMessage' : 'sendMessage', {
+      'chat_id': id,
+      if (widget.reply != null)
+        'reply_to': {
+          '@type': 'inputMessageReplyToMessage',
+          'message_id': widget.reply,
+        },
+      if (inline) ...data else 'input_message_content': data,
+    });
+    if (mounted) widget.sent();
+  }
+
+  Future<void> record() async {
+    if (start == null) {
+      if (!await mic.hasPermission()) throw StateError('Microphone permission');
+      final dir = await getTemporaryDirectory();
+      await mic.start(
+        const RecordConfig(
+          encoder: AudioEncoder.aacLc,
+          numChannels: 1,
+          bitRate: 64000,
+        ),
+        path: '${dir.path}/voice-${DateTime.now().microsecondsSinceEpoch}.m4a',
+      );
+      if (mounted) setState(() => start = DateTime.now());
+    } else {
+      final seconds = DateTime.now().difference(start!).inSeconds;
+      final path = await mic.stop();
+      start = null;
+      if (path != null) {
+        await sendItem({
+          '@type': 'inputMessageVoiceNote',
+          'voice_note': {
+            '@type': 'inputVoiceNote',
+            'voice_note': {'@type': 'inputFileLocal', 'path': path},
+            'duration': seconds,
+            'waveform': '',
+          },
+        });
+      }
+    }
+  }
+
+  Future<void> attach() async {
+    final c = context;
+    final action = await showModalBottomSheet<String>(
+      context: c,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final row in [
+              if (can('photos'))
+                (
+                  'gallery',
+                  Icons.photo_library_outlined,
+                  tr(c, 'Galerie', 'Gallery'),
+                ),
+              if (can('documents'))
+                (
+                  'file',
+                  Icons.insert_drive_file_outlined,
+                  tr(c, 'Datei', 'File'),
+                ),
+              if (can('polls'))
+                ('poll', Icons.poll_outlined, tr(c, 'Umfrage', 'Poll')),
+              ('spotify', Icons.music_note, 'Spotify · Link'),
+            ])
+              ListTile(
+                leading: Icon(row.$2),
+                title: Text(row.$3),
+                onTap: () => Navigator.pop(ctx, row.$1),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (!c.mounted) return;
+    switch (action) {
+      case 'gallery':
+        await sendPhotos(c, s.api, widget.chat, s.slot);
+      case 'spotify':
+        final link = await ask(
+          c,
+          tr(c, 'Spotify-Songlink', 'Spotify track URL'),
+        );
+        if (link == null) return;
+        final uri = Uri.tryParse(link);
+        if (uri == null ||
+            uri.scheme != 'https' ||
+            uri.host != 'open.spotify.com' ||
+            !RegExp(r'^/(intl-[a-z]+/)?track/[a-zA-Z0-9]+$')
+                .hasMatch(uri.path)) {
+          throw FormatException('Spotify');
+        }
+        widget.input.text =
+            ' ${widget.input.text}https://open.spotify.com${uri.path}'.trim();
+      case 'file':
+        final f = await openFile();
+        if (f == null || !c.mounted) return;
+        if (!RegExp(
+          r'\.(pdf|docx?|xlsx?|pptx?|csv|txt|zip|mp3|m4a|ogg|mp4|mov|epub)$',
+          caseSensitive: false,
+        ).hasMatch(f.name)) {
+          throw FormatException(
+            tr(
+              c,
+              'Bitte Bilder über die Galerie senden.',
+              'Please send photos through Gallery.',
+            ),
+          );
+        }
+        if (await confirm(c, '${tr(c, "Senden", "Send")} · ${f.name}?')) {
+          await sendItem({
+            '@type': 'inputMessageDocument',
+            'document': {
+              '@type': 'inputDocument',
+              'document': {'@type': 'inputFileLocal', 'path': f.path},
+              'disable_content_type_detection': true,
+            },
+          });
+        }
+      case 'poll':
+        final q = await ask(c, tr(c, 'Frage', 'Question'));
+        if (q == null || q.isEmpty || !c.mounted) return;
+        final options = await ask(
+          c,
+          tr(c, 'Antworten mit | trennen', 'Separate answers with |'),
+        );
+        final values = options
+            ?.split('|')
+            .map((v) => v.trim())
+            .where((v) => v.isNotEmpty)
+            .toSet();
+        if (values == null || !c.mounted) return;
+        if (values.length < 2) {
+          throw FormatException(
+            tr(c, 'Mindestens zwei Antworten', 'At least two options'),
+          );
+        }
+        if (await confirm(c, [q, ...values].join('\n'))) {
+          await sendItem({
+            '@type': 'inputMessagePoll',
+            'question': formatted(q),
+            'options': [
+              for (final v in values)
+                {'@type': 'inputPollOption', 'text': formatted(v)},
+            ],
+            'is_anonymous': true,
+            'type': {'@type': 'inputPollTypeRegular'},
+          });
+        }
+    }
+  }
+
+  void insert(String emoji) {
+    final t = widget.input;
+    final sel = t.selection;
+    final a = sel.isValid ? sel.start : t.text.length;
+    t.value = TextEditingValue(
+      text: t.text.replaceRange(a, sel.isValid ? sel.end : a, emoji),
+      selection: TextSelection.collapsed(offset: a + emoji.length),
+    );
+  }
+
+  @override
+  Widget build(BuildContext c) => ValueListenableBuilder(
+    valueListenable: widget.input,
+    builder: (c, v, _) {
+      final word = v.selection.isValid
+          ? v.text.substring(0, v.selection.start)
+          : v.text;
+      final emojis = suggestions(word);
+      final recording = start != null;
+      final active = v.text.trim().isNotEmpty;
+      final height = MediaQuery.sizeOf(c).height;
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (emojis.isNotEmpty && !recording)
+            SizedBox(
+              height: 40,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                children: [
+                  for (final e in emojis)
+                    TextButton(
+                      onPressed: () => insert(e),
+                      child: Text(e, style: const TextStyle(fontSize: 23)),
+                    ),
+                ],
+              ),
+            ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(7, 4, 7, 5),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Glass(
+                  IconButton(
+                    onPressed: () => guard(
+                      recording
+                          ? () async {
+                              await mic.cancel();
+                              start = null;
+                            }
+                          : attach,
+                    ),
+                    icon: Icon(
+                      recording ? Icons.delete_outline : Icons.attach_file,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: Glass(
+                    Row(
+                      children: [
+                        Expanded(
+                          child: recording
+                              ? Text(
+                                  tr(c, '  ● Aufnahme', '  ● Recording'),
+                                  style: const TextStyle(color: Colors.red),
+                                )
+                              : TextField(
+                                  controller: widget.input,
+                                  focusNode: focus,
+                                  minLines: 1,
+                                  maxLines: 4,
+                                  onTap: () => setState(() => panel = false),
+                                  decoration: InputDecoration(
+                                    hintText: tr(c, 'Nachricht', 'Message'),
+                                    filled: false,
+                                    border: InputBorder.none,
+                                    enabledBorder: InputBorder.none,
+                                    focusedBorder: InputBorder.none,
+                                    contentPadding: const EdgeInsets.only(
+                                      left: 14,
+                                      top: 10,
+                                      bottom: 10,
+                                    ),
+                                  ),
+                                ),
+                        ),
+                        if (!recording)
+                          IconButton(
+                            icon: Icon(
+                              panel
+                                  ? Icons.keyboard
+                                  : Icons.sentiment_satisfied_alt,
+                            ),
+                            onPressed: () {
+                              if (panel) {
+                                focus.requestFocus();
+                              } else {
+                                FocusScope.of(c).unfocus();
+                              }
+                              setState(() => panel = !panel);
+                            },
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                if (active || recording || can('voice_notes'))
+                  IconButton.filled(
+                    onPressed: working || widget.busy
+                        ? null
+                        : recording || !active
+                        ? () => guard(record)
+                        : widget.send,
+                    icon: Icon(
+                      recording || active
+                          ? Icons.send_rounded
+                          : Icons.mic_none_rounded,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 180),
+            child: panel
+                ? SizedBox(
+                    height: (height * (large ? 0.48 : .31))
+                        .clamp(150, 420)
+                        .toDouble(),
+                    child: Picker(
+                      s,
+                      id,
+                      can('other_messages'),
+                      insert,
+                      (d) => guard(() => sendItem(d)),
+                      () => setState(() => large = !large),
+                      large,
+                    ),
+                  )
+                : const SizedBox.shrink(),
+          ),
+        ],
+      );
+    },
+  );
+}
+
+class Picker extends StatefulWidget {
+  final Session s;
+  final int chat;
+  final bool stickers;
+  final ValueChanged<String> insert;
+  final ValueChanged<Json> send;
+  final VoidCallback expand;
+  final bool large;
+  const Picker(
+    this.s,
+    this.chat,
+    this.stickers,
+    this.insert,
+    this.send,
+    this.expand,
+    this.large, {
+    super.key,
+  });
+  @override
+  State<Picker> createState() => _Picker();
+}
+
+class _Picker extends State<Picker> {
+  int index = 2, source = 0, request = 0;
+  List<Json> items = [], packs = [];
+  String? error;
+  bool busy = false;
+  final query = TextEditingController();
+  Telegram get api => widget.s.api;
+  static const type = {'@type': 'stickerTypeRegular'};
+  @override
+  void dispose() {
+    query.dispose();
+    super.dispose();
+  }
+
+  Future<void> load() async {
+    final seq = ++request;
+    if (index == 2) return;
+    final q = query.text.trim();
+    setState(() {
+      busy = true;
+      items = [];
+      error = null;
+    });
+    try {
+      Json result;
+      if (index == 0) {
+        if (q.isEmpty) {
+          result = await api.call('getSavedAnimations');
+        } else {
+          final option = await api.call('getOption', {
+            'name': 'animation_search_bot_username',
+          });
+          final bot = await api.call('searchPublicChat', {
+            'username': option['value'],
+          });
+          final inline = await api.call('getInlineQueryResults', {
+            'bot_user_id': bot['type']['user_id'],
+            'chat_id': widget.chat,
+            'query': q,
+            'offset': '',
+          });
+          result = {
+            'animations': [
+              for (final r in inline['results'])
+                if (r['animation'] != null)
+                  {
+                    ...r['animation'] as Json,
+                    'query_id': inline['inline_query_id'],
+                    'result_id': r['id'],
+                  },
+            ],
+          };
+        }
+      } else {
+        if (packs.isEmpty) {
+          final list = await api.call('getInstalledStickerSets', {
+            'sticker_type': type,
+          });
+          if (!mounted || seq != request) return;
+          packs = (list['sets'] as List).cast<Json>();
+        }
+        if (q.isNotEmpty) {
+          result = await api.call('searchStickers', {
+            'sticker_type': type,
+            'emojis': q.characters.length == 1 ? q : '',
+            'query': q.characters.length == 1 ? '' : q,
+            'input_language_codes': ['de', 'en'],
+            'offset': 0,
+            'limit': 60,
+          });
+        } else if (source == 0) {
+          result = await api.call('getRecentStickers', {'is_attached': false});
+        } else if (source == 1) {
+          result = await api.call('getFavoriteStickers');
+        } else {
+          result = await api.call('getStickerSet', {
+            'set_id': packs[source - 2]['id'],
+          });
+        }
+      }
+      if (mounted && seq == request) {
+        items = (result[index == 0 ? 'animations' : 'stickers'] as List)
+            .cast<Json>();
+      }
+    } catch (e) {
+      if (seq == request) error = e.toString();
+    } finally {
+      if (mounted && seq == request) setState(() => busy = false);
+    }
+  }
+
+  Future<void> manage() async {
+    try {
+      await showModalBottomSheet(
+        context: context,
+        showDragHandle: true,
+        builder: (ctx) => StatefulBuilder(
+          builder: (c, update) => Column(
+            children: [
+              ListTile(
+                leading: const Icon(Icons.add),
+                title: Text(tr(c, 'Paket hinzufügen', 'Add sticker set')),
+                onTap: () async {
+                  final name = await ask(c, tr(c, 'Paketname', 'Set name'));
+                  if (name == null || name.isEmpty) return;
+                  await widget.s.guard(() async {
+                    final pack = await api.call('searchStickerSet', {
+                      'name': name.split('/').last,
+                    });
+                    await api.call('changeStickerSet', {
+                      'set_id': pack['id'],
+                      'is_installed': true,
+                      'is_archived': false,
+                    });
+                  });
+                  if (c.mounted) Navigator.pop(c);
+                },
+              ),
+              Expanded(
+                child: ReorderableListView(
+                  onReorderItem: (a, b) async {
+                    final list = [...packs];
+                    list.insert(b, list.removeAt(a));
+                    await widget.s.guard(() async {
+                      await api.call('reorderInstalledStickerSets', {
+                        'sticker_type': type,
+                        'sticker_set_ids': [for (final p in list) p['id']],
+                      });
+                      if (c.mounted) update(() => packs = list);
+                    });
+                  },
+                  children: [
+                    for (final p in packs)
+                      ListTile(
+                        key: ValueKey(p['id']),
+                        title: Text(p['title']),
+                        leading: IconButton(
+                          icon: const Icon(Icons.remove_circle_outline),
+                          onPressed: () async {
+                            if (await confirm(c, '${p["title"]} − ?')) {
+                              await widget.s.guard(() async {
+                                await api.call('changeStickerSet', {
+                                  'set_id': p['id'],
+                                  'is_installed': false,
+                                  'is_archived': false,
+                                });
+                              });
+                              if (c.mounted) Navigator.pop(c);
+                            }
+                          },
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        packs = [];
+        source = 0;
+        load();
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext c) => Column(
+    children: [
+      if (index != 2) ...[
+        SizedBox(
+          height: 39,
+          child: Row(
+            children: [
+              IconButton(
+                onPressed: () async {
+                  final q = await ask(
+                    c,
+                    index == 0 ? 'GIF · Telegram Bot' : 'Sticker',
+                    query.text,
+                  );
+                  if (q != null && mounted) {
+                    query.text = q;
+                    load();
+                  }
+                },
+                icon: const Icon(Icons.search),
+              ),
+              Expanded(
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  children: [
+                    if (index == 1)
+                      for (int i = 0; i < packs.length + 2; i++)
+                        IconButton(
+                          onPressed: () {
+                            source = i;
+                            query.clear();
+                            load();
+                          },
+                          icon: i < 2
+                              ? Icon(
+                                  i == 0 ? Icons.history : Icons.star_outline,
+                                )
+                              : packs[i - 2]['covers'].isEmpty
+                              ? Text(packs[i - 2]['title'])
+                              : StickerTile(
+                                  widget.s,
+                                  packs[i - 2]['covers'].first,
+                                  size: 25,
+                                ),
+                        ),
+                    if (index == 0)
+                      IconButton(
+                        icon: const Icon(Icons.bookmarks_outlined),
+                        onPressed: () {
+                          query.clear();
+                          load();
+                        },
+                      ),
+                    for (final e in ['😂', '❤️', '👍', '🔥', '😘', '👀'])
+                      TextButton(
+                        onPressed: () {
+                          query.text = e;
+                          load();
+                        },
+                        child: Text(e),
+                      ),
+                  ],
+                ),
+              ),
+              if (index == 1)
+                IconButton(
+                  onPressed: manage,
+                  icon: const Icon(Icons.settings_outlined),
+                ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: busy
+              ? const Center(child: CircularProgressIndicator())
+              : items.isEmpty
+              ? Center(
+                  child: Text(
+                    error ?? tr(c, 'Keine Treffer', 'No results'),
+                    maxLines: 2,
+                  ),
+                )
+              : GridView.builder(
+                  scrollCacheExtent: const ScrollCacheExtent.pixels(0),
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: index == 0 ? 3 : 5,
+                    mainAxisSpacing: 3,
+                    crossAxisSpacing: 3,
+                  ),
+                  itemCount: items.length,
+                  itemBuilder: (c, i) {
+                    final d = items[i];
+                    final gif = index == 0;
+                    final file = d[gif ? 'animation' : 'sticker'];
+                    final kind = gif ? 'Animation' : 'Sticker';
+                    final field = kind.toLowerCase();
+                    return GestureDetector(
+                      key: ValueKey(file['id']),
+                      onTap: () => widget.send(
+                        d['query_id'] != null
+                            ? {
+                                'query_id': d['query_id'],
+                                'result_id': d['result_id'],
+                              }
+                            : {
+                                '@type': 'inputMessage$kind',
+                                field: {
+                                  '@type': 'input$kind',
+                                  field: {
+                                    '@type': 'inputFileId',
+                                    'id': file['id'],
+                                  },
+                                  'width': d['width'],
+                                  'height': d['height'],
+                                  if (gif) 'duration': d['duration'],
+                                },
+                                if (!gif) 'emoji': d['emoji'],
+                              },
+                      ),
+                      child: IgnorePointer(
+                        child: gif
+                            ? MediaPart(widget.s, {
+                                '@type': 'messageAnimation',
+                                'animation': d,
+                              })
+                            : StickerTile(widget.s, d, size: 62),
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ] else
+        Expanded(
+          child: LayoutBuilder(
+            builder: (c, b) => ep.EmojiPicker(
+              onEmojiSelected: (_, e) => widget.insert(e.emoji),
+              config: ep.Config(
+                height: b.maxHeight,
+                locale: Localizations.localeOf(c),
+                emojiSet: (l) =>
+                    l.languageCode == 'de' ? emojiSetGerman : emojiSetEnglish,
+                checkPlatformCompatibility: false,
+              ),
+            ),
+          ),
+        ),
+      Glass(
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: [
+            for (int i = widget.stickers ? 0 : 2; i < 3; i++)
+              TextButton(
+                onPressed: () {
+                  setState(() {
+                    index = i;
+                    source = 0;
+                    query.clear();
+                  });
+                  load();
+                },
+                child: Text(
+                  ['GIFs', 'Stickers', 'Emoji'][i],
+                  style: TextStyle(
+                    fontWeight: index == i
+                        ? FontWeight.bold
+                        : FontWeight.normal,
+                  ),
+                ),
+              ),
+            IconButton(
+              onPressed: widget.expand,
+              icon: Icon(widget.large ? Icons.expand_more : Icons.expand_less),
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
+}

@@ -1,0 +1,1008 @@
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:image_picker/image_picker.dart';
+
+import 'actions.dart';
+import 'main.dart' show MemberSearch, ask, confirm;
+import 'appearance.dart';
+import 'glass.dart';
+import 'images.dart';
+import 'timeline.dart';
+import 'search.dart';
+import 'session.dart';
+import 'telegram.dart';
+import 'composer.dart' show formatted;
+
+bool owner(Json? status) => status?['@type'] == 'chatMemberStatusCreator';
+bool manager(Json? status) =>
+    owner(status) || status?['@type'] == 'chatMemberStatusAdministrator';
+bool allowed(Json? status, String key) =>
+    owner(status) || (manager(status) && status?['rights']?[key] == true);
+Future<T?> choose<T>(BuildContext c, String title, Map<T, String> items) =>
+    showModalBottomSheet<T>(
+      context: c,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            ListTile(
+              title: Text(title, style: Theme.of(c).textTheme.titleMedium),
+            ),
+            for (final e in items.entries)
+              ListTile(
+                title: Text(e.value),
+                onTap: () => Navigator.pop(ctx, e.key),
+              ),
+          ],
+        ),
+      ),
+    );
+Future<void> report(BuildContext c, Session s, int id) async {
+  if (!await confirm(c, tr(c, 'An Telegram melden?', 'Report to Telegram?'))) {
+    return;
+  }
+  String option = '', text = '';
+  while (c.mounted) {
+    final data = await s.api.call('reportChat', {
+      'chat_id': id,
+      'option_id': option,
+      'message_ids': [],
+      'text': text,
+    });
+    if (!c.mounted) return;
+    switch (data['@type']) {
+      case 'reportChatResultOptionRequired':
+        final next = await choose<String>(c, data['title'], {
+          for (final v in data['options']) v['id']: v['text'],
+        });
+        if (next == null) return;
+        option = next;
+      case 'reportChatResultTextRequired':
+        final comment = await ask(c, tr(c, 'Begründung', 'Reason'));
+        if (comment == null) return;
+        option = data['option_id'];
+        text = comment;
+      case 'reportChatResultOk':
+        ScaffoldMessenger.of(c)
+            .showSnackBar(SnackBar(content: Text(tr(c, 'Gesendet', 'Sent'))));
+        return;
+      default:
+        throw StateError(
+          tr(
+            c,
+            'Telegram benötigt konkrete Nachrichten.',
+            'Telegram requires specific messages.',
+          ),
+        );
+    }
+  }
+}
+
+class GroupProfile extends StatefulWidget {
+  final Session session;
+  final Json chat;
+  final VoidCallback translate;
+  const GroupProfile(this.session, this.chat, this.translate, {super.key});
+  @override
+  State<GroupProfile> createState() => _GroupProfile();
+}
+
+class _GroupProfile extends State<GroupProfile> {
+  Session get s => widget.session;
+  Telegram get api => s.api;
+  int get id => widget.chat['id'];
+  Json get chat => s.chats[id] ?? widget.chat;
+  int? get gid => chat['type']['supergroup_id'];
+  bool get channel => chat['type']['is_channel'] == true;
+  Json info = {}, group = {}, role = {};
+  bool can(String k) => allowed(role, k);
+  bool busy = false, expanded = false;
+  String? translated;
+  String get username =>
+      group['usernames']?['active_usernames']?.firstOrNull ?? '';
+  String get link => username.isEmpty
+      ? (info['invite_link']?['invite_link'] ?? '')
+      : 'https://t.me/$username';
+  String get description => info['description'] ?? '';
+  String t(String de, String en) => tr(context, de, en);
+  int tab = 0, revision = 0;
+  bool admins = false;
+  String query = '';
+  List<Json> rows = [];
+  String? error;
+  @override
+  void initState() {
+    super.initState();
+    refresh();
+  }
+
+  Future<void> refresh() async {
+    try {
+      final kind = gid == null ? 'BasicGroup' : 'Supergroup';
+      final args = <String, dynamic>{
+        if (gid != null)
+          'supergroup_id': gid
+        else
+          'basic_group_id': chat['type']['basic_group_id'],
+      };
+      group = await api.call('get$kind', args);
+      role = group['status'] ?? {};
+      info = await api.call('get${kind}FullInfo', args);
+      if (mounted) {
+        setState(() {});
+        await load();
+      }
+    } catch (e) {
+      if (mounted) setState(() => error = e.toString());
+    }
+  }
+
+  Future<void> load() async {
+    final seq = ++revision;
+    setState(() {
+      busy = true;
+      rows = [];
+      error = null;
+    });
+    try {
+      final data = tab == 0
+          ? await api.call('searchChatMembers', {
+              'chat_id': id,
+              'query': query,
+              'limit': 200,
+              if (admins)
+                'filter': {'@type': 'chatMembersFilterAdministrators'},
+            })
+          : await api.call('searchChatMessages', {
+              'chat_id': id,
+              'query': query,
+              'from_message_id': 0,
+              'limit': 100,
+              'offset': 0,
+              'filter': {
+                '@type':
+                    'searchMessagesFilter${['', 'PhotoAndVideo', 'Document', 'Audio', 'VoiceNote', 'Url', 'Animation'][tab]}',
+              },
+            });
+      if (seq == revision) {
+        rows = (data[tab == 0 ? 'members' : 'messages'] as List).cast<Json>();
+      }
+    } catch (e) {
+      if (seq == revision) error = e.toString();
+    } finally {
+      if (mounted && seq == revision) setState(() => busy = false);
+    }
+  }
+
+  Future<void> run(Future<void> Function() task) async {
+    try {
+      await task();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.toString())));
+      }
+    }
+  }
+
+  Future<void> change(String key, String method, Json params) async {
+    final me = await api.call('getChatMember', {
+      'chat_id': id,
+      'member_id': user(s.me!['id']),
+    });
+    role = me['status'];
+    if (!can(key)) throw StateError('Telegram · permission');
+    final response = await api.call(method, {
+      if (!method.contains('Supergroup')) 'chat_id': id,
+      ...params,
+    });
+    if ((response['failed_to_add_members'] as List?)?.isNotEmpty == true) {
+      throw StateError('Telegram · invite failed');
+    }
+    if (mounted) await refresh();
+  }
+
+  void search() async {
+    final m = await Navigator.push<Json>(
+      context,
+      MaterialPageRoute(builder: (_) => Search(s, chat: id)),
+    );
+    if (m != null && mounted) await showContext(context, s, m);
+  }
+
+  void log() => Navigator.push(
+    context,
+    MaterialPageRoute(builder: (_) => EventLog(s, id)),
+  );
+  void messages([int? uid]) => Navigator.push(
+    context,
+    MaterialPageRoute(builder: (_) => MemberSearch(api, id, initial: uid)),
+  );
+  Future<void> more() async {
+    final cmd = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            for (final e in {
+              if (link.isNotEmpty)
+                'link': t('Gruppenlink kopieren', 'Copy group link'),
+              'folder': t('Zu Ordner hinzufügen', 'Add to folder'),
+              'search': t('Suche', 'Search'),
+              'translate': t('Chat übersetzen', 'Translate chat'),
+              if (chat['can_be_reported'] == true)
+                'report': t('Gruppe melden', 'Report group'),
+              'leave': t('Gruppe verlassen', 'Leave group'),
+            }.entries)
+              ListTile(
+                title: Text(e.value),
+                textColor: ['report', 'leave'].contains(e.key)
+                    ? Colors.red
+                    : null,
+                onTap: () => Navigator.pop(ctx, e.key),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted) return;
+    switch (cmd) {
+      case 'link':
+        await Clipboard.setData(ClipboardData(text: link));
+      case 'search':
+        search();
+      case 'translate':
+        Navigator.pop(context);
+        widget.translate();
+      case 'folder':
+        final f = await choose(context, t('Ordner', 'Folder'), {
+          for (final v in s.preferences.folders)
+            if (!['archive', 'all'].contains(v.key)) v: v.title,
+        });
+        if (f != null && !f.members.contains(id)) {
+          f.toggleMember(id);
+          s.preferences.changed();
+        }
+      case 'report':
+        await report(context, s, id);
+      case 'leave':
+        if (await confirm(
+          context,
+          t('Gruppe wirklich verlassen?', 'Leave this group?'),
+        )) {
+          await api.call('leaveChat', {'chat_id': id});
+          if (mounted) Navigator.popUntil(context, (r) => r.isFirst);
+        }
+    }
+  }
+
+  Future<Json?> rights(Json original, {bool admin = false}) async {
+    final data = Json.from(original);
+    final labels = {
+      'can_send_basic_messages': t('Nachrichten', 'Messages'),
+      'can_send_photos': t('Fotos', 'Photos'),
+      'can_send_videos': t('Videos', 'Videos'),
+      'can_send_documents': t('Dateien', 'Files'),
+      'can_send_voice_notes': t('Sprachnachrichten', 'Voice notes'),
+      'can_send_audios': t('Musik', 'Music'),
+      'can_send_video_notes': t('Videonachrichten', 'Video notes'),
+      'can_send_polls': t('Umfragen', 'Polls'),
+      'can_send_other_messages': t('Sticker & GIFs', 'Stickers & GIFs'),
+      'can_add_link_previews': t('Linkvorschau', 'Link previews'),
+      'can_react_to_messages': t('Reaktionen', 'Reactions'),
+      'can_change_info': t('Gruppeninfo ändern', 'Edit info'),
+      'can_invite_users': t('Einladen', 'Invite'),
+      'can_pin_messages': t('Anheften', 'Pin messages'),
+      'can_manage_topics': t('Themen', 'Topics'),
+      'can_delete_messages': t('Löschen', 'Delete messages'),
+      'can_restrict_members': t('Mitglieder einschränken', 'Restrict members'),
+      'can_promote_members': t('Admins ernennen', 'Promote members'),
+      'can_manage_video_chats': t('Sprachchats', 'Voice chats'),
+      'can_manage_tags': t('Titel', 'Tags'),
+      'can_send_welcome_messages': t('Begrüßungen', 'Welcome messages'),
+    };
+    return showModalBottomSheet<Json>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (c, update) => SafeArea(
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              for (final e in labels.entries)
+                if ((admin
+                    ? can(e.key) && !e.key.startsWith('can_send_') ||
+                          admin &&
+                              e.key == 'can_send_welcome_messages' &&
+                              can(e.key)
+                    : original.containsKey(e.key)))
+                  SwitchListTile(
+                    title: Text(e.value),
+                    value: data[e.key] == true,
+                    onChanged: (v) => update(() => data[e.key] = v),
+                  ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, data),
+                child: Text(t('Speichern', 'Save')),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> member(Json row) async {
+    final who = row['member_id'];
+    final int? uid = who['user_id'];
+    if (uid == null) return;
+    final status = row['status'];
+    final editable =
+        uid != s.me!['id'] &&
+        !owner(status) &&
+        (!manager(status) || status['can_be_edited'] == true);
+    final cmd = await choose(context, display(s.users[uid]), {
+      if (!channel) 'messages': t('Benutzernachrichten', 'View user messages'),
+      if (editable && !manager(status) && can('can_restrict_members')) ...{
+        'mute': t('Stummschalten', 'Mute'),
+        'rights': t('Berechtigungen', 'Permissions'),
+        'remove': t('Entfernen', 'Remove'),
+      },
+      if (editable && can('can_promote_members')) ...{
+        'admin': t('Adminrechte', 'Admin rights'),
+        if (manager(status)) 'demote': t('Adminrechte entfernen', 'Demote'),
+      },
+      if (editable && can('can_manage_tags')) 'tag': t('Titel', 'Title'),
+    });
+    if (cmd == null || !mounted) return;
+    Future<void> update(Json value, {bool admin = false}) => change(
+      admin ? 'can_promote_members' : 'can_restrict_members',
+      'setChatMemberStatus',
+      {'member_id': who, 'status': value},
+    );
+    switch (cmd) {
+      case 'messages':
+        messages(uid);
+      case 'tag':
+        final tag = await ask(context, t('Titel', 'Title'), row['tag'] ?? '');
+        if (tag != null) {
+          await change('can_manage_tags', 'setChatMemberTag', {
+            'user_id': uid,
+            'tag': tag,
+          });
+        }
+      case 'remove':
+      case 'demote':
+        if (await confirm(
+          context,
+          '${display(s.users[uid])} · ${cmd == 'remove' ? t("Entfernen", "Remove") : t("Degradieren", "Demote")}?',
+        )) {
+          await update({
+            '@type': cmd == 'remove'
+                ? 'chatMemberStatusLeft'
+                : 'chatMemberStatusMember',
+          }, admin: cmd == 'demote');
+        }
+      case 'admin':
+        final data = await rights(
+          status['rights'] ??
+              {'@type': 'chatAdministratorRights', 'can_manage_chat': true},
+          admin: true,
+        );
+        if (data != null) {
+          await update({
+            '@type': 'chatMemberStatusAdministrator',
+            'rights': data,
+          }, admin: true);
+        }
+      case 'mute':
+      case 'rights':
+        final Json old = status['permissions'] ?? chat['permissions'];
+        final data = cmd == 'mute'
+            ? <String, dynamic>{'@type': 'chatPermissions'}
+            : await rights(old);
+        if (data != null &&
+            mounted &&
+            (cmd != 'mute' ||
+                await confirm(
+                  context,
+                  t(
+                    'Senden bis zur Freigabe sperren?',
+                    'Prevent sending until restored?',
+                  ),
+                ))) {
+          await update({
+            '@type': 'chatMemberStatusRestricted',
+            'permissions': data,
+            'is_member': true,
+            'restricted_until_date': status['restricted_until_date'] ?? 0,
+          });
+        }
+    }
+  }
+
+  Future<void> add() async {
+    final text = await ask(context, '@Username / ID');
+    if (text == null || text.isEmpty) return;
+    final uid =
+        int.tryParse(text) ??
+        (await api.call('searchPublicChat', {
+          'username': text.replaceFirst('@', ''),
+        }))['type']['user_id'];
+    if (uid == null) return;
+    final person = await api.call('getUser', {'user_id': uid});
+    if (mounted &&
+        await confirm(context, '${display(person)} + ${chat["title"]}?')) {
+      await change('can_invite_users', 'addChatMember', {
+        'user_id': uid,
+        'forward_limit': 0,
+      });
+    }
+  }
+
+  Future<void> invites(bool requests) async {
+    final result = await api.call(
+      requests ? 'getChatJoinRequests' : 'getChatInviteLinks',
+      {
+        'chat_id': id,
+        'limit': 100,
+        if (!requests) ...{
+          'creator_user_id': s.me!['id'],
+          'offset_invite_link': '',
+          'offset_date': 0,
+        },
+      },
+    );
+    if (!mounted) return;
+    final list = result[requests ? 'requests' : 'invite_links'] as List;
+    final index = await choose<int>(context, '${result["total_count"]}', {
+      if (!requests) -1: t('Neuer Link', 'Create link'),
+      for (int i = 0; i < list.length; i++)
+        i: requests
+            ? display(s.users[list[i]['user_id']])
+            : list[i]['invite_link'],
+    });
+    if (index == null || !mounted) return;
+    if (index == -1) {
+      await change('can_invite_users', 'createChatInviteLink', {
+        'name': 'mancAgram',
+      });
+      if (mounted) await invites(false);
+      return;
+    }
+    final action = await choose(
+      context,
+      requests ? t('Anfrage', 'Request') : list[index]['invite_link'],
+      {
+        true: requests ? t('Annehmen', 'Approve') : t('Kopieren', 'Copy'),
+        false: requests ? t('Ablehnen', 'Decline') : t('Widerrufen', 'Revoke'),
+      },
+    );
+    if (action == null || !mounted) return;
+    if (requests) {
+      await change('can_invite_users', 'processChatJoinRequest', {
+        'user_id': list[index]['user_id'],
+        'approve': action,
+      });
+    } else if (action) {
+      await Clipboard.setData(ClipboardData(text: list[index]['invite_link']));
+    } else if (await confirm(context, t('Link widerrufen?', 'Revoke link?'))) {
+      await change('can_invite_users', 'revokeChatInviteLink', {
+        'invite_link': list[index]['invite_link'],
+      });
+    }
+  }
+
+  Future<void> edit() async {
+    const infoKey = 'can_change_info', restrict = 'can_restrict_members';
+    final title = TextEditingController(text: chat['title']),
+        desc = TextEditingController(text: description);
+    XFile? image;
+    final cmd = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(
+        builder: (ctx) => StatefulBuilder(
+          builder: (c, update) => Scaffold(
+            appBar: AppBar(
+              leading: IconButton(
+                icon: const Icon(Icons.close),
+                onPressed: () => Navigator.pop(c),
+              ),
+              title: Text(t('Gruppeneinstellungen', 'Group settings')),
+              actions: [
+                if (can(infoKey))
+                  IconButton(
+                    icon: const Icon(Icons.check),
+                    onPressed: () => Navigator.pop(c, 'save'),
+                  ),
+              ],
+            ),
+            body: ListView(
+              padding: const EdgeInsets.all(14),
+              children: [
+                Center(child: Avatar(s, chat, size: 110)),
+                if (can(infoKey)) ...[
+                  TextButton(
+                    onPressed: () async {
+                      final f = await ImagePicker().pickImage(
+                        source: ImageSource.gallery,
+                        requestFullMetadata: false,
+                      );
+                      if (c.mounted && f != null) update(() => image = f);
+                    },
+                    child: Text(
+                      image?.name ?? t('Foto ändern', 'Change photo'),
+                    ),
+                  ),
+                  TextField(
+                    controller: title,
+                    maxLength: 128,
+                    decoration: InputDecoration(
+                      labelText: t('Gruppenname', 'Group name'),
+                    ),
+                  ),
+                  TextField(
+                    controller: desc,
+                    minLines: 2,
+                    maxLines: 5,
+                    maxLength: 255,
+                    decoration: InputDecoration(
+                      labelText: t('Beschreibung', 'Description'),
+                    ),
+                  ),
+                ],
+                for (final e in <String, (String, dynamic)>{
+                  if (gid != null && owner(role))
+                    'type': (
+                      t('Gruppentyp', 'Group type'),
+                      username.isEmpty ? t('Privat', 'Private') : '@$username',
+                    ),
+                  if (gid != null && can(infoKey) && !channel)
+                    'history': (
+                      t('Chatverlauf', 'Chat history'),
+                      info['is_all_history_available'] == true ? '✓' : '–',
+                    ),
+                  if (can('can_invite_users')) ...{
+                    'links': (t('Einladungslinks', 'Invite links'), ''),
+                    'requests': (
+                      t('Beitrittsanfragen', 'Join requests'),
+                      chat['pending_join_requests']?['total_count'] ?? 0,
+                    ),
+                  },
+                  if (can(infoKey))
+                    'reactions': (
+                      t('Reaktionen', 'Reactions'),
+                      chat['available_reactions']?['reactions']?.length ?? '',
+                    ),
+                  if (can('can_send_welcome_messages'))
+                    'welcome': (
+                      t('Begrüßung hinzufügen', 'Add welcome message'),
+                      '',
+                    ),
+                  if (gid != null && !channel && owner(role))
+                    'topics': (
+                      t('Themen', 'Topics'),
+                      group['is_forum'] == true ? '✓' : '–',
+                    ),
+                  'members': (
+                    t('Mitglieder', 'Members'),
+                    group['member_count'] ?? '',
+                  ),
+                  'admins': (
+                    t('Administratoren', 'Administrators'),
+                    info['administrator_count'] ?? '',
+                  ),
+                  if (can(restrict) && !channel)
+                    'permissions': (t('Berechtigungen', 'Permissions'), ''),
+                  if (gid != null && can(restrict) && !channel)
+                    'slow': (
+                      t('Langsamer Modus', 'Slow mode'),
+                      '${info['slow_mode_delay'] ?? 0} s',
+                    ),
+                  if (gid != null)
+                    'log': (t('Letzte Aktionen', 'Recent actions'), ''),
+                }.entries)
+                  ListTile(
+                    title: Text(e.value.$1),
+                    trailing: Text('${e.value.$2}'),
+                    onTap: () async {
+                      if ((image != null ||
+                              title.text != chat['title'] ||
+                              desc.text != description) &&
+                          !await confirm(
+                            c,
+                            t('Änderungen verwerfen?', 'Discard changes?'),
+                          )) {
+                        return;
+                      }
+                      if (c.mounted) Navigator.pop(c, e.key);
+                    },
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (cmd == null || !mounted) return;
+    switch (cmd) {
+      case 'save':
+        if (title.text.trim().isNotEmpty &&
+            title.text.trim() != chat['title']) {
+          await change(infoKey, 'setChatTitle', {'title': title.text.trim()});
+        }
+        if (desc.text != description) {
+          await change(infoKey, 'setChatDescription', {
+            'description': desc.text,
+          });
+        }
+        if (image != null) {
+          await change(infoKey, 'setChatPhoto', {
+            'photo': {
+              '@type': 'inputChatPhotoStatic',
+              'photo': (await localPhoto(image!, false, s.slot))['photo'],
+            },
+          });
+        }
+      case 'members':
+      case 'admins':
+        admins = cmd == 'admins';
+        query = '';
+        tab = 0;
+        await load();
+      case 'log':
+        log();
+      case 'links':
+      case 'requests':
+        await invites(cmd == 'requests');
+      case 'permissions':
+        final data = await rights(chat['permissions']);
+        if (data != null) {
+          await change(restrict, 'setChatPermissions', {'permissions': data});
+        }
+      case 'welcome':
+        final text = await ask(context, t('Begrüßung', 'Welcome message'));
+        if (text != null && text.isNotEmpty) {
+          await change('can_send_welcome_messages', 'addChatWelcomeMessage', {
+            'input_message_content': {
+              '@type': 'inputMessageText',
+              'text': formatted(text),
+            },
+          });
+        }
+      case 'type':
+        final text = await ask(
+          context,
+          t('Username · leer für privat', 'Username · empty for private'),
+          username,
+        );
+        if (text != null && text != username) {
+          await change('owner', 'setSupergroupUsername', {
+            'supergroup_id': gid,
+            'username': text.replaceFirst('@', ''),
+          });
+        }
+      case 'history':
+      case 'topics':
+        final forum = cmd == 'topics';
+        final value = await choose(
+          context,
+          forum
+              ? t('Themen', 'Topics')
+              : t('Verlauf für neue Mitglieder', 'History for new members'),
+          {true: t('Ein', 'On'), false: t('Aus', 'Off')},
+        );
+        if (value != null) {
+          await change(
+            forum ? 'owner' : infoKey,
+            forum
+                ? 'toggleSupergroupIsForum'
+                : 'toggleSupergroupIsAllHistoryAvailable',
+            {
+              'supergroup_id': gid,
+              if (forum)
+                'is_forum': value
+              else
+                'is_all_history_available': value,
+            },
+          );
+        }
+      case 'slow':
+        final delay = await choose<int>(
+          context,
+          t('Langsamer Modus', 'Slow mode'),
+          {
+            for (final i in [0, 10, 30, 60, 300, 900, 3600]) i: '$i s',
+          },
+        );
+        if (delay != null) {
+          await change(restrict, 'setChatSlowModeDelay', {
+            'slow_mode_delay': delay,
+          });
+        }
+      case 'reactions':
+        final text = await ask(
+          context,
+          t(
+            'Alle = * · keine = − · oder Emojis',
+            'All = * · none = − · or emoji',
+          ),
+        );
+        if (text != null && text.isNotEmpty) {
+          await change(infoKey, 'setChatAvailableReactions', {
+            'available_reactions': {
+              '@type': text == '*'
+                  ? 'chatAvailableReactionsAll'
+                  : 'chatAvailableReactionsSome',
+              'max_reaction_count':
+                  chat['available_reactions']?['max_reaction_count'] ?? 11,
+              if (text != '*')
+                'reactions': [
+                  for (final emoji in text.characters.toSet())
+                    if (!['−', '-', ' '].contains(emoji))
+                      {'@type': 'reactionTypeEmoji', 'emoji': emoji},
+                ],
+            },
+          });
+        }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: s,
+    builder: (c, _) {
+      final muted = (chat['notification_settings']?['mute_for'] ?? 0) > 0;
+      final count =
+          info['member_count'] ??
+          group['member_count'] ??
+          info['members']?.length;
+      final online = s.online[id];
+      final key = 'groupNote-$id';
+      final labels = [
+        t('Mitglieder', 'Members'),
+        t('Medien', 'Media'),
+        t('Dateien', 'Files'),
+        t('Musik', 'Music'),
+        t('Sprache', 'Voice'),
+        'Links',
+        'GIFs',
+      ];
+      return Scaffold(
+        body: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.all(12),
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Glass(BackButton()),
+                  if (manager(role))
+                    Glass(
+                      IconButton(
+                        icon: const Icon(Icons.edit_outlined),
+                        onPressed: () => run(edit),
+                      ),
+                    ),
+                ],
+              ),
+              Center(child: Avatar(s, chat, size: 124)),
+              Text(
+                chat['title'],
+                textAlign: TextAlign.center,
+                style: Theme.of(c).textTheme.headlineSmall,
+              ),
+              Center(
+                child: Text(
+                  [
+                    if (count != null) '$count ${labels.first}',
+                    if (online != null) '$online online',
+                  ].join(' · '),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Glass(
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  children: [
+                    IconButton(
+                      tooltip: muted
+                          ? t('Ton ein', 'Unmute')
+                          : t('Stumm', 'Mute'),
+                      icon: Icon(
+                        muted
+                            ? Icons.notifications_off_outlined
+                            : Icons.notifications_outlined,
+                      ),
+                      onPressed: () => run(() async {
+                        final settings = (await api.call('getChat', {
+                          'chat_id': id,
+                        }))['notification_settings'];
+                        await api.call('setChatNotificationSettings', {
+                          'chat_id': id,
+                          'notification_settings': {
+                            ...settings as Json,
+                            'use_default_mute_for': false,
+                            'mute_for': muted ? 0 : 2147483647,
+                          },
+                        });
+                      }),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.search),
+                      onPressed: search,
+                    ),
+                    if (manager(role) && gid != null)
+                      IconButton(
+                        icon: const Icon(Icons.history),
+                        tooltip: 'Log',
+                        onPressed: log,
+                      ),
+                    if (manager(role) && !channel)
+                      IconButton(
+                        icon: const Icon(Icons.person_search),
+                        onPressed: () => messages(),
+                      ),
+                    IconButton(
+                      icon: const Icon(Icons.more_horiz),
+                      onPressed: () => run(more),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+              Glass(
+                Column(
+                  children: [
+                    ListTile(
+                      title: Text('ID · $id'),
+                      subtitle: link.isEmpty ? null : SelectableText(link),
+                      trailing: IconButton(
+                        icon: const Icon(Icons.copy),
+                        onPressed: () =>
+                            Clipboard.setData(ClipboardData(text: '$id')),
+                      ),
+                    ),
+                    if (description.isNotEmpty)
+                      ListTile(
+                        title: Text(
+                          translated ?? description,
+                          maxLines: expanded ? null : 3,
+                          overflow: expanded ? null : TextOverflow.ellipsis,
+                        ),
+                        onTap: () => setState(() => expanded = !expanded),
+                        trailing: IconButton(
+                          icon: const Icon(Icons.translate),
+                          onPressed: () => run(() async {
+                            final text = translated != null
+                                ? null
+                                : (await api.call('translateText', {
+                                    'text': formatted(description),
+                                    'to_language_code': Localizations.localeOf(
+                                      c,
+                                    ).languageCode,
+                                    'tone': '',
+                                  }))['text'];
+                            if (mounted) setState(() => translated = text);
+                          }),
+                        ),
+                      ),
+                    ListTile(
+                      leading: const Icon(Icons.note_alt_outlined),
+                      title: Text(
+                        s.preferences.options[key] ??
+                            t('Lokale Notiz', 'Local note'),
+                      ),
+                      onTap: () async {
+                        final v = await ask(
+                          c,
+                          t('Notiz', 'Note'),
+                          s.preferences.options[key] ?? '',
+                        );
+                        if (v != null) s.preferences.set(key, v);
+                      },
+                    ),
+                  ],
+                ),
+                radius: 20,
+              ),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (int i = 0; i < labels.length; i++)
+                      ChoiceChip(
+                        label: Text(labels[i]),
+                        selected: tab == i,
+                        showCheckmark: false,
+                        onSelected: (_) {
+                          tab = i;
+                          admins = false;
+                          query = '';
+                          load();
+                        },
+                      ),
+                  ],
+                ),
+              ),
+              Row(
+                children: [
+                  Expanded(
+                    child: SearchBar(
+                      key: ValueKey('$tab-$admins'),
+                      hintText: admins ? 'Admins' : t('Suche', 'Search'),
+                      onSubmitted: (value) {
+                        query = value;
+                        load();
+                      },
+                    ),
+                  ),
+                  if (can('can_invite_users') && tab == 0)
+                    IconButton(
+                      icon: const Icon(Icons.person_add_alt),
+                      onPressed: () => run(add),
+                    ),
+                ],
+              ),
+              if (busy) const LinearProgressIndicator(),
+              if (error != null)
+                Text(error!)
+              else if (rows.isEmpty && !busy)
+                Text(t('Keine sichtbaren Einträge', 'No visible entries')),
+              for (final row in rows)
+                if (tab == 0)
+                  memberTile(row)
+                else
+                  ListTile(
+                    title: Text(summary(row)),
+                    subtitle: Text(day(c, row['date'])),
+                    leading: thumb(row),
+                    onTap: () => showContext(c, s, row),
+                  ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+  Widget? thumb(Json m) {
+    final d = m['content'];
+    if (d['has_spoiler'] == true || d['is_secret'] == true) return null;
+    final f =
+        d['photo']?['sizes']?.firstOrNull?['photo'] ??
+        d['video']?['thumbnail']?['file'] ??
+        d['animation']?['thumbnail']?['file'];
+    return f == null ? null : RemoteImage(s, f);
+  }
+
+  Widget memberTile(Json row) {
+    final who = row['member_id'] as Json;
+    final person = s.sender(who);
+    final status = row['status'];
+    final label = display(person);
+    return ListTile(
+      leading: Avatar(s, person, size: 40),
+      title: Text(label.isEmpty ? '…' : label),
+      subtitle: Text(
+        [
+          if (owner(status))
+            t('Inhaber', 'Owner')
+          else if (manager(status))
+            'Admin',
+          if ((row['tag'] ?? '').isNotEmpty) row['tag'],
+          if (presence(context, person).isNotEmpty) presence(context, person),
+        ].join(' · '),
+      ),
+      onTap: () => showUser(context, s, who),
+      trailing: manager(role) && who['user_id'] != null
+          ? IconButton(
+              icon: const Icon(Icons.more_horiz),
+              onPressed: () => run(() => member(row)),
+            )
+          : null,
+    );
+  }
+}

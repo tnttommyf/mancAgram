@@ -1,0 +1,600 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter/gestures.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:just_audio/just_audio.dart';
+import 'package:lottie/lottie.dart';
+import 'package:video_player/video_player.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import 'glass.dart';
+import 'session.dart';
+import 'appearance.dart';
+import 'telegram.dart';
+import 'profile.dart';
+import 'search.dart';
+import 'images.dart';
+
+String summary(Json? m) {
+  final d = m?['content'];
+  final text = d?['text']?['text'] ?? d?['caption']?['text'];
+  if (text is String && text.isNotEmpty) return text;
+  return switch (d?['@type']) {
+    'messagePhoto' => '📷',
+    'messageAnimation' => 'GIF',
+    'messageVoiceNote' => '🎙️',
+    'messageVideo' => '🎞️',
+    'messageSticker' => d['sticker']['emoji'] ?? 'Sticker',
+    'messageDocument' => d['document']['file_name'],
+    'messagePoll' => d['poll']['question']['text'],
+    'messageAnimatedEmoji' => d['emoji'],
+    'messageAudio' => d['audio']['title'],
+    null => '',
+    _ => '…',
+  };
+}
+
+Color senderColor(BuildContext c, int id) => HSLColor.fromAHSL(
+  1,
+  ((id.abs() * 137) % 360).toDouble(),
+  .67,
+  Theme.of(c).brightness == Brightness.dark ? 0.76 : .33,
+).toColor();
+void showUser(BuildContext c, Session s, Json who) {
+  final id = who['user_id'];
+  if (id != null) {
+    Navigator.push(c, MaterialPageRoute(builder: (_) => Profile(s, id)));
+  }
+}
+
+class RichMessage extends StatefulWidget {
+  final Json text;
+  const RichMessage(this.text, {super.key});
+  @override
+  State<RichMessage> createState() => _RichMessage();
+}
+
+class _RichMessage extends State<RichMessage> {
+  bool revealed = false;
+  final taps = <TapGestureRecognizer>[];
+  void clear() {
+    for (final t in taps) {
+      t.dispose();
+    }
+    taps.clear();
+  }
+
+  @override
+  void dispose() {
+    clear();
+    super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(RichMessage old) {
+    super.didUpdateWidget(old);
+    if (old.text != widget.text) revealed = false;
+  }
+
+  @override
+  Widget build(BuildContext c) {
+    clear();
+    final String text = widget.text['text'] ?? '';
+    final entities = (widget.text['entities'] as List? ?? []).cast<Json>();
+    if (entities.isEmpty) return Text(text);
+    final positions = {0, text.length};
+    for (final e in entities) {
+      final int a = e['offset'], b = a + (e['length'] as int);
+      if (a >= 0 && b <= text.length) {
+        positions.add(a);
+        positions.add(b);
+      }
+    }
+    final points = positions.toList()..sort();
+    final spans = <InlineSpan>[];
+    for (int i = 1; i < points.length; i++) {
+      final a = points[i - 1], b = points[i];
+      final value = text.substring(a, b);
+      TextStyle style = const TextStyle();
+      String? link;
+      bool hidden = false;
+      final lines = <TextDecoration>[];
+      for (final e in entities) {
+        final int start = e['offset'];
+        if (start > a || start + e['length'] < b) continue;
+        final t = e['type'];
+        switch (t['@type']) {
+          case 'textEntityTypeBold':
+            style = style.copyWith(fontWeight: FontWeight.bold);
+          case 'textEntityTypeItalic':
+            style = style.copyWith(fontStyle: FontStyle.italic);
+          case 'textEntityTypeUnderline':
+            lines.add(TextDecoration.underline);
+          case 'textEntityTypeStrikethrough':
+            lines.add(TextDecoration.lineThrough);
+          case 'textEntityTypeCode':
+          case 'textEntityTypePre':
+          case 'textEntityTypePreCode':
+            style = style.copyWith(
+              fontFamily: 'monospace',
+              backgroundColor: Colors.black12,
+            );
+          case 'textEntityTypeBlockQuote':
+          case 'textEntityTypeExpandableBlockQuote':
+            style = style.copyWith(
+              backgroundColor: Colors.blue.withValues(alpha: .12),
+              fontStyle: FontStyle.italic,
+            );
+          case 'textEntityTypeSpoiler':
+            hidden = !revealed;
+          case 'textEntityTypeTextUrl':
+            link = t['url'];
+          case 'textEntityTypeUrl':
+            link = text.substring(start, start + (e['length'] as int));
+          case 'textEntityTypeMention':
+            link =
+                'https://t.me/${text.substring(start + 1, start + (e['length'] as int))}';
+        }
+      }
+      TapGestureRecognizer? tap;
+      if (hidden || link != null) {
+        tap = TapGestureRecognizer()
+          ..onTap = () async {
+            if (hidden) {
+              setState(() => revealed = true);
+              return;
+            }
+            final uri = Uri.tryParse(
+              link!.contains('://') ? link : 'https://$link',
+            );
+            if (uri == null ||
+                !['https', 'http'].contains(uri.scheme) ||
+                uri.host.isEmpty) {
+              return;
+            }
+            final ok = await showDialog<bool>(
+              context: c,
+              builder: (ctx) => AlertDialog(
+                title: Text(uri.host),
+                content: Text(uri.toString()),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(ctx, false),
+                    child: Text(tr(ctx, 'Abbrechen', 'Cancel')),
+                  ),
+                  TextButton(
+                    onPressed: () => Navigator.pop(ctx, true),
+                    child: Text(tr(ctx, 'Öffnen', 'Open')),
+                  ),
+                ],
+              ),
+            );
+            if (ok == true) {
+              await launchUrl(uri, mode: LaunchMode.externalApplication);
+            }
+          };
+        taps.add(tap);
+        if (!hidden) {
+          style = style.copyWith(color: Theme.of(c).colorScheme.primary);
+          lines.add(TextDecoration.underline);
+        }
+      }
+      spans.add(
+        TextSpan(
+          text: hidden ? '▰▰▰' : value,
+          style: style.copyWith(decoration: TextDecoration.combine(lines)),
+          recognizer: tap,
+        ),
+      );
+    }
+    return Text.rich(TextSpan(children: spans));
+  }
+}
+
+class Playback extends StatefulWidget {
+  final Session session;
+  final Json file;
+  final String kind;
+  final bool preview;
+  const Playback(
+    this.session,
+    this.file,
+    this.kind, {
+    super.key,
+    this.preview = false,
+  });
+  @override
+  State<Playback> createState() => _Playback();
+}
+
+class _Playback extends State<Playback> {
+  VideoPlayerController? video;
+  AudioPlayer? audio;
+  Uint8List? tgs;
+  bool failed = false, loading = false;
+  @override
+  void initState() {
+    super.initState();
+    if (widget.kind != 'video' && widget.kind != 'audio') load();
+  }
+
+  Future<void> load() async {
+    if (loading) return;
+    loading = true;
+    try {
+      final file = File(await widget.session.download(widget.file));
+      if (!mounted) return;
+      switch (widget.kind) {
+        case 'tgs':
+          final bytes = await file.readAsBytes();
+          tgs = Uint8List.fromList(gzip.decode(bytes));
+        case 'audio':
+          final player = audio = AudioPlayer();
+          await player.setFilePath(file.path);
+          if (mounted) player.play();
+        default:
+          final v = video = VideoPlayerController.file(file);
+          await v.initialize();
+          if (!mounted) return;
+          if (widget.kind != 'video') {
+            await v.setVolume(0);
+            await v.setLooping(true);
+          }
+          await v.play();
+      }
+    } catch (_) {
+      failed = true;
+    } finally {
+      loading = false;
+      if (mounted) setState(() {});
+    }
+  }
+
+  @override
+  void dispose() {
+    video?.dispose();
+    audio?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext c) {
+    if (failed) return const Icon(Icons.broken_image_outlined);
+    if (loading) {
+      return const SizedBox.square(
+        dimension: 22,
+        child: CircularProgressIndicator(strokeWidth: 2),
+      );
+    }
+    if (tgs != null) return Lottie.memory(tgs!, fit: BoxFit.contain);
+    final a = audio;
+    if (a != null) {
+      return StreamBuilder<PlayerState>(
+        stream: a.playerStateStream,
+        builder: (_, state) => IconButton(
+          icon: Icon(
+            a.playing && a.processingState != ProcessingState.completed
+                ? Icons.pause_circle
+                : Icons.play_circle,
+          ),
+          onPressed: () async {
+            if (a.processingState == ProcessingState.completed) {
+              await a.seek(Duration.zero);
+              a.play();
+            } else if (a.playing) {
+              await a.pause();
+            } else {
+              a.play();
+            }
+          },
+        ),
+      );
+    }
+    final v = video;
+    if (v == null) {
+      return IconButton(
+        icon: const Icon(Icons.play_circle_fill, size: 38),
+        onPressed: () {
+          load();
+          setState(() {});
+        },
+      );
+    }
+    final frame = AspectRatio(
+      aspectRatio: v.value.aspectRatio,
+      child: VideoPlayer(v),
+    );
+    if (widget.kind != 'video') return Center(child: frame);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        GestureDetector(
+          onTap: () => v.value.isPlaying ? v.pause() : v.play(),
+          child: frame,
+        ),
+        VideoProgressIndicator(v, allowScrubbing: true),
+      ],
+    );
+  }
+}
+
+class StickerTile extends StatelessWidget {
+  final Session session;
+  final Json sticker;
+  final double size;
+  const StickerTile(this.session, this.sticker, {super.key, this.size = 120});
+  @override
+  Widget build(BuildContext c) {
+    final f = sticker['sticker'] as Json;
+    final format = sticker['format']['@type'];
+    return SizedBox.square(
+      dimension: size,
+      child: format == 'stickerFormatWebp'
+          ? RemoteImage(session, f, size: size, fit: BoxFit.contain)
+          : Playback(
+              session,
+              f,
+              format == 'stickerFormatTgs' ? 'tgs' : 'webm',
+              key: ValueKey(f['id']),
+            ),
+    );
+  }
+}
+
+class MediaPart extends StatelessWidget {
+  final Session session;
+  final Json data;
+  const MediaPart(this.session, this.data, {super.key});
+  @override
+  Widget build(BuildContext c) {
+    if (data['is_secret'] == true) return const Icon(Icons.timer);
+    if (data['@type'] == 'messagePhoto') {
+      return ChatPhotoView(data, session.api);
+    }
+    if (data['has_spoiler'] == true) {
+      return ExpansionTile(
+        title: const Text('Spoiler'),
+        children: [
+          MediaPart(session, {...data, 'has_spoiler': false}),
+        ],
+      );
+    }
+    switch (data['@type']) {
+      case 'messageSticker':
+        return StickerTile(session, data['sticker']);
+      case 'messageVoiceNote':
+        return Playback(session, data['voice_note']['voice'], 'audio');
+      case 'messageAudio':
+        return Playback(session, data['audio']['audio'], 'audio');
+      case 'messageVideo':
+        return Playback(session, data['video']['video'], 'video');
+      case 'messageAnimation':
+        final a = data['animation'];
+        return a['mime_type'] == 'image/gif'
+            ? RemoteImage(
+                session,
+                a['animation'],
+                size: 175,
+                fit: BoxFit.contain,
+              )
+            : SizedBox(
+                height: 170,
+                child: Playback(session, a['animation'], 'gif'),
+              );
+      default:
+        return const SizedBox.shrink();
+    }
+  }
+}
+
+class Quote extends StatefulWidget {
+  final Session s;
+  final Json message;
+  const Quote(this.s, this.message, {super.key});
+  @override
+  State<Quote> createState() => _Quote();
+}
+
+class _Quote extends State<Quote> {
+  late final r = widget.message['reply_to'];
+  late final int chat = (r['chat_id'] ?? 0) == 0
+      ? widget.message['chat_id']
+      : r['chat_id'];
+  late final original = widget.s.api.call('getMessage', {
+    'chat_id': chat,
+    'message_id': r['message_id'],
+  });
+  @override
+  Widget build(BuildContext c) => FutureBuilder<Json>(
+    future: original,
+    builder: (c, s) {
+      final m = s.data;
+      final u = m == null ? null : widget.s.sender(m['sender_id']);
+      final title = display(u);
+      final color = Theme.of(c).colorScheme.primary;
+      final photo = m?['content']?['photo']?['sizes']?.firstOrNull?['photo'];
+      return InkWell(
+        onTap: m == null ? null : () => showContext(c, widget.s, m),
+        child: Container(
+          margin: const EdgeInsets.only(bottom: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+          decoration: BoxDecoration(
+            border: Border(left: BorderSide(color: color, width: 3)),
+            color: color.withValues(alpha: .09),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (photo != null &&
+                  m?['content']['has_spoiler'] != true &&
+                  m?['content']['is_secret'] != true)
+                RemoteImage(widget.s, photo, size: 32),
+              Flexible(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title.isEmpty ? tr(c, 'Antwort', 'Reply') : title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: color,
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    Text(
+                      r['quote']?['text']?['text'] ??
+                          (m == null ? '…' : summary(m)),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
+class MessageRow extends StatelessWidget {
+  final Session session;
+  final Json message;
+  final Widget content;
+  final Widget? reactions;
+  final bool selected, showSender, log;
+  const MessageRow(
+    this.session,
+    this.message,
+    this.content, {
+    super.key,
+    this.reactions,
+    this.selected = false,
+    this.showSender = true,
+    this.log = false,
+  });
+  @override
+  Widget build(BuildContext c) {
+    final m = message;
+    final own = m['is_outgoing'] == true && !log;
+    final who = m['sender_id'] as Json?;
+    final sender = who == null ? null : session.sender(who);
+    final label = display(sender);
+    final show = !own && showSender && who != null;
+    final sent = m['sending_state']?['@type'];
+    final read =
+        (session.chats[m['chat_id']]?['last_read_outbox_message_id'] ?? 0) >=
+        m['id'];
+    final admin = session.administrators[m['chat_id']]?[who?['user_id']];
+    final tag =
+        [
+              if (admin != null) ...[
+                admin['is_owner'] == true ? tr(c, 'Inhaber', 'Owner') : 'Admin',
+                admin['custom_title'],
+              ],
+              m['sender_tag'],
+              m['author_signature'],
+            ]
+            .whereType<String>()
+            .where((s) => s.isNotEmpty && s != label)
+            .toSet()
+            .join(' · ');
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        mainAxisAlignment: own
+            ? MainAxisAlignment.end
+            : MainAxisAlignment.start,
+        children: [
+          if (show)
+            Padding(
+              padding: const EdgeInsets.only(right: 5),
+              child: GestureDetector(
+                onTap: () => showUser(c, session, who),
+                child: Avatar(session, sender, size: 30),
+              ),
+            ),
+          Flexible(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: MediaQuery.sizeOf(c).width * .76,
+              ),
+              child: Bubble(
+                session.preferences,
+                own,
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (show)
+                      GestureDetector(
+                        onTap: () => showUser(c, session, who),
+                        child: Text(
+                          [
+                            if (label.isNotEmpty) label else '…',
+                            if (sender?['type']?['@type'] == 'userTypeBot')
+                              'Bot',
+                            if (tag != '' && tag != label) tag,
+                          ].join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: senderColor(
+                              c,
+                              who['user_id'] ?? who['chat_id'] ?? 0,
+                            ),
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    if (m['reply_to']?['@type'] == 'messageReplyToMessage')
+                      Quote(
+                        session,
+                        m,
+                        key: ValueKey(m['reply_to']['message_id']),
+                      ),
+                    MediaPart(
+                      session,
+                      m['content'],
+                      key: ValueKey(m['content']),
+                    ),
+                    content,
+                    ?reactions,
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          clock(c, m['date']),
+                          style: const TextStyle(fontSize: 10),
+                        ),
+                        if (own)
+                          Icon(
+                            sent == null
+                                ? (read ? Icons.done_all : Icons.done)
+                                : sent == 'messageSendingStateFailed'
+                                ? Icons.error_outline
+                                : Icons.schedule,
+                            size: 14,
+                            color: DefaultTextStyle.of(c).style.color,
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+                selected: selected,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

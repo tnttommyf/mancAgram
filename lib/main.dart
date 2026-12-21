@@ -1,3 +1,9 @@
+import 'glass.dart';
+import 'boxing.dart';
+import 'group.dart';
+import 'composer.dart';
+import 'timeline.dart';
+
 import 'dart:async';
 
 import 'package:flutter/services.dart';
@@ -5,7 +11,6 @@ import 'package:flutter/services.dart';
 import 'actions.dart';
 import 'profile.dart';
 import 'privacy.dart';
-import 'images.dart';
 import 'lock.dart';
 import 'login.dart';
 import 'search.dart';
@@ -49,11 +54,7 @@ Future<void> main() async {
   );
 }
 
-String body(Json? m) =>
-    m?['content']?['text']?['text'] ??
-    m?['content']?['caption']?['text'] ??
-    m?['content']?['@type'] ??
-    '';
+String body(Json? m) => summary(m);
 String name(Json user) => [
   user['first_name'],
   user['last_name'],
@@ -176,6 +177,7 @@ class _Home extends State<Home> {
   Preferences get prefs => session.preferences;
   int page = 1;
   String query = '', settingsQuery = '';
+  bool boxing = false;
   Folder? selected;
   Folder get folder => selected ?? prefs.folders.first;
   void appearance() => Navigator.push(
@@ -199,7 +201,10 @@ class _Home extends State<Home> {
     );
     if (!mounted || label == null || label.isEmpty) return;
     if (existing == null) {
-      setState(() => selected = prefs.add(label));
+      setState(() {
+        boxing = false;
+        selected = prefs.add(label);
+      });
     } else {
       existing.title = label;
       prefs.changed();
@@ -267,8 +272,11 @@ class _Home extends State<Home> {
     context: context,
     showDragHandle: true,
     builder: (c) => ListenableBuilder(
-      listenable: prefs,
+      listenable: session,
       builder: (c, _) {
+        final unread =
+            (chat["unread_count"] ?? 0) > 0 ||
+            chat["is_marked_as_unread"] == true;
         final int id = chat['id'];
         final pins = folder.pins;
         final i = pins.indexOf(id);
@@ -332,16 +340,19 @@ class _Home extends State<Home> {
                 },
               ),
               ListTile(
-                leading: const Icon(Icons.mark_chat_unread),
-                title: Text(tr(c, 'Als ungelesen markieren', 'Mark unread')),
+                leading: Icon(
+                  unread
+                      ? Icons.mark_chat_read_outlined
+                      : Icons.mark_chat_unread_outlined,
+                ),
+                title: Text(
+                  unread
+                      ? tr(c, 'Als gelesen markieren', 'Mark as read')
+                      : tr(c, 'Als ungelesen markieren', 'Mark as unread'),
+                ),
                 onTap: () {
                   Navigator.pop(c);
-                  session.guard(() async {
-                    await session.api.call('toggleChatIsMarkedAsUnread', {
-                      'chat_id': id,
-                      'is_marked_as_unread': true,
-                    });
-                  });
+                  session.guard(() => session.mark(chat, unread));
                 },
               ),
               for (final f
@@ -469,6 +480,15 @@ class _Home extends State<Home> {
           }
         },
       ),
+      (
+        'Boxing',
+        'Boxing',
+        Icons.sports_mma_outlined,
+        () => Navigator.push(
+          c,
+          MaterialPageRoute(builder: (_) => BoxSettings(session)),
+        ),
+      ),
       ('Konten', 'Accounts', Icons.manage_accounts, () => accountMenu(c)),
       ('Gespeichertes', 'Saved Messages', Icons.bookmark, saved),
       (
@@ -520,13 +540,24 @@ class _Home extends State<Home> {
         ),
         Expanded(
           child: ListView(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
             children: [
               for (final e in entries)
                 if ('${e.$1} ${e.$2}'.toLowerCase().contains(settingsQuery))
-                  ListTile(
-                    leading: Icon(e.$3),
-                    title: Text(tr(c, e.$1, e.$2)),
-                    onTap: e.$4,
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Glass(
+                      ListTile(
+                        leading: Icon(
+                          e.$3,
+                          color: Theme.of(c).colorScheme.primary,
+                        ),
+                        title: Text(tr(c, e.$1, e.$2)),
+                        onTap: e.$4,
+                      ),
+                      radius: 17,
+                      blur: 4,
+                    ),
                   ),
             ],
           ),
@@ -577,7 +608,7 @@ class _Home extends State<Home> {
     Widget chip(Folder f) {
       final count = lists[f]!.fold<int>(
         0,
-        (n, m) => n + (m['unread_count'] as int),
+        (n, m) => n + (m['unread_count'] as int? ?? 0),
       );
       final title = switch (f.key) {
         'all' => tr(c, 'Alle', 'All'),
@@ -586,14 +617,23 @@ class _Home extends State<Home> {
         _ => f.title,
       };
       return GestureDetector(
-        onLongPress: f.key.startsWith('custom-') ? () => manage(f) : null,
+        onDoubleTap: f.key.startsWith('custom-') ? () => manage(f) : null,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4),
           child: ChoiceChip(
             label: Text(count == 0 ? title : '$title · $count'),
-            selected: f == folder,
+            selected: !boxing && f == folder,
             showCheckmark: false,
-            onSelected: (_) => setState(() => selected = f),
+            onSelected: (_) {
+              if (f == folder && !boxing && f.key.startsWith("custom-")) {
+                manage(f);
+                return;
+              }
+              setState(() {
+                boxing = false;
+                selected = f;
+              });
+            },
           ),
         ),
       );
@@ -652,68 +692,91 @@ class _Home extends State<Home> {
             onChanged: (v) => setState(() => query = v),
           ),
         ),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.all(6),
-          child: Row(
+        SizedBox(
+          height: 52,
+          child: ReorderableListView(
+            scrollDirection: Axis.horizontal,
+            buildDefaultDragHandles: false,
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            header: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                chip(prefs.folders.first),
+                chip(prefs.folders[1]),
+                ActionChip(
+                  label: Text(tr(c, 'Gespeichert', 'Saved')),
+                  onPressed: saved,
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: ChoiceChip(
+                    label: const Text("Boxing"),
+                    selected: boxing,
+                    showCheckmark: false,
+                    onSelected: (_) => setState(() => boxing = true),
+                  ),
+                ),
+              ],
+            ),
+            footer: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ActionChip(
+                  label: Text(tr(c, '+ Neu', '+ New')),
+                  onPressed: () => editFolder(),
+                ),
+                chip(prefs.folders.last),
+              ],
+            ),
+            onReorderItem: (a, b) => prefs.moveCustom(a + 2, b + 2),
+            proxyDecorator: (child, i, animation) => ScaleTransition(
+              scale: animation.drive(Tween(begin: 1.0, end: 1.08)),
+              child: Material(type: MaterialType.transparency, child: child),
+            ),
             children: [
-              chip(prefs.folders[0]),
-              chip(prefs.folders[1]),
-              ActionChip(
-                label: Text(tr(c, 'Gespeichert', 'Saved')),
-                onPressed: saved,
-              ),
-              for (final f
-                  in prefs.folders.skip(2).take(prefs.folders.length - 3))
-                chip(f),
-              ActionChip(
-                label: Text(tr(c, '+ Neu', '+ New')),
-                onPressed: () => editFolder(),
-              ),
-              chip(prefs.folders.last),
+              for (int i = 2; i < prefs.folders.length - 1; i++)
+                ReorderableDelayedDragStartListener(
+                  key: ValueKey(prefs.folders[i].key),
+                  index: i - 2,
+                  child: Center(child: chip(prefs.folders[i])),
+                ),
             ],
           ),
         ),
         Expanded(
-          child: Material(
-            color: bg,
-            child: ListView.builder(
-              itemCount: chats.length,
-              itemBuilder: (context, i) {
-                final chat = chats[i];
-                final pinned = folder.pins.contains(chat['id']);
-                return ListTile(
-                  textColor: fg,
-                  leading: CircleAvatar(
-                    child: pinned
-                        ? const Icon(Icons.push_pin)
-                        : Text(
-                            (chat['title'] as String).characters
-                                .take(1)
-                                .toString(),
-                          ),
+          child: boxing
+              ? BoxFeed(session)
+              : Material(
+                  color: bg,
+                  child: ListView.builder(
+                    itemCount: chats.length,
+                    itemBuilder: (context, i) {
+                      final chat = chats[i];
+                      final pinned = folder.pins.contains(chat['id']);
+                      return ListTile(
+                        textColor: fg,
+                        leading: Avatar(session, chat, pin: pinned),
+                        title: Text(
+                          chat['title'],
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        subtitle: Text(
+                          body(chat['last_message']),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        trailing: chat['unread_count'] > 0
+                            ? Badge(label: Text('${chat['unread_count']}'))
+                            : chat['is_marked_as_unread'] == true
+                            ? const Badge()
+                            : null,
+                        onTap: () => open(chat),
+                        onLongPress: () => options(chat),
+                      );
+                    },
                   ),
-                  title: Text(
-                    chat['title'],
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  subtitle: Text(
-                    body(chat['last_message']),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  trailing: chat['unread_count'] > 0
-                      ? Badge(label: Text('${chat['unread_count']}'))
-                      : chat['is_marked_as_unread'] == true
-                      ? const Badge()
-                      : null,
-                  onTap: () => open(chat),
-                  onLongPress: () => options(chat),
-                );
-              },
-            ),
-          ),
+                ),
         ),
       ],
     );
@@ -744,28 +807,37 @@ class _Home extends State<Home> {
               ),
         bottomNavigationBar: !ready
             ? null
-            : NavigationBar(
-                selectedIndex: page,
-                onDestinationSelected: (i) => setState(() {
-                  page = i;
-                  query = '';
-                  settingsQuery = '';
-                  if (i == 0) contacts = fetchContacts();
-                }),
-                destinations: [
-                  NavigationDestination(
-                    icon: const Icon(Icons.people_outline),
-                    label: tr(c, 'Kontakte', 'Contacts'),
+            : SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 2, 12, 5),
+                  child: Glass(
+                    NavigationBar(
+                      selectedIndex: page,
+                      onDestinationSelected: (i) => setState(() {
+                        page = i;
+                        query = '';
+                        settingsQuery = '';
+                        if (i == 0) contacts = fetchContacts();
+                      }),
+                      destinations: [
+                        NavigationDestination(
+                          icon: const Icon(Icons.people_outline),
+                          label: tr(c, 'Kontakte', 'Contacts'),
+                        ),
+                        const NavigationDestination(
+                          icon: Icon(Icons.forum_outlined),
+                          label: 'Chats',
+                        ),
+                        NavigationDestination(
+                          icon: const Icon(Icons.settings_outlined),
+                          label: tr(c, 'Einstellungen', 'Settings'),
+                        ),
+                      ],
+                    ),
+                    radius: 30,
                   ),
-                  const NavigationDestination(
-                    icon: Icon(Icons.forum_outlined),
-                    label: 'Chats',
-                  ),
-                  NavigationDestination(
-                    icon: const Icon(Icons.settings_outlined),
-                    label: tr(c, 'Einstellungen', 'Settings'),
-                  ),
-                ],
+                ),
               ),
         body: SafeArea(
           child: Column(
@@ -800,6 +872,7 @@ class _Home extends State<Home> {
                             itemBuilder: (_, i) {
                               final u = snap.data![i];
                               return ListTile(
+                                leading: Avatar(session, u),
                                 title: Text(name(u)),
                                 onTap: () => private(u['id']),
                               );
@@ -865,17 +938,334 @@ class _Room extends State<Room> {
       );
     }
     if (m['content']['@type'] == 'messageVoiceNote') return speech(m);
-    final prefs = widget.session.preferences;
-    final own = m['is_outgoing'] == true;
-    final colors = Theme.of(c).colorScheme;
-    final bg =
-        prefs.color(own ? 'sent' : 'received') ??
-        (own ? colors.primaryContainer : colors.surfaceContainerHigh);
-    return Text(
-      translations[m['id']] ?? body(m),
-      style: TextStyle(
-        color: readable(bg, prefs.color('font')),
-        fontSize: (prefs.options['size'] ?? 16).toDouble(),
+    if (translations[m['id']] != null) return Text(translations[m['id']]!);
+    final text = data['text'] ?? data['caption'];
+    if (text is Json && (text['text'] ?? '').isNotEmpty) {
+      return RichMessage(text);
+    }
+    if ([
+      'messagePhoto',
+      'messageSticker',
+      'messageAnimation',
+      'messageVideo',
+    ].contains(data['@type'])) {
+      return const SizedBox.shrink();
+    }
+    return Text(summary(m));
+  }
+
+  Json? pinned;
+  String? target;
+  int epoch = 0;
+  bool translating = false;
+  int? members;
+  Future<void> meta() async {
+    try {
+      final p = await api.call('getChatPinnedMessage', {'chat_id': id});
+      if (mounted) setState(() => pinned = p);
+    } catch (_) {
+      if (mounted) setState(() => pinned = null);
+    }
+    final type = widget.chat['type'];
+    if (type['supergroup_id'] == null && type['basic_group_id'] == null) return;
+    try {
+      final info = await api.call(
+        type['supergroup_id'] == null ? 'getBasicGroup' : 'getSupergroup',
+        {
+          if (type['supergroup_id'] != null)
+            'supergroup_id': type['supergroup_id']
+          else
+            'basic_group_id': type['basic_group_id'],
+        },
+      );
+      if (mounted) setState(() => members = info['member_count']);
+      final admins = await api.call('getChatAdministrators', {'chat_id': id});
+      if (mounted) {
+        setState(
+          () => widget.session.administrators[id] = {
+            for (final a in admins['administrators']) a['user_id']: a,
+          },
+        );
+      }
+    } catch (_) {}
+  }
+
+  void changeLanguage(String? code) {
+    setState(() {
+      target = code;
+      attempted.clear();
+      epoch++;
+      translations.clear();
+    });
+    translate();
+  }
+
+  final attempted = <int>{};
+  Future<void> translate() async {
+    if (translating || target == null) return;
+    translating = true;
+    final token = epoch;
+    try {
+      while (mounted && token == epoch) {
+        final ids =
+            messages.keys
+                .where(
+                  (mid) =>
+                      !attempted.contains(mid) &&
+                      !translations.containsKey(mid) &&
+                      (messages[mid]?['content']['text'] != null ||
+                          messages[mid]?['content']['caption'] != null),
+                )
+                .toList()
+              ..sort((a, b) => b.compareTo(a));
+        if (ids.isEmpty) break;
+        final mid = ids.first;
+        attempted.add(mid);
+        final data = await api.call('translateMessageText', {
+          'chat_id': id,
+          'message_id': mid,
+          'to_language_code': target,
+          'tone': '',
+        });
+        if (mounted && token == epoch && messages.containsKey(mid)) {
+          setState(() => translations[mid] = data['text']);
+        }
+      }
+    } catch (e) {
+      if (mounted && token == epoch) {
+        setState(() {
+          error = e.toString();
+          target = null;
+          translations.clear();
+        });
+      }
+    } finally {
+      translating = false;
+      if (token != epoch) {
+        attempted.clear();
+        translate();
+      }
+    }
+  }
+
+  void openProfile() {
+    final uid = widget.chat['type']['user_id'];
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => uid != null
+            ? Profile(widget.session, uid)
+            : GroupProfile(
+                widget.session,
+                widget.chat,
+                () => changeLanguage(target == null ? 'en' : null),
+              ),
+      ),
+    );
+  }
+
+  Future<void> search([String? filter]) async {
+    final hit = await Navigator.push<Json>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => Search(widget.session, chat: id, startFilter: filter),
+      ),
+    );
+    if (hit != null && mounted) await showContext(context, widget.session, hit);
+  }
+
+  Widget header(BuildContext c) {
+    final s = widget.session;
+    final chat = s.chats[id] ?? widget.chat;
+    final uid = chat['type']['user_id'];
+    final online = s.online[id];
+    final muted = (chat['notification_settings']?['mute_for'] ?? 0) > 0;
+    final sub = [
+      if (uid != null) presence(c, s.sender(user(uid))),
+      if ((members ?? 0) > 0) '$members ${tr(c, "Mitglieder", "members")}',
+      if ((online ?? 0) > 0) '$online online',
+    ].join(' · ');
+    final unread = s.chats.values
+        .where((v) => v['id'] != id && (v['unread_count'] ?? 0) > 0)
+        .length;
+    final photo = pinned?['content']?['photo']?['sizes']?.firstOrNull?['photo'];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(7, 4, 7, 3),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Glass(
+                IconButton(
+                  icon: Badge.count(
+                    count: unread,
+                    isLabelVisible: unread > 0,
+                    child: const Icon(Icons.arrow_back_ios_new, size: 19),
+                  ),
+                  onPressed: () => Navigator.maybePop(c),
+                ),
+              ),
+              const SizedBox(width: 5),
+              Expanded(
+                child: GestureDetector(
+                  onTap: openProfile,
+                  child: Glass(
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 8,
+                        horizontal: 7,
+                      ),
+                      child: Column(
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  chat['title'],
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 15,
+                                  ),
+                                ),
+                              ),
+                              if (muted)
+                                const Icon(Icons.volume_off_outlined, size: 15),
+                            ],
+                          ),
+                          if (sub.isNotEmpty)
+                            Text(
+                              sub,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 11),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 5),
+              GestureDetector(
+                onTap: openProfile,
+                child: Avatar(s, chat, size: 44),
+              ),
+            ],
+          ),
+          if (pinned != null)
+            Glass(
+              Row(
+                children: [
+                  if (photo != null &&
+                      pinned!['content']['has_spoiler'] != true &&
+                      pinned!['content']['is_secret'] != true)
+                    RemoteImage(s, photo, size: 32),
+                  Expanded(
+                    child: TextButton.icon(
+                      onPressed: () => showContext(c, s, pinned!),
+                      icon: const Icon(Icons.push_pin, size: 15),
+                      label: Text(
+                        '${tr(c, "Angeheftet", "Pinned")} · ${summary(pinned)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.list),
+                    onPressed: () => search('Pinned'),
+                  ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 3),
+          Glass(
+            SizedBox(
+              height: 38,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextButton(
+                      onPressed: () => changeLanguage(
+                        target == null
+                            ? (Localizations.localeOf(c).languageCode == 'de'
+                                  ? 'de'
+                                  : 'en')
+                            : null,
+                      ),
+                      child: Text(
+                        target == null
+                            ? tr(c, 'Übersetzen', 'Translate to English')
+                            : tr(c, 'Original', 'Show Original'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                  PopupMenuButton<String>(
+                    icon: const Icon(Icons.translate, size: 17),
+                    itemBuilder: (_) => [
+                      for (final code in [
+                        'de',
+                        'en',
+                        'fr',
+                        'it',
+                        'es',
+                        'tr',
+                        'ar',
+                      ])
+                        PopupMenuItem(
+                          value: code,
+                          child: Text(code.toUpperCase()),
+                        ),
+                    ],
+                    onSelected: changeLanguage,
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.search),
+                    onPressed: () => search(),
+                  ),
+                  if (admin && chat['type']['supergroup_id'] != null)
+                    IconButton(
+                      tooltip: 'Log',
+                      icon: const Icon(Icons.history),
+                      onPressed: () => Navigator.push(
+                        c,
+                        MaterialPageRoute(builder: (_) => EventLog(s, id)),
+                      ),
+                    ),
+                  if (admin && chat['type']['is_channel'] != true)
+                    IconButton(
+                      tooltip: tr(
+                        c,
+                        'Benutzernachrichten',
+                        'View User Messages',
+                      ),
+                      icon: const Icon(Icons.person_search),
+                      onPressed: () => Navigator.push(
+                        c,
+                        MaterialPageRoute(
+                          builder: (_) => MemberSearch(api, id),
+                        ),
+                      ),
+                    ),
+                  if (uid != null)
+                    IconButton(
+                      onPressed: busy ? null : changeProtection,
+                      icon: Icon(
+                        chat['has_protected_content'] == true
+                            ? Icons.lock
+                            : Icons.lock_open,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1211,6 +1601,7 @@ class _Room extends State<Room> {
   void initState() {
     super.initState();
     checkAdmin();
+    meta();
     input.text =
         widget.chat['draft_message']?['content']?['text']?['text'] ?? '';
     input.addListener(() {
@@ -1236,16 +1627,20 @@ class _Room extends State<Room> {
             messages.remove(mid);
             removed.add(mid);
           }
+        case 'updateMessageIsPinned':
+          meta();
         case 'updateMessageInteractionInfo':
           messages[u['message_id']]?['interaction_info'] =
               u['interaction_info'];
         case 'updateMessageContent':
           translations.remove(u['message_id']);
+          attempted.remove(u['message_id']);
           messages[u['message_id']]?['content'] = u['new_content'];
         default:
           return;
       }
       setState(() {});
+      translate();
     });
     load();
   }
@@ -1262,10 +1657,18 @@ class _Room extends State<Room> {
       'limit': 50,
     });
     if (!mounted) return;
+    if (cursor == 0 &&
+        ModalRoute.of(context)?.isCurrent == true &&
+        widget.session.ready &&
+        ((widget.chat['unread_count'] ?? 0) > 0 ||
+            widget.chat['is_marked_as_unread'] == true)) {
+      widget.session.guard(() => widget.session.mark(widget.chat, true));
+    }
     done = page['messages'].isEmpty;
     for (final m in page['messages']) {
       if (!removed.contains(m['id'])) messages.putIfAbsent(m['id'], () => m);
     }
+    translate();
   });
   @override
   void dispose() {
@@ -1324,77 +1727,15 @@ class _Room extends State<Room> {
                 ),
               ],
             )
-          : AppBar(
-              title: InkWell(
-                onTap: widget.chat['type']['@type'] == 'chatTypePrivate'
-                    ? () => Navigator.push(
-                        c,
-                        MaterialPageRoute(
-                          builder: (_) => Profile(
-                            widget.session,
-                            widget.chat['type']['user_id'],
-                          ),
-                        ),
-                      )
-                    : null,
-                child: Text(widget.chat['title']),
-              ),
-              actions: [
-                IconButton(
-                  icon: const Icon(Icons.search),
-                  onPressed: () async {
-                    final hit = await Navigator.push<Json>(
-                      c,
-                      MaterialPageRoute(
-                        builder: (_) => Search(widget.session, chat: id),
-                      ),
-                    );
-                    if (hit != null && c.mounted) {
-                      await showContext(c, widget.session, hit);
-                    }
-                  },
-                ),
-                if (admin &&
-                    widget.chat['type']['@type'] == 'chatTypeSupergroup')
-                  IconButton(
-                    tooltip: 'Log',
-                    icon: const Icon(Icons.history),
-                    onPressed: () => Navigator.push(
-                      c,
-                      MaterialPageRoute(builder: (_) => EventLog(api, id)),
-                    ),
-                  ),
-                if (admin && widget.chat['type']['is_channel'] != true)
-                  IconButton(
-                    tooltip: tr(c, 'Benutzernachrichten', 'View User Messages'),
-                    icon: const Icon(Icons.person_search),
-                    onPressed: () => Navigator.push(
-                      c,
-                      MaterialPageRoute(builder: (_) => MemberSearch(api, id)),
-                    ),
-                  ),
-                if (widget.chat['type']['@type'] == 'chatTypePrivate')
-                  ListenableBuilder(
-                    listenable: widget.session,
-                    builder: (c, _) => IconButton(
-                      tooltip: tr(
-                        c,
-                        'Telegram-Inhaltsschutz',
-                        'Telegram content protection',
-                      ),
-                      onPressed: busy ? null : changeProtection,
-                      icon: Icon(
-                        widget.chat['has_protected_content'] == true
-                            ? Icons.lock
-                            : Icons.lock_open,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
+          : null,
       body: SafeArea(
         child: Column(
           children: [
+            if (picked.isEmpty)
+              ListenableBuilder(
+                listenable: widget.session,
+                builder: (c, _) => header(c),
+              ),
             Expanded(
               child: DecoratedBox(
                 decoration: BoxDecoration(
@@ -1418,93 +1759,98 @@ class _Room extends State<Room> {
                             );
                     }
                     final m = messages[keys[i]]!;
-                    final own = m['is_outgoing'] == true;
-                    final colors = Theme.of(c).colorScheme;
-                    return Align(
-                      alignment: own
-                          ? Alignment.centerRight
-                          : Alignment.centerLeft,
-                      child: GestureDetector(
-                        onLongPress: () => run(() => menu(m)),
-                        onDoubleTap: picked.isEmpty
-                            ? () => run(
-                                () =>
-                                    react(m, prefs.options['reaction'] ?? '👍'),
-                              )
-                            : null,
-                        onHorizontalDragEnd: (d) {
-                          if ((d.primaryVelocity ?? 0) > 200) {
-                            setState(() => reply = m['id']);
-                          }
-                        },
-                        onTap: picked.isEmpty
-                            ? null
-                            : () => setState(() {
-                                if (!picked.remove(m['id'])) {
-                                  picked.add(m['id']);
-                                }
-                              }),
-                        child: Card(
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(18),
-                            side: picked.contains(m['id'])
-                                ? BorderSide(color: colors.primary, width: 3)
-                                : BorderSide.none,
+                    final stamp = day(c, m['date']);
+                    return Column(
+                      key: ValueKey(m['id']),
+                      children: [
+                        if (i == keys.length - 1 ||
+                            stamp != day(c, messages[keys[i + 1]]!['date']))
+                          Padding(
+                            padding: const EdgeInsets.all(6),
+                            child: Glass(
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 3,
+                                ),
+                                child: Text(
+                                  stamp,
+                                  style: const TextStyle(fontSize: 12),
+                                ),
+                              ),
+                            ),
                           ),
-                          color:
-                              prefs.color(own ? 'sent' : 'received') ??
-                              (own
-                                  ? colors.primaryContainer
-                                  : colors.surfaceContainerHigh),
-                          child: Padding(
-                            padding: const EdgeInsets.all(12),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                if (!own &&
-                                    widget.chat['type']['@type'] !=
-                                        'chatTypePrivate')
-                                  Text(
-                                    '${m['sender_id']['user_id'] ?? m['sender_id']['chat_id']}',
-                                    style: Theme.of(c).textTheme.labelSmall,
+                        GestureDetector(
+                          onLongPress: () => run(() => menu(m)),
+                          onDoubleTap: picked.isEmpty
+                              ? () => run(
+                                  () => react(
+                                    m,
+                                    prefs.options['reaction'] ?? '👍',
                                   ),
-                                if (m['content']['@type'] == 'messagePhoto')
-                                  ChatPhotoView(
-                                    m['content'],
-                                    api,
-                                    key: ValueKey(m['id']),
-                                  ),
-                                content(c, m),
-                                if (reactions(m).isNotEmpty)
-                                  Wrap(
-                                    children: [
-                                      for (final r in reactions(m))
-                                        if (r['type']['emoji'] != null)
-                                          TextButton(
-                                            onPressed: () => run(
-                                              () =>
-                                                  react(m, r['type']['emoji']),
+                                )
+                              : null,
+                          onHorizontalDragEnd: (d) {
+                            if ((d.primaryVelocity ?? 0) > 200) {
+                              setState(() => reply = m['id']);
+                            }
+                          },
+                          onTap: picked.isEmpty
+                              ? null
+                              : () => setState(() {
+                                  if (!picked.remove(m['id'])) {
+                                    picked.add(m['id']);
+                                  }
+                                }),
+                          child: ListenableBuilder(
+                            listenable: widget.session,
+                            builder: (ctx, _) => MessageRow(
+                              widget.session,
+                              m,
+                              content(c, m),
+                              selected: picked.contains(m['id']),
+                              showSender:
+                                  widget.chat['type']['user_id'] == null,
+                              reactions: reactions(m).isEmpty
+                                  ? null
+                                  : Wrap(
+                                      spacing: 4,
+                                      children: [
+                                        for (final r in reactions(m))
+                                          if (r['type']['emoji'] != null)
+                                            GestureDetector(
+                                              onTap: () => run(
+                                                () => react(
+                                                  m,
+                                                  r['type']['emoji'],
+                                                ),
+                                              ),
+                                              child: Glass(
+                                                Padding(
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        horizontal: 6,
+                                                        vertical: 2,
+                                                      ),
+                                                  child: Text(
+                                                    "${r['type']['emoji']} ${r['total_count']}",
+                                                    style: TextStyle(
+                                                      fontSize: 12,
+                                                      color: Theme.of(c)
+                                                          .colorScheme
+                                                          .onSurface,
+                                                    ),
+                                                  ),
+                                                ),
+                                                blur: 0,
+                                              ),
                                             ),
-                                            child: Text(
-                                              "${r['type']['emoji']} ${r['total_count']}",
-                                            ),
-                                          ),
-                                    ],
-                                  ),
-                                if (m['sending_state'] != null)
-                                  Icon(
-                                    m['sending_state']['@type'] ==
-                                            'messageSendingStateFailed'
-                                        ? Icons.error_outline
-                                        : Icons.schedule,
-                                    size: 16,
-                                  ),
-                              ],
+                                      ],
+                                    ),
                             ),
                           ),
                         ),
-                      ),
+                      ],
                     );
                   },
                 ),
@@ -1519,44 +1865,19 @@ class _Room extends State<Room> {
                   onPressed: () => setState(() => reply = null),
                 ),
               ),
-            if (error != null) Text(error!),
+            if (error != null)
+              Text(error!, maxLines: 2, overflow: TextOverflow.ellipsis),
             if (widget.chat['permissions']?['can_send_basic_messages'] == true)
-              Padding(
-                padding: const EdgeInsets.all(10),
-                child: Row(
-                  children: [
-                    if (widget.chat['permissions']?['can_send_photos'] == true)
-                      IconButton(
-                        icon: const Icon(Icons.attach_file),
-                        tooltip: tr(c, 'Galerie', 'Gallery'),
-                        onPressed: busy
-                            ? null
-                            : () => run(
-                                () => sendPhotos(
-                                  c,
-                                  api,
-                                  widget.chat,
-                                  widget.session.slot,
-                                ),
-                              ),
-                      ),
-                    Expanded(
-                      child: TextField(
-                        controller: input,
-                        minLines: 1,
-                        maxLines: 5,
-                        decoration: InputDecoration(
-                          hintText: tr(c, 'Nachricht', 'Message'),
-                          border: const OutlineInputBorder(),
-                        ),
-                      ),
-                    ),
-                    IconButton.filled(
-                      onPressed: busy ? null : send,
-                      icon: const Icon(Icons.send),
-                    ),
-                  ],
-                ),
+              Composer(
+                widget.session,
+                widget.chat,
+                input,
+                send,
+                busy,
+                reply,
+                () {
+                  if (mounted) setState(() => reply = null);
+                },
               ),
           ],
         ),
@@ -1568,12 +1889,19 @@ class _Room extends State<Room> {
 class MemberSearch extends StatefulWidget {
   final Telegram api;
   final int group;
-  const MemberSearch(this.api, this.group, {super.key});
+  final int? initial;
+  const MemberSearch(this.api, this.group, {this.initial, super.key});
   @override
   State<MemberSearch> createState() => _MemberSearch();
 }
 
 class _MemberSearch extends State<MemberSearch> {
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initial != null) fetch(widget.initial.toString(), 0);
+  }
+
   final items = <Json>[];
   String query = '';
   int next = 0;

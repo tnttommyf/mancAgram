@@ -266,6 +266,13 @@ class _ChatPhotoView extends State<ChatPhotoView> {
   Widget build(BuildContext c) {
     final data = widget.content;
     if (data['is_secret'] == true) return const Icon(Icons.timer);
+    if (loading == null && data['has_spoiler'] != true) {
+      loading = widget.api.call('downloadFile', {
+        'file_id': data['photo']['sizes'].last['photo']['id'],
+        'priority': 12,
+        'synchronous': true,
+      });
+    }
     if (loading == null) {
       return TextButton.icon(
         icon: const Icon(Icons.photo),

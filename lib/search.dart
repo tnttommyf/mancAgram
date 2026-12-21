@@ -35,7 +35,14 @@ class Search extends StatefulWidget {
   final Session session;
   final int? chat;
   final String initial;
-  const Search(this.session, {this.chat, this.initial = '', super.key});
+  final String? startFilter;
+  const Search(
+    this.session, {
+    this.chat,
+    this.initial = '',
+    this.startFilter,
+    super.key,
+  });
   @override
   State<Search> createState() => _Search();
 }
@@ -47,14 +54,15 @@ class _Search extends State<Search> {
   final sender = TextEditingController();
   final results = <Json>[];
   final chats = <Json>[];
-  String? filter, error;
+  late String? filter = widget.startFilter;
+  String? error;
   String text = '', offset = '';
   int cursor = 0, total = 0;
   bool loading = false;
   @override
   void initState() {
     super.initState();
-    if (widget.initial.isNotEmpty) search();
+    if (widget.startFilter != null || widget.initial.isNotEmpty) search();
   }
 
   @override

@@ -1,3 +1,5 @@
+import 'glass.dart';
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -53,12 +55,61 @@ extension Design on Preferences {
       seedColor: seed,
       brightness: brightness,
     );
+    final dark = brightness == Brightness.dark;
+    final neutral = dark ? const Color(0xff191c23) : const Color(0xfffdfdff);
     return ThemeData(
-      colorScheme: scheme,
+      scaffoldBackgroundColor: dark
+          ? const Color(0xff0e1117)
+          : const Color(0xffeef2f7),
+      chipTheme: ChipThemeData(
+        side: BorderSide.none,
+        shape: const StadiumBorder(),
+        backgroundColor: neutral.withValues(alpha: .77),
+        selectedColor: scheme.primary.withValues(alpha: .19),
+        padding: const EdgeInsets.symmetric(horizontal: 3),
+      ),
+      searchBarTheme: SearchBarThemeData(
+        elevation: const WidgetStatePropertyAll(0),
+        constraints: const BoxConstraints(minHeight: 43),
+        backgroundColor: WidgetStatePropertyAll(neutral.withValues(alpha: .82)),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        height: 61,
+        backgroundColor: Colors.transparent,
+        indicatorColor: scheme.primary.withValues(alpha: .14),
+        elevation: 0,
+      ),
+      listTileTheme: const ListTileThemeData(
+        minVerticalPadding: 5,
+        horizontalTitleGap: 12,
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: neutral.withValues(alpha: .96),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: neutral.withValues(alpha: .97),
+      ),
+      colorScheme: scheme.copyWith(
+        surface: neutral,
+        surfaceTint: Colors.transparent,
+      ),
       brightness: brightness,
-      appBarTheme: AppBarTheme(foregroundColor: scheme.primary),
-      inputDecorationTheme: const InputDecorationTheme(
-        border: OutlineInputBorder(),
+      appBarTheme: AppBarTheme(
+        backgroundColor: Colors.transparent,
+        scrolledUnderElevation: 0,
+        titleTextStyle: TextStyle(
+          color: scheme.onSurface,
+          fontSize: 18,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: neutral.withValues(alpha: .73),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(22),
+          borderSide: BorderSide.none,
+        ),
       ),
     );
   }
@@ -117,6 +168,15 @@ class Appearance extends StatelessWidget {
         body: ListView(
           padding: const EdgeInsets.all(14),
           children: [
+            ListTile(
+              leading: const Icon(Icons.chat_bubble_outline),
+              title: Text(tr(c, 'Sprechblasen', 'Chat Bubble Style')),
+              subtitle: Text(o['bubble'] ?? 'Standard'),
+              onTap: () => Navigator.push(
+                c,
+                MaterialPageRoute(builder: (_) => BubbleSettings(prefs)),
+              ),
+            ),
             SegmentedButton<String>(
               segments: [
                 for (final m in ThemeMode.values)

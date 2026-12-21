@@ -84,6 +84,18 @@ class Preferences extends ChangeNotifier {
     return f;
   }
 
+  void moveCustom(int from, int to) {
+    if (from < 2 ||
+        to < 2 ||
+        from >= folders.length - 1 ||
+        to >= folders.length - 1 ||
+        from == to) {
+      return;
+    }
+    folders.insert(to, folders.removeAt(from));
+    changed();
+  }
+
   void set(String key, dynamic value) {
     options[key] = value;
     changed();
