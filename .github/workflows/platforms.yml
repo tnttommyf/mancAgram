@@ -12,7 +12,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
       - name: Install Flutter
@@ -21,7 +21,8 @@ jobs:
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
       - run: flutter pub get --enforce-lockfile
       - run: flutter analyze --no-pub
-      - if: runner.os == 'Linux'
+      - name: Test Flutter, build Android and inspect debug APK
+        if: runner.os == 'Linux'
         run: |
           flutter test --no-pub
           flutter build apk --debug --no-pub
@@ -32,7 +33,8 @@ jobs:
           "$aapt" dump permissions "$apk" > "$RUNNER_TEMP/permissions"
           ! grep -Eq 'ACCESS_(FINE|COARSE|BACKGROUND)_LOCATION|READ_CONTACTS' "$RUNNER_TEMP/permissions" || exit 1
           grep -q 'com.mancagram.app' "$RUNNER_TEMP/permissions"
-      - if: runner.os == 'macOS'
+      - name: Build unsigned iOS app and test nested archives
+        if: runner.os == 'macOS'
         run: |
           flutter build ios --release --no-codesign --no-pub
           test "$(plutil -extract CFBundleIdentifier raw build/ios/iphoneos/Runner.app/Info.plist)" = com.mancagram.app
