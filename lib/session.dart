@@ -65,11 +65,9 @@ class Session extends ChangeNotifier {
     await api.call('getOption', {'name': 'version'});
   });
   Future<void> configure() async {
-    const id = int.fromEnvironment('TELEGRAM_API_ID', defaultValue: 26783560);
-    const hash = String.fromEnvironment('TELEGRAM_API_HASH');
-    if (id <= 0 || hash.isEmpty) {
-      throw StateError('TELEGRAM_API_ID / TELEGRAM_API_HASH');
-    }
+    final registration = telegramRegistration(
+      const String.fromEnvironment('TELEGRAM_API_HASH'),
+    );
     final path = '${(await getApplicationSupportDirectory()).path}/td-$slot';
     final key = 'db-$slot';
     var secret = await vault.read(key: key);
@@ -85,8 +83,7 @@ class Session extends ChangeNotifier {
       'database_directory': path,
       'files_directory': '$path/files',
       'database_encryption_key': secret,
-      'api_id': id,
-      'api_hash': hash,
+      ...registration,
       'use_file_database': true,
       'use_chat_info_database': true,
       'use_message_database': true,
@@ -94,7 +91,7 @@ class Session extends ChangeNotifier {
       'system_language_code': Platform.localeName.split('_').first,
       'system_version': Platform.operatingSystemVersion,
       'device_model': Platform.operatingSystem,
-      'application_version': '0.1.0',
+      'application_version': '0.1.1',
     });
   }
 

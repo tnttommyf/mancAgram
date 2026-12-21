@@ -2,6 +2,17 @@ typedef Json = Map<String, dynamic>;
 typedef Request = Future<Json> Function(Json);
 Json user(int id) => {'@type': 'messageSenderUser', 'user_id': id};
 
+// The application registration is fixed. Never fall back to a sample secret.
+const telegramApiId = 26783560;
+Json telegramRegistration(String hash) {
+  if (hash.length != 32 ||
+      !RegExp(r'^[a-fA-F0-9]{32}$').hasMatch(hash) ||
+      hash.split('').toSet().length == 1) {
+    throw StateError('Invalid Telegram API configuration');
+  }
+  return {'api_id': telegramApiId, 'api_hash': hash};
+}
+
 class Telegram {
   final Request invoke;
   Telegram(this.invoke);

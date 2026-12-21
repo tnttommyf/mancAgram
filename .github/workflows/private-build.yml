@@ -12,18 +12,9 @@ permissions:
 jobs:
   credentials:
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
-    permissions: {}
-    steps:
-      - name: Confirm Telegram secret is set
-        env:
-          HASH: ${{ secrets.TELEGRAM_API_HASH }}
-        run: test -n "$HASH"
-      - name: Check hash format
-        shell: bash
-        env:
-          HASH: ${{ secrets.TELEGRAM_API_HASH }}
-        run: '[[ "$HASH" =~ ^[[:xdigit:]]{32}$ ]]'
+    uses: ./.github/workflows/telegram-check.yml
+    secrets:
+      TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
   build:
     needs: credentials
     timeout-minutes: 45
@@ -95,6 +86,7 @@ jobs:
             file="$RUNNER_TEMP/mancAgram.ipa"
             (cd "$RUNNER_TEMP" && zip -qyr "$file" Payload && unzip -tq "$file")
           fi
+          python3 -I tool/check_release_config.py "$config" "$file"
           echo "Package checks complete"
           "$RUNNER_TEMP/age" -R tool/build-recipient.txt -o "$RUNNER_TEMP/mobile.age" "$file"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
