@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import plistlib
+import struct
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -12,6 +13,24 @@ APP = "com.mancagram.app"
 def require(condition, message):
     if not condition:
         raise ValueError(message)
+
+
+def check_iphone_binary(stream):
+    # Mach-O arm64, either standalone or a slice of a universal binary.
+    header = stream.read(8)
+    if header[:4] == bytes.fromhex("cafebabe"):
+        count = struct.unpack(">I", header[4:])[0]
+        require(0 < count <= 32, "Invalid slice count")
+        for _ in range(count):
+            cpu, _, offset, size, _ = struct.unpack(">5I", stream.read(20))
+            if cpu == 0x0100000C:
+                require(size >= 32 and offset >= 8 + count * 20, "Invalid arm64 slice")
+                stream.seek(offset)
+                header = stream.read(8)
+                break
+    require(header == bytes.fromhex("cffaedfe0c000001"), "Missing arm64 executable")
+    stream.read(4)
+    require(stream.read(4) in (struct.pack("<I", 2), struct.pack("<I", 6)), "Invalid executable type")
 
 
 def verify_mobile(package: Path):
@@ -30,12 +49,24 @@ def verify_mobile(package: Path):
             require(not any("Location" in k and "UsageDescription" in k for k in info), "Location access")
             require(root + info["CFBundleExecutable"] in names, "No application binary")
             require(root + "Frameworks/App.framework/App" in names, "Missing compiled Flutter app")
-            require(any("tdjson" in path.lower() for path in names), "No native TDLib")
+            require(root + "Frameworks/tdjson.framework/tdjson" in names, "No native TDLib")
+            for name in names:
+                if name == root + "Info.plist" or name.endswith(".framework/Info.plist"):
+                    metadata = plistlib.loads(archive.read(name))
+                    path = name.removesuffix("Info.plist") + metadata["CFBundleExecutable"]
+                    with archive.open(path) as stream:
+                        check_iphone_binary(stream)
             print("iOS", info["CFBundleShortVersionString"], "minimum", info["MinimumOSVersion"])
         elif package.suffix == ".apk":
             require("AndroidManifest.xml" in names, "Missing Android manifest")
             require("lib/arm64-v8a/libapp.so" in names, "Missing ARM64 Flutter app")
-            require(any(path.startswith("lib/arm64-v8a/") and "tdjson" in path.lower() for path in names), "No ARM64 TDLib")
+            arm64 = [n for n in names if n.startswith("lib/arm64-v8a/") and n.endswith(".so")]
+            require(any("tdjson" in path.lower() for path in arm64), "No ARM64 TDLib")
+            for name in arm64:
+                with archive.open(name) as stream:
+                    header = stream.read(20)
+                    require(header[:6] == b"\x7fELF\x02\x01" and header[16:] == struct.pack("<HH", 3, 183),
+                            "Invalid ARM64 shared library")
         else:
             raise ValueError("Expected .apk or .ipa")
         originals = sorted((ROOT / "assets/originals").glob("*.png"))

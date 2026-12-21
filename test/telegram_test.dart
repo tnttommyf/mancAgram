@@ -62,4 +62,64 @@ void main() {
     );
     await expectLater(api.memberMessages(1, '3'), throwsStateError);
   });
+
+  test('Recheck administrator rights before fetching another page', () async {
+    var admin = true;
+    var searches = 0;
+    final api = Telegram((r) async {
+      switch (r['@type']) {
+        case 'getChat':
+          return {
+            'type': {'@type': 'chatTypeSupergroup', 'is_channel': false},
+          };
+        case 'getMe':
+          return {'id': 42};
+        case 'getChatMember':
+          return {
+            'status': {
+              '@type': admin && r['member_id']['user_id'] == 42
+                  ? 'chatMemberStatusAdministrator'
+                  : 'chatMemberStatusMember',
+            },
+          };
+        case 'searchPublicChat':
+          expect(r['username'], 'member');
+          return {
+            'type': {'@type': 'chatTypePrivate', 'user_id': 34},
+          };
+        case 'searchChatMessages':
+          searches++;
+          expect(r['chat_id'], -200);
+          expect(r['sender_id'], user(34));
+          return {'messages': [], 'next_from_message_id': 71};
+        default:
+          throw Exception('Unexpected operation');
+      }
+    });
+    final first = await api.memberMessages(-200, '@member');
+    admin = false;
+    await expectLater(
+      api.memberMessages(
+        -200,
+        '@member',
+        cursor: first['next_from_message_id'],
+      ),
+      throwsStateError,
+    );
+    expect(searches, 1);
+  });
+
+  for (final type in [
+    {'@type': 'chatTypePrivate'},
+    {'@type': 'chatTypeSecret'},
+    {'@type': 'chatTypeSupergroup', 'is_channel': true},
+  ]) {
+    test('Reject member search in $type', () async {
+      final api = Telegram((request) async {
+        expect(request['@type'], 'getChat');
+        return {'type': type};
+      });
+      await expectLater(api.memberMessages(3, '42'), throwsStateError);
+    });
+  }
 }
