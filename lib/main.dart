@@ -653,7 +653,7 @@ class _Home extends State<Home> {
           ),
         ),
         Expanded(
-          child: ColoredBox(
+          child: Material(
             color: bg,
             child: ListView.builder(
               itemCount: chats.length,
