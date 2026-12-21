@@ -1,3 +1,5 @@
+import 'profile_edit.dart';
+
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
@@ -40,15 +42,14 @@ class _Profile extends State<Profile> {
   late final uid = widget.uid;
   late final args = {'user_id': uid};
   int current = 0;
-  late final details = Future.wait([
+  late Future<List<Json>> details = fetchDetails();
+  Future<List<Json>> fetchDetails() => Future.wait([
     api.call('getUser', args),
     api.call('getUserFullInfo', args),
   ]);
-  late final photos = api.call('getUserProfilePhotos', {
-    ...args,
-    'limit': 100,
-    'offset': 0,
-  });
+  late Future<Json> photos = fetchPhotos();
+  Future<Json> fetchPhotos() =>
+      api.call('getUserProfilePhotos', {...args, 'limit': 100, 'offset': 0});
   late final groups = api.call('getGroupsInCommon', {
     ...args,
     'offset_chat_id': 0,
@@ -163,24 +164,57 @@ class _Profile extends State<Profile> {
     if (hit != null && mounted) await showContext(context, widget.session, hit);
   }
 
-  Future<void> edit(Json u) async {
-    final first = await ask(
+  Future<void> edit() async {
+    final values = await details;
+    if (!mounted || uid != widget.session.me?['id']) return;
+    await Navigator.push(
       context,
-      tr(context, 'Vorname', 'First name'),
-      u['first_name'],
+      MaterialPageRoute(
+        builder: (_) => EditProfile(widget.session, values.first, values.last),
+      ),
     );
-    if (first == null || first.isEmpty || !mounted) return;
-    final last = await ask(
+    if (mounted) setState(() => details = fetchDetails());
+  }
+
+  Future<void> qr(String? handle) async {
+    final String link = handle != null
+        ? 'https://t.me/$handle'
+        : (await api.call('getUserLink', {
+            'remove_messages_fee': false,
+            'return_permanent_link': false,
+            'revoke_previous_links': false,
+          }))['url'];
+    if (mounted) {
+      await showDialog(
+        context: context,
+        builder: (_) => AlertDialog(
+          backgroundColor: Colors.white,
+          content: SizedBox.square(
+            dimension: 210,
+            child: QrImageView(data: link),
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> managePhoto() async {
+    await Navigator.push(
       context,
-      tr(context, 'Nachname', 'Last name'),
-      u['last_name'],
+      MaterialPageRoute(
+        builder: (c) => Privacy(
+          widget.session,
+          photoRule,
+          tr(c, 'Profilbild', 'Profile picture'),
+        ),
+      ),
     );
-    if (last == null) return;
-    await api.call('setName', {'first_name': first, 'last_name': last});
     if (mounted) {
       setState(() {
-        u['first_name'] = first;
-        u['last_name'] = last;
+        current = 0;
+        files.clear();
+        details = fetchDetails();
+        photos = fetchPhotos();
       });
     }
   }
@@ -232,6 +266,14 @@ class _Profile extends State<Profile> {
       backgroundColor: Colors.transparent,
       leading: const Glass(BackButton()),
       actions: [
+        if (uid == widget.session.me?['id'])
+          Glass(
+            IconButton(
+              tooltip: tr(context, 'Bearbeiten', 'Edit'),
+              icon: const Icon(Icons.edit_outlined),
+              onPressed: () => widget.session.guard(edit),
+            ),
+          ),
         Glass(
           IconButton(
             icon: const Icon(Icons.search),
@@ -357,23 +399,27 @@ class _Profile extends State<Profile> {
               child: Glass(
                 Column(
                   children: [
-                    if (handle != null)
+                    if (handle != null || own)
                       ListTile(
-                        title: SelectableText('@$handle'),
-                        trailing: IconButton(
-                          icon: const Icon(Icons.qr_code),
-                          onPressed: () => showDialog(
-                            context: c,
-                            builder: (_) => AlertDialog(
-                              backgroundColor: Colors.white,
-                              content: SizedBox.square(
-                                dimension: 210,
-                                child: QrImageView(
-                                  data: 'https://t.me/$handle',
+                        title: handle != null
+                            ? SelectableText('@$handle')
+                            : const Text('QR-Code'),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (handle != null)
+                              IconButton(
+                                icon: const Icon(Icons.copy),
+                                onPressed: () => Clipboard.setData(
+                                  ClipboardData(text: '@$handle'),
                                 ),
                               ),
+                            IconButton(
+                              icon: const Icon(Icons.qr_code),
+                              onPressed: () =>
+                                  widget.session.guard(() => qr(handle)),
                             ),
-                          ),
+                          ],
                         ),
                       ),
                     if ((u['phone_number'] ?? '').isNotEmpty)
@@ -390,23 +436,14 @@ class _Profile extends State<Profile> {
                       ListTile(
                         leading: const Icon(Icons.edit_outlined),
                         title: Text(tr(c, 'Profil bearbeiten', 'Edit profile')),
-                        onTap: () => widget.session.guard(() => edit(u)),
+                        onTap: () => widget.session.guard(edit),
                       ),
                       ListTile(
                         leading: const Icon(Icons.photo_camera_outlined),
                         title: Text(
                           tr(c, 'Profilbild ändern', 'Change profile photo'),
                         ),
-                        onTap: () => Navigator.push(
-                          c,
-                          MaterialPageRoute(
-                            builder: (_) => Privacy(
-                              widget.session,
-                              photoRule,
-                              tr(c, 'Profilbild', 'Profile picture'),
-                            ),
-                          ),
-                        ),
+                        onTap: managePhoto,
                       ),
                       if (u['is_premium'] == true)
                         ListTile(

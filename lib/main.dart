@@ -814,12 +814,24 @@ class _Home extends State<Home> {
                   child: Glass(
                     NavigationBar(
                       selectedIndex: page,
-                      onDestinationSelected: (i) => setState(() {
-                        page = i;
-                        query = '';
-                        settingsQuery = '';
-                        if (i == 0) contacts = fetchContacts();
-                      }),
+                      onDestinationSelected: (i) {
+                        if (i == 3) {
+                          Navigator.push(
+                            c,
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  Profile(session, session.me!['id']),
+                            ),
+                          );
+                          return;
+                        }
+                        setState(() {
+                          page = i;
+                          query = '';
+                          settingsQuery = '';
+                          if (i == 0) contacts = fetchContacts();
+                        });
+                      },
                       destinations: [
                         NavigationDestination(
                           icon: const Icon(Icons.people_outline),
@@ -832,6 +844,15 @@ class _Home extends State<Home> {
                         NavigationDestination(
                           icon: const Icon(Icons.settings_outlined),
                           label: tr(c, 'Einstellungen', 'Settings'),
+                        ),
+                        NavigationDestination(
+                          icon: Avatar(
+                            session,
+                            session.me,
+                            size: 26,
+                            key: ValueKey(session.me!['id']),
+                          ),
+                          label: tr(c, 'Mein Profil', 'My Profile'),
                         ),
                       ],
                     ),

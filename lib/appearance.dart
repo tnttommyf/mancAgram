@@ -74,7 +74,10 @@ extension Design on Preferences {
         backgroundColor: WidgetStatePropertyAll(neutral.withValues(alpha: .82)),
       ),
       navigationBarTheme: NavigationBarThemeData(
-        height: 61,
+        height: 64,
+        labelTextStyle: const WidgetStatePropertyAll(
+          TextStyle(fontWeight: FontWeight.w500, fontSize: 10),
+        ),
         backgroundColor: Colors.transparent,
         indicatorColor: scheme.primary.withValues(alpha: .14),
         elevation: 0,
