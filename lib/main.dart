@@ -913,7 +913,8 @@ class _Home extends State<Home> {
 class Room extends StatefulWidget {
   final Session session;
   final Json chat;
-  const Room(this.session, this.chat, {super.key});
+  final String? language;
+  const Room(this.session, this.chat, {super.key, this.language});
   @override
   State<Room> createState() => _Room();
 }
@@ -976,7 +977,7 @@ class _Room extends State<Room> {
   }
 
   Json? pinned;
-  String? target;
+  late String? target = widget.language;
   int epoch = 0;
   bool translating = false;
   int? members;

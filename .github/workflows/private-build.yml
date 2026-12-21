@@ -32,6 +32,12 @@ jobs:
         with:
           go-version: '1.25.x'
           cache: false
+      - name: Select modern Swift toolchain for AVFoundation
+        if: runner.os == 'macOS'
+        run: |
+          xcode=$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | grep -v -i beta | sort -V | tail -1)
+          test -d "$xcode"
+          echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
       - name: Prepare tools
         run: |
           git clone -q --branch 3.50.3 --depth 1 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"

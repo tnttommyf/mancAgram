@@ -14,7 +14,14 @@ const photoRule = 'userPrivacySettingShowProfilePhoto';
 class Privacy extends StatefulWidget {
   final Session session;
   final String setting, title;
-  const Privacy(this.session, this.setting, this.title, {super.key});
+  const Privacy(
+    this.session,
+    this.setting,
+    this.title, {
+    super.key,
+    this.publicOnly,
+  });
+  final bool? publicOnly;
   @override
   State<Privacy> createState() => _Privacy();
 }
@@ -313,7 +320,7 @@ class _Privacy extends State<Privacy> {
                     style: TextStyle(color: Theme.of(c).colorScheme.error),
                   ),
                 if (snapshot != null) ...[
-                  if (pictures) ...[
+                  if (pictures && widget.publicOnly != false) ...[
                     Text(
                       tr(c, 'Öffentliches Ersatzbild', 'Public fallback photo'),
                       style: Theme.of(c).textTheme.titleLarge,
@@ -329,6 +336,8 @@ class _Privacy extends State<Privacy> {
                         ),
                       ),
                     ),
+                  ],
+                  if (pictures && widget.publicOnly != true) ...[
                     Text(
                       tr(c, 'Hauptbilder', 'Main photos'),
                       style: Theme.of(c).textTheme.titleLarge,

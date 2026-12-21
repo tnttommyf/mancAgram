@@ -1,3 +1,6 @@
+import 'package:mancagram/own.dart';
+import 'package:mancagram/stories.dart';
+import 'package:image/image.dart' as img;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mancagram/session.dart';
@@ -8,6 +11,55 @@ import 'package:mancagram/telegram.dart';
 import 'package:mancagram/main.dart' as app;
 
 void main() {
+  test('Selected audience cannot silently become public', () {
+    expect(() => audience(false, {}), throwsArgumentError);
+    expect(audience(false, {4, 5})['user_ids'], [4, 5]);
+    expect(audience(true, {4})['@type'], 'storyPrivacySettingsEveryone');
+  });
+  test('Portrait story canvas and ten local profile palettes', () {
+    final output = img.decodeJpg(
+      storyPhoto(img.encodePng(img.Image(width: 64, height: 64))),
+    )!;
+    expect((output.width, output.height), (1080, 1920));
+    expect(palettes.length, 10);
+    expect(palettes.keys.first, 'Metallic Blue');
+  });
+  test('Owner and administrator groups follow Telegram changes and exclude channels', () {
+    final s = Session(0);
+    for (final i in [1, 2]) {
+      s.chats[i] = {
+        'id': i,
+        'title': 'Group',
+        'type': {'supergroup_id': i, 'is_channel': i == 2},
+      };
+      s.update({
+        '@type': 'updateSupergroup',
+        'supergroup': {
+          'id': i,
+          'status': {'@type': 'chatMemberStatusCreator'},
+        },
+      });
+    }
+    expect(managed(s, true).length, 1);
+    expect(managed(s, false), isEmpty);
+    s.update({
+      '@type': 'updateSupergroup',
+      'supergroup': {
+        'id': 1,
+        'status': {'@type': 'chatMemberStatusAdministrator'},
+      },
+    });
+    expect(managed(s, true), isEmpty);
+    expect(managed(s, false).length, 1);
+    s.update({
+      '@type': 'updateSupergroup',
+      'supergroup': {
+        'id': 1,
+        'status': {'@type': 'chatMemberStatusMember'},
+      },
+    });
+    expect(managed(s, false), isEmpty);
+  });
   test('Birthday preserves hidden year, leap dates and explicit removal', () {
     expect(birthdayValue('29.02')!['year'], 0);
     expect(birthdayValue(''), isNull);

@@ -1,3 +1,5 @@
+import 'own.dart';
+import 'stories.dart';
 import 'profile_edit.dart';
 
 import 'package:flutter/services.dart';
@@ -198,7 +200,7 @@ class _Profile extends State<Profile> {
     }
   }
 
-  Future<void> managePhoto() async {
+  Future<void> managePhoto([bool? publicOnly]) async {
     await Navigator.push(
       context,
       MaterialPageRoute(
@@ -206,6 +208,7 @@ class _Profile extends State<Profile> {
           widget.session,
           photoRule,
           tr(c, 'Profilbild', 'Profile picture'),
+          publicOnly: publicOnly,
         ),
       ),
     );
@@ -256,6 +259,9 @@ class _Profile extends State<Profile> {
                 'expiration_date': 0,
               },
       });
+      if (mounted) {
+        setState(() => details = fetchDetails());
+      }
     }
   }
 
@@ -295,105 +301,131 @@ class _Profile extends State<Profile> {
         return ListView(
           padding: EdgeInsets.zero,
           children: [
-            SizedBox(
-              height: MediaQuery.sizeOf(c).width.clamp(250, 460).toDouble(),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  FutureBuilder<Json>(
-                    future: photos,
-                    builder: (_, p) {
-                      final items = (p.data?['photos'] as List? ?? []).toList();
-                      if (items.isEmpty && info['photo'] != null) {
-                        items.add(info['photo']);
-                      }
-                      if (items.isEmpty) {
-                        return Center(
-                          child: Avatar(widget.session, u, size: 150),
-                        );
-                      }
-                      return Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          PageView.builder(
-                            onPageChanged: (v) => setState(() => current = v),
-                            itemCount: items.length,
-                            itemBuilder: (_, i) => photo(items[i]),
-                          ),
-                          if (items.length > 1)
-                            Positioned(
-                              left: 14,
-                              right: 14,
-                              top: MediaQuery.paddingOf(c).top + 58,
-                              child: LinearProgressIndicator(
-                                value: (current + 1) / items.length,
-                                minHeight: 3,
-                                color: Colors.white,
-                                backgroundColor: Colors.white38,
-                              ),
+            if (own) ...[
+              OwnHeader(widget.session, u, info, photos, managePhoto),
+              Center(
+                child: Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 8,
+                  children: [
+                    FilledButton.icon(
+                      icon: const Icon(Icons.add_a_photo_outlined),
+                      label: Text(tr(c, 'Story hinzufügen', 'Add Story')),
+                      onPressed: () => openStories(c, widget.session, true),
+                    ),
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.timelapse),
+                      label: Text(tr(c, 'Meine Stories', 'My stories')),
+                      onPressed: () => openStories(c, widget.session, false),
+                    ),
+                  ],
+                ),
+              ),
+            ] else
+              SizedBox(
+                height: MediaQuery.sizeOf(c).width.clamp(250, 460).toDouble(),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    FutureBuilder<Json>(
+                      future: photos,
+                      builder: (_, p) {
+                        final items = (p.data?['photos'] as List? ?? [])
+                            .toList();
+                        if (items.isEmpty && info['photo'] != null) {
+                          items.add(info['photo']);
+                        }
+                        if (items.isEmpty) {
+                          return Center(
+                            child: Avatar(widget.session, u, size: 150),
+                          );
+                        }
+                        return Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            PageView.builder(
+                              onPageChanged: (v) => setState(() => current = v),
+                              itemCount: items.length,
+                              itemBuilder: (_, i) => photo(items[i]),
                             ),
-                        ],
-                      );
-                    },
-                  ),
-                  const IgnorePointer(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            Colors.black26,
-                            Colors.transparent,
-                            Colors.black87,
+                            if (items.length > 1)
+                              Positioned(
+                                left: 14,
+                                right: 14,
+                                top: MediaQuery.paddingOf(c).top + 58,
+                                child: LinearProgressIndicator(
+                                  value: (current + 1) / items.length,
+                                  minHeight: 3,
+                                  color: Colors.white,
+                                  backgroundColor: Colors.white38,
+                                ),
+                              ),
                           ],
-                          stops: [0, .51, 1],
+                        );
+                      },
+                    ),
+                    const IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              Colors.black26,
+                              Colors.transparent,
+                              Colors.black87,
+                            ],
+                            stops: [0, .51, 1],
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                  Positioned(
-                    bottom: 15,
-                    left: 16,
-                    right: 14,
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                display(u),
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 26,
-                                  fontWeight: FontWeight.w700,
+                    Positioned(
+                      bottom: 15,
+                      left: 16,
+                      right: 14,
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  display(u),
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 26,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
-                              ),
-                              Text(
-                                presence(c, u),
-                                style: const TextStyle(color: Colors.white70),
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (public != null)
-                          Tooltip(
-                            message: tr(c, 'Öffentliches Bild', 'Public photo'),
-                            child: ClipOval(
-                              child: RemoteImage(
-                                widget.session,
-                                public,
-                                size: 54,
-                              ),
+                                Text(
+                                  presence(c, u),
+                                  style: const TextStyle(color: Colors.white70),
+                                ),
+                              ],
                             ),
                           ),
-                      ],
+                          if (public != null)
+                            Tooltip(
+                              message: tr(
+                                c,
+                                'Öffentliches Bild',
+                                'Public photo',
+                              ),
+                              child: ClipOval(
+                                child: RemoteImage(
+                                  widget.session,
+                                  public,
+                                  size: 54,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
             Padding(
               padding: const EdgeInsets.all(12),
               child: Glass(
@@ -443,7 +475,29 @@ class _Profile extends State<Profile> {
                         title: Text(
                           tr(c, 'Profilbild ändern', 'Change profile photo'),
                         ),
-                        onTap: managePhoto,
+                        onTap: () => managePhoto(false),
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.visibility_outlined),
+                        title: Text(
+                          tr(
+                            c,
+                            'Profilbild-Sichtbarkeit',
+                            'Profile Picture Privacy',
+                          ),
+                        ),
+                        onTap: () => managePhoto(),
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.palette_outlined),
+                        title: Text(
+                          tr(
+                            c,
+                            'Profilfarben · lokal',
+                            'Profile Colors · local',
+                          ),
+                        ),
+                        onTap: () => pickPalette(c, widget.session),
                       ),
                       if (u['is_premium'] == true)
                         ListTile(
@@ -513,6 +567,7 @@ class _Profile extends State<Profile> {
                 if (v != null) prefs.set('note-$uid', v);
               },
             ),
+            if (own) ManagedGroups(widget.session),
             if (!own) ...[
               ListTile(
                 leading: const Icon(Icons.block, color: Colors.red),

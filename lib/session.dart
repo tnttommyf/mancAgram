@@ -20,6 +20,9 @@ class Session extends ChangeNotifier {
   late final TdClient client;
   late final Telegram api;
   final users = <int, Json>{};
+  final storyEvents = ValueNotifier<int>(0);
+  String? storyError;
+  final basicGroups = <int, Json>{}, supergroups = <int, Json>{};
   final chats = <int, Json>{};
   Json? me;
   Preferences preferences = Preferences((_) async {}, {});
@@ -212,6 +215,20 @@ class Session extends ChangeNotifier {
         if (u['chat_list']?['@type'] == 'chatListMain') {
           unread = u['unread_count'];
         }
+      case 'updateChatActiveStories':
+        if (u['active_stories']['chat_id'] == me?['id']) {
+          storyEvents.value++;
+        }
+      case 'updateStoryPostSucceeded':
+      case 'updateStoryPostFailed':
+        if (u['story']['poster_chat_id'] == me?['id']) {
+          storyError = u['error']?['message'] ?? u['error_type']?['@type'];
+          storyEvents.value++;
+        }
+      case 'updateBasicGroup':
+        basicGroups[u['basic_group']['id']] = u['basic_group'];
+      case 'updateSupergroup':
+        supergroups[u['supergroup']['id']] = u['supergroup'];
       case 'updateUser':
         final info = u['user'] as Json;
         users[info['id']] = info;
