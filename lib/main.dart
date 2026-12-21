@@ -7,6 +7,7 @@ import 'profile.dart';
 import 'privacy.dart';
 import 'images.dart';
 import 'lock.dart';
+import 'login.dart';
 import 'search.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -779,7 +780,7 @@ class _Home extends State<Home> {
                     ? Center(
                         child: session.ready
                             ? const CircularProgressIndicator()
-                            : login(c),
+                            : Login(session, key: ValueKey(session.state)),
                       )
                     : page == 2
                     ? settings(c)
@@ -813,62 +814,6 @@ class _Home extends State<Home> {
       );
     },
   );
-  Widget login(BuildContext c) {
-    final step = switch (session.state) {
-      'WaitPhoneNumber' => (
-        'setAuthenticationPhoneNumber',
-        'phone_number',
-        tr(c, 'Telefonnummer mit Ländervorwahl', 'International phone number'),
-      ),
-      'WaitCode' => (
-        'checkAuthenticationCode',
-        'code',
-        tr(c, 'Anmeldecode', 'Login code'),
-      ),
-      'WaitPassword' => (
-        'checkAuthenticationPassword',
-        'password',
-        tr(c, 'Passwort', 'Password'),
-      ),
-      'WaitEmailAddress' => (
-        'setAuthenticationEmailAddress',
-        'email_address',
-        'Email',
-      ),
-      'WaitEmailCode' => ('checkAuthenticationEmailCode', 'code', 'Email code'),
-      _ => null,
-    };
-    if (step == null) {
-      return session.error != null
-          ? const SizedBox.shrink()
-          : ['Starting', 'WaitTdlibParameters'].contains(session.state)
-          ? const CircularProgressIndicator()
-          : Text(
-              '${tr(c, "Anmeldeschritt nicht unterstützt", "Unsupported login step")} · ${session.state}',
-            );
-    }
-    return Padding(
-      padding: const EdgeInsets.all(28),
-      child: TextField(
-        key: ValueKey(session.state),
-        decoration: InputDecoration(
-          labelText: step.$3,
-          border: const OutlineInputBorder(),
-        ),
-        obscureText: ['code', 'password'].contains(step.$2),
-        enableSuggestions: false,
-        autocorrect: false,
-        textInputAction: TextInputAction.go,
-        onSubmitted: (v) => session.guard(() async {
-          await session.api.call(step.$1, {
-            step.$2: session.state == 'WaitEmailCode'
-                ? {'@type': 'emailAddressAuthenticationCode', 'code': v}
-                : v,
-          });
-        }),
-      ),
-    );
-  }
 }
 
 class Room extends StatefulWidget {

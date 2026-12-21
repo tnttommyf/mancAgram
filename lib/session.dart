@@ -44,6 +44,7 @@ class Session extends ChangeNotifier {
     notifyListeners();
   }
 
+  Json authorization = {};
   String state = 'Starting';
   String? error;
   bool get ready => state == 'Ready';
@@ -113,6 +114,7 @@ class Session extends ChangeNotifier {
     final c = chats[u['chat_id']];
     switch (u.type) {
       case 'updateAuthorizationState':
+        authorization = u['authorization_state'];
         state = (u['authorization_state']['@type'] as String).replaceFirst(
           'authorizationState',
           '',
