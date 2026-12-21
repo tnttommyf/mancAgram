@@ -39,7 +39,7 @@ android {
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("production")
+            signingConfig = if (System.getenv("MANCAGRAM_OFFLINE_SIGNING") == "1") null else signingConfigs.getByName("production")
         }
     }
 }

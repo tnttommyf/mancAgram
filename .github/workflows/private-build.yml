@@ -1,0 +1,79 @@
+name: Encrypted device builds
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  credentials:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - name: Confirm Telegram secret is set
+        env:
+          HASH: ${{ secrets.TELEGRAM_API_HASH }}
+        run: test -n "$HASH"
+      - name: Check hash format
+        shell: bash
+        env:
+          HASH: ${{ secrets.TELEGRAM_API_HASH }}
+        run: '[[ "$HASH" =~ ^[[:xdigit:]]{32}$ ]]'
+  build:
+    needs: credentials
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Prepare tools
+        run: |
+          git clone -q --branch 3.50.3 --depth 1 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = 493b58a7f990b9f69491a0116208c713946ece77
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          GOBIN="$RUNNER_TEMP" go install filippo.io/age/cmd/age@v1.2.1
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter analyze --no-pub
+      - if: runner.os == 'Linux'
+        run: flutter test --no-pub
+      - name: Compile and encrypt for private transfer
+        env:
+          HASH: ${{ secrets.TELEGRAM_API_HASH }}
+          MANCAGRAM_OFFLINE_SIGNING: '1'
+        shell: bash
+        run: |
+          set +x
+          set -euo pipefail
+          umask 077
+          config="$RUNNER_TEMP/app.secrets.json"
+          trap 'rm -f "$config"' EXIT
+          printf '{"TELEGRAM_API_HASH":"%s"}' "$HASH" > "$config"
+          unset HASH
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            flutter build apk --release --no-pub --dart-define-from-file="$config" > /dev/null 2>&1
+            file=build/app/outputs/flutter-apk/app-release.apk
+            if ! test -s "$file"; then file=build/app/outputs/apk/release/app-release-unsigned.apk; fi
+            test -s "$file"
+            tools=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
+            "$(dirname "$tools")/aapt" dump permissions "$file" > "$RUNNER_TEMP/permissions"
+            grep -q 'com.mancagram.app' "$RUNNER_TEMP/permissions"
+            if grep -Eq 'ACCESS_(FINE|COARSE|BACKGROUND)_LOCATION|READ_CONTACTS' "$RUNNER_TEMP/permissions"; then exit 1; fi
+          else
+            flutter build ios --release --no-codesign --no-pub --dart-define-from-file="$config" > /dev/null 2>&1
+            test "$(plutil -extract CFBundleIdentifier raw build/ios/iphoneos/Runner.app/Info.plist)" = com.mancagram.app
+            mkdir "$RUNNER_TEMP/Payload"
+            ditto build/ios/iphoneos/Runner.app "$RUNNER_TEMP/Payload/Runner.app"
+            file="$RUNNER_TEMP/mancAgram.ipa"
+            (cd "$RUNNER_TEMP" && zip -qyr "$file" Payload && unzip -tq "$file")
+          fi
+          "$RUNNER_TEMP/age" -R tool/build-recipient.txt -o "$RUNNER_TEMP/mobile.age" "$file"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: sealed-${{ runner.os }}
+          path: ${{ runner.temp }}/mobile.age
+          retention-days: 1
+          if-no-files-found: error
+          compression-level: 0

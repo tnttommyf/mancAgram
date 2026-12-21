@@ -61,3 +61,5 @@ app.*.map.json
 *.key
 *.mobileconfig
 *credentials*.json
+*.agekey
+*.age
