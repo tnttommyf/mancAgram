@@ -1,6 +1,13 @@
 # mancAgram
 
-Privater Telegram-Client für Android und iOS in Entwicklung. Das Repository ist öffentlich. Beide Apps verwenden dauerhaft `com.mancagram.app`. Es gibt noch keine freigegebene Installationsdatei.
+Privater Telegram-Client für Android und iOS in Entwicklung. Das Repository ist öffentlich. Beide Apps verwenden dauerhaft `com.mancagram.app`. Version 0.1.0 liegt als privater Geräte-Test vor. Keine öffentliche Freigabe.
+
+## Geprüfter Paketstand 0.1.0
+
+- Android ab API 24, Versionscode 1. Release-APK mit Signatur v2 und v3. Der geprüfte Fingerabdruck stimmt mit dem im Projekt hinterlegten öffentlichen Zertifikat-Fingerabdruck überein.
+- iOS ab 15.0, unsignierte IPA im ZIP. Vor Installation muss das Sideloading-Werkzeug die App und ihre Frameworks signieren.
+- Beide Archive wurden auf Lesbarkeit, native ARM64-Bibliotheken, Originalgrafiken, App-Identität und fehlende Standortberechtigungen geprüft. 28 Flutter-Tests und fünf Tests des separaten Boxing-Dienstes bestanden. Sechs echte TDLib-Instanzen starteten im Test bis zur Parameterabfrage.
+- Ausstehend sind unter anderem die Signierung über AltLoad, die Installation und der Betrieb auf physischen Geräten. Die Prüfergebnisse belegen keine vollständige Funktion auf dem Gerät. Die App-Pakete gehören wegen der enthaltenen API-Konfiguration ausschließlich in eine geschützte Übergabe.
 
 ## Entwicklungsstand
 
@@ -53,6 +60,6 @@ Für Android wird der private PKCS#12-Schlüssel außerhalb von Git verwahrt. Im
 
 Das Verzeichnis `assets/originals/` erwartet die Dateinamen `metallic-blue`, `cherry-gold`, `black-gold`, `galaxy`, `christmas`, `new-year` und `logo` mit der jeweiligen Dateiendung .jpg, .jpeg, .png oder .webp. Die App lädt verfügbare Banner direkt. `dart run tool/brand.dart` prüft die Vollständigkeit und leitet ausschließlich die von den Betriebssystemen benötigten Icongrößen aus dem Logo ab. Das Seitenverhältnis bleibt erhalten, bei nicht quadratischen Icons wird die freie Fläche in der Eckfarbe gefüllt. Das Skript überschreibt keine Originaldateien.
 
-`tool/verify_android.sh pfad/zur.apk` prüft mit den Android Build Tools die vorgesehene Signatur, Paket-ID, App-Bezeichnung und unerwünschte Berechtigungen. Im Prüfskript steht ausschließlich der öffentliche Zertifikat-Fingerabdruck. Ein lokaler Test mit der echten Release-APK steht noch aus.
+`tool/verify_android.sh pfad/zur.apk` prüft mit den Android Build Tools die vorgesehene Signatur, Paket-ID, App-Bezeichnung und unerwünschte Berechtigungen. Im Prüfskript steht ausschließlich der öffentliche Zertifikat-Fingerabdruck.
 
 Die private Paketkontrolle läuft mit Python 3.11 oder neuer über `python3 tool/inspect_mobile.py <Datei.ipa oder Datei.apk>`. Das Skript liest das Archiv lokal, prüft die nativen App- und TDLib-Bibliotheken und vergleicht alle sieben Originalgrafiken byteweise. Für die IPA prüft es zusätzlich den Anzeigenamen, die Bundle-ID und fehlende Standortabfragen. Für Android ist die separate Signaturprüfung erforderlich. Die Prüfsumme ist zur Kontrolle beim Übertragen gedacht. Die zugestellten Dateien enthalten vertrauliche Build-Konfiguration und dürfen nur auf den beiden vorgesehenen Geräten verwendet werden.
