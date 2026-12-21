@@ -6,7 +6,7 @@ on:
         description: Target
         type: choice
         default: both
-        options: [both, android, ios]
+        options: [both, android, ios, ios-intel]
 permissions:
   contents: read
 jobs:
@@ -30,7 +30,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.platform == 'android' && '["ubuntu-24.04"]' || inputs.platform == 'ios' && '["macos-15"]' || '["ubuntu-24.04","macos-15"]') }}
+        os: ${{ fromJSON(inputs.platform == 'ios-intel' && '["macos-15-intel"]' || inputs.platform == 'android' && '["ubuntu-24.04"]' || inputs.platform == 'ios' && '["macos-15"]' || '["ubuntu-24.04","macos-15"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
