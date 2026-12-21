@@ -63,3 +63,6 @@ app.*.map.json
 *credentials*.json
 *.agekey
 *.age
+
+__pycache__/
+boxing/public/
