@@ -1,0 +1,31 @@
+name: Telegram registration check
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Fetch and verify TDLib 1.8.71
+        run: |
+          curl -fsSL --retry 2 https://registry.npmjs.org/@prebuilt-tdlib/linux-x64-glibc/-/linux-x64-glibc-0.1008071.0.tgz | tar xOz package/libtdjson.so > "$RUNNER_TEMP/libtdjson.so"
+          echo "5a32e7da4fba5adeedf53cf29bc40609ea412ec1ea7fb9136032624e20d0384e  $RUNNER_TEMP/libtdjson.so" | sha256sum -c -
+      - name: Request ephemeral login token without a user account
+        env:
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+        run: |
+          ulimit -c 0
+          status=0
+          python3 -I tool/check_telegram.py "$RUNNER_TEMP/libtdjson.so" >/dev/null 2>&1 || status=$?
+          case "$status" in
+            0) echo 'Telegram issued login token. No account signed in.' ;;
+            2) echo 'Secret missing or malformed'; exit 2 ;;
+            3) echo 'Telegram rejected registration API_ID_INVALID'; exit 3 ;;
+            4) echo 'TDLib returned another error'; exit 4 ;;
+            *) echo 'Registration check inconclusive'; exit 5 ;;
+          esac
