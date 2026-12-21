@@ -1,0 +1,108 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+
+import 'telegram.dart';
+
+class Folder {
+  final String key;
+  String title;
+  final List<int> members;
+  final List<int> pins;
+  Folder(this.key, this.title, {List<int>? members, List<int>? pins})
+    : members = members ?? [],
+      pins = pins ?? [];
+  Folder.read(Json j)
+    : this(
+        j['key'],
+        j['title'],
+        members: List<int>.from(j['members']),
+        pins: List<int>.from(j['pins']),
+      );
+  Json toJson() => {
+    'key': key,
+    'title': title,
+    'members': members,
+    'pins': pins,
+  };
+  bool togglePin(int id) {
+    if (pins.remove(id)) return true;
+    if (pins.length >= 20) return false;
+    pins.add(id);
+    return true;
+  }
+
+  void toggleMember(int id) {
+    if (members.remove(id)) {
+      pins.remove(id);
+    } else {
+      members.add(id);
+    }
+  }
+
+  List<Json> collect(List<Json> source) {
+    final included = members.toSet();
+    final index = <int, Json>{
+      for (final c in source)
+        if (key == 'all' || key == 'archive' || included.contains(c['id']))
+          c['id']: c,
+    };
+    final result = <Json>[];
+    for (final id in pins) {
+      final chat = index.remove(id);
+      if (chat != null) result.add(chat);
+    }
+    final rest = index.values.toList()
+      ..sort(
+        (a, b) => ((b['last_message']?['date'] ?? 0) as int).compareTo(
+          a['last_message']?['date'] ?? 0,
+        ),
+      );
+    return [...result, ...rest];
+  }
+}
+
+class Preferences extends ChangeNotifier {
+  final Future<void> Function(String) save;
+  final List<Folder> folders;
+  final Json options;
+  Future<void> pending = Future.value();
+  bool failed = false;
+  Preferences(this.save, Json j)
+    : folders = j['folders'] == null
+          ? [
+              Folder('all', 'All'),
+              Folder('private', 'Private'),
+              Folder('archive', 'Archived'),
+            ]
+          : [for (final f in j['folders']) Folder.read(f)],
+      options = j['options'] ?? <String, dynamic>{};
+  Folder add(String name) {
+    final f = Folder('custom-${DateTime.now().microsecondsSinceEpoch}', name);
+    folders.insert(folders.length - 1, f);
+    changed();
+    return f;
+  }
+
+  void set(String key, dynamic value) {
+    options[key] = value;
+    changed();
+  }
+
+  void changed() {
+    final data = jsonEncode({'folders': folders, 'options': options});
+    pending = pending
+        .then((_) => save(data))
+        .then((_) {
+          if (failed) {
+            failed = false;
+            notifyListeners();
+          }
+        })
+        .catchError((Object e) {
+          failed = true;
+          notifyListeners();
+        });
+    notifyListeners();
+  }
+}

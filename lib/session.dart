@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:tdlib/td_raw.dart';
 
 import 'telegram.dart';
+import 'preferences.dart';
 
 class Session extends ChangeNotifier {
   static final engine = Tdlib.start();
@@ -17,6 +18,23 @@ class Session extends ChangeNotifier {
   late final TdClient client;
   late final Telegram api;
   final chats = <int, Json>{};
+  Json? me;
+  Preferences preferences = Preferences((_) async {}, {});
+  int unread = 0;
+  bool get initialized => ready && me != null;
+  Future<void> identify() async {
+    final account = await api.call('getMe');
+    final key = 'prefs-$slot-${account['id']}';
+    final stored = await vault.read(key: key);
+    preferences = Preferences(
+      (data) => vault.write(key: key, value: data),
+      jsonDecode(stored ?? '{}'),
+    );
+    preferences.addListener(notifyListeners);
+    me = account;
+    notifyListeners();
+  }
+
   String state = 'Starting';
   String? error;
   bool get ready => state == 'Ready';
@@ -92,8 +110,13 @@ class Session extends ChangeNotifier {
         );
         if (state == 'WaitTdlibParameters') guard(configure);
         if (ready) {
+          guard(identify);
           guard(() => load('chatListMain'));
           guard(() => load('chatListArchive'));
+        }
+      case 'updateUnreadMessageCount':
+        if (u['chat_list']?['@type'] == 'chatListMain') {
+          unread = u['unread_count'];
         }
       case 'updateNewChat':
         chats[u['chat']['id']] = Json.from(u['chat']);
@@ -102,6 +125,7 @@ class Session extends ChangeNotifier {
       case 'updateChatReadInbox':
       case 'updateChatHasProtectedContent':
       case 'updateChatTitle':
+      case 'updateChatIsMarkedAsUnread':
         if (c != null) {
           for (final k in [
             'positions',
@@ -110,6 +134,7 @@ class Session extends ChangeNotifier {
             'unread_count',
             'has_protected_content',
             'draft_message',
+            'is_marked_as_unread',
           ]) {
             if (u.containsKey(k)) c[k] = u[k];
           }

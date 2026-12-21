@@ -29,3 +29,16 @@ jobs:
         run: |
           flutter build ios --release --no-codesign --no-pub
           test "$(plutil -extract CFBundleIdentifier raw build/ios/iphoneos/Runner.app/Info.plist)" = com.mancagram.app
+  configuration:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - name: Verify private Telegram build configuration
+        shell: bash
+        env:
+          HASH: ${{ secrets.TELEGRAM_API_HASH }}
+        run: |
+          set +x
+          test -n "$HASH" || { echo "Missing Actions configuration"; exit 1; }
+          [[ "$HASH" =~ ^[[:xdigit:]]{32}$ ]]
