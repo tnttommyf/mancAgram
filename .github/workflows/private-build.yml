@@ -1,5 +1,12 @@
 name: Encrypted device builds
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Target
+        type: choice
+        default: both
+        options: [both, android, ios]
 permissions:
   contents: read
 jobs:
@@ -23,7 +30,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15]
+        os: ${{ fromJSON(inputs.platform == 'android' && '["ubuntu-24.04"]' || inputs.platform == 'ios' && '["macos-15"]' || '["ubuntu-24.04","macos-15"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
@@ -44,6 +51,13 @@ jobs:
       - run: flutter analyze --no-pub
       - if: runner.os == 'Linux'
         run: flutter test --no-pub
+      - name: Android release diagnostics without account data
+        if: runner.os == 'Linux'
+        env:
+          MANCAGRAM_OFFLINE_SIGNING: '1'
+        run: |
+          flutter build apk --release --no-pub
+          find build/app/outputs -name '*.apk'
       - name: Compile and encrypt for private transfer
         env:
           HASH: ${{ secrets.TELEGRAM_API_HASH }}
@@ -59,6 +73,7 @@ jobs:
           unset HASH
           if [[ "$RUNNER_OS" == Linux ]]; then
             flutter build apk --release --no-pub --dart-define-from-file="$config" > /dev/null 2>&1
+            echo "Compilation complete"
             file=build/app/outputs/flutter-apk/app-release.apk
             if ! test -s "$file"; then file=build/app/outputs/apk/release/app-release-unsigned.apk; fi
             test -s "$file"
@@ -74,6 +89,7 @@ jobs:
             file="$RUNNER_TEMP/mancAgram.ipa"
             (cd "$RUNNER_TEMP" && zip -qyr "$file" Payload && unzip -tq "$file")
           fi
+          echo "Package checks complete"
           "$RUNNER_TEMP/age" -R tool/build-recipient.txt -o "$RUNNER_TEMP/mobile.age" "$file"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
