@@ -47,6 +47,12 @@ jobs:
           test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = 493b58a7f990b9f69491a0116208c713946ece77
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
           GOBIN="$RUNNER_TEMP" go install filippo.io/age/cmd/age@v1.2.1
+      - name: Run Android Gradle and lint on JDK 21
+        if: runner.os == 'Linux'
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+          flutter config --jdk-dir "$JAVA_HOME_21_X64"
       - run: flutter pub get --enforce-lockfile
       - run: flutter analyze --no-pub
       - if: runner.os == 'Linux'
