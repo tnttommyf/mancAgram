@@ -27,12 +27,38 @@ Flutter-Tests verwenden, wo angegeben, konstruierte TDLib-Antworten. Die reale T
 | 15 | Link kopieren, Ordner, Suche, Übersetzung, Melden bei Freigabe und Verlassen nach Bestätigung. | Fordert Telegram konkrete Nachrichtenauswahl für eine Meldung, wird der Vorgang mit Hinweis abgebrochen. |
 | 16 | Vierter Reiter mit Avatar der aktiven Sitzung. Über den Stift lassen sich Name, bearbeitbarer Username, Bio und Geburtstag mit oder ohne Jahr ändern. Telegram-QR mit und ohne öffentlichen Username. Test öffnet das aktive Profil und prüft die TDLib-Aufrufe für geänderte Felder. | Telegram entscheidet über Verfügbarkeit des Namens, Änderungsfristen und Sichtbarkeit. Änderungen werden einzeln übertragen. Live-Kontowechsel, QR und Foto-Privatsphäre auf Geräten prüfen. |
 
+## Erweiterung des eigenen Profils
+
+Über das eigene Bild ganz rechts öffnen. Das große runde Bild folgt den Telegram-Sichtbarkeitsregeln. Es ist nicht automatisch privat. Der kleinere Kreis zeigt das öffentliche Ersatzbild oder ein Weltkugel-Symbol zum Hinzufügen. Telegram kennt nur ein öffentliches Ersatzbild. Die Hauptbilder lassen sich durch Wischen ansehen und über die Bildverwaltung wechseln oder löschen. Das Profil lädt die Galerieseiten über TDLib nach.
+
+Die zehn Profilfarben betreffen nur die eigene Ansicht dieses Kontos auf dem Gerät. Die Vorschau wird erst mit Speichern übernommen. Zurücksetzen stellt Metallic Blue wieder her. Telegram-Profilfarben und Header-Banner bleiben unverändert. Die Telefonnummer wird nur angezeigt. Der Stift öffnet den Editor für Name, Username, Bio und Geburtstag. Der Emoji-Status nutzt die Standardauswahl von Telegram bei Premium.
+
+Die beiden Gruppenlisten verwenden die von TDLib für dieses Konto geladenen Chats einschließlich Archiv und die Rollen aus updateSupergroup und updateBasicGroup. Kanäle sind ausgeschlossen. Während der Synchronisation können Einträge und Mitgliederzahlen fehlen. Rollenwechsel wurden mit konstruierten Updates geprüft.
+
+### Eigene Stories
+
+- Fotos aus der Galerie werden lokal aus den Bildpunkten als JPEG mit 1080 × 1920 Pixeln aufbereitet. Videos müssen bereits als streambares MP4 mit HEVC, 720 × 1280 und Schlüsselbildern pro Sekunde vorliegen, höchstens 60 Sekunden. Abmessungen, Dateiendung und Dauer werden geprüft. Keine Videokonvertierung oder Prüfung der Schlüsselbilder. Telegram kann Videos ablehnen.
+- Vor der Übertragung wird canPostStory geprüft. Die Auswahl startet mit ausgewählten Personen. Öffentlich bedeutet alle ohne Ausnahmen. Explizit bestätigen. Bei einer Änderung ersetzt die Wahl die bisherige Regel einschließlich eventueller Ausnahmen. Nur dem Client bekannte reguläre Telegram-Nutzer stehen in der Personenauswahl. Eine leere Auswahl ist nicht zulässig.
+- Laufzeit 24 Stunden. Ein Upload-Start bestätigt noch keine Veröffentlichung. Aktive Stories über Meine Stories prüfen. Telegram entscheidet über Zuschauerlisten, Änderung der Bildunterschrift, Sichtbarkeit und Löschen. Keine Bearbeitung von Videoinhalten, Sticker-Overlays, Archivverwaltung oder Story-Reaktionen in dieser Ansicht. Keine echte Story veröffentlicht oder gelöscht.
+- Zusätzliche Tests prüfen Farbwahl und Reset in beiden Helligkeitsmodi, abgelehnte Veröffentlichung, Kontotrennung für Story-Updates sowie Öffnen und Schließen ohne Bearbeitungsrechte.
+
 ## Testergebnisse
 
-48 Flutter-Tests bestanden. Flutter-Analyse ohne Befunde. Im separaten Parserlauf mit öffentlichen Originaldaten enthielt der RSS-Feed von Boxing News 15 Einträge, der von Matchroom Boxing 0. Die Tests haben keine Nachrichten an echte Chats gesendet und keine produktiven Administratoraktionen ausgelöst.
+55 Flutter-Tests bestanden. Flutter-Analyse ohne Befunde. Im separaten Parserlauf mit öffentlichen Originaldaten enthielt der RSS-Feed von Boxing News 15 Einträge, der von Matchroom Boxing 0. Die Tests haben keine Nachrichten an echte Chats gesendet und keine produktiven Administratoraktionen ausgelöst.
 
 ## Sichere Installation und Abnahme
 
 Beide Plattformen behalten com.mancagram.app, Buildnummer 3. Keine Änderungen an den Schlüsseln der Kontenspeicherung, den Datenbankpfaden, der Login-Oberfläche oder der API-Registrierung. Vorhandene Installationen nicht löschen. Auf dem iPhone mit derselben Apple-Identität, Team-ID, Bundle-ID und kompatiblen Schlüsselbundrechten signieren. Ein anderes Profil kann den Zugriff auf bestehende Daten verhindern. Ein Update mit erhaltenen Sitzungen ist erst nach Prüfung am jeweiligen Gerät bestätigt.
 
 Die Archive enthalten eine vertrauliche Build-Konfiguration. Passwörter und entpackte Installationsdateien privat halten. Keine Telegram-Codes oder Chat-Inhalte für die Fehlerdiagnose hochladen.
+
+## Geprüfte Installationspakete
+
+Quellstand 5763ca5, Version 0.1.2+3. Beide GitHub-Läufe haben die Registrierung bei Telegram und die Konfiguration im kompilierten Paket überprüft. Fünf zusätzliche Python-Tests für den Boxing-Collector bestanden. Die Android-Signatur wurde lokal mit dem bisherigen Zertifikat geprüft. Die iOS-IPA ist für die eigene Signierung vorgesehen, ab iOS 15. Keine physische Installation, AltLoad-Prüfung oder Garantie für die Übernahme des Schlüsselbunds.
+
+| Download | GitHub-Lauf | SHA-256 der AES-256-ZIP |
+|---|---|---|
+| [iOS](https://raw.githubusercontent.com/tnttommyf/mancAgram/downloads-ios/mancAgram-0.1.2.ipa.zip) | [Build](https://github.com/tnttommyf/mancAgram/actions/runs/50925433743) | `3996f5339d44698ec4318c632a3c40720f0ef3b679aa40ac8295de9b4db31744` |
+| [Android](https://raw.githubusercontent.com/tnttommyf/mancAgram/downloads-android/mancAgram-0.1.2.apk.zip) | [Build](https://github.com/tnttommyf/mancAgram/actions/runs/50925444945) | `bc532ad7d0e1799c783be5d0d663fa8fe9044e0ac2ac9430ea2d689b5d5a2db9` |
+
+Beide Archive wurden nach der Bereitstellung ohne Anmeldung erneut heruntergeladen und entschlüsselt. Jeweils genau eine Datei, bytegleich mit dem geprüften Paket. Die nativen Bibliotheken, die sechs Banner und das Logo wurden in beiden Paketen geprüft.
