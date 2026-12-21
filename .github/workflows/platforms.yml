@@ -25,10 +25,24 @@ jobs:
         run: |
           flutter test --no-pub
           flutter build apk --debug --no-pub
+          apk=build/app/outputs/flutter-apk/app-debug.apk
+          tools=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
+          "$tools" verify "$apk"
+          aapt="$(dirname "$tools")/aapt"
+          "$aapt" dump permissions "$apk" > "$RUNNER_TEMP/permissions"
+          ! grep -Eq 'ACCESS_(FINE|COARSE|BACKGROUND)_LOCATION|READ_CONTACTS' "$RUNNER_TEMP/permissions" || exit 1
+          grep -q 'com.mancagram.app' "$RUNNER_TEMP/permissions"
       - if: runner.os == 'macOS'
         run: |
           flutter build ios --release --no-codesign --no-pub
           test "$(plutil -extract CFBundleIdentifier raw build/ios/iphoneos/Runner.app/Info.plist)" = com.mancagram.app
+          mkdir -p "$RUNNER_TEMP/Payload"
+          ditto build/ios/iphoneos/Runner.app "$RUNNER_TEMP/Payload/Runner.app"
+          cd "$RUNNER_TEMP"
+          ditto -c -k --keepParent Payload mancAgram.ipa
+          unzip -tq mancAgram.ipa
+          zip -q mancAgram.zip mancAgram.ipa
+          unzip -tq mancAgram.zip
   configuration:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
@@ -40,5 +54,11 @@ jobs:
           HASH: ${{ secrets.TELEGRAM_API_HASH }}
         run: |
           set +x
-          test -n "$HASH" || { echo "Missing Actions configuration"; exit 1; }
+          test -n "$HASH"
+      - name: Validate format
+        shell: bash
+        env:
+          HASH: ${{ secrets.TELEGRAM_API_HASH }}
+        run: |
+          set +x
           [[ "$HASH" =~ ^[[:xdigit:]]{32}$ ]]

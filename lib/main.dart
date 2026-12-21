@@ -3,6 +3,9 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 
 import 'actions.dart';
+import 'profile.dart';
+import 'privacy.dart';
+import 'images.dart';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -354,6 +357,81 @@ class _Home extends State<Home> {
   );
   Widget settings(BuildContext c) {
     final entries = <(String, String, IconData, VoidCallback)>[
+      for (final item in [
+        ('Profilbild', 'Profile Picture', photoRule),
+        ('Telefonnummer', 'Phone number', 'userPrivacySettingShowPhoneNumber'),
+        ('Zuletzt online', 'Last seen', 'userPrivacySettingShowStatus'),
+        (
+          'Gruppeneinladungen',
+          'Group invites',
+          'userPrivacySettingAllowChatInvites',
+        ),
+        (
+          'Profilverlinkung',
+          'Forwarded messages',
+          'userPrivacySettingShowLinkInForwardedMessages',
+        ),
+      ])
+        (
+          item.$1,
+          item.$2,
+          item.$3 == photoRule ? Icons.portrait : Icons.privacy_tip_outlined,
+          () => Navigator.push(
+            c,
+            MaterialPageRoute(
+              builder: (_) =>
+                  Privacy(session, item.$3, tr(c, item.$1, item.$2)),
+            ),
+          ),
+        ),
+      (
+        'Mein Profil',
+        'My Profile',
+        Icons.person,
+        () => Navigator.push(
+          c,
+          MaterialPageRoute(
+            builder: (_) => Profile(session, session.me!['id']),
+          ),
+        ),
+      ),
+      (
+        'Aktive Sitzungen',
+        'Active Sessions',
+        Icons.devices,
+        () => Navigator.push(
+          c,
+          MaterialPageRoute(
+            builder: (_) => SecurityList(session, devices: true),
+          ),
+        ),
+      ),
+      (
+        'Blockierte Nutzer',
+        'Blocked Users',
+        Icons.block,
+        () => Navigator.push(
+          c,
+          MaterialPageRoute(
+            builder: (_) => SecurityList(session, devices: false),
+          ),
+        ),
+      ),
+      (
+        'Schnellreaktion',
+        'Quick reaction',
+        Icons.add_reaction,
+        () async {
+          final value = await ask(
+            c,
+            tr(c, 'Doppeltippen', 'Double tap'),
+            prefs.options['reaction'] ?? '👍',
+          );
+          if (value != null && value.characters.length == 1) {
+            prefs.set('reaction', value);
+          }
+        },
+      ),
       ('Konten', 'Accounts', Icons.manage_accounts, () => accountMenu(c)),
       ('Gespeichertes', 'Saved Messages', Icons.bookmark, saved),
       (
@@ -1245,7 +1323,20 @@ class _Room extends State<Room> {
               ],
             )
           : AppBar(
-              title: Text(widget.chat['title']),
+              title: InkWell(
+                onTap: widget.chat['type']['@type'] == 'chatTypePrivate'
+                    ? () => Navigator.push(
+                        c,
+                        MaterialPageRoute(
+                          builder: (_) => Profile(
+                            widget.session,
+                            widget.chat['type']['user_id'],
+                          ),
+                        ),
+                      )
+                    : null,
+                child: Text(widget.chat['title']),
+              ),
               actions: [
                 if (admin &&
                     widget.chat['type']['@type'] == 'chatTypeSupergroup')
@@ -1362,6 +1453,12 @@ class _Room extends State<Room> {
                                     '${m['sender_id']['user_id'] ?? m['sender_id']['chat_id']}',
                                     style: Theme.of(c).textTheme.labelSmall,
                                   ),
+                                if (m['content']['@type'] == 'messagePhoto')
+                                  ChatPhotoView(
+                                    m['content'],
+                                    api,
+                                    key: ValueKey(m['id']),
+                                  ),
                                 content(c, m),
                                 if (reactions(m).isNotEmpty)
                                   Wrap(
@@ -1412,6 +1509,21 @@ class _Room extends State<Room> {
                 padding: const EdgeInsets.all(10),
                 child: Row(
                   children: [
+                    if (widget.chat['permissions']?['can_send_photos'] == true)
+                      IconButton(
+                        icon: const Icon(Icons.attach_file),
+                        tooltip: tr(c, 'Galerie', 'Gallery'),
+                        onPressed: busy
+                            ? null
+                            : () => run(
+                                () => sendPhotos(
+                                  c,
+                                  api,
+                                  widget.chat,
+                                  widget.session.slot,
+                                ),
+                              ),
+                      ),
                     Expanded(
                       child: TextField(
                         controller: input,

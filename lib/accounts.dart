@@ -58,6 +58,17 @@ class Accounts extends ChangeNotifier {
       await s.preferences.pending;
       await Session.vault.delete(key: 'prefs-$slot-${s.me!['id']}');
     }
+    final appDir = await getApplicationSupportDirectory();
+    await for (final file in appDir.list(followLinks: false)) {
+      if (file is File &&
+          file.path.startsWith('${appDir.path}/design-$slot-')) {
+        await file.delete();
+      }
+    }
+    final drafts = Directory(
+      '${(await getTemporaryDirectory()).path}/outgoing-$slot',
+    );
+    if (await drafts.exists()) await drafts.delete(recursive: true);
     sessions.remove(slot);
     if (sessions.isEmpty) open(0);
     if (!sessions.containsKey(active)) active = sessions.keys.first;

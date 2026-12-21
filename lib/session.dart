@@ -9,14 +9,17 @@ import 'package:tdlib/td_raw.dart';
 
 import 'telegram.dart';
 import 'preferences.dart';
+import 'history.dart';
+import 'appearance.dart';
 
 class Session extends ChangeNotifier {
-  static final engine = Tdlib.start();
+  static final engine = Tdlib.start(logVerbosityLevel: 0);
   static const vault = FlutterSecureStorage();
   final int slot;
   Session(this.slot) : assert(slot >= 0 && slot < 6);
   late final TdClient client;
   late final Telegram api;
+  final users = <int, Json>{};
   final chats = <int, Json>{};
   Json? me;
   Preferences preferences = Preferences((_) async {}, {});
@@ -32,6 +35,12 @@ class Session extends ChangeNotifier {
     );
     preferences.addListener(notifyListeners);
     me = account;
+    for (final u in users.values) {
+      History(preferences).observe(u, DateTime.now());
+    }
+    if (preferences.banner != null && preferences.color('derived') == null) {
+      await preferences.derive();
+    }
     notifyListeners();
   }
 
@@ -118,6 +127,11 @@ class Session extends ChangeNotifier {
         if (u['chat_list']?['@type'] == 'chatListMain') {
           unread = u['unread_count'];
         }
+      case 'updateUser':
+        final info = u['user'] as Json;
+        users[info['id']] = info;
+        if (initialized) History(preferences).observe(info, DateTime.now());
+        return;
       case 'updateNewChat':
         chats[u['chat']['id']] = Json.from(u['chat']);
       case 'updateChatLastMessage':
