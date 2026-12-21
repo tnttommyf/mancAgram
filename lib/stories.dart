@@ -80,7 +80,9 @@ class _Stories extends State<Stories> {
   }
 
   void refresh() {
-    setState(() => active = load());
+    setState(() {
+      active = load();
+    });
   }
 
   @override
@@ -249,12 +251,6 @@ class _Stories extends State<Stories> {
       } finally {
         await player.dispose();
       }
-    } else {
-      final clean = await cleanImage(await file.readAsBytes(), true);
-      final jpg = await compute(storyPhoto, clean.bytes);
-      final temp = await (await getTemporaryDirectory()).createTemp('story-');
-      path = '${temp.path}/image.jpg';
-      await File(path).writeAsBytes(jpg);
     }
     if (!mounted) {
       return;
@@ -269,6 +265,13 @@ class _Stories extends State<Stories> {
     }
     if (!await approve(settings, true)) {
       return;
+    }
+    if (!video) {
+      final clean = await cleanImage(await file.readAsBytes(), true);
+      final jpg = await compute(storyPhoto, clean.bytes);
+      final temp = await (await getTemporaryDirectory()).createTemp('story-');
+      path = '${temp.path}/image.jpg';
+      await File(path).writeAsBytes(jpg);
     }
     final key = video ? 'video' : 'photo';
     await api.call('postStory', {
@@ -459,7 +462,9 @@ class _Stories extends State<Stories> {
         }
     }
     if (mounted) {
-      setState(() => active = load());
+      setState(() {
+        active = load();
+      });
     }
   }
 
@@ -469,7 +474,9 @@ class _Stories extends State<Stories> {
       title: Text(t('Meine Stories', 'My stories')),
       actions: [
         IconButton(
-          onPressed: () => setState(() => active = load()),
+          onPressed: () => setState(() {
+            active = load();
+          }),
           icon: const Icon(Icons.refresh),
         ),
       ],

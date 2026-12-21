@@ -50,8 +50,25 @@ class _Profile extends State<Profile> {
     api.call('getUserFullInfo', args),
   ]);
   late Future<Json> photos = fetchPhotos();
-  Future<Json> fetchPhotos() =>
-      api.call('getUserProfilePhotos', {...args, 'limit': 100, 'offset': 0});
+  Future<Json> fetchPhotos() async {
+    final all = <Json>[];
+    while (mounted) {
+      final page = await api.call('getUserProfilePhotos', {
+        ...args,
+        'limit': 100,
+        'offset': all.length,
+      });
+      final batch = (page['photos'] as List).cast<Json>();
+      all.addAll(batch);
+      if (uid != widget.session.me?['id'] ||
+          batch.isEmpty ||
+          all.length >= (page['total_count'] ?? all.length)) {
+        break;
+      }
+    }
+    return {'photos': all};
+  }
+
   late final groups = api.call('getGroupsInCommon', {
     ...args,
     'offset_chat_id': 0,
@@ -175,7 +192,11 @@ class _Profile extends State<Profile> {
         builder: (_) => EditProfile(widget.session, values.first, values.last),
       ),
     );
-    if (mounted) setState(() => details = fetchDetails());
+    if (mounted) {
+      setState(() {
+        details = fetchDetails();
+      });
+    }
   }
 
   Future<void> qr(String? handle) async {
@@ -260,7 +281,9 @@ class _Profile extends State<Profile> {
               },
       });
       if (mounted) {
-        setState(() => details = fetchDetails());
+        setState(() {
+          details = fetchDetails();
+        });
       }
     }
   }
@@ -701,7 +724,11 @@ class _SecurityList extends State<SecurityList> {
                                 'session_id': item['id'],
                               });
                             });
-                            if (mounted) setState(() => data = load());
+                            if (mounted) {
+                              setState(() {
+                                data = load();
+                              });
+                            }
                           }
                         },
                       ),
@@ -717,7 +744,11 @@ class _SecurityList extends State<SecurityList> {
               trailing: TextButton(
                 onPressed: () async {
                   await block(widget.session, item, false);
-                  if (mounted) setState(() => data = load());
+                  if (mounted) {
+                    setState(() {
+                      data = load();
+                    });
+                  }
                 },
                 child: Text(tr(c, 'Freigeben', 'Unblock')),
               ),
