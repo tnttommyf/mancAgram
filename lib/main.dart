@@ -6,6 +6,7 @@ import 'actions.dart';
 import 'profile.dart';
 import 'privacy.dart';
 import 'images.dart';
+import 'lock.dart';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -19,6 +20,7 @@ final accounts = Accounts();
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await loadBanners();
+  await lock.restore();
   await accounts.restore();
   runApp(
     ListenableBuilder(
@@ -30,6 +32,7 @@ Future<void> main() async {
         return MaterialApp(
           key: ObjectKey(s),
           title: 'mancAgram',
+          builder: (_, child) => LockGate(child!),
           debugShowCheckedModeBanner: false,
           locale: lang == null ? null : Locale(lang),
           supportedLocales: const [Locale('en'), Locale('de')],
@@ -357,6 +360,38 @@ class _Home extends State<Home> {
   );
   Widget settings(BuildContext c) {
     final entries = <(String, String, IconData, VoidCallback)>[
+      (
+        'Alles als gelesen markieren',
+        'Mark all as read',
+        Icons.done_all,
+        () async {
+          if (await confirm(
+            c,
+            tr(
+              c,
+              'Alle Chats dieses Kontos einschließlich Archiv als gelesen markieren?',
+              'Mark all chats on this account, including archived chats, as read?',
+            ),
+          )) {
+            await session.guard(() async {
+              for (final list in ['chatListMain', 'chatListArchive']) {
+                await session.api.call('readChatList', {
+                  'chat_list': {'@type': list},
+                });
+              }
+            });
+          }
+        },
+      ),
+      (
+        "App-Sperre · PIN und Biometrie",
+        "App lock · PIN and Face ID",
+        Icons.lock_outline,
+        () => Navigator.push(
+          c,
+          MaterialPageRoute(builder: (_) => const LockSettings()),
+        ),
+      ),
       for (final item in [
         ('Profilbild', 'Profile Picture', photoRule),
         ('Telefonnummer', 'Phone number', 'userPrivacySettingShowPhoneNumber'),
@@ -1260,6 +1295,7 @@ class _Room extends State<Room> {
       'offset': 0,
       'limit': 50,
     });
+    if (!mounted) return;
     done = page['messages'].isEmpty;
     for (final m in page['messages']) {
       if (!removed.contains(m['id'])) messages.putIfAbsent(m['id'], () => m);
@@ -1268,7 +1304,7 @@ class _Room extends State<Room> {
   @override
   void dispose() {
     timer?.cancel();
-    if (timer != null) saveDraft();
+    if (timer != null && widget.session.ready) saveDraft();
     sub.cancel();
     input.dispose();
     widget.session.client.raw.send({'@type': 'closeChat', 'chat_id': id});
