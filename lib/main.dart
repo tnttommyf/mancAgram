@@ -7,6 +7,7 @@ import 'profile.dart';
 import 'privacy.dart';
 import 'images.dart';
 import 'lock.dart';
+import 'search.dart';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -543,6 +544,19 @@ class _Home extends State<Home> {
     return results..sort((a, b) => name(a).compareTo(name(b)));
   }
 
+  Future<void> globalSearch() async {
+    final result = await Navigator.push<Json>(
+      context,
+      MaterialPageRoute(builder: (_) => Search(session, initial: query)),
+    );
+    if (result == null || !mounted) return;
+    if (result['@type'] == 'chat') {
+      open(result);
+    } else {
+      await showContext(context, session, result);
+    }
+  }
+
   Widget list(BuildContext c) {
     final main = session.visible(false, '');
     final archived = session.visible(true, '');
@@ -626,7 +640,14 @@ class _Home extends State<Home> {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
           child: SearchBar(
             leading: const Icon(Icons.search),
-            hintText: tr(c, 'Chats durchsuchen', 'Search chats'),
+            hintText: tr(c, 'Globale Suche', 'Global search'),
+            onSubmitted: (_) => globalSearch(),
+            trailing: [
+              IconButton(
+                icon: const Icon(Icons.travel_explore),
+                onPressed: globalSearch,
+              ),
+            ],
             onChanged: (v) => setState(() => query = v),
           ),
         ),
@@ -1374,6 +1395,20 @@ class _Room extends State<Room> {
                 child: Text(widget.chat['title']),
               ),
               actions: [
+                IconButton(
+                  icon: const Icon(Icons.search),
+                  onPressed: () async {
+                    final hit = await Navigator.push<Json>(
+                      c,
+                      MaterialPageRoute(
+                        builder: (_) => Search(widget.session, chat: id),
+                      ),
+                    );
+                    if (hit != null && c.mounted) {
+                      await showContext(c, widget.session, hit);
+                    }
+                  },
+                ),
                 if (admin &&
                     widget.chat['type']['@type'] == 'chatTypeSupergroup')
                   IconButton(
