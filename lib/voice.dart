@@ -8,7 +8,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:just_audio_background/just_audio_background.dart';
-import 'package:opus_caf_converter_dart/opus_caf_converter_dart.dart';
+
+import 'opus.dart';
+
 import 'package:path_provider/path_provider.dart';
 
 import 'appearance.dart';
@@ -95,14 +97,11 @@ class Wave extends CustomPainter {
   bool shouldRepaint(Wave old) => true;
 }
 
-void convertVoice((String, String) paths) {
-  OpusCaf().convertOpusToCaf(paths.$1, paths.$2);
-}
-
 class AudioBus {
   static final player = AudioPlayer();
   static final active = ValueNotifier<Object?>(null);
   static int revision = 0;
+  static final preparing = ValueNotifier<Object?>(null);
   static Directory? converted;
   static Future<void> stop([Object? key]) async {
     if (active.value == null || (key != null && key != active.value)) {
@@ -110,6 +109,7 @@ class AudioBus {
     }
     ++revision;
     active.value = null;
+    preparing.value = null;
     final old = converted;
     converted = null;
     await player.stop();
@@ -119,6 +119,9 @@ class AudioBus {
   }
 
   static Future<void> play(Object key, Future<String> Function() source) async {
+    if (preparing.value == key) {
+      return;
+    }
     if (active.value == key) {
       if (player.processingState == ProcessingState.completed) {
         await player.seek(Duration.zero);
@@ -131,6 +134,7 @@ class AudioBus {
     }
     await stop();
     final token = ++revision;
+    preparing.value = key;
     active.value = key;
     try {
       var path = await source();
@@ -142,7 +146,32 @@ class AudioBus {
         final handle = await file.open();
         final bytes = await handle.read(36);
         await handle.close();
-        if (bytes.length >= 36 &&
+        final isMp4 =
+            bytes.length >= 8 && latin1.decode(bytes.sublist(4, 8)) == 'ftyp';
+        final isMp3 =
+            bytes.length >= 3 &&
+            (latin1.decode(bytes.take(3).toList()) == 'ID3' ||
+                bytes[0] == 255 && (bytes[1] & 224) == 224);
+        if ((isMp4 || isMp3) &&
+            !path.toLowerCase().endsWith(isMp4 ? '.m4a' : '.mp3')) {
+          final dir = await (await getTemporaryDirectory()).createTemp(
+            'speech-',
+          );
+          try {
+            final copy = await file.copy(
+              '${dir.path}/note.${isMp4 ? "m4a" : "mp3"}',
+            );
+            if (token != revision) {
+              await dir.delete(recursive: true);
+              return;
+            }
+            converted = dir;
+            path = copy.path;
+          } catch (_) {
+            await dir.delete(recursive: true);
+            rethrow;
+          }
+        } else if (bytes.length >= 36 &&
             ascii.decode(bytes.take(4).toList(), allowInvalid: true) ==
                 'OggS' &&
             latin1.decode(bytes).contains('OpusHead')) {
@@ -174,13 +203,16 @@ class AudioBus {
       if (token != revision) {
         return;
       }
-      await player.setAudioSource(
-        AudioSource.uri(
-          Uri.file(path),
-          tag: MediaItem(id: 'audio-$token', title: 'mancAgram'),
-        ),
-      );
+      await player
+          .setAudioSource(
+            AudioSource.uri(
+              Uri.file(path),
+              tag: MediaItem(id: 'audio-$token', title: 'mancAgram'),
+            ),
+          )
+          .timeout(const Duration(seconds: 20));
       if (token == revision) {
+        preparing.value = null;
         await player.play();
       }
     } catch (_) {
@@ -201,11 +233,20 @@ class VoiceNote extends StatefulWidget {
   State<VoiceNote> createState() => _VoiceNote();
 }
 
-class _VoiceNote extends State<VoiceNote> {
+class _VoiceNote extends State<VoiceNote> with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => AudioBus.active.value == identity;
+  @override
+  void initState() {
+    super.initState();
+    AudioBus.active.addListener(updateKeepAlive);
+  }
+
   final identity = Object();
   double? scrub;
   @override
   void dispose() {
+    AudioBus.active.removeListener(updateKeepAlive);
     if (AudioBus.active.value == identity) {
       scheduleMicrotask(() => AudioBus.stop(identity));
     }
@@ -238,125 +279,141 @@ class _VoiceNote extends State<VoiceNote> {
   }
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    width: 264,
-    child: ValueListenableBuilder(
-      valueListenable: AudioBus.active,
-      builder: (c, key, _) {
-        final active = key == identity;
-        final player = active ? AudioBus.player : null;
-        final data = unpackWave(widget.note['waveform'] ?? '');
-        return StreamBuilder<PlayerState>(
-          stream: player?.playerStateStream,
-          builder: (c, state) => StreamBuilder<Duration>(
-            stream: player?.positionStream,
-            builder: (c, position) {
-              final total =
-                  player?.duration ??
-                  Duration(seconds: widget.note['duration'] ?? 0);
-              final length = math.max(1, total.inMilliseconds);
-              final pos = active
-                  ? position.data ?? Duration.zero
-                  : Duration.zero;
-              final value =
-                  scrub ?? (pos.inMilliseconds / length).clamp(0.0, 1.0);
-              final playing =
-                  player?.playing == true &&
-                  player?.processingState != ProcessingState.completed;
-              return Row(
-                children: [
-                  IconButton(
-                    constraints: const BoxConstraints.tightFor(
-                      width: 38,
-                      height: 44,
-                    ),
-                    padding: EdgeInsets.zero,
-                    onPressed: toggle,
-                    icon: Icon(
-                      playing
-                          ? Icons.pause_circle_filled
-                          : Icons.play_circle_fill,
-                      size: 32,
-                    ),
-                  ),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        LayoutBuilder(
-                          builder: (c, b) {
-                            void seek(double x, bool end) {
-                              final fraction = (x / b.maxWidth).clamp(0.0, 1.0);
-                              if (end) {
-                                player?.seek(
-                                  Duration(
-                                    milliseconds: (fraction * length).round(),
-                                  ),
-                                );
-                              }
-                              setState(() => scrub = end ? null : fraction);
-                            }
-
-                            return GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTapUp: active
-                                  ? (v) => seek(v.localPosition.dx, true)
-                                  : null,
-                              onHorizontalDragUpdate: active
-                                  ? (v) => seek(v.localPosition.dx, false)
-                                  : null,
-                              onHorizontalDragEnd: active
-                                  ? (_) => seek(
-                                      (scrub ?? value) * b.maxWidth,
-                                      true,
-                                    )
-                                  : null,
-                              child: CustomPaint(
-                                size: Size(b.maxWidth, 26),
-                                painter: Wave(
-                                  data,
-                                  value,
-                                  DefaultTextStyle.of(c).style.color ??
-                                      Theme.of(c).colorScheme.primary,
+  Widget build(BuildContext context) {
+    super.build(context);
+    return SizedBox(
+      width: 264,
+      child: ValueListenableBuilder(
+        valueListenable: AudioBus.active,
+        builder: (c, key, _) {
+          final active = key == identity;
+          final player = active ? AudioBus.player : null;
+          final data = unpackWave(widget.note['waveform'] ?? '');
+          return StreamBuilder<PlayerState>(
+            stream: player?.playerStateStream,
+            builder: (c, state) => StreamBuilder<Duration>(
+              stream: player?.positionStream,
+              builder: (c, position) {
+                final total =
+                    player?.duration ??
+                    Duration(seconds: widget.note['duration'] ?? 0);
+                final length = math.max(1, total.inMilliseconds);
+                final pos = active
+                    ? position.data ?? Duration.zero
+                    : Duration.zero;
+                final value =
+                    scrub ?? (pos.inMilliseconds / length).clamp(0.0, 1.0);
+                final playing =
+                    player?.playing == true &&
+                    player?.processingState != ProcessingState.completed;
+                return Row(
+                  children: [
+                    IconButton(
+                      constraints: const BoxConstraints.tightFor(
+                        width: 38,
+                        height: 44,
+                      ),
+                      padding: EdgeInsets.zero,
+                      onPressed: toggle,
+                      icon: ValueListenableBuilder(
+                        valueListenable: AudioBus.preparing,
+                        builder: (_, key, _) => key == identity
+                            ? const SizedBox.square(
+                                dimension: 24,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
                                 ),
+                              )
+                            : Icon(
+                                playing
+                                    ? Icons.pause_circle_filled
+                                    : Icons.play_circle_fill,
+                                size: 32,
                               ),
-                            );
-                          },
-                        ),
-                        Text(
-                          '${stamp(Duration(milliseconds: (value * length).round()))} / ${stamp(total)}',
-                          style: const TextStyle(fontSize: 11),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (active)
-                    TextButton(
-                      style: TextButton.styleFrom(
-                        minimumSize: const Size(44, 40),
-                        padding: EdgeInsets.zero,
-                      ),
-                      onPressed: () async {
-                        final speed = player.speed == 1
-                            ? 1.5
-                            : player.speed == 1.5
-                            ? 2.0
-                            : 1.0;
-                        await player.setSpeed(speed);
-                        if (mounted) {
-                          setState(() {});
-                        }
-                      },
-                      child: Text(
-                        '${player!.speed.toString().replaceFirst(".0", "")}×',
                       ),
                     ),
-                ],
-              );
-            },
-          ),
-        );
-      },
-    ),
-  );
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          LayoutBuilder(
+                            builder: (c, b) {
+                              void seek(double x, bool end) {
+                                final fraction = (x / b.maxWidth).clamp(
+                                  0.0,
+                                  1.0,
+                                );
+                                if (end) {
+                                  player?.seek(
+                                    Duration(
+                                      milliseconds: (fraction * length).round(),
+                                    ),
+                                  );
+                                }
+                                setState(() => scrub = end ? null : fraction);
+                              }
+
+                              return GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTapUp: active
+                                    ? (v) => seek(v.localPosition.dx, true)
+                                    : null,
+                                onHorizontalDragUpdate: active
+                                    ? (v) => seek(v.localPosition.dx, false)
+                                    : null,
+                                onHorizontalDragEnd: active
+                                    ? (_) => seek(
+                                        (scrub ?? value) * b.maxWidth,
+                                        true,
+                                      )
+                                    : null,
+                                child: CustomPaint(
+                                  size: Size(b.maxWidth, 26),
+                                  painter: Wave(
+                                    data,
+                                    value,
+                                    DefaultTextStyle.of(c).style.color ??
+                                        Theme.of(c).colorScheme.primary,
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                          Text(
+                            '${stamp(Duration(milliseconds: (value * length).round()))} / ${stamp(total)}',
+                            style: const TextStyle(fontSize: 11),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (active)
+                      TextButton(
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(44, 40),
+                          padding: EdgeInsets.zero,
+                        ),
+                        onPressed: () async {
+                          final speed = player.speed == 1
+                              ? 1.5
+                              : player.speed == 1.5
+                              ? 2.0
+                              : 1.0;
+                          await player.setSpeed(speed);
+                          if (mounted) {
+                            setState(() {});
+                          }
+                        },
+                        child: Text(
+                          '${player!.speed.toString().replaceFirst(".0", "")}×',
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
+          );
+        },
+      ),
+    );
+  }
 }

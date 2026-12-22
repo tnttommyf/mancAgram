@@ -1,3 +1,5 @@
+import 'home_button.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'session.dart';
@@ -13,7 +15,7 @@ import 'profile_parts.dart';
 
 List<Skin> groupSkins(Session s) => [
   ...standardSkins,
-  ...specialSkins.where((skin) => !skin.local || s.preferences.hasPrivate),
+  ...specialSkins.where((skin) => !skin.local),
 ];
 Skin? assigned(Session s, int id) {
   final name = s.preferences.options['groupSkin-$id'];
@@ -70,7 +72,11 @@ class GroupSurface extends StatelessWidget {
         return child;
       }
       final local = Preferences((_) async {}, {
-        'options': <String, dynamic>{'skin': skin.name, 'auto': false},
+        'options': <String, dynamic>{
+          'skin': skin.name,
+          'auto': false,
+          'soft': s.preferences.options['soft'],
+        },
       });
       final theme = local.theme(Theme.of(c).brightness);
       return Theme(
@@ -201,7 +207,10 @@ class _GroupDesigns extends State<GroupDesigns> {
     builder: (c, _) {
       final styled = s.chats.values.where((v) => assigned(s, v['id']) != null);
       return Scaffold(
-        appBar: AppBar(title: Text(tr(c, 'Gruppendesigns', 'Group designs'))),
+        appBar: AppBar(
+          actions: const [HomeButton()],
+          title: Text(tr(c, 'Gruppendesigns', 'Group designs')),
+        ),
         body: SafeArea(
           child: ListView(
             padding: const EdgeInsets.all(14),
@@ -255,31 +264,37 @@ class _GroupDesigns extends State<GroupDesigns> {
                 ),
               ),
               for (final skin in groupSkins(s))
-                ListTile(
-                  leading: ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: Container(
-                      width: 72,
-                      height: 38,
-                      color: Color(skin.background),
-                      child: skin.art == null
-                          ? Center(
-                              child: CircleAvatar(
-                                radius: 10,
-                                backgroundColor: Color(skin.accent),
-                              ),
-                            )
-                          : SceneArt(
-                              skin,
-                              s.preferences,
-                              preview: true,
-                              top: true,
-                            ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Glass(
+                    ListTile(
+                      leading: ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          width: 72,
+                          height: 38,
+                          color: Color(skin.background),
+                          child: skin.art == null
+                              ? Center(
+                                  child: CircleAvatar(
+                                    radius: 10,
+                                    backgroundColor: Color(skin.accent),
+                                  ),
+                                )
+                              : SceneArt(
+                                  skin,
+                                  s.preferences,
+                                  preview: true,
+                                  top: true,
+                                ),
+                        ),
+                      ),
+                      title: Text(skin.name),
+                      onTap: () => chooseGroup(skin),
+                      trailing: const Icon(Icons.chevron_right),
                     ),
+                    blur: 0,
                   ),
-                  title: Text(skin.name),
-                  onTap: () => chooseGroup(skin),
-                  trailing: const Icon(Icons.chevron_right),
                 ),
             ],
           ),

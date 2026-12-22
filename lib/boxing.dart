@@ -1,3 +1,6 @@
+import 'finish.dart';
+import 'home_button.dart';
+
 import 'dart:typed_data';
 import 'dart:async';
 import 'dart:io';
@@ -350,7 +353,10 @@ class BoxSettings extends StatelessWidget {
   Widget build(BuildContext c) {
     final p = s.preferences;
     return Scaffold(
-      appBar: AppBar(title: const Text('Boxing')),
+      appBar: AppBar(
+        actions: const [HomeButton()],
+        title: const Text('Boxing'),
+      ),
       body: ListenableBuilder(
         listenable: p,
         builder: (c, _) => ListView(
@@ -718,6 +724,12 @@ class _BoxFeed extends State<BoxFeed> {
   @override
   Widget build(BuildContext c) => Theme(
     data: ThemeData.dark().copyWith(
+      iconTheme: IconThemeData(
+        color: Colors.white,
+        shadows: Finish.matte(c)
+            ? null
+            : const [Shadow(color: gold, blurRadius: 3)],
+      ),
       colorScheme: const ColorScheme.dark(
         primary: gold,
         surface: Color(0xff202126),

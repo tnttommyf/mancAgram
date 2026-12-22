@@ -1,3 +1,5 @@
+import 'home_button.dart';
+
 import 'dart:io';
 import 'dart:convert';
 
@@ -302,6 +304,7 @@ class _Privacy extends State<Privacy> {
     appBar: AppBar(
       title: Text(widget.title),
       actions: [
+        const HomeButton(),
         IconButton(
           onPressed: loading ? null : () => run(refresh),
           icon: const Icon(Icons.refresh),

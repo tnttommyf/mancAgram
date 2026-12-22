@@ -1,7 +1,7 @@
 name: mancagram
 description: "mancAgram – Telegram client for Android and iOS."
 publish_to: 'none'
-version: 0.1.4+5
+version: 0.1.5+6
 
 environment:
   sdk: ^3.14.3
@@ -10,7 +10,6 @@ dependencies:
   animated_stickers: 1.0.0
   audio_session: ^0.2.2
   just_audio_background: ^0.0.1-beta.17
-  opus_caf_converter_dart: 1.0.1
   tdlib: 1.8.71+1
   flutter_secure_storage: ^10.0.0
   path_provider: ^2.1.5

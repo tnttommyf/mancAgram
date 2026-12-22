@@ -1,3 +1,7 @@
+import 'home_button.dart';
+import 'style_picker.dart';
+import 'glass.dart';
+import 'finish.dart';
 import 'group_design.dart';
 import 'main.dart' show accounts;
 
@@ -101,6 +105,9 @@ Future<void> importArt(
   int slot,
   String key,
 ) async {
+  if (key == 'lisa') {
+    throw StateError('Private import locked');
+  }
   try {
     final bytes = await chooseArt();
     if (bytes == null || !c.mounted) {
@@ -321,12 +328,12 @@ class SceneArt extends StatelessWidget {
       return const SizedBox.shrink();
     }
     final path = top ? 'top' : 'base';
-    final file = localArt(prefs.options[top ? 'privateTop' : 'privateBase']);
-    if (skin.local && file == null) {
+
+    if (skin.local) {
       return const Center(child: Icon(Icons.lock_outline));
     }
-    final ImageProvider src = skin.local
-        ? FileImage(file!)
+    final ImageProvider src = id.startsWith('f')
+        ? AssetImage('assets/scenes/$id-$path.webp')
         : AssetImage('assets/scenes/$id-$path.${top ? "png" : "jpg"}');
     return Image(
       image: ResizeImage.resizeIfNeeded(preview ? 360 : null, null, src),
@@ -407,7 +414,7 @@ class DesignPicker extends StatelessWidget {
   }
 
   Widget tile(BuildContext c, Skin skin) {
-    final locked = skin.local && !p.hasPrivate;
+    final locked = skin.local;
     final selected = skin == p.skin && !locked;
     return Semantics(
       selected: selected,
@@ -415,7 +422,13 @@ class DesignPicker extends StatelessWidget {
       child: GestureDetector(
         onTap: () async {
           if (locked) {
-            await importArt(c, p, slot, 'lisa');
+            ScaffoldMessenger.of(c).showSnackBar(
+              SnackBar(
+                content: Text(
+                  tr(c, 'Privates Design gesperrt', 'Private design locked'),
+                ),
+              ),
+            );
             return;
           }
           p.selectSkin(skin);
@@ -462,40 +475,59 @@ class DesignPicker extends StatelessWidget {
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                for (final width in [.79, .52])
-                                  Container(
-                                    height: 24,
-                                    margin: const EdgeInsets.only(bottom: 4),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 7,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      borderRadius: BorderRadius.circular(10),
-                                      color: Color(skin.surface)
-                                          .withValues(alpha: .89),
-                                      border: Border.all(
-                                        color: Color(skin.border),
-                                        width: .7,
-                                      ),
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        CircleAvatar(
-                                          radius: 5,
-                                          backgroundColor: Color(skin.accent),
-                                        ),
-                                        const SizedBox(width: 6),
-                                        Expanded(
-                                          child: FractionallySizedBox(
-                                            alignment: Alignment.centerLeft,
-                                            widthFactor: width,
-                                            child: Container(
-                                              height: 3,
-                                              color: Color(skin.muted),
+                                for (final icon in [
+                                  Icons.search,
+                                  Icons.forum_rounded,
+                                  Icons.settings_outlined,
+                                ])
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 4),
+                                    child: Glass(
+                                      SizedBox(
+                                        height: 28,
+                                        child: Row(
+                                          children: [
+                                            const SizedBox(width: 8),
+                                            Lens(
+                                              CircleAvatar(
+                                                radius: 10,
+                                                backgroundColor: Color(
+                                                  skin.accent,
+                                                ),
+                                                child: Icon(
+                                                  icon,
+                                                  size: 13,
+                                                  color: Color(skin.background),
+                                                ),
+                                              ),
                                             ),
-                                          ),
+                                            const SizedBox(width: 6),
+                                            Expanded(
+                                              child: Text(
+                                                icon == Icons.search
+                                                    ? tr(c, 'Suche', 'Search')
+                                                    : icon ==
+                                                          Icons.forum_rounded
+                                                    ? 'Chats'
+                                                    : tr(
+                                                        c,
+                                                        'Einstellungen',
+                                                        'Settings',
+                                                      ),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  color: Color(skin.muted),
+                                                  fontSize: 10,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
                                         ),
-                                      ],
+                                      ),
+                                      color: Color(skin.surface),
+                                      radius: 12,
+                                      blur: 0,
                                     ),
                                   ),
                               ],
@@ -545,17 +577,7 @@ class DesignPicker extends StatelessWidget {
       builder: (c, _) => Scaffold(
         appBar: AppBar(
           title: const Text('Designs'),
-          actions: [
-            if (accounts.sessions[slot] case final session?)
-              TextButton.icon(
-                icon: const Icon(Icons.groups_outlined),
-                label: Text(tr(c, 'Gruppendesigns', 'Group designs')),
-                onPressed: () => Navigator.push(
-                  c,
-                  MaterialPageRoute(builder: (_) => GroupDesigns(session)),
-                ),
-              ),
-          ],
+          actions: const [HomeButton()],
           bottom: TabBar(
             isScrollable: true,
             tabAlignment: TabAlignment.start,
@@ -567,129 +589,168 @@ class DesignPicker extends StatelessWidget {
           ),
         ),
         body: SafeArea(
-          child: TabBarView(
+          child: Column(
             children: [
-              for (final group in [standardSkins, specialSkins])
-                GridView.extent(
-                  maxCrossAxisExtent: 235,
-                  mainAxisExtent: 218,
-                  crossAxisSpacing: 12,
-                  mainAxisSpacing: 6,
-                  padding: const EdgeInsets.all(14),
-                  children: [for (final s in group) tile(c, s)],
-                ),
-              ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  Text(
-                    tr(
-                      c,
-                      'Wähle ein gespeichertes Design, passe es unter Darstellung an und speichere die Kombination mit dem Stift.',
-                      'Select a design, adjust it in Appearance and use the pencil to save the combination.',
-                    ),
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.image_outlined),
-                    title: Text(
-                      tr(c, 'Hintergrund der Chatliste', 'Chat list image'),
-                    ),
-                    onTap: () => importArt(c, p, slot, 'listArt'),
-                    trailing: IconButton(
-                      onPressed: () => p.set('listArt', null),
-                      icon: const Icon(Icons.clear),
-                    ),
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.panorama),
-                    title: Text(tr(c, 'Eigenes Banner', 'Custom banner')),
-                    onTap: () => importArt(c, p, slot, 'banner'),
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.lock_outline),
-                    title: Text(
-                      tr(c, 'Lisa lokal importieren', 'Import Lisa locally'),
-                    ),
-                    subtitle: const Text('05_Lisa.jpg'),
-                    onTap: () => importArt(c, p, slot, 'lisa'),
-                  ),
-                  if (p.hasPrivate)
-                    ListTile(
-                      leading: const Icon(Icons.delete_outline),
-                      title: Text(
-                        tr(
+              if (accounts.sessions[slot] case final session?) ...[
+                SizedBox(
+                  height: 44,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    children: [
+                      TextButton.icon(
+                        icon: const Icon(Icons.layers),
+                        label: Text(
+                          tr(c, 'Oberflächenstil', 'Interface Style'),
+                        ),
+                        onPressed: () => Navigator.push(
                           c,
-                          'Private Motive entfernen',
-                          'Remove private artwork',
+                          MaterialPageRoute(
+                            builder: (_) => StylePicker(session),
+                          ),
                         ),
                       ),
-                      onTap: () async {
-                        if (!await confirm(
+                      TextButton.icon(
+                        icon: const Icon(Icons.groups_outlined),
+                        label: Text(tr(c, 'Gruppendesigns', 'Group designs')),
+                        onPressed: () => Navigator.push(
                           c,
+                          MaterialPageRoute(
+                            builder: (_) => GroupDesigns(session),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                OrbSwitch(p),
+              ],
+              Expanded(
+                child: TabBarView(
+                  children: [
+                    for (final group in [standardSkins, specialSkins])
+                      GridView.extent(
+                        maxCrossAxisExtent: 235,
+                        mainAxisExtent: 218,
+                        crossAxisSpacing: 12,
+                        mainAxisSpacing: 6,
+                        padding: const EdgeInsets.all(14),
+                        children: [for (final s in group) tile(c, s)],
+                      ),
+                    ListView(
+                      padding: const EdgeInsets.all(16),
+                      children: [
+                        Text(
                           tr(
                             c,
-                            'Lokale Lisa-Bilder entfernen?',
-                            'Remove local Lisa images?',
+                            'Wähle ein gespeichertes Design, passe es unter Darstellung an und speichere die Kombination mit dem Stift.',
+                            'Select a design, adjust it in Appearance and use the pencil to save the combination.',
                           ),
-                        )) {
-                          return;
-                        }
-                        for (final k in ['privateTop', 'privateBase']) {
-                          final file = localArt(p.options.remove(k));
-                          if (file != null && await file.exists()) {
-                            await file.delete();
-                          }
-                        }
-                        p.options['savedDesigns'] = p.savedDesigns
-                            .where((e) => e['skin'] != 'Lisa')
-                            .toList();
-                        p.selectSkin(
-                          p.skin.local ? standardSkins.first : p.skin,
-                        );
-                      },
-                    ),
-                  FilledButton.icon(
-                    onPressed: () => save(c),
-                    icon: const Icon(Icons.add),
-                    label: Text(
-                      tr(
-                        c,
-                        'Aktuelles Design speichern',
-                        'Save current design',
-                      ),
-                    ),
-                  ),
-                  for (final entry in p.savedDesigns)
-                    ListTile(
-                      leading: Icon(
-                        p.options['customDesign'] == entry['name']
-                            ? Icons.check_circle
-                            : Icons.palette_outlined,
-                      ),
-                      title: Text(entry['name']),
-                      subtitle: Text(entry['skin'] ?? 'Royal Glass'),
-                      onTap: () => p.restoreDesign(entry),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            onPressed: () => save(c, entry['name']),
-                            icon: const Icon(Icons.edit),
+                        ),
+                        ListTile(
+                          leading: const Icon(Icons.image_outlined),
+                          title: Text(
+                            tr(
+                              c,
+                              'Hintergrund der Chatliste',
+                              'Chat list image',
+                            ),
                           ),
-                          IconButton(
-                            onPressed: () async {
-                              if (await confirm(
+                          onTap: () => importArt(c, p, slot, 'listArt'),
+                          trailing: IconButton(
+                            onPressed: () => p.set('listArt', null),
+                            icon: const Icon(Icons.clear),
+                          ),
+                        ),
+                        ListTile(
+                          leading: const Icon(Icons.panorama),
+                          title: Text(tr(c, 'Eigenes Banner', 'Custom banner')),
+                          onTap: () => importArt(c, p, slot, 'banner'),
+                        ),
+                        if (p.hasPrivate)
+                          ListTile(
+                            leading: const Icon(Icons.delete_outline),
+                            title: Text(
+                              tr(
                                 c,
-                                tr(c, 'Design löschen?', 'Delete design?'),
+                                'Private Motive entfernen',
+                                'Remove private artwork',
+                              ),
+                            ),
+                            onTap: () async {
+                              if (!await confirm(
+                                c,
+                                tr(
+                                  c,
+                                  'Lokale Lisa-Bilder entfernen?',
+                                  'Remove local Lisa images?',
+                                ),
                               )) {
-                                p.removeDesign(entry['name']);
+                                return;
                               }
+                              for (final k in ['privateTop', 'privateBase']) {
+                                final file = localArt(p.options.remove(k));
+                                if (file != null && await file.exists()) {
+                                  await file.delete();
+                                }
+                              }
+                              p.options['savedDesigns'] = p.savedDesigns
+                                  .where((e) => e['skin'] != 'Lisa')
+                                  .toList();
+                              p.selectSkin(
+                                p.skin.local ? standardSkins.first : p.skin,
+                              );
                             },
-                            icon: const Icon(Icons.delete_outline),
                           ),
-                        ],
-                      ),
+                        FilledButton.icon(
+                          onPressed: () => save(c),
+                          icon: const Icon(Icons.add),
+                          label: Text(
+                            tr(
+                              c,
+                              'Aktuelles Design speichern',
+                              'Save current design',
+                            ),
+                          ),
+                        ),
+                        for (final entry in p.savedDesigns)
+                          ListTile(
+                            leading: Icon(
+                              p.options['customDesign'] == entry['name']
+                                  ? Icons.check_circle
+                                  : Icons.palette_outlined,
+                            ),
+                            title: Text(entry['name']),
+                            subtitle: Text(entry['skin'] ?? 'Royal Glass'),
+                            onTap: () => p.restoreDesign(entry),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconButton(
+                                  onPressed: () => save(c, entry['name']),
+                                  icon: const Icon(Icons.edit),
+                                ),
+                                IconButton(
+                                  onPressed: () async {
+                                    if (await confirm(
+                                      c,
+                                      tr(
+                                        c,
+                                        'Design löschen?',
+                                        'Delete design?',
+                                      ),
+                                    )) {
+                                      p.removeDesign(entry['name']);
+                                    }
+                                  },
+                                  icon: const Icon(Icons.delete_outline),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
                     ),
-                ],
+                  ],
+                ),
               ),
             ],
           ),

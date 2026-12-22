@@ -19,6 +19,20 @@ import 'appearance.dart';
 import 'images.dart';
 import 'main.dart' show ask, confirm;
 
+final _keywords = () {
+  final map = <String, Set<String>>{};
+  for (final group in [...emojiSetGerman, ...emojiSetEnglish]) {
+    for (final e in group.emoji) {
+      for (final keyword in e.keywords) {
+        final k = keyword.toLowerCase().trim();
+        if (k.length >= 2) {
+          (map[k] ??= <String>{}).add(e.emoji);
+        }
+      }
+    }
+  }
+  return map;
+}();
 List<String> suggestions(String text) {
   final word = RegExp(
     r'[a-zäöüß]+$',
@@ -27,10 +41,12 @@ List<String> suggestions(String text) {
   if (word == null || word.length < 2) return [];
   const pairs = {
     'augen eyes': '👀 👁️',
-    'herz heart': '❤️ 💙',
-    'lachen laugh': '😂 🤣',
+    'herz heart': '❤️ 💙 💖',
+    'uhr': '⌚ ⏰ 🕐',
+    'clock': '⏰ ⌚ 🕐',
+    'lachen laugh': '😂 🤣 😆',
     'film movie cinema kino': '🎬 🍿',
-    'liebe love': '❤️ 🥰',
+    'liebe love': '❤️ 🥰 😍',
     'boxen boxing': '🥊 🏆',
     'feuer fire': '🔥',
     'danke thanks': '🙏 😊',
@@ -50,7 +66,11 @@ List<String> suggestions(String text) {
     for (final e in pairs.entries)
       if (e.key.split(' ').any((v) => v.startsWith(word)))
         ...e.value.split(' '),
-  }.take(6).toList();
+    ...?_keywords[word],
+    if (word.length > 2)
+      for (final k in _keywords.keys.where((v) => v.startsWith(word)).take(8))
+        ..._keywords[k]!,
+  }.take(8).toList();
 }
 
 Json formatted(String text) => {
@@ -543,7 +563,7 @@ class _Composer extends State<Composer> {
       final word = v.selection.isValid
           ? v.text.substring(0, v.selection.start)
           : v.text;
-      final emojis = suggestions(word);
+      final emojis = suggestions(word.trimRight());
       final recording = start != null;
       final active = v.text.trim().isNotEmpty;
       final height = MediaQuery.sizeOf(c).height;
@@ -551,18 +571,44 @@ class _Composer extends State<Composer> {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (emojis.isNotEmpty && !recording)
-            SizedBox(
-              height: 40,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                children: [
-                  for (final e in emojis)
-                    TextButton(
-                      onPressed: () => insert(e),
-                      child: Text(e, style: const TextStyle(fontSize: 23)),
-                    ),
-                ],
+            Glass(
+              SizedBox(
+                height: 44,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  children: [
+                    for (final e in emojis)
+                      TextButton(
+                        onPressed: () {
+                          final current = widget.input.text;
+                          if (current != v.text) {
+                            return;
+                          }
+                          if (RegExp(r'^[a-zA-ZäöüÄÖÜß]+$')
+                                  .hasMatch(current.trim()) &&
+                              word.trim() == current.trim() &&
+                              (!v.selection.isValid ||
+                                  v.selection.isCollapsed)) {
+                            guard(() async {
+                              await sendItem({
+                                '@type': 'inputMessageText',
+                                'text': formatted(e),
+                                'clear_draft': true,
+                              });
+                              if (mounted && widget.input.text == current) {
+                                widget.input.clear();
+                              }
+                            });
+                          } else {
+                            insert(e);
+                          }
+                        },
+                        child: Text(e, style: const TextStyle(fontSize: 24)),
+                      ),
+                  ],
+                ),
               ),
+              radius: 22,
             ),
           Padding(
             padding: const EdgeInsets.fromLTRB(7, 4, 7, 5),

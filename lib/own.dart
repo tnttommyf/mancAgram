@@ -1,3 +1,5 @@
+import 'gallery.dart';
+import 'finish.dart';
 import 'profile_parts.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -129,46 +131,7 @@ class OwnHeader extends StatelessWidget {
     bool fallback,
   ) async {
     if (items.isNotEmpty) {
-      final controller = PageController(initialPage: start);
-      final edit = await showDialog<bool>(
-        context: c,
-        builder: (ctx) => Dialog(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              AspectRatio(
-                aspectRatio: 1,
-                child: PageView.builder(
-                  controller: controller,
-                  itemCount: items.length,
-                  itemBuilder: (_, i) => InteractiveViewer(
-                    child: RemoteImage(
-                      s,
-                      items[i]['sizes'].last['photo'],
-                      size: MediaQuery.sizeOf(c).width,
-                      fit: BoxFit.contain,
-                    ),
-                  ),
-                ),
-              ),
-              TextButton.icon(
-                icon: const Icon(Icons.edit),
-                onPressed: () => Navigator.pop(ctx, true),
-                label: Text(
-                  fallback
-                      ? tr(
-                          c,
-                          'Öffentliches Bild verwalten',
-                          'Manage public photo',
-                        )
-                      : tr(c, 'Hauptbilder verwalten', 'Manage main photos'),
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-      controller.dispose();
+      final edit = await gallery(c, s, items, start: start, edit: true);
       if (!c.mounted || edit != true) {
         return;
       }
@@ -224,10 +187,12 @@ class OwnHeader extends StatelessWidget {
                                 itemCount: items.length,
                                 itemBuilder: (_, i) => GestureDetector(
                                   onTap: () => view(c, items, i, false),
-                                  child: RemoteImage(
-                                    s,
-                                    items[i]['sizes'].last['photo'],
-                                    size: 166,
+                                  child: Lens(
+                                    RemoteImage(
+                                      s,
+                                      items[i]['sizes'].last['photo'],
+                                      size: 166,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -249,10 +214,12 @@ class OwnHeader extends StatelessWidget {
                               child: pub == null
                                   ? const Icon(Icons.public)
                                   : ClipOval(
-                                      child: RemoteImage(
-                                        s,
-                                        pub['sizes'].first['photo'],
-                                        size: 58,
+                                      child: Lens(
+                                        RemoteImage(
+                                          s,
+                                          pub['sizes'].first['photo'],
+                                          size: 58,
+                                        ),
                                       ),
                                     ),
                             ),

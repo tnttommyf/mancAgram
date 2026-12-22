@@ -1,3 +1,6 @@
+import 'home_button.dart';
+import 'finish.dart';
+
 import 'dart:ui' show ImageFilter;
 import 'dart:io';
 
@@ -29,38 +32,61 @@ class Glass extends StatelessWidget {
     final bg = (color ?? Theme.of(c).colorScheme.surface).withValues(
       alpha: opacity,
     );
-    Widget face = DecoratedBox(
+    final soft = Finish.matte(c);
+    final accent = Theme.of(c).colorScheme.primary;
+    final corners = BorderRadius.circular(radius);
+    Color tint(Color overlay) => Color.alphaBlend(overlay, bg);
+    final face = DecoratedBox(
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(radius),
-        border: edge
+        borderRadius: corners,
+        border: edge && soft
             ? Border.all(
-                color: Theme.of(c).colorScheme.outlineVariant,
-                width: .85,
+                color: Theme.of(c).colorScheme.onSurface.withValues(alpha: .13),
+                width: .7,
               )
             : null,
         gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Color.alphaBlend(
-              Colors.white.withValues(alpha: metal ? 0.26 : .05),
-              bg,
-            ),
-            bg,
-            if (metal) Color.alphaBlend(Colors.black12, bg),
-          ],
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: soft
+              ? [tint(Colors.white.withValues(alpha: .055)), bg]
+              : [
+                  tint(Colors.white.withValues(alpha: edge ? .22 : .08)),
+                  tint(Colors.white.withValues(alpha: metal ? .16 : .05)),
+                  bg,
+                  tint(Colors.black.withValues(alpha: .06)),
+                  tint(accent.withValues(alpha: edge ? .15 : .04)),
+                ],
+          stops: soft ? null : const [0, .15, .47, .86, 1],
         ),
       ),
       child: child,
     );
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(radius),
-      child: blur == 0
-          ? face
-          : BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-              child: face,
-            ),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: corners,
+        boxShadow: edge
+            ? [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: soft ? .08 : .18),
+                  offset: const Offset(0, 3),
+                  blurRadius: soft ? 6 : 9,
+                ),
+              ]
+            : null,
+      ),
+      child: CustomPaint(
+        foregroundPainter: edge && !soft ? Rim(accent, radius) : null,
+        child: ClipRRect(
+          borderRadius: corners,
+          child: blur == 0
+              ? face
+              : BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+                  child: face,
+                ),
+        ),
+      ),
     );
   }
 }
@@ -168,16 +194,18 @@ class Avatar extends StatelessWidget {
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        CircleAvatar(
-          radius: size / 2,
-          child: file != null
-              ? ClipOval(child: RemoteImage(session, file, size: size))
-              : label.isEmpty
-              ? Icon(Icons.person_outline, size: size * .5)
-              : Text(
-                  label.characters.first.toUpperCase(),
-                  style: TextStyle(fontSize: size * .39),
-                ),
+        Lens(
+          CircleAvatar(
+            radius: size / 2,
+            child: file != null
+                ? ClipOval(child: RemoteImage(session, file, size: size))
+                : label.isEmpty
+                ? Icon(Icons.person_outline, size: size * .5)
+                : Text(
+                    label.characters.first.toUpperCase(),
+                    style: TextStyle(fontSize: size * .39),
+                  ),
+          ),
         ),
         if (pin)
           Positioned(
@@ -215,17 +243,21 @@ Color bubbleColor(BuildContext c, Preferences p, bool own) {
 
 class Bubble extends StatelessWidget {
   final Preferences prefs;
-  final bool own, selected;
+  final bool own, selected, bare;
   final Widget child;
   const Bubble(
     this.prefs,
     this.own,
     this.child, {
     this.selected = false,
+    this.bare = false,
     super.key,
   });
   @override
   Widget build(BuildContext c) {
+    if (bare && !selected) {
+      return child;
+    }
     final o = prefs.options;
     double value(String key, double fallback, double min, double max) {
       final v = o[key];
@@ -271,7 +303,10 @@ class BubbleSettings extends StatelessWidget {
       final o = p.options;
       final glass = o['bubble'] == 'Liquid Glass';
       return Scaffold(
-        appBar: AppBar(title: Text(tr(c, 'Sprechblasen', 'Chat Bubble Style'))),
+        appBar: AppBar(
+          actions: const [HomeButton()],
+          title: Text(tr(c, 'Sprechblasen', 'Chat Bubble Style')),
+        ),
         body: SafeArea(
           child: Column(
             children: [

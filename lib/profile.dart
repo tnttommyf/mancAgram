@@ -1,3 +1,6 @@
+import 'gallery.dart';
+import 'finish.dart';
+import 'home_button.dart';
 import 'profile_parts.dart';
 import 'own.dart';
 import 'stories.dart';
@@ -61,9 +64,7 @@ class _Profile extends State<Profile> {
       });
       final batch = (page['photos'] as List).cast<Json>();
       all.addAll(batch);
-      if (uid != widget.session.me?['id'] ||
-          batch.isEmpty ||
-          all.length >= (page['total_count'] ?? all.length)) {
+      if (batch.isEmpty || all.length >= (page['total_count'] ?? all.length)) {
         break;
       }
     }
@@ -296,6 +297,7 @@ class _Profile extends State<Profile> {
       backgroundColor: Colors.transparent,
       leading: const Glass(BackButton()),
       actions: [
+        const HomeButton(),
         if (uid == widget.session.me?['id'])
           Glass(
             IconButton(
@@ -512,7 +514,29 @@ class _Profile extends State<Profile> {
                             PageView.builder(
                               onPageChanged: (v) => setState(() => current = v),
                               itemCount: items.length,
-                              itemBuilder: (_, i) => photo(items[i]),
+                              itemBuilder: (_, i) => Center(
+                                child: GestureDetector(
+                                  onTap: () => gallery(
+                                    c,
+                                    widget.session,
+                                    items.cast<Json>(),
+                                    start: i,
+                                  ),
+                                  child: MetalRing(
+                                    Lens(
+                                      ClipOval(
+                                        child: SizedBox.square(
+                                          dimension:
+                                              MediaQuery.sizeOf(c).width
+                                                  .clamp(250, 460) *
+                                              .58,
+                                          child: photo(items[i]),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
                             ),
                             if (items.length > 1)
                               Positioned(
@@ -787,6 +811,7 @@ class _SecurityList extends State<SecurityList> {
   @override
   Widget build(BuildContext c) => Scaffold(
     appBar: AppBar(
+      actions: const [HomeButton()],
       title: Text(
         widget.devices
             ? tr(c, 'Aktive Sitzungen', 'Active Sessions')

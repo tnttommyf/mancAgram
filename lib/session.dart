@@ -50,6 +50,7 @@ class Session extends ChangeNotifier {
   }
 
   Json authorization = {};
+  bool welcome = false;
   String state = 'Starting';
   String? error;
   bool get ready => state == 'Ready';
@@ -96,7 +97,7 @@ class Session extends ChangeNotifier {
       'system_language_code': Platform.localeName.split('_').first,
       'system_version': Platform.operatingSystemVersion,
       'device_model': Platform.operatingSystem,
-      'application_version': '0.1.4',
+      'application_version': '0.1.5',
     });
   }
 

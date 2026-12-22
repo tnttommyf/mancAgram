@@ -1,3 +1,5 @@
+import 'home_button.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'appearance.dart';
@@ -140,6 +142,10 @@ class _EditProfile extends State<EditProfile> {
         ),
         title: Text(tr(c, 'Profil bearbeiten', 'Edit profile')),
         actions: [
+          HomeButton(
+            dirty: () =>
+                fields.entries.any((e) => e.value.text != values[e.key]),
+          ),
           Glass(
             IconButton(
               tooltip: tr(c, 'Speichern', 'Save'),

@@ -129,6 +129,7 @@ class _Login extends State<Login> {
           await s.api.call('resendAuthenticationCode');
           return;
         }
+        s.welcome = true;
         await s.api.call(step.$1, {
           step.$2: emailCode
               ? {'@type': 'emailAddressAuthenticationCode', 'code': value}

@@ -1,3 +1,5 @@
+import 'home_button.dart';
+
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -473,6 +475,7 @@ class _Stories extends State<Stories> {
     appBar: AppBar(
       title: Text(t('Meine Stories', 'My stories')),
       actions: [
+        const HomeButton(),
         IconButton(
           onPressed: () => setState(() {
             active = load();

@@ -1,3 +1,5 @@
+import 'home_button.dart';
+
 import 'dart:convert';
 import 'dart:math';
 
@@ -296,7 +298,10 @@ class _LockSettings extends State<LockSettings> {
 
   @override
   Widget build(BuildContext c) => Scaffold(
-    appBar: AppBar(title: Text(tr(c, 'App-Sperre', 'App lock'))),
+    appBar: AppBar(
+      actions: const [HomeButton()],
+      title: Text(tr(c, 'App-Sperre', 'App lock')),
+    ),
     body: ListView(
       padding: const EdgeInsets.all(18),
       children: [

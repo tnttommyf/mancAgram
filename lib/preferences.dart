@@ -77,6 +77,36 @@ class Preferences extends ChangeNotifier {
             ]
           : [for (final f in j['folders']) Folder.read(f)],
       options = j['options'] ?? <String, dynamic>{};
+
+  List<String> get strip {
+    final keys = {
+      'private',
+      'saved',
+      'boxing',
+      ...folders.skip(2).take(folders.length - 3).map((f) => f.key),
+    };
+    final saved = options['strip'];
+    return [
+      if (saved is List)
+        for (final key in saved.whereType<String>())
+          if (keys.remove(key)) key,
+      ...keys,
+    ];
+  }
+
+  void moveStrip(int from, int to) {
+    final order = strip;
+    if (from < 0 || from >= order.length || from == to) {
+      return;
+    }
+    final key = order.removeAt(from);
+    order.insert(to.clamp(0, order.length), key);
+    final custom = folders.sublist(2, folders.length - 1)
+      ..sort((a, b) => order.indexOf(a.key).compareTo(order.indexOf(b.key)));
+    folders.setRange(2, folders.length - 1, custom);
+    set('strip', order);
+  }
+
   Folder add(String name) {
     final f = Folder('custom-${DateTime.now().microsecondsSinceEpoch}', name);
     folders.insert(folders.length - 1, f);

@@ -1,3 +1,5 @@
+import 'home_button.dart';
+
 import 'package:flutter/foundation.dart' show compute;
 
 import 'designs.dart';
@@ -76,16 +78,49 @@ extension Design on Preferences {
     );
     final primary = readable(neutral, seed) == seed ? seed : scheme.primary;
     final stroke = Color(design.border);
+    final soft = options['soft'] == true;
+    final line = BorderSide(
+      color: stroke.withValues(alpha: soft ? .21 : .62),
+      width: soft ? .6 : 1.1,
+    );
+    final shape = RoundedRectangleBorder(
+      side: line,
+      borderRadius: BorderRadius.circular(24),
+    );
     return ThemeData(
+      popupMenuTheme: PopupMenuThemeData(
+        shape: shape,
+        color: neutral.withValues(alpha: .97),
+        elevation: soft ? 3 : 10,
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          shape: const StadiumBorder(),
+          elevation: soft ? 0 : 3,
+        ),
+      ),
+      iconTheme: IconThemeData(
+        color: primary,
+        shadows: soft
+            ? null
+            : const [
+                Shadow(
+                  color: Colors.black26,
+                  offset: Offset(0, 1),
+                  blurRadius: 2,
+                ),
+              ],
+      ),
       scaffoldBackgroundColor: base,
       chipTheme: ChipThemeData(
-        side: BorderSide(color: stroke.withValues(alpha: .55), width: .65),
+        side: line,
         shape: const StadiumBorder(),
         backgroundColor: neutral.withValues(alpha: .77),
         selectedColor: primary.withValues(alpha: .23),
         padding: const EdgeInsets.symmetric(horizontal: 3),
       ),
       searchBarTheme: SearchBarThemeData(
+        side: WidgetStatePropertyAll(line),
         elevation: const WidgetStatePropertyAll(0),
         constraints: const BoxConstraints(minHeight: 43),
         backgroundColor: WidgetStatePropertyAll(neutral.withValues(alpha: .82)),
@@ -104,9 +139,12 @@ extension Design on Preferences {
         horizontalTitleGap: 12,
       ),
       bottomSheetTheme: BottomSheetThemeData(
+        shape: shape,
         backgroundColor: neutral.withValues(alpha: .96),
       ),
       dialogTheme: DialogThemeData(
+        shape: shape,
+        elevation: soft ? 3 : 12,
         backgroundColor: neutral.withValues(alpha: .97),
       ),
       colorScheme: scheme.copyWith(
@@ -215,7 +253,10 @@ class Appearance extends StatelessWidget {
         ),
       );
       return Scaffold(
-        appBar: AppBar(title: Text(tr(c, 'Darstellung', 'Appearance'))),
+        appBar: AppBar(
+          actions: const [HomeButton()],
+          title: Text(tr(c, 'Darstellung', 'Appearance')),
+        ),
         body: ListView(
           padding: const EdgeInsets.all(14),
           children: [

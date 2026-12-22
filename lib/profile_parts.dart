@@ -1,3 +1,5 @@
+import 'finish.dart';
+
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -24,6 +26,13 @@ class Gem extends StatelessWidget {
       const Color(0xff259880),
       const Color(0xff8a70bd),
     ][tone % 6];
+    if (Finish.matte(c)) {
+      return CircleAvatar(
+        radius: 16,
+        backgroundColor: color.withValues(alpha: .14),
+        child: Icon(icon, color: color, size: 20),
+      );
+    }
     return Container(
       width: 32,
       height: 32,
@@ -66,6 +75,19 @@ class MetalRing extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final a = Theme.of(context).colorScheme.primary;
+    if (!Finish.orbs(context)) {
+      return child;
+    }
+    if (Finish.matte(context)) {
+      return Container(
+        padding: const EdgeInsets.all(2),
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: a.withValues(alpha: .3),
+        ),
+        child: child,
+      );
+    }
     return Container(
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(

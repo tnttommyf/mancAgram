@@ -1,3 +1,4 @@
+import 'gallery.dart';
 import 'group_design.dart';
 import 'profile_parts.dart';
 
@@ -813,7 +814,16 @@ class _GroupProfile extends State<GroupProfile> {
                       ),
                   ],
                 ),
-                Center(child: MetalRing(Avatar(s, chat, size: 136))),
+                Center(
+                  child: GestureDetector(
+                    onTap: chat['photo'] == null
+                        ? null
+                        : () => gallery(c, s, [
+                            info['photo'] ?? chat['photo'],
+                          ], group: id),
+                    child: MetalRing(Avatar(s, chat, size: 136)),
+                  ),
+                ),
                 Text(
                   chat['title'],
                   textAlign: TextAlign.center,

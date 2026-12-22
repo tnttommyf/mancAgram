@@ -52,6 +52,36 @@ void showUser(BuildContext c, Session s, Json who) {
   }
 }
 
+// Valid Unicode properties on Dart VM, covered by the emoji tests.
+final _pictograph = RegExp(
+  // ignore: valid_regexps
+  r'\p{Extended_Pictographic}|\p{Emoji_Presentation}|[0-9#*]\uFE0F?\u20E3',
+  unicode: true,
+);
+double? emojiSize(Json? data) {
+  final type = data?['@type'];
+  final text = switch (type) {
+    'messageAnimatedEmoji' => data!['emoji'],
+    'messageText' => data!['text']?['text'],
+    _ => null,
+  };
+  if (text is! String ||
+      text.isEmpty ||
+      text.length > 256 ||
+      ((data?['text']?['entities'] as List?) ?? []).isNotEmpty) {
+    return null;
+  }
+  final chars = text.characters.where((v) => v.trim().isNotEmpty).toList();
+  if (chars.isEmpty || chars.length > 6 || !chars.every(_pictograph.hasMatch)) {
+    return null;
+  }
+  return chars.length == 1
+      ? 64
+      : chars.length <= 3
+      ? 48
+      : 40;
+}
+
 class RichMessage extends StatefulWidget {
   final Json text;
   const RichMessage(this.text, {super.key});
@@ -520,6 +550,7 @@ class MessageRow extends StatelessWidget {
     final sender = who == null ? null : session.sender(who);
     final label = display(sender);
     final show = !own && showSender && who != null;
+    final scale = emojiSize(m["content"]);
     final sent = m['sending_state']?['@type'];
     final read =
         (session.chats[m['chat_id']]?['last_read_outbox_message_id'] ?? 0) >=
@@ -599,7 +630,13 @@ class MessageRow extends StatelessWidget {
                       m['content'],
                       key: ValueKey(m['content']),
                     ),
-                    content,
+                    if (scale == null)
+                      content
+                    else
+                      Text(
+                        summary(m),
+                        style: TextStyle(fontSize: scale, height: 1.16),
+                      ),
                     ?reactions,
                     Row(
                       mainAxisSize: MainAxisSize.min,
@@ -622,6 +659,7 @@ class MessageRow extends StatelessWidget {
                     ),
                   ],
                 ),
+                bare: scale != null,
                 selected: selected,
               ),
             ),
