@@ -233,6 +233,7 @@ class Playback extends StatefulWidget {
   final Json file;
   final String kind;
   final bool preview;
+  final VoidCallback? expand;
   final Json? details;
   const Playback(
     this.session,
@@ -240,6 +241,7 @@ class Playback extends StatefulWidget {
     this.kind, {
     super.key,
     this.preview = false,
+    this.expand,
     this.details,
   });
   @override
@@ -342,6 +344,16 @@ class _Playback extends State<Playback> {
                 },
               ),
             ),
+            if (widget.expand != null)
+              Positioned(
+                top: 0,
+                right: 0,
+                child: IconButton(
+                  tooltip: tr(c, 'Vollbild', 'Full screen'),
+                  icon: const Icon(Icons.fullscreen, color: Colors.white),
+                  onPressed: widget.expand,
+                ),
+              ),
             if (seconds is int)
               Positioned(
                 right: 10,
@@ -369,7 +381,28 @@ class _Playback extends State<Playback> {
         Flexible(
           child: GestureDetector(
             onTap: () => v.value.isPlaying ? v.pause() : v.play(),
-            child: frame,
+            child: widget.expand == null
+                ? frame
+                : Stack(
+                    children: [
+                      frame,
+                      Positioned(
+                        top: 0,
+                        right: 0,
+                        child: IconButton(
+                          tooltip: tr(c, 'Vollbild', 'Full screen'),
+                          icon: const Icon(
+                            Icons.fullscreen,
+                            color: Colors.white,
+                          ),
+                          onPressed: () {
+                            v.pause();
+                            widget.expand!();
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
           ),
         ),
         VideoProgressIndicator(v, allowScrubbing: true),
@@ -453,6 +486,7 @@ class MediaPart extends StatelessWidget {
           data['video']['video'],
           'video',
           details: data['video'],
+          expand: onPhoto,
         );
       case 'messageVideoNote':
         return ClipRRect(

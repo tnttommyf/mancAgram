@@ -1,4 +1,4 @@
-import 'gallery.dart' show gallery;
+import 'gallery.dart' show Portraits, best;
 import 'reply.dart';
 
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoPageRoute;
@@ -1581,15 +1581,33 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
   }
 
   void openPhotos(Json selected) {
-    final list = messages.values.where((m) {
-      final d = m['content'];
-      return d['@type'] == 'messagePhoto' &&
-          d['is_secret'] != true &&
-          (d['has_spoiler'] != true || m == selected);
-    }).toList()..sort((a, b) => (a['id'] as int).compareTo(b['id']));
-    gallery(context, widget.session, [
-      for (final m in list) m['content']['photo'] as Json,
-    ], start: list.indexOf(selected));
+    final files = <Json>[];
+    int? start;
+    final sorted = messages.keys.toList()..sort();
+    for (final key in sorted) {
+      final m = messages[key]!;
+      final Json d = m['content'];
+      if (d['is_secret'] == true ||
+          (d['has_spoiler'] == true && m != selected)) {
+        continue;
+      }
+      final Json? file = switch (d['@type']) {
+        'messagePhoto' => best(d['photo']),
+        'messageVideo' => {'chatVideo': d['video']},
+        _ => null,
+      };
+      if (file == null) continue;
+      if (m == selected) start = files.length;
+      files.add(file);
+    }
+    if (start == null) return;
+    final index = start;
+    Navigator.push(
+      context,
+      MaterialPageRoute<bool>(
+        builder: (_) => Portraits(widget.session, files, index, false, null),
+      ),
+    );
   }
 
   void openProfile() {

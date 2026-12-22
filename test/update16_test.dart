@@ -1,3 +1,11 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:mancagram/gallery.dart';
+import 'package:mancagram/media_privacy.dart';
+
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -224,6 +232,126 @@ void main() {
     );
     expect(find.byTooltip('Latest message'), findsNothing);
     await t.pumpWidget(const SizedBox.shrink());
+    await s.events.close();
+  });
+  test('Document picker accepts ZIP, EPUB, PDF, IPA and APK signatures, rejects disguised packages', () async {
+    final dir = Directory.systemTemp.createTempSync();
+    addTearDown(() => dir.deleteSync(recursive: true));
+    for (final ext in ['zip', 'epub', 'pdf', 'ipa', 'apk']) {
+      final file = File('${dir.path}/test.$ext')
+        ..writeAsStringSync(ext == 'pdf' ? '%PDF-1.6' : 'PK\x03\x04');
+      expect(await documentPath(XFile(file.path), 0, 'blocked'), file.path);
+      file.writeAsStringSync('invalid');
+      await expectLater(
+        documentPath(XFile(file.path), 0, 'blocked'),
+        throwsFormatException,
+      );
+    }
+  });
+  testWidgets('Media viewer swipes between videos without starting downloads', (
+    t,
+  ) async {
+    final s = TestSession();
+    int requests = 0;
+    s.api = Telegram((r) async {
+      requests++;
+      return {};
+    });
+    await t.pumpWidget(
+      MaterialApp(
+        home: Portraits(
+          s,
+          [
+            for (int id in [1, 2])
+              {
+                'chatVideo': {
+                  'video': {'id': id},
+                  'duration': id,
+                  'width': 9,
+                  'height': 16,
+                },
+              },
+          ],
+          0,
+          false,
+          null,
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(t.widget<Playback>(find.byType(Playback)).file['id'], 1);
+    await t.drag(find.byType(PageView), const Offset(-650, 0));
+    await t.pumpAndSettle();
+    expect(t.widget<Playback>(find.byType(Playback)).file['id'], 2);
+    expect(requests, 0);
+  });
+  testWidgets('File download progress, authorization and native export', (
+    t,
+  ) async {
+    const channel = MethodChannel('com.mancagram.app/document');
+    final calls = <MethodCall>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (c) async {
+          calls.add(c);
+          return true;
+        });
+    addTearDown(
+      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null),
+    );
+    final s = TestSession();
+    final download = Completer<Json>();
+    int checks = 0;
+    s.api = Telegram((r) async {
+      if (r['@type'] == 'downloadFile') return download.future;
+      checks++;
+      return {'can_be_saved': true};
+    });
+    await t.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: DocumentCard(s, {
+            'id': 2,
+            'chat_id': 1,
+            'content': {
+              'document': {
+                'file_name': 'book.epub',
+                'document': {'id': 3, 'size': 2048},
+              },
+            },
+          }),
+        ),
+      ),
+    );
+    await t.tap(find.byIcon(Icons.download_rounded));
+    await t.pump();
+    s.events.add({
+      '@type': 'updateFile',
+      'file': {
+        'id': 3,
+        'local': {'downloaded_size': 1024},
+      },
+    });
+    await t.pump();
+    expect(
+      t
+          .widget<CircularProgressIndicator>(
+            find.byType(CircularProgressIndicator),
+          )
+          .value,
+      .5,
+    );
+    download.complete({
+      'local': {'is_downloading_completed': true, 'path': 'pubspec.yaml'},
+    });
+    for (int n = 0; n < 40 && calls.isEmpty; n++) {
+      await t.pump();
+      await t.runAsync(() => Future.delayed(const Duration(milliseconds: 10)));
+    }
+    await t.pump();
+    expect(checks, 2);
+    expect(calls.single.arguments['name'], 'book.epub');
+    expect(calls.single.method, 'export');
     await s.events.close();
   });
 }

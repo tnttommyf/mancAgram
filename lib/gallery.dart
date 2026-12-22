@@ -1,3 +1,5 @@
+import 'timeline.dart' show Playback;
+
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -54,6 +56,8 @@ class Portraits extends StatefulWidget {
 class _Portraits extends State<Portraits> {
   late final pages = PageController(initialPage: widget.start);
   bool zoom = false;
+  late int current = widget.start;
+  final videoZoom = TransformationController();
   @override
   void initState() {
     super.initState();
@@ -90,6 +94,7 @@ class _Portraits extends State<Portraits> {
 
   @override
   void dispose() {
+    videoZoom.dispose();
     pages.dispose();
     super.dispose();
   }
@@ -104,11 +109,38 @@ class _Portraits extends State<Portraits> {
             controller: pages,
             physics: zoom ? const NeverScrollableScrollPhysics() : null,
             itemCount: widget.files.length,
-            itemBuilder: (_, i) => _Zoom(widget.s, widget.files[i], (v) {
-              if (zoom != v) {
-                setState(() => zoom = v);
-              }
+            onPageChanged: (index) => setState(() {
+              current = index;
+              zoom = false;
             }),
+            itemBuilder: (_, i) {
+              void changed(bool v) {
+                if (zoom != v && i == current) setState(() => zoom = v);
+              }
+
+              final file = widget.files[i];
+              if (file['chatVideo'] case final Json video) {
+                if (i != current) return const SizedBox.shrink();
+                return InteractiveViewer(
+                  maxScale: 5,
+                  onInteractionEnd: (d) {
+                    final viewer = videoZoom.value.getMaxScaleOnAxis();
+                    changed(viewer > 1.01);
+                  },
+                  transformationController: videoZoom,
+                  child: Center(
+                    child: Playback(
+                      widget.s,
+                      video['video'],
+                      'video',
+                      details: video,
+                      key: ValueKey(i),
+                    ),
+                  ),
+                );
+              }
+              return _Zoom(widget.s, file, changed);
+            },
           ),
         ),
         SafeArea(

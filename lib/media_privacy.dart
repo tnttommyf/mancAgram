@@ -169,6 +169,8 @@ Future<String> documentPath(XFile file, int slot, String failure) async {
     // Do not allow arbitrary binary data disguised as a text file.
     final ok = switch (ext) {
       'pdf' => sig.startsWith('%PDF-'),
+      // Both install containers start with a ZIP local file header.
+      'apk' || 'ipa' => sig.startsWith('PK\x03\x04'),
       'docx' || 'pptx' || 'xlsx' || 'epub' || 'zip' => sig.startsWith('PK'),
       'doc' || 'xls' || 'ppt' => sig.startsWith('\u00d0\u00cf\u0011\u00e0'),
       'txt' || 'csv' => !bytes.contains(0) && !container,
