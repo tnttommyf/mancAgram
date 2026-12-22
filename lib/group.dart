@@ -100,7 +100,7 @@ class _GroupProfile extends State<GroupProfile> {
   bool busy = false, expanded = false;
   String? translated;
   String get username =>
-      group['usernames']?['active_usernames']?.firstOrNull ?? '';
+      firstItem(group['usernames']?['active_usernames'])?.toString() ?? '';
   String get link => username.isEmpty
       ? (info['invite_link']?['invite_link'] ?? '')
       : 'https://t.me/$username';
@@ -972,7 +972,7 @@ class _GroupProfile extends State<GroupProfile> {
     final d = m['content'];
     if (d['has_spoiler'] == true || d['is_secret'] == true) return null;
     final f =
-        d['photo']?['sizes']?.firstOrNull?['photo'] ??
+        firstObject(d['photo']?['sizes'])?['photo'] ??
         d['video']?['thumbnail']?['file'] ??
         d['animation']?['thumbnail']?['file'];
     return f == null ? null : RemoteImage(s, f);

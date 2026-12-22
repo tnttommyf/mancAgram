@@ -18,6 +18,8 @@ class Session extends ChangeNotifier {
   final int slot;
   Session(this.slot) : assert(slot >= 0 && slot < 6);
   late final TdClient client;
+  Stream<Json> get updates => client.raw.updates;
+  void dispatch(Json request) => client.raw.send(request);
   late final Telegram api;
   final users = <int, Json>{};
   final storyEvents = ValueNotifier<int>(0);

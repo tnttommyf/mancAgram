@@ -33,12 +33,12 @@ Future<void> loadBanners() async {
 }
 
 extension Design on Preferences {
-  Color? color(String key) => options[key] == null ? null : Color(options[key]);
+  Color? color(String key) => options[key] is int ? Color(options[key]) : null;
   String? get banner => options.containsKey('banner')
       ? options['banner']
       : banners.keys.where((v) => banners[v] == 'Metallic Blue').firstOrNull;
-  ImageProvider? image(String? path) {
-    if (path == null) return null;
+  ImageProvider? image(Object? path) {
+    if (path is! String || path.contains("\x00")) return null;
     if (banners.containsKey(path)) return AssetImage(path);
     if (path.startsWith('/') && File(path).existsSync()) {
       return FileImage(File(path));

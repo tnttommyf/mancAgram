@@ -301,7 +301,7 @@ class _StatusSticker extends State<StatusSticker> {
   Widget build(BuildContext c) => FutureBuilder<Json>(
     future: request,
     builder: (_, a) {
-      final st = a.data?['stickers']?.firstOrNull;
+      final st = firstObject(a.data?['stickers']);
       return st == null
           ? const SizedBox.shrink()
           : StickerTile(widget.s, st, size: 28);

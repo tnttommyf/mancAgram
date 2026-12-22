@@ -78,7 +78,8 @@ class Composer extends StatefulWidget {
 
 class _Composer extends State<Composer> {
   final focus = FocusNode();
-  final mic = AudioRecorder();
+  AudioRecorder? recorder;
+  AudioRecorder get mic => recorder ??= AudioRecorder();
   DateTime? start;
   bool panel = false, large = false, working = false;
   Session get s => widget.session;
@@ -102,7 +103,7 @@ class _Composer extends State<Composer> {
   @override
   void dispose() {
     focus.dispose();
-    mic.dispose();
+    recorder?.dispose();
     super.dispose();
   }
 

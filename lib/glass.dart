@@ -224,6 +224,11 @@ class Bubble extends StatelessWidget {
   @override
   Widget build(BuildContext c) {
     final o = prefs.options;
+    double value(String key, double fallback, double min, double max) {
+      final v = o[key];
+      return v is num && v.isFinite ? v.clamp(min, max).toDouble() : fallback;
+    }
+
     final style = o['bubble'] ?? 'Standard';
     final bg = bubbleColor(c, prefs, own);
     return Glass(
@@ -232,7 +237,7 @@ class Bubble extends StatelessWidget {
         child: DefaultTextStyle.merge(
           style: TextStyle(
             color: readable(bg, prefs.color('font')),
-            fontSize: (o['size'] ?? 16).toDouble(),
+            fontSize: value('size', 16, 10, 40),
           ),
           child: child,
         ),
@@ -243,10 +248,10 @@ class Bubble extends StatelessWidget {
         'Liquid Glass' => 18,
         _ => 12,
       },
-      opacity: (o['opacity'] ?? (style == 'Liquid Glass' ? 0.71 : .95))
-          .toDouble(),
-      blur: (o['blur'] ?? (style == 'Liquid Glass' ? 12 : 0)).toDouble(),
-      edge: selected || (o['edge'] ?? style == 'Liquid Glass'),
+      opacity: value('opacity', style == 'Liquid Glass' ? .71 : .95, .35, 1),
+      blur: value('blur', style == 'Liquid Glass' ? 12 : 0, 0, 30),
+      edge:
+          selected || (o['edge'] is bool ? o['edge'] : style == 'Liquid Glass'),
       metal: style == 'Metallic 3D',
       color: selected ? Theme.of(c).colorScheme.primaryContainer : bg,
     );

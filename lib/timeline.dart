@@ -18,7 +18,8 @@ import 'images.dart';
 
 String summary(Json? m) {
   final d = m?['content'];
-  final text = d?['text']?['text'] ?? d?['caption']?['text'];
+  final part = d?['text'] ?? d?['caption'];
+  final text = part is Json ? part['text'] : part;
   if (text is String && text.isNotEmpty) return text;
   return switch (d?['@type']) {
     'messagePhoto' => '📷',
@@ -413,7 +414,7 @@ class _Quote extends State<Quote> {
       final u = m == null ? null : widget.s.sender(m['sender_id']);
       final title = display(u);
       final color = Theme.of(c).colorScheme.primary;
-      final photo = m?['content']?['photo']?['sizes']?.firstOrNull?['photo'];
+      final photo = firstObject(m?['content']?['photo']?['sizes'])?['photo'];
       return InkWell(
         onTap: m == null ? null : () => showContext(c, widget.s, m),
         child: Container(

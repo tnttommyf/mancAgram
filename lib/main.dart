@@ -910,16 +910,61 @@ class _Home extends State<Home> {
   );
 }
 
-class Room extends StatefulWidget {
+// Keep navigation outside content initialization, loading and metadata rebuilds.
+class Room extends StatelessWidget {
   final Session session;
   final Json chat;
   final String? language;
   const Room(this.session, this.chat, {super.key, this.language});
   @override
-  State<Room> createState() => _Room();
+  Widget build(BuildContext context) => Scaffold(
+    body: Stack(
+      fit: StackFit.expand,
+      children: [
+        _Conversation(session, chat, language: language),
+        Positioned(
+          top: MediaQuery.paddingOf(context).top + 5,
+          left: 7,
+          child: Glass(
+            IconButton(
+              tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+              icon: ListenableBuilder(
+                listenable: session,
+                builder: (_, _) {
+                  final unread = session.chats.values
+                      .where(
+                        (v) =>
+                            v['id'] != chat['id'] &&
+                            v['unread_count'] is int &&
+                            v['unread_count'] > 0,
+                      )
+                      .length;
+                  return Badge.count(
+                    count: unread,
+                    isLabelVisible: unread > 0,
+                    child: const Icon(Icons.arrow_back_ios_new, size: 19),
+                  );
+                },
+              ),
+              onPressed: () => Navigator.maybePop(context),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
-class _Room extends State<Room> {
+class _Conversation extends StatefulWidget {
+  final Session session;
+  final Json chat;
+  final String? language;
+  const _Conversation(this.session, this.chat, {this.language});
+  @override
+  State<_Conversation> createState() => _Room();
+}
+
+class _Room extends State<_Conversation> {
   Widget content(BuildContext c, Json m) {
     final data = m['content'];
     if (data['@type'] == 'messageChatHasProtectedContentToggled') {
@@ -1107,26 +1152,14 @@ class _Room extends State<Room> {
       if ((members ?? 0) > 0) '$members ${tr(c, "Mitglieder", "members")}',
       if ((online ?? 0) > 0) '$online online',
     ].join(' · ');
-    final unread = s.chats.values
-        .where((v) => v['id'] != id && (v['unread_count'] ?? 0) > 0)
-        .length;
-    final photo = pinned?['content']?['photo']?['sizes']?.firstOrNull?['photo'];
+    final photo = firstObject(pinned?['content']?['photo']?['sizes'])?['photo'];
     return Padding(
       padding: const EdgeInsets.fromLTRB(7, 4, 7, 3),
       child: Column(
         children: [
           Row(
             children: [
-              Glass(
-                IconButton(
-                  icon: Badge.count(
-                    count: unread,
-                    isLabelVisible: unread > 0,
-                    child: const Icon(Icons.arrow_back_ios_new, size: 19),
-                  ),
-                  onPressed: () => Navigator.maybePop(c),
-                ),
-              ),
+              const SizedBox(width: 48),
               const SizedBox(width: 5),
               Expanded(
                 child: GestureDetector(
@@ -1338,7 +1371,7 @@ class _Room extends State<Room> {
   Timer? timer;
   void saveDraft() {
     if (!widget.session.ready) return;
-    widget.session.client.raw.send({
+    widget.session.dispatch({
       '@type': 'setChatDraftMessage',
       'chat_id': id,
       'draft_message': input.text.isEmpty
@@ -1624,14 +1657,24 @@ class _Room extends State<Room> {
     super.initState();
     checkAdmin();
     meta();
-    input.text =
-        widget.chat['draft_message']?['content']?['text']?['text'] ?? '';
+    final draft = widget.chat['draft_message'];
+    final content = draft is Json ? draft['content'] : null;
+    final text = content is Json ? content['text'] : null;
+    if (text is Json && text['text'] is String) {
+      input.text = text['text'];
+    }
     input.addListener(() {
       timer?.cancel();
       timer = Timer(const Duration(milliseconds: 600), saveDraft);
     });
-    sub = widget.session.client.raw.updates.listen((u) {
+    sub = widget.session.updates.listen((u) {
+      if (!mounted) {
+        return;
+      }
       final m = u['message'];
+      if (m != null && m is! Json) {
+        return;
+      }
       if ((m?['chat_id'] ?? u['chat_id']) != id) return;
       switch (u['@type']) {
         case 'updateMessageSendFailed':
@@ -1667,28 +1710,59 @@ class _Room extends State<Room> {
     load();
   }
 
+  bool failedLoad = false;
+  bool opened = false;
   void load() => run(() async {
-    final cursor = messages.isEmpty
-        ? 0
-        : messages.keys.reduce((a, b) => a < b ? a : b);
-    if (cursor == 0) await api.call('openChat', {'chat_id': id});
-    final page = await api.call('getChatHistory', {
-      'chat_id': id,
-      'from_message_id': cursor,
-      'offset': 0,
-      'limit': 50,
-    });
-    if (!mounted) return;
-    if (cursor == 0 &&
-        ModalRoute.of(context)?.isCurrent == true &&
-        widget.session.ready &&
-        ((widget.chat['unread_count'] ?? 0) > 0 ||
-            widget.chat['is_marked_as_unread'] == true)) {
-      widget.session.guard(() => widget.session.mark(widget.chat, true));
-    }
-    done = page['messages'].isEmpty;
-    for (final m in page['messages']) {
-      if (!removed.contains(m['id'])) messages.putIfAbsent(m['id'], () => m);
+    failedLoad = false;
+    try {
+      final cursor = messages.isEmpty
+          ? 0
+          : messages.keys.reduce((a, b) => a < b ? a : b);
+      if (!opened) {
+        await api
+            .call('openChat', {'chat_id': id})
+            .timeout(const Duration(seconds: 15));
+        if (!mounted) {
+          return;
+        }
+        opened = true;
+      }
+      final page = await api
+          .call('getChatHistory', {
+            'chat_id': id,
+            'from_message_id': cursor,
+            'offset': 0,
+            'limit': 50,
+          })
+          .timeout(const Duration(seconds: 15));
+      if (!mounted) return;
+      final rows = page['messages'] as List;
+      done = rows.isEmpty;
+      for (final m in rows) {
+        if (m is! Json ||
+            m['id'] is! int ||
+            m['date'] is! int ||
+            m['content'] is! Json) {
+          continue;
+        }
+        if (!removed.contains(m['id'])) {
+          messages.putIfAbsent(m['id'], () => m);
+        }
+      }
+      if (rows.isNotEmpty && messages.isEmpty) {
+        throw StateError('Invalid history');
+      }
+      if (cursor == 0 &&
+          messages.isNotEmpty &&
+          ModalRoute.of(context)?.isCurrent == true &&
+          widget.session.ready &&
+          ((widget.chat['unread_count'] ?? 0) > 0 ||
+              widget.chat['is_marked_as_unread'] == true)) {
+        widget.session.guard(() => widget.session.mark(widget.chat, true));
+      }
+    } catch (_) {
+      failedLoad = true;
+      rethrow;
     }
     translate();
   });
@@ -1698,7 +1772,7 @@ class _Room extends State<Room> {
     if (timer != null && widget.session.ready) saveDraft();
     sub.cancel();
     input.dispose();
-    widget.session.client.raw.send({'@type': 'closeChat', 'chat_id': id});
+    widget.session.dispatch({'@type': 'closeChat', 'chat_id': id});
     super.dispose();
   }
 
@@ -1727,14 +1801,19 @@ class _Room extends State<Room> {
   Widget build(BuildContext c) {
     final prefs = widget.session.preferences;
     final wallpaper = prefs.image(prefs.options['wallpaper']);
-    final keys = messages.keys.toList()..sort((a, b) => b.compareTo(a));
+    final snapshot = Map<int, Json>.of(messages);
+    final keys = snapshot.keys.toList()..sort((a, b) => b.compareTo(a));
     return Scaffold(
       backgroundColor: prefs.color('room'),
       appBar: picked.isNotEmpty
           ? AppBar(
-              leading: IconButton(
-                onPressed: () => setState(picked.clear),
-                icon: const Icon(Icons.close),
+              leadingWidth: 112,
+              leading: Align(
+                alignment: Alignment.centerRight,
+                child: IconButton(
+                  onPressed: () => setState(picked.clear),
+                  icon: const Icon(Icons.close),
+                ),
               ),
               title: Text('${picked.length}'),
               actions: [
@@ -1758,6 +1837,21 @@ class _Room extends State<Room> {
                 listenable: widget.session,
                 builder: (c, _) => header(c),
               ),
+            if (busy && keys.isEmpty) const LinearProgressIndicator(),
+            if (failedLoad)
+              ListTile(
+                title: Text(
+                  tr(
+                    c,
+                    'Verlauf konnte nicht geladen werden',
+                    'Unable to load history',
+                  ),
+                ),
+                trailing: TextButton(
+                  onPressed: busy ? null : load,
+                  child: Text(tr(c, 'Erneut versuchen', 'Retry')),
+                ),
+              ),
             Expanded(
               child: DecoratedBox(
                 decoration: BoxDecoration(
@@ -1771,8 +1865,21 @@ class _Room extends State<Room> {
                   itemCount: keys.length + 1,
                   itemBuilder: (_, i) {
                     if (i == keys.length) {
+                      if (failedLoad || busy) {
+                        return const SizedBox.shrink();
+                      }
                       return done
-                          ? const SizedBox.shrink()
+                          ? (keys.isEmpty
+                                ? Center(
+                                    child: Text(
+                                      tr(
+                                        c,
+                                        'Noch keine Nachrichten',
+                                        'No messages yet',
+                                      ),
+                                    ),
+                                  )
+                                : const SizedBox.shrink())
                           : TextButton(
                               onPressed: busy ? null : load,
                               child: Text(
@@ -1780,13 +1887,13 @@ class _Room extends State<Room> {
                               ),
                             );
                     }
-                    final m = messages[keys[i]]!;
+                    final m = snapshot[keys[i]]!;
                     final stamp = day(c, m['date']);
                     return Column(
                       key: ValueKey(m['id']),
                       children: [
                         if (i == keys.length - 1 ||
-                            stamp != day(c, messages[keys[i + 1]]!['date']))
+                            stamp != day(c, snapshot[keys[i + 1]]!['date']))
                           Padding(
                             padding: const EdgeInsets.all(6),
                             child: Glass(
@@ -1887,7 +1994,7 @@ class _Room extends State<Room> {
                   onPressed: () => setState(() => reply = null),
                 ),
               ),
-            if (error != null)
+            if (error != null && !failedLoad)
               Text(error!, maxLines: 2, overflow: TextOverflow.ellipsis),
             if (widget.chat['permissions']?['can_send_basic_messages'] == true)
               Composer(

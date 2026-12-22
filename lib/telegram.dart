@@ -1,4 +1,12 @@
 typedef Json = Map<String, dynamic>;
+// Extension getters cannot be dispatched dynamically on TDLib JSON arrays.
+Object? firstItem(Object? value) =>
+    value is List && value.isNotEmpty ? value.first : null;
+Json? firstObject(Object? value) {
+  final first = firstItem(value);
+  return first is Json ? first : null;
+}
+
 typedef Request = Future<Json> Function(Json);
 Json user(int id) => {'@type': 'messageSenderUser', 'user_id': id};
 

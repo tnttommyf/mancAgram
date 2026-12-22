@@ -320,7 +320,7 @@ class _Profile extends State<Profile> {
         final date = info['birthdate'];
         final own = uid == widget.session.me!['id'];
         final handle = username(u);
-        final public = info['public_photo']?['sizes']?.firstOrNull?['photo'];
+        final public = firstObject(info['public_photo']?['sizes'])?['photo'];
         return ListView(
           padding: EdgeInsets.zero,
           children: [
