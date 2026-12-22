@@ -9,7 +9,7 @@ import 'session.dart';
 import 'telegram.dart';
 import 'glass.dart';
 import 'timeline.dart';
-import 'main.dart' show Room;
+import 'main.dart' show roomRoute;
 import 'group.dart';
 
 const palettes = <String, List<Color>>{
@@ -361,10 +361,7 @@ class ManagedGroups extends StatelessWidget {
                         if (c.mounted) {
                           Navigator.push(
                             c,
-                            MaterialPageRoute(
-                              builder: (_) =>
-                                  Room(s, chat, language: tr(c, 'de', 'en')),
-                            ),
+                            roomRoute(s, chat, language: tr(c, 'de', 'en')),
                           );
                         }
                       }),

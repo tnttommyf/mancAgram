@@ -72,13 +72,15 @@ class TextOutbox {
     Json chat,
     String original,
     String outgoing,
-    int? reply,
-  ) async {
+    int? reply, {
+    Json? topic,
+  }) async {
     final int id = chat['id'];
     if (original.trim().isEmpty || !sending.add(id)) return null;
     try {
       final m = await s.api.call('sendMessage', {
         'chat_id': id,
+        if (reply != null && topic != null) 'topic_id': topic,
         if (reply != null)
           'reply_to': {
             '@type': 'inputMessageReplyToMessage',

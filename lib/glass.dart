@@ -270,7 +270,11 @@ class Bubble extends StatelessWidget {
     final bg = bubbleColor(c, prefs, own);
     return Glass(
       Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 10),
+        padding: switch (o['density']) {
+          'spacious' => const EdgeInsets.symmetric(vertical: 9, horizontal: 13),
+          'normal' => const EdgeInsets.symmetric(vertical: 6, horizontal: 10),
+          _ => const EdgeInsets.symmetric(vertical: 3, horizontal: 8),
+        },
         child: DefaultTextStyle.merge(
           style: TextStyle(
             color: readable(bg, prefs.color('font')),
@@ -456,5 +460,64 @@ class BubbleSettings extends StatelessWidget {
         ),
       );
     },
+  );
+}
+
+class DensitySettings extends StatelessWidget {
+  final Preferences p;
+  const DensitySettings(this.p, {super.key});
+  @override
+  Widget build(BuildContext c) => ListenableBuilder(
+    listenable: p,
+    builder: (c, _) => Scaffold(
+      appBar: AppBar(
+        title: Text(tr(c, 'Chat-Darstellung', 'Chat appearance')),
+        actions: const [HomeButton()],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(14),
+        children: [
+          ListTile(title: Text(tr(c, 'Nachrichtendichte', 'Message density'))),
+          for (final entry in {
+            'compact': tr(c, 'Kompakt', 'Compact'),
+            'normal': 'Normal',
+            'spacious': tr(c, 'Großzügig', 'Spacious'),
+          }.entries)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Glass(
+                ListTile(
+                  title: Text(entry.value),
+                  trailing: Icon(
+                    (p.options['density'] ?? 'compact') == entry.key
+                        ? Icons.check_circle
+                        : Icons.radio_button_unchecked,
+                  ),
+                  onTap: () => p.set('density', entry.key),
+                ),
+              ),
+            ),
+          ListTile(title: Text(tr(c, 'Vorschau', 'Preview'))),
+          for (final own in [false, true])
+            Padding(
+              padding: EdgeInsets.symmetric(
+                vertical: switch (p.options['density']) {
+                  'spacious' => 4,
+                  'normal' => 2,
+                  _ => 1,
+                },
+              ),
+              child: Align(
+                alignment: own ? Alignment.centerRight : Alignment.centerLeft,
+                child: Bubble(
+                  p,
+                  own,
+                  Text(own ? 'Your Style.' : 'Your Chats.'),
+                ),
+              ),
+            ),
+        ],
+      ),
+    ),
   );
 }

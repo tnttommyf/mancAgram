@@ -480,8 +480,8 @@ class _Quote extends State<Quote> {
       return InkWell(
         onTap: m == null ? null : () => showContext(c, widget.s, m),
         child: Container(
-          margin: const EdgeInsets.only(bottom: 4),
-          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+          margin: const EdgeInsets.only(bottom: 2),
+          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
           decoration: BoxDecoration(
             border: Border(left: BorderSide(color: color, width: 3)),
             color: color.withValues(alpha: .09),
@@ -566,7 +566,13 @@ class MessageRow extends StatelessWidget {
             .toSet()
             .join(' · ');
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
+      padding: EdgeInsets.symmetric(
+        vertical: switch (session.preferences.options['density']) {
+          'spacious' => 4,
+          'normal' => 2,
+          _ => 1,
+        },
+      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         mainAxisAlignment: own
@@ -626,22 +632,29 @@ class MessageRow extends StatelessWidget {
                       m['content'],
                       key: ValueKey(m['content']),
                     ),
-                    if (scale == null)
-                      content
-                    else
-                      Text(
-                        summary(m),
-                        style: TextStyle(fontSize: scale, height: 1.16),
-                      ),
-                    ?reactions,
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
+                    Wrap(
+                      alignment: WrapAlignment.end,
+                      crossAxisAlignment: WrapCrossAlignment.end,
+                      spacing: 6,
                       children: [
-                        Text(
-                          clock(c, m['date']),
-                          style: const TextStyle(fontSize: 10),
+                        if (scale == null)
+                          content
+                        else
+                          Text(
+                            summary(m),
+                            style: TextStyle(fontSize: scale, height: 1.16),
+                          ),
+                        ?reactions,
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              clock(c, m['date']),
+                              style: const TextStyle(fontSize: 10),
+                            ),
+                            if (own) Delivery(m, session.chats[m['chat_id']]),
+                          ],
                         ),
-                        if (own) Delivery(m, session.chats[m['chat_id']]),
                       ],
                     ),
                   ],

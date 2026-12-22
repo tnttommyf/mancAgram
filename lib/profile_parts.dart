@@ -9,7 +9,7 @@ import 'session.dart';
 import 'telegram.dart';
 import 'appearance.dart';
 import 'glass.dart';
-import 'main.dart' show Room, confirm;
+import 'main.dart' show roomRoute, confirm;
 import 'search.dart';
 
 class Gem extends StatelessWidget {
@@ -309,7 +309,7 @@ class LinkedText extends StatelessWidget {
 Future<void> followLink(BuildContext c, Session s, String raw) async {
   Future<void> room(Json chat) async {
     if (c.mounted) {
-      await Navigator.push(c, MaterialPageRoute(builder: (_) => Room(s, chat)));
+      await Navigator.push(c, roomRoute(s, chat));
     }
   }
 

@@ -1,3 +1,7 @@
+import 'reply.dart';
+
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoPageRoute;
+
 import 'alerts.dart';
 import 'papers.dart';
 import 'readers.dart';
@@ -229,10 +233,7 @@ class _Home extends State<Home> {
     context,
     MaterialPageRoute(builder: (_) => Appearance(prefs, session.slot)),
   );
-  void open(Json chat) => Navigator.push(
-    context,
-    MaterialPageRoute(builder: (_) => Room(session, chat)),
-  );
+  void open(Json chat) => Navigator.push(context, roomRoute(session, chat));
   void private(int id) => session.guard(() async {
     final chat = await session.api.call('createPrivateChat', {'user_id': id});
     if (mounted) open(session.chats[chat['id']] ?? chat);
@@ -606,6 +607,15 @@ class _Home extends State<Home> {
             MaterialPageRoute(builder: (_) => PaperPicker(session, room)),
           ),
         ),
+      (
+        'Chat-Darstellung',
+        'Chat appearance',
+        Icons.format_line_spacing,
+        () => Navigator.push(
+          c,
+          MaterialPageRoute(builder: (_) => DensitySettings(prefs)),
+        ),
+      ),
       ('Darstellung', 'Appearance', Icons.palette, appearance),
       (
         'Sprache',
@@ -909,6 +919,9 @@ class _Home extends State<Home> {
                   : Material(
                       color: Colors.transparent,
                       child: ListView.builder(
+                        key: PageStorageKey(
+                          'overview-${session.slot}-${folder.key}',
+                        ),
                         padding: EdgeInsets.fromLTRB(
                           9,
                           3,
@@ -1167,6 +1180,13 @@ class _Home extends State<Home> {
 }
 
 // Keep navigation outside content initialization, loading and metadata rebuilds.
+// The route keeps the previous page mounted. Its interactive edge recognizer
+// runs on both platforms, independently of the app's visual theme.
+PageRoute<void> roomRoute(Session session, Json chat, {String? language}) =>
+    CupertinoPageRoute<void>(
+      builder: (_) => Room(session, chat, language: language),
+    );
+
 class Room extends StatelessWidget {
   final Session session;
   final Json chat;
@@ -1229,7 +1249,128 @@ class _Conversation extends StatefulWidget {
   State<_Conversation> createState() => _Room();
 }
 
-class _Room extends State<_Conversation> {
+class _Room extends State<_Conversation> with WidgetsBindingObserver {
+  final viewport = GlobalKey();
+  final visibleRows = <int, GlobalKey>{};
+  final reported = <int>{};
+  bool queued = false, reporting = false, again = false;
+  Timer? retryRead;
+  int failures = 0;
+  Animation<double>? opening;
+  void routeChanged(AnimationStatus status) {
+    if (status == AnimationStatus.completed) checkViews();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final animation = ModalRoute.of(context)?.animation;
+    if (animation != opening) {
+      opening?.removeStatusListener(routeChanged);
+      opening = animation;
+      opening?.addStatusListener(routeChanged);
+    }
+    checkViews();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      checkViews();
+    }
+  }
+
+  void checkViews() {
+    if (queued || !mounted) return;
+    queued = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      queued = false;
+      if (mounted) {
+        reportVisible();
+      }
+    });
+  }
+
+  Future<void> reportVisible() async {
+    if (!opened ||
+        locating ||
+        initialJump ||
+        !widget.session.ready ||
+        lock.locked ||
+        (WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed) !=
+            AppLifecycleState.resumed ||
+        ModalRoute.of(context)?.isCurrent != true ||
+        opening?.isCompleted == false ||
+        Navigator.of(context).userGestureInProgress) {
+      return;
+    }
+    if (reporting) {
+      again = true;
+      return;
+    }
+    final box = viewport.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize) return;
+    final bounds = box.localToGlobal(Offset.zero) & box.size;
+    final ids = <int>[];
+    visibleRows.removeWhere((mid, key) {
+      final node = key.currentContext?.findRenderObject();
+      if (node is! RenderBox || !node.attached || !node.hasSize) return true;
+      if (reported.contains(mid) || !messages.containsKey(mid)) return false;
+      final overlap = bounds.intersect(
+        node.localToGlobal(Offset.zero) & node.size,
+      );
+      if (!overlap.isEmpty &&
+          overlap.height >= math.min(node.size.height * .5, 32.0)) {
+        ids.add(mid);
+      }
+      return false;
+    });
+    if (ids.isEmpty) return;
+    ids.sort();
+    reporting = true;
+    final session = widget.session;
+    try {
+      await api
+          .call('viewMessages', {
+            'chat_id': id,
+            'source': {'@type': 'messageSourceChatHistory'},
+            'message_ids': ids,
+            'force_read': true,
+          })
+          .timeout(const Duration(seconds: 10));
+      reported.addAll(ids);
+      failures = 0;
+      retryRead?.cancel();
+      final chat = session.chats[id] ?? widget.chat;
+      if (chat['is_marked_as_unread'] == true) {
+        await api.call('toggleChatIsMarkedAsUnread', {
+          'chat_id': id,
+          'is_marked_as_unread': false,
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        failures++;
+        retryRead?.cancel();
+        retryRead = Timer(
+          Duration(seconds: 1 << math.min(5, failures - 1)),
+          () {
+            if (mounted) {
+              reportVisible();
+            }
+          },
+        );
+      }
+    } finally {
+      reporting = false;
+      if (again && mounted) {
+        again = false;
+        checkViews();
+        WidgetsBinding.instance.scheduleFrame();
+      }
+    }
+  }
+
   Widget content(BuildContext c, Json m) {
     final data = m['content'];
     if (data['@type'] == 'messageChatHasProtectedContentToggled') {
@@ -1419,6 +1560,7 @@ class _Room extends State<_Conversation> {
     ].join(' · ');
     final photo = firstObject(pinned?['content']?['photo']?['sizes'])?['photo'];
     final mode = s.preferences.options['header'];
+    final dense = (s.preferences.options['density'] ?? 'compact') == 'compact';
     final compact = mode == 'Compact', lux = mode == 'Luxury 3D';
     Widget action(Widget child) =>
         lux ? Glass(child, radius: 24, metal: true) : child;
@@ -1441,7 +1583,11 @@ class _Room extends State<_Conversation> {
                     child: Glass(
                       Padding(
                         padding: EdgeInsets.symmetric(
-                          vertical: compact ? 4 : 8,
+                          vertical: compact
+                              ? 3
+                              : dense
+                              ? 5
+                              : 8,
                           horizontal: 7,
                         ),
                         child: Column(
@@ -1517,9 +1663,11 @@ class _Room extends State<_Conversation> {
             Glass(
               SizedBox(
                 height: compact
-                    ? 34
+                    ? 32
                     : lux
-                    ? 46
+                    ? 42
+                    : dense
+                    ? 34
                     : 38,
                 child: Row(
                   children: [
@@ -1674,6 +1822,36 @@ class _Room extends State<_Conversation> {
   final translations = <int, String>{};
   final transcripts = <int>{};
   bool admin = false;
+  int replyGeneration = 0;
+  Future<void> startReply(Json m) async {
+    final generation = ++replyGeneration;
+    try {
+      final props = await api.call('getMessageProperties', {
+        'chat_id': id,
+        'message_id': m['id'],
+      });
+      if (!mounted ||
+          generation != replyGeneration ||
+          !messages.containsKey(m['id'])) {
+        return;
+      }
+      if (props['can_be_replied'] != true) {
+        throw StateError('unavailable');
+      }
+      setState(() => reply = m['id']);
+    } catch (_) {
+      if (mounted && generation == replyGeneration) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              tr(context, 'Antwort nicht verfügbar', 'Reply unavailable'),
+            ),
+          ),
+        );
+      }
+    }
+  }
+
   int? reply;
   Timer? timer;
   String lastInput = '';
@@ -1985,7 +2163,9 @@ class _Room extends State<_Conversation> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     historyScroll.addListener(() {
+      checkViews();
       if (!initialJump && !locating) {
         fill();
       }
@@ -2029,6 +2209,10 @@ class _Room extends State<_Conversation> {
             translations.remove(mid);
             transcripts.remove(mid);
             messages.remove(mid);
+            if (reply == mid) {
+              reply = null;
+              replyGeneration++;
+            }
             removed.add(mid);
           }
         case 'updateMessageIsPinned':
@@ -2150,14 +2334,6 @@ class _Room extends State<_Conversation> {
       }
       historyLoaded = true;
       WidgetsBinding.instance.addPostFrameCallback((_) => fill());
-      if (cursor == 0 &&
-          messages.isNotEmpty &&
-          ModalRoute.of(context)?.isCurrent == true &&
-          widget.session.ready &&
-          ((widget.chat['unread_count'] ?? 0) > 0 ||
-              widget.chat['is_marked_as_unread'] == true)) {
-        widget.session.guard(() => widget.session.mark(widget.chat, true));
-      }
     } catch (_) {
       failedLoad = true;
       rethrow;
@@ -2171,6 +2347,9 @@ class _Room extends State<_Conversation> {
     if (widget.session.outbox.editors[id] == settleText) {
       widget.session.outbox.editors.remove(id);
     }
+    WidgetsBinding.instance.removeObserver(this);
+    opening?.removeStatusListener(routeChanged);
+    retryRead?.cancel();
     historyScroll.dispose();
     sub.cancel();
     input.dispose();
@@ -2187,6 +2366,7 @@ class _Room extends State<_Conversation> {
       text,
       suggestion ?? text,
       reply,
+      topic: messages[reply]?['topic_id'],
     );
     if (!mounted || m == null) return;
     if (!removed.contains(m['id'])) messages[m['id']] = m;
@@ -2194,6 +2374,7 @@ class _Room extends State<_Conversation> {
   });
   @override
   Widget build(BuildContext c) {
+    checkViews();
     final snapshot = Map<int, Json>.of(messages);
     final keys = snapshot.keys.toList()..sort((a, b) => b.compareTo(a));
     return Scaffold(
@@ -2257,9 +2438,13 @@ class _Room extends State<_Conversation> {
                     return false;
                   },
                   child: ListView.builder(
+                    key: viewport,
                     controller: historyScroll,
                     reverse: true,
-                    padding: const EdgeInsets.all(12),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
                     itemCount: keys.length + 1,
                     itemBuilder: (_, i) {
                       if (i == keys.length) {
@@ -2304,77 +2489,89 @@ class _Room extends State<_Conversation> {
                                 ),
                               ),
                             ),
-                          GestureDetector(
-                            onLongPress: () => run(() => menu(m)),
-                            onDoubleTap: picked.isEmpty
-                                ? () => run(
-                                    () => react(
-                                      m,
-                                      widget
-                                              .session
-                                              .preferences
-                                              .options['reaction'] ??
-                                          '👍',
-                                    ),
-                                  )
+                          ReplyDrag(
+                            onReply:
+                                picked.isEmpty &&
+                                    m['sending_state'] == null &&
+                                    widget.chat['permissions']?['can_send_basic_messages'] ==
+                                        true
+                                ? () => startReply(m)
                                 : null,
-                            onHorizontalDragEnd: (d) {
-                              if ((d.primaryVelocity ?? 0) > 200) {
-                                setState(() => reply = m['id']);
-                              }
-                            },
-                            onTap: picked.isEmpty
-                                ? null
-                                : () => setState(() {
-                                    if (!picked.remove(m['id'])) {
-                                      picked.add(m['id']);
-                                    }
-                                  }),
-                            child: ListenableBuilder(
-                              listenable: widget.session,
-                              builder: (ctx, _) => MessageRow(
-                                widget.session,
-                                m,
-                                content(c, m),
-                                selected: picked.contains(m['id']),
-                                showSender:
-                                    widget.chat['type']['user_id'] == null,
-                                reactions: reactions(m).isEmpty
-                                    ? null
-                                    : Wrap(
-                                        spacing: 4,
-                                        children: [
-                                          for (final r in reactions(m))
-                                            if (r['type']['emoji'] != null)
-                                              GestureDetector(
-                                                onTap: () => run(
-                                                  () => react(
-                                                    m,
-                                                    r['type']['emoji'],
-                                                  ),
-                                                ),
-                                                child: Glass(
-                                                  Padding(
-                                                    padding:
-                                                        const EdgeInsets.symmetric(
-                                                          horizontal: 6,
-                                                          vertical: 2,
-                                                        ),
-                                                    child: Text(
-                                                      "${r['type']['emoji']} ${r['total_count']}",
-                                                      style: TextStyle(
-                                                        fontSize: 12,
-                                                        color: Theme.of(c)
-                                                            .colorScheme
-                                                            .onSurface,
-                                                      ),
+                            child: GestureDetector(
+                              key:
+                                  m['is_outgoing'] == true ||
+                                      m['sending_state'] != null
+                                  ? null
+                                  : visibleRows.putIfAbsent(
+                                      m['id'],
+                                      () => GlobalKey(),
+                                    ),
+                              onLongPress: () => run(() => menu(m)),
+                              onDoubleTap: picked.isEmpty
+                                  ? () => run(
+                                      () => react(
+                                        m,
+                                        widget
+                                                .session
+                                                .preferences
+                                                .options['reaction'] ??
+                                            '👍',
+                                      ),
+                                    )
+                                  : null,
+                              onTap: picked.isEmpty
+                                  ? null
+                                  : () => setState(() {
+                                      if (!picked.remove(m['id'])) {
+                                        picked.add(m['id']);
+                                      }
+                                    }),
+                              child: ListenableBuilder(
+                                listenable: widget.session,
+                                builder: (ctx, _) => MessageRow(
+                                  widget.session,
+                                  m,
+                                  content(c, m),
+                                  selected: picked.contains(m['id']),
+                                  showSender:
+                                      widget.chat['type']['user_id'] == null,
+                                  reactions: reactions(m).isEmpty
+                                      ? null
+                                      : Wrap(
+                                          spacing: 4,
+                                          children: [
+                                            for (final r in reactions(m))
+                                              if (r['type']['emoji'] != null)
+                                                GestureDetector(
+                                                  onTap: () => run(
+                                                    () => react(
+                                                      m,
+                                                      r['type']['emoji'],
                                                     ),
                                                   ),
-                                                  blur: 0,
+                                                  child: Glass(
+                                                    Padding(
+                                                      padding:
+                                                          const EdgeInsets.symmetric(
+                                                            horizontal: 6,
+                                                            vertical: 2,
+                                                          ),
+                                                      child: Text(
+                                                        "${r['type']['emoji']} ${r['total_count']}",
+                                                        style: TextStyle(
+                                                          fontSize: 12,
+                                                          color: Theme.of(c)
+                                                              .colorScheme
+                                                              .onSurface,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                    blur: 0,
+                                                  ),
                                                 ),
-                                              ),
-                                        ],
-                                      ),
+                                          ],
+                                        ),
+                                ),
                               ),
                             ),
                           ),
@@ -2385,33 +2582,41 @@ class _Room extends State<_Conversation> {
                 ),
               ),
             ),
-            if (reply != null)
-              ListTile(
-                leading: const Icon(Icons.reply),
-                title: Text(body(messages[reply]), maxLines: 1),
-                trailing: IconButton(
-                  icon: const Icon(Icons.close),
-                  onPressed: () => setState(() => reply = null),
-                ),
+            if (messages[reply] case final original?)
+              ReplyPreview(
+                widget.session,
+                original,
+                () => setState(() {
+                  replyGeneration++;
+                  reply = null;
+                }),
               ),
             if (error != null && !failedLoad)
               Text(error!, maxLines: 2, overflow: TextOverflow.ellipsis),
             if (widget.chat['permissions']?['can_send_basic_messages'] == true)
-              Composer(widget.session, widget.chat, input, send, busy, reply, (
-                sent,
-              ) {
-                if (mounted) {
-                  setState(() {
-                    if (sent['chat_id'] == id &&
-                        sent['id'] is int &&
-                        sent['content'] is Json &&
-                        !removed.contains(sent['id'])) {
-                      messages[sent['id']] = sent;
-                    }
-                    reply = null;
-                  });
-                }
-              }, suggest: send),
+              Composer(
+                widget.session,
+                widget.chat,
+                input,
+                send,
+                busy,
+                reply,
+                (sent) {
+                  if (mounted) {
+                    setState(() {
+                      if (sent['chat_id'] == id &&
+                          sent['id'] is int &&
+                          sent['content'] is Json &&
+                          !removed.contains(sent['id'])) {
+                        messages[sent['id']] = sent;
+                      }
+                      reply = null;
+                    });
+                  }
+                },
+                suggest: send,
+                topic: messages[reply]?['topic_id'],
+              ),
           ],
         ),
       ),

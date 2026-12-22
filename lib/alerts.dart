@@ -11,7 +11,7 @@ import 'appearance.dart';
 import 'boxing.dart' show notifications, initAlerts, permitAlerts, messageTap;
 import 'group.dart' show manager;
 import 'home_button.dart';
-import 'main.dart' show accounts, Room;
+import 'main.dart' show accounts, roomRoute;
 import 'lock.dart';
 import 'glass.dart';
 import 'session.dart';
@@ -204,7 +204,7 @@ Future<void> openAlert() async {
     await WidgetsBinding.instance.endOfFrame;
     final nav = alertNav(s).currentState;
     if (nav == null || accounts.current != s) return;
-    unawaited(nav.push(MaterialPageRoute<void>(builder: (_) => Room(s, chat))));
+    unawaited(nav.push(roomRoute(s, chat)));
     await WidgetsBinding.instance.endOfFrame;
     if (nav.mounted && accounts.current == s) {
       await showContext(nav.overlay!.context, s, hit);

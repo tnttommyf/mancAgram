@@ -86,14 +86,16 @@ Future<Json> localPhoto(XFile x, bool original, int slot) async {
   };
 }
 
-Future<void> sendPhotos(
+Future<Json?> sendPhotos(
   BuildContext context,
   Telegram api,
   Json chat,
-  int slot,
-) async {
+  int slot, {
+  int? reply,
+  Json? topic,
+}) async {
   final files = await ImagePicker().pickMultiImage(requestFullMetadata: false);
-  if (files.isEmpty || !context.mounted) return;
+  if (files.isEmpty || !context.mounted) return null;
   bool album = files.length > 1 && files.length <= 10;
   bool original = false, spoiler = false;
   String caption = '';
@@ -176,9 +178,9 @@ Future<void> sendPhotos(
       ),
     ),
   );
-  if (accepted != true) return;
+  if (accepted != true) return null;
   if (!context.mounted) {
-    return;
+    return null;
   }
   final failure = blockedMedia(context);
   final contents = <Json>[];
@@ -224,18 +226,27 @@ Future<void> sendPhotos(
             },
     );
   }
+  final link = <String, dynamic>{
+    if (reply != null)
+      'reply_to': {'@type': 'inputMessageReplyToMessage', 'message_id': reply},
+    if (reply != null && topic != null) 'topic_id': topic,
+  };
   if (album) {
-    await api.call('sendMessageAlbum', {
+    return await api.call('sendMessageAlbum', {
+      ...link,
       'chat_id': chat['id'],
       'input_message_contents': contents,
     });
   } else {
+    Json? sent;
     for (final content in contents) {
-      await api.call('sendMessage', {
+      sent = await api.call('sendMessage', {
+        ...link,
         'chat_id': chat['id'],
         'input_message_content': content,
       });
     }
+    return sent;
   }
 }
 

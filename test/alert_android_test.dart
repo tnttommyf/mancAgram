@@ -1,0 +1,74 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:mancagram/alerts.dart';
+import 'package:mancagram/telegram.dart';
+import 'package:mancagram/main.dart' as app;
+
+import 'room_test.dart' show TestSession;
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  test('Android TDLib messages produce private and owner alerts, obey suppression and deduplicate', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() {
+      debugDefaultTargetPlatformOverride = null;
+      app.accounts.sessions.clear();
+    });
+    AndroidFlutterLocalNotificationsPlugin.registerWith();
+    final sent = <MethodCall>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('dexterous.com/flutter/local_notifications'),
+          (call) async {
+            if (call.method == 'show') {
+              sent.add(call);
+              return null;
+            }
+            return true;
+          },
+        );
+    final s = TestSession()
+      ..me = {'id': 8}
+      ..state = 'Ready';
+    app.accounts.sessions[0] = s;
+    s.api = Telegram(
+      (r) async => {
+        'status': {'@type': 'chatMemberStatusCreator'},
+      },
+    );
+    s.chats[4] = {
+      'id': 4,
+      'type': {'@type': 'chatTypePrivate'},
+    };
+    s.chats[-7] = {
+      'id': -7,
+      'type': {'@type': 'chatTypeSupergroup', 'is_channel': false},
+      'notification_settings': {'mute_for': 999},
+    };
+    s.preferences.options['groups'] = false;
+    Json msg(int chat, int id, String text) => {
+      'id': id,
+      'chat_id': chat,
+      'is_outgoing': false,
+      'content': {
+        '@type': 'messageText',
+        'text': {'text': text},
+      },
+    };
+    await receive(s, msg(4, 1, 'private text'));
+    expect(sent.length, 1, reason: connection.value);
+    expect(sent.first.arguments['body'], isNot(contains('private text')));
+    await receive(s, msg(4, 1, 'private text'));
+    await receive(s, msg(-7, 2, 'other'));
+    expect(sent.length, 1);
+    await receive(s, msg(-7, 3, '@ADMIN!'));
+    expect(sent.length, 2);
+    expect(sent.last.arguments['payload'], '0:8:-7:3');
+    expect(sent.last.arguments.toString(), contains('pulse'));
+    s.preferences.options['adminAlarm'] = false;
+    await receive(s, msg(-7, 4, '@ADMIN'));
+    expect(sent.length, 2);
+  });
+}

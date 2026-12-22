@@ -1,3 +1,5 @@
+import 'package:flutter/services.dart';
+
 import 'media_privacy.dart';
 
 import 'package:image_picker/image_picker.dart' show ImagePicker, ImageSource;
@@ -88,6 +90,7 @@ class Composer extends StatefulWidget {
   final ValueChanged<String>? suggest;
   final bool busy;
   final int? reply;
+  final Json? topic;
   final ValueChanged<Json> sent;
   const Composer(
     this.session,
@@ -98,6 +101,7 @@ class Composer extends StatefulWidget {
     this.reply,
     this.sent, {
     this.suggest,
+    this.topic,
     super.key,
   });
   @override
@@ -106,6 +110,20 @@ class Composer extends StatefulWidget {
 
 class _Composer extends State<Composer> {
   final focus = FocusNode();
+  @override
+  void didUpdateWidget(Composer old) {
+    super.didUpdateWidget(old);
+    if (widget.reply != null && widget.reply != old.reply && start == null) {
+      panel = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.reply != null) {
+          focus.requestFocus();
+          SystemChannels.textInput.invokeMethod<void>('TextInput.show');
+        }
+      });
+    }
+  }
+
   AudioRecorder? recorder;
   AudioRecorder get mic => recorder ??= AudioRecorder();
   DateTime? start;
@@ -154,6 +172,8 @@ class _Composer extends State<Composer> {
       inline ? 'sendInlineQueryResultMessage' : 'sendMessage',
       {
         'chat_id': id,
+        if (widget.reply != null && widget.topic != null)
+          'topic_id': widget.topic,
         if (widget.reply != null)
           'reply_to': {
             '@type': 'inputMessageReplyToMessage',
@@ -503,7 +523,17 @@ class _Composer extends State<Composer> {
           return;
         }
         if (!chooseVideo) {
-          await sendPhotos(c, s.api, widget.chat, s.slot);
+          final result = await sendPhotos(
+            c,
+            s.api,
+            widget.chat,
+            s.slot,
+            reply: widget.reply,
+            topic: widget.topic,
+          );
+          if (mounted && result != null) {
+            widget.sent(result);
+          }
           return;
         }
         final clip = await ImagePicker().pickVideo(source: ImageSource.gallery);
