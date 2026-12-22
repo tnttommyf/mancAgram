@@ -1,0 +1,686 @@
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:file_selector/file_selector.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:image/image.dart' as img;
+import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart';
+
+import 'appearance.dart';
+import 'main.dart' show ask, confirm;
+import 'preferences.dart';
+import 'skins.dart';
+import 'telegram.dart';
+
+// Persist relative names because iOS can move the app sandbox on update.
+Directory? artRoot;
+Future<void> initArt() async {
+  artRoot = await getApplicationSupportDirectory();
+}
+
+File? localArt(Object? key) {
+  if (key is! String ||
+      artRoot == null ||
+      !RegExp(r'^design-[0-5]-[0-9]+-[a-z]+\.jpg$').hasMatch(key)) {
+    return null;
+  }
+  return File('${artRoot!.path}/$key');
+}
+
+Future<String> storeArt(Uint8List bytes, int slot, String part) async {
+  await initArt();
+  final key = 'design-$slot-${DateTime.now().microsecondsSinceEpoch}-$part.jpg';
+  final file = localArt(key)!;
+  if (Platform.isIOS) {
+    await const MethodChannel('com.mancagram.app/local')
+        .invokeMethod<void>('prepare', key);
+  }
+  await file.writeAsBytes(bytes, flush: true);
+  return key;
+}
+
+Uint8List raster((Uint8List, double, double) args) {
+  final (bytes, from, to) = args;
+  final decoder = img.findDecoderForData(bytes);
+  final info = decoder?.startDecode(bytes);
+  if (info == null || info.width * info.height > 32000000) {
+    throw const FormatException();
+  }
+  final decoded = decoder!.decodeFrame(0)!;
+  final original = img.bakeOrientation(decoded);
+  final cut = img.copyCrop(
+    original,
+    x: 0,
+    y: (original.height * from).floor(),
+    width: original.width,
+    height: math.max(1, (original.height * (to - from)).floor()),
+  );
+  final factor = math.min(1.0, math.min(1440 / cut.width, 2200 / cut.height));
+  final scaled = img.copyResize(
+    cut,
+    width: math.max(1, (cut.width * factor).round()),
+    height: math.max(1, (cut.height * factor).round()),
+  );
+  final clean = img.Image(width: scaled.width, height: scaled.height);
+  img.compositeImage(clean, scaled);
+  return img.encodeJpg(clean, quality: 91);
+}
+
+Future<Uint8List?> chooseArt() async {
+  final file = await openFile(
+    acceptedTypeGroups: [
+      const XTypeGroup(
+        label: 'JPEG, PNG, WebP',
+        extensions: ['jpg', 'jpeg', 'png', 'webp'],
+        uniformTypeIdentifiers: [
+          'public.jpeg',
+          'public.png',
+          'org.webmproject.webp',
+        ],
+        mimeTypes: ['image/jpeg', 'image/png', 'image/webp'],
+      ),
+    ],
+  );
+  if (file == null) {
+    return null;
+  }
+  if (await file.length() > 24 * 1024 * 1024) {
+    throw const FormatException();
+  }
+  return file.readAsBytes();
+}
+
+Future<void> importArt(
+  BuildContext c,
+  Preferences prefs,
+  int slot,
+  String key,
+) async {
+  try {
+    final bytes = await chooseArt();
+    if (bytes == null || !c.mounted) {
+      return;
+    }
+    if (key == 'lisa') {
+      final cuts = await showDialog<(double, double, double)>(
+        context: c,
+        builder: (_) => CutDialog(bytes),
+      );
+      if (cuts == null) {
+        return;
+      }
+      final top = await compute(raster, (bytes, 0.0, cuts.$1));
+      final base = await compute(raster, (bytes, cuts.$2, cuts.$3));
+      final previous = [
+        for (final k in ['privateTop', 'privateBase'])
+          localArt(prefs.options[k]),
+      ];
+      final first = await storeArt(top, slot, 'top');
+      final last = await storeArt(base, slot, 'base');
+      prefs.options.addAll({
+        'privateTop': first,
+        'privateBase': last,
+        'specialHeader': true,
+      });
+      prefs.selectSkin(specialSkins[4]);
+      await prefs.pending;
+      if (!prefs.failed) {
+        for (final file in previous) {
+          if (file != null && await file.exists()) {
+            await FileImage(file).evict();
+            await file.delete();
+          }
+        }
+      }
+    } else {
+      prefs.set(
+        key,
+        await storeArt(await compute(raster, (bytes, 0.0, 1.0)), slot, 'image'),
+      );
+      if (key == 'banner') {
+        prefs.set('specialHeader', false);
+        await prefs.derive();
+      }
+    }
+  } catch (_) {
+    if (c.mounted) {
+      ScaffoldMessenger.of(c).showSnackBar(
+        SnackBar(
+          content: Text(
+            tr(
+              c,
+              'Bild konnte nicht lokal importiert werden. JPEG oder PNG verwenden.',
+              'Unable to import locally. Use JPEG or PNG.',
+            ),
+          ),
+        ),
+      );
+    }
+  }
+}
+
+class CutDialog extends StatefulWidget {
+  final Uint8List bytes;
+  const CutDialog(this.bytes, {super.key});
+  @override
+  State<CutDialog> createState() => _Cut();
+}
+
+class _Cut extends State<CutDialog> {
+  double top = .16;
+  RangeValues base = const RangeValues(.65, .86);
+  @override
+  Widget build(BuildContext c) => AlertDialog(
+    title: const Text('Lisa · 05_Lisa.jpg'),
+    content: SizedBox(
+      width: 330,
+      child: ListView(
+        shrinkWrap: true,
+        children: [
+          Text(
+            tr(
+              c,
+              'Nur die beiden hellen Bildbereiche werden lokal übernommen. Beispielchats und Navigation auslassen.',
+              'Only the two bright areas are imported locally. Exclude chats and controls.',
+            ),
+          ),
+          SizedBox(
+            height: 285,
+            child: Center(
+              child: Stack(
+                children: [
+                  Image.memory(
+                    widget.bytes,
+                    cacheWidth: 520,
+                    height: 285,
+                    fit: BoxFit.fill,
+                  ),
+                  for (final range in [(top, base.start), (base.end, 1.0)])
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      top: 285 * range.$1,
+                      height: 285 * (range.$2 - range.$1),
+                      child: const ColoredBox(color: Colors.black87),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          Text(tr(c, 'Oberes Motiv', 'Header')),
+          Slider(
+            value: top,
+            min: .05,
+            max: .36,
+            onChanged: (v) => setState(() => top = v),
+          ),
+          Text(tr(c, 'Unteres Motiv', 'Lower artwork')),
+          RangeSlider(
+            values: base,
+            min: .4,
+            max: 1,
+            onChanged: (v) {
+              if (v.end - v.start > .04) {
+                setState(() => base = v);
+              }
+            },
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(c),
+        child: Text(tr(c, 'Abbrechen', 'Cancel')),
+      ),
+      FilledButton(
+        onPressed: () => Navigator.pop(c, (top, base.start, base.end)),
+        child: Text(tr(c, 'Lokal importieren', 'Import locally')),
+      ),
+    ],
+  );
+}
+
+const savedKeys = [
+  'skin',
+  'banner',
+  'listArt',
+  'specialHeader',
+  'auto',
+  'derived',
+  'accent',
+  'list',
+  'room',
+  'wallpaper',
+  'font',
+  'mode',
+];
+
+extension Personal on Preferences {
+  List<Json> get savedDesigns =>
+      (options['savedDesigns'] as List? ?? []).whereType<Json>().toList();
+  void saveDesign(String name, {String? old}) {
+    final data = <String, dynamic>{
+      'name': name,
+      for (final k in savedKeys)
+        if (options.containsKey(k)) k: options[k],
+    };
+    options['savedDesigns'] = [
+      for (final entry in savedDesigns)
+        if (entry['name'] != old && entry['name'] != name) entry,
+      data,
+    ];
+    options['customDesign'] = name;
+    changed();
+  }
+
+  void restoreDesign(Json entry) {
+    for (final k in savedKeys) {
+      if (entry.containsKey(k)) {
+        options[k] = entry[k];
+      } else {
+        options.remove(k);
+      }
+    }
+    options['customDesign'] = entry['name'];
+    changed();
+  }
+
+  void removeDesign(String name) {
+    if (options['customDesign'] == name) {
+      options.remove('customDesign');
+    }
+    set('savedDesigns', savedDesigns.where((e) => e['name'] != name).toList());
+  }
+
+  bool get hasPrivate =>
+      localArt(options['privateTop'])?.existsSync() == true &&
+      localArt(options['privateBase'])?.existsSync() == true;
+}
+
+class SceneArt extends StatelessWidget {
+  final Skin skin;
+  final Preferences prefs;
+  final bool top, preview;
+  const SceneArt(
+    this.skin,
+    this.prefs, {
+    super.key,
+    this.top = false,
+    this.preview = false,
+  });
+  @override
+  Widget build(BuildContext c) {
+    final id = skin.art;
+    if (id == null) {
+      return const SizedBox.shrink();
+    }
+    final path = top ? 'top' : 'base';
+    final file = localArt(prefs.options[top ? 'privateTop' : 'privateBase']);
+    if (skin.local && file == null) {
+      return const Center(child: Icon(Icons.lock_outline));
+    }
+    final ImageProvider src = skin.local
+        ? FileImage(file!)
+        : AssetImage('assets/scenes/$id-$path.${top ? "png" : "jpg"}');
+    return Image(
+      image: ResizeImage.resizeIfNeeded(preview ? 360 : null, null, src),
+      fit: BoxFit.fitWidth,
+      alignment: top ? Alignment.topCenter : Alignment.bottomCenter,
+      errorBuilder: (_, _, _) => const SizedBox.shrink(),
+    );
+  }
+}
+
+class SceneBackground extends StatelessWidget {
+  final Preferences prefs;
+  const SceneBackground(this.prefs, {super.key});
+  @override
+  Widget build(BuildContext c) {
+    final skin = prefs.skin;
+    final theme = Theme.of(c);
+    final custom = prefs.image(prefs.options['listArt']);
+    final bg = prefs.color('list') ?? theme.scaffoldBackgroundColor;
+    return IgnorePointer(
+      child: RepaintBoundary(
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    bg,
+                    Color.alphaBlend(
+                      Color(skin.accent).withValues(alpha: .115),
+                      bg,
+                    ),
+                    bg,
+                  ],
+                ),
+              ),
+            ),
+            if (custom != null)
+              Image(
+                image: ResizeImage.resizeIfNeeded(1080, null, custom),
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => const SizedBox.shrink(),
+              )
+            else if (skin.art != null)
+              SceneArt(skin, prefs),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class DesignPicker extends StatelessWidget {
+  final Preferences p;
+  final int slot;
+  final int start;
+  const DesignPicker(this.p, this.slot, {super.key, this.start = 0});
+  Future<void> save(BuildContext c, [String? old]) async {
+    final name = (await ask(
+      c,
+      tr(c, 'Aktuelle Kombination speichern', 'Save current combination'),
+      old ?? '',
+    ))?.trim();
+    if (name == null || name.isEmpty || !c.mounted) {
+      return;
+    }
+    if (p.savedDesigns.any((e) => e['name'] == name) &&
+        !await confirm(
+          c,
+          tr(c, 'Gespeichertes Design ersetzen?', 'Replace saved design?'),
+        )) {
+      return;
+    }
+    p.saveDesign(name, old: old);
+  }
+
+  Widget tile(BuildContext c, Skin skin) {
+    final locked = skin.local && !p.hasPrivate;
+    final selected = skin == p.skin && !locked;
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: GestureDetector(
+        onTap: () async {
+          if (locked) {
+            await importArt(c, p, slot, 'lisa');
+            return;
+          }
+          p.selectSkin(skin);
+        },
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(20),
+                child: ColoredBox(
+                  color: Color(skin.background),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      if (skin.art != null && !locked) ...[
+                        SceneArt(skin, p, preview: true),
+                        SceneArt(skin, p, top: true, preview: true),
+                      ] else
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [
+                                Color(skin.surface),
+                                Color(skin.background),
+                              ],
+                            ),
+                          ),
+                        ),
+                      if (locked)
+                        const Center(
+                          child: Icon(
+                            Icons.lock,
+                            size: 30,
+                            color: Colors.white,
+                          ),
+                        )
+                      else
+                        Center(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                for (final width in [.79, .52])
+                                  Container(
+                                    height: 24,
+                                    margin: const EdgeInsets.only(bottom: 4),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 7,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(10),
+                                      color: Color(skin.surface)
+                                          .withValues(alpha: .89),
+                                      border: Border.all(
+                                        color: Color(skin.border),
+                                        width: .7,
+                                      ),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        CircleAvatar(
+                                          radius: 5,
+                                          backgroundColor: Color(skin.accent),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Expanded(
+                                          child: FractionallySizedBox(
+                                            alignment: Alignment.centerLeft,
+                                            widthFactor: width,
+                                            child: Container(
+                                              height: 3,
+                                              color: Color(skin.muted),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      if (selected)
+                        Positioned(
+                          top: 6,
+                          right: 6,
+                          child: CircleAvatar(
+                            radius: 13,
+                            backgroundColor: Color(skin.accent),
+                            child: const Icon(
+                              Icons.check,
+                              size: 18,
+                              color: Colors.black,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Text(
+                locked ? 'Lisa · ${tr(c, "lokal", "local")}' : skin.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => DefaultTabController(
+    length: 3,
+    initialIndex: start,
+    child: ListenableBuilder(
+      listenable: p,
+      builder: (c, _) => Scaffold(
+        appBar: AppBar(
+          title: const Text('Designs'),
+          bottom: TabBar(
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            tabs: [
+              const Tab(text: 'Standard Designs'),
+              const Tab(text: 'Special Designs'),
+              Tab(text: tr(c, 'Meine Designs', 'My Designs')),
+            ],
+          ),
+        ),
+        body: SafeArea(
+          child: TabBarView(
+            children: [
+              for (final group in [standardSkins, specialSkins])
+                GridView.extent(
+                  maxCrossAxisExtent: 235,
+                  mainAxisExtent: 218,
+                  crossAxisSpacing: 12,
+                  mainAxisSpacing: 6,
+                  padding: const EdgeInsets.all(14),
+                  children: [for (final s in group) tile(c, s)],
+                ),
+              ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  Text(
+                    tr(
+                      c,
+                      'Wähle ein gespeichertes Design, passe es unter Darstellung an und speichere die Kombination mit dem Stift.',
+                      'Select a design, adjust it in Appearance and use the pencil to save the combination.',
+                    ),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.image_outlined),
+                    title: Text(
+                      tr(c, 'Hintergrund der Chatliste', 'Chat list image'),
+                    ),
+                    onTap: () => importArt(c, p, slot, 'listArt'),
+                    trailing: IconButton(
+                      onPressed: () => p.set('listArt', null),
+                      icon: const Icon(Icons.clear),
+                    ),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.panorama),
+                    title: Text(tr(c, 'Eigenes Banner', 'Custom banner')),
+                    onTap: () => importArt(c, p, slot, 'banner'),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.lock_outline),
+                    title: Text(
+                      tr(c, 'Lisa lokal importieren', 'Import Lisa locally'),
+                    ),
+                    subtitle: const Text('05_Lisa.jpg'),
+                    onTap: () => importArt(c, p, slot, 'lisa'),
+                  ),
+                  if (p.hasPrivate)
+                    ListTile(
+                      leading: const Icon(Icons.delete_outline),
+                      title: Text(
+                        tr(
+                          c,
+                          'Private Motive entfernen',
+                          'Remove private artwork',
+                        ),
+                      ),
+                      onTap: () async {
+                        if (!await confirm(
+                          c,
+                          tr(
+                            c,
+                            'Lokale Lisa-Bilder entfernen?',
+                            'Remove local Lisa images?',
+                          ),
+                        )) {
+                          return;
+                        }
+                        for (final k in ['privateTop', 'privateBase']) {
+                          final file = localArt(p.options.remove(k));
+                          if (file != null && await file.exists()) {
+                            await file.delete();
+                          }
+                        }
+                        p.options['savedDesigns'] = p.savedDesigns
+                            .where((e) => e['skin'] != 'Lisa')
+                            .toList();
+                        p.selectSkin(
+                          p.skin.local ? standardSkins.first : p.skin,
+                        );
+                      },
+                    ),
+                  FilledButton.icon(
+                    onPressed: () => save(c),
+                    icon: const Icon(Icons.add),
+                    label: Text(
+                      tr(
+                        c,
+                        'Aktuelles Design speichern',
+                        'Save current design',
+                      ),
+                    ),
+                  ),
+                  for (final entry in p.savedDesigns)
+                    ListTile(
+                      leading: Icon(
+                        p.options['customDesign'] == entry['name']
+                            ? Icons.check_circle
+                            : Icons.palette_outlined,
+                      ),
+                      title: Text(entry['name']),
+                      subtitle: Text(entry['skin'] ?? 'Royal Glass'),
+                      onTap: () => p.restoreDesign(entry),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            onPressed: () => save(c, entry['name']),
+                            icon: const Icon(Icons.edit),
+                          ),
+                          IconButton(
+                            onPressed: () async {
+                              if (await confirm(
+                                c,
+                                tr(c, 'Design löschen?', 'Delete design?'),
+                              )) {
+                                p.removeDesign(entry['name']);
+                              }
+                            },
+                            icon: const Icon(Icons.delete_outline),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}

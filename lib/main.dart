@@ -1,3 +1,7 @@
+import 'dart:math' as math;
+
+import 'designs.dart';
+import 'skins.dart';
 import 'glass.dart';
 import 'boxing.dart';
 import 'group.dart';
@@ -26,6 +30,7 @@ import 'telegram.dart';
 final accounts = Accounts();
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await initArt();
   await loadBanners();
   await lock.restore();
   await accounts.restore();
@@ -46,7 +51,10 @@ Future<void> main() async {
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
           theme: p.theme(Brightness.light),
           darkTheme: p.theme(Brightness.dark),
-          themeMode: ThemeMode.values.byName(p.options['mode'] ?? 'system'),
+          themeMode: ThemeMode.values.firstWhere(
+            (m) => m.name == p.options['mode'],
+            orElse: () => ThemeMode.system,
+          ),
           home: const Home(),
         );
       },
@@ -602,6 +610,8 @@ class _Home extends State<Home> {
               m['title'].toString().toLowerCase().contains(query.toLowerCase()),
         )
         .toList();
+    final skin = prefs.skin;
+    final artwork = skin.art != null && prefs.options['specialHeader'] != false;
     final image = prefs.image(prefs.banner);
     final bg = prefs.color('list') ?? Theme.of(c).colorScheme.surface;
     final fg = readable(bg, prefs.color('font'));
@@ -639,144 +649,199 @@ class _Home extends State<Home> {
       );
     }
 
-    return Column(
+    return Stack(
+      fit: StackFit.expand,
       children: [
-        Stack(
+        SceneBackground(prefs),
+        Column(
           children: [
-            if (image != null)
-              AspectRatio(
-                aspectRatio: 1280 / 426,
-                child: Image(image: image, fit: BoxFit.contain),
-              ),
-            if (image == null ||
-                !['Metallic Blue', 'Galaxy'].contains(banners[prefs.banner]))
-              Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Text(
-                    'mancAgram',
-                    style: Theme.of(c).textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: image == null
-                          ? Theme.of(c).colorScheme.primary
-                          : Colors.white,
-                      shadows: image == null
-                          ? null
-                          : const [Shadow(blurRadius: 6)],
+            Stack(
+              children: [
+                if (artwork)
+                  SizedBox(
+                    width: double.infinity,
+                    height: math.min(
+                      MediaQuery.sizeOf(c).height * .21,
+                      MediaQuery.sizeOf(c).width *
+                          switch (skin.art) {
+                            '01' => .44,
+                            '10' => .46,
+                            '02' || '03' => .325,
+                            _ => .36,
+                          },
+                    ),
+                    child: ColoredBox(
+                      color: Color(skin.background),
+                      child: SceneArt(skin, prefs, top: true),
+                    ),
+                  )
+                else if (image != null)
+                  AspectRatio(
+                    aspectRatio: 1280 / 426,
+                    child: Image(image: image, fit: BoxFit.contain),
+                  ),
+                if (!artwork &&
+                    (image == null ||
+                        ![
+                          'Metallic Blue',
+                          'Galaxy',
+                        ].contains(banners[prefs.banner])))
+                  Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Text(
+                        'mancAgram',
+                        style: Theme.of(c).textTheme.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.bold,
+                          color: image == null
+                              ? Theme.of(c).colorScheme.primary
+                              : Colors.white,
+                          shadows: image == null
+                              ? null
+                              : const [Shadow(blurRadius: 6)],
+                        ),
+                      ),
                     ),
                   ),
+                Positioned(
+                  top: artwork ? null : 1,
+                  bottom: artwork ? 1 : null,
+                  right: 4,
+                  child: IconButton.filledTonal(
+                    onPressed: appearance,
+                    icon: const Icon(Icons.edit_outlined, size: 18),
+                  ),
                 ),
+              ],
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+              child: SearchBar(
+                leading: const Icon(Icons.search),
+                hintText: tr(c, 'Globale Suche', 'Global search'),
+                onSubmitted: (_) => globalSearch(),
+                trailing: [
+                  IconButton(
+                    icon: const Icon(Icons.travel_explore),
+                    onPressed: globalSearch,
+                  ),
+                ],
+                onChanged: (v) => setState(() => query = v),
               ),
-            Positioned(
-              top: 2,
-              right: 4,
-              child: IconButton.filledTonal(
-                onPressed: appearance,
-                icon: const Icon(Icons.edit_outlined, size: 18),
+            ),
+            SizedBox(
+              height: 52,
+              child: ReorderableListView(
+                scrollDirection: Axis.horizontal,
+                buildDefaultDragHandles: false,
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                header: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    chip(prefs.folders.first),
+                    chip(prefs.folders[1]),
+                    ActionChip(
+                      label: Text(tr(c, 'Gespeichert', 'Saved')),
+                      onPressed: saved,
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: ChoiceChip(
+                        avatar: const Text("🥊"),
+                        label: const Text("Boxing"),
+                        selected: boxing,
+                        showCheckmark: false,
+                        onSelected: (_) => setState(() => boxing = true),
+                      ),
+                    ),
+                  ],
+                ),
+                footer: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ActionChip(
+                      label: Text(tr(c, '+ Neu', '+ New')),
+                      onPressed: () => editFolder(),
+                    ),
+                    chip(prefs.folders.last),
+                  ],
+                ),
+                onReorderItem: (a, b) => prefs.moveCustom(a + 2, b + 2),
+                proxyDecorator: (child, i, animation) => ScaleTransition(
+                  scale: animation.drive(Tween(begin: 1.0, end: 1.08)),
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: child,
+                  ),
+                ),
+                children: [
+                  for (int i = 2; i < prefs.folders.length - 1; i++)
+                    ReorderableDelayedDragStartListener(
+                      key: ValueKey(prefs.folders[i].key),
+                      index: i - 2,
+                      child: Center(child: chip(prefs.folders[i])),
+                    ),
+                ],
               ),
+            ),
+            Expanded(
+              child: boxing
+                  ? BoxFeed(session)
+                  : Material(
+                      color: Colors.transparent,
+                      child: ListView.builder(
+                        padding: const EdgeInsets.fromLTRB(9, 3, 9, 10),
+                        itemCount: chats.length,
+                        itemBuilder: (context, i) {
+                          final chat = chats[i];
+                          final pinned = folder.pins.contains(chat['id']);
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 1.5),
+                            child: Glass(
+                              Material(
+                                type: MaterialType.transparency,
+                                child: ListTile(
+                                  dense: true,
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 11,
+                                    vertical: 2,
+                                  ),
+                                  textColor: fg,
+                                  leading: Avatar(session, chat, pin: pinned),
+                                  title: Text(
+                                    chat['title'],
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  subtitle: Text(
+                                    body(chat['last_message']),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  trailing: chat['unread_count'] > 0
+                                      ? Badge(
+                                          label: Text(
+                                            '${chat['unread_count']}',
+                                          ),
+                                        )
+                                      : chat['is_marked_as_unread'] == true
+                                      ? const Badge()
+                                      : null,
+                                  onTap: () => open(chat),
+                                  onLongPress: () => options(chat),
+                                ),
+                              ),
+                              radius: 19,
+                              blur: 0,
+                              color: bg,
+                              opacity: skin.art == null ? .91 : .86,
+                            ),
+                          );
+                        },
+                      ),
+                    ),
             ),
           ],
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-          child: SearchBar(
-            leading: const Icon(Icons.search),
-            hintText: tr(c, 'Globale Suche', 'Global search'),
-            onSubmitted: (_) => globalSearch(),
-            trailing: [
-              IconButton(
-                icon: const Icon(Icons.travel_explore),
-                onPressed: globalSearch,
-              ),
-            ],
-            onChanged: (v) => setState(() => query = v),
-          ),
-        ),
-        SizedBox(
-          height: 52,
-          child: ReorderableListView(
-            scrollDirection: Axis.horizontal,
-            buildDefaultDragHandles: false,
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            header: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                chip(prefs.folders.first),
-                chip(prefs.folders[1]),
-                ActionChip(
-                  label: Text(tr(c, 'Gespeichert', 'Saved')),
-                  onPressed: saved,
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: ChoiceChip(
-                    label: const Text("Boxing"),
-                    selected: boxing,
-                    showCheckmark: false,
-                    onSelected: (_) => setState(() => boxing = true),
-                  ),
-                ),
-              ],
-            ),
-            footer: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ActionChip(
-                  label: Text(tr(c, '+ Neu', '+ New')),
-                  onPressed: () => editFolder(),
-                ),
-                chip(prefs.folders.last),
-              ],
-            ),
-            onReorderItem: (a, b) => prefs.moveCustom(a + 2, b + 2),
-            proxyDecorator: (child, i, animation) => ScaleTransition(
-              scale: animation.drive(Tween(begin: 1.0, end: 1.08)),
-              child: Material(type: MaterialType.transparency, child: child),
-            ),
-            children: [
-              for (int i = 2; i < prefs.folders.length - 1; i++)
-                ReorderableDelayedDragStartListener(
-                  key: ValueKey(prefs.folders[i].key),
-                  index: i - 2,
-                  child: Center(child: chip(prefs.folders[i])),
-                ),
-            ],
-          ),
-        ),
-        Expanded(
-          child: boxing
-              ? BoxFeed(session)
-              : Material(
-                  color: bg,
-                  child: ListView.builder(
-                    itemCount: chats.length,
-                    itemBuilder: (context, i) {
-                      final chat = chats[i];
-                      final pinned = folder.pins.contains(chat['id']);
-                      return ListTile(
-                        textColor: fg,
-                        leading: Avatar(session, chat, pin: pinned),
-                        title: Text(
-                          chat['title'],
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        subtitle: Text(
-                          body(chat['last_message']),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        trailing: chat['unread_count'] > 0
-                            ? Badge(label: Text('${chat['unread_count']}'))
-                            : chat['is_marked_as_unread'] == true
-                            ? const Badge()
-                            : null,
-                        onTap: () => open(chat),
-                        onLongPress: () => options(chat),
-                      );
-                    },
-                  ),
-                ),
         ),
       ],
     );
@@ -1710,12 +1775,13 @@ class _Room extends State<_Conversation> {
     load();
   }
 
+  bool historyLoaded = false;
   bool failedLoad = false;
   bool opened = false;
   void load() => run(() async {
     failedLoad = false;
     try {
-      final cursor = messages.isEmpty
+      final cursor = !historyLoaded || messages.isEmpty
           ? 0
           : messages.keys.reduce((a, b) => a < b ? a : b);
       if (!opened) {
@@ -1752,6 +1818,7 @@ class _Room extends State<_Conversation> {
       if (rows.isNotEmpty && messages.isEmpty) {
         throw StateError('Invalid history');
       }
+      historyLoaded = true;
       if (cursor == 0 &&
           messages.isNotEmpty &&
           ModalRoute.of(context)?.isCurrent == true &&

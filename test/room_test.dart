@@ -121,7 +121,47 @@ void main() {
               return pending.future;
             }
             return {
-              'messages': [message(10, 'Message content')],
+              'messages': [
+                message(10, 'Message content'),
+                if (kind == 'group') ...[
+                  {
+                    ...message(9, ''),
+                    'content': {
+                      '@type': 'messagePhoto',
+                      'photo': {
+                        'sizes': [
+                          {
+                            'photo': {'id': 888},
+                          },
+                        ],
+                      },
+                    },
+                  },
+                  {
+                    ...message(8, ''),
+                    'content': {
+                      '@type': 'messageVideo',
+                      'video': {
+                        'video': {'id': 889},
+                      },
+                    },
+                  },
+                  {
+                    ...message(7, ''),
+                    'content': {
+                      '@type': 'messageCustomServiceAction',
+                      'text': 'Action',
+                    },
+                  },
+                  {
+                    ...message(6, ''),
+                    'content': {
+                      '@type': 'messagePhoto',
+                      'photo': {'sizes': []},
+                    },
+                  },
+                ],
+              ],
             };
           case 'getChatMember':
             return {
@@ -162,6 +202,15 @@ void main() {
           findsOneWidget,
         );
         expect(requests.any((r) => r['@type'] == 'viewMessages'), isTrue);
+        if (kind == 'group') {
+          expect(find.byTooltip('Retry photo'), findsOneWidget);
+          expect(find.byIcon(Icons.play_circle_fill), findsOneWidget);
+          await t.tap(find.byIcon(Icons.play_circle_fill));
+          await t.pump(const Duration(milliseconds: 500));
+          await t.pumpAndSettle();
+          expect(requests.map((r) => r['file_id']), contains(889));
+          expect(find.byIcon(Icons.arrow_back_ios_new), findsOneWidget);
+        }
         if (!channel) {
           await t.enterText(find.byType(TextField), 'Outgoing');
           await t.pumpAndSettle();

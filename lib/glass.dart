@@ -33,7 +33,10 @@ class Glass extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(radius),
         border: edge
-            ? Border.all(color: Colors.white.withValues(alpha: .28), width: .7)
+            ? Border.all(
+                color: Theme.of(c).colorScheme.outlineVariant,
+                width: .85,
+              )
             : null,
         gradient: LinearGradient(
           begin: Alignment.topLeft,

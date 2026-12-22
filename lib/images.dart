@@ -266,36 +266,55 @@ class _ChatPhotoView extends State<ChatPhotoView> {
   Widget build(BuildContext c) {
     final data = widget.content;
     if (data['is_secret'] == true) return const Icon(Icons.timer);
+    final sizes = data['photo']?['sizes'];
+    if (sizes is! List ||
+        sizes.isEmpty ||
+        sizes.last is! Json ||
+        sizes.last['photo']?['id'] is! int) {
+      return const Icon(Icons.broken_image_outlined);
+    }
+    Future<Json> fetch() => widget.api
+        .call('downloadFile', {
+          'file_id': sizes.last['photo']['id'],
+          'priority': 12,
+          'synchronous': true,
+        })
+        .timeout(const Duration(seconds: 30));
     if (loading == null && data['has_spoiler'] != true) {
-      loading = widget.api.call('downloadFile', {
-        'file_id': data['photo']['sizes'].last['photo']['id'],
-        'priority': 12,
-        'synchronous': true,
-      });
+      loading = fetch();
     }
     if (loading == null) {
       return TextButton.icon(
         icon: const Icon(Icons.photo),
-        label: Text(
-          data['has_spoiler'] == true
-              ? 'Spoiler'
-              : tr(c, 'Bild laden', 'Load photo'),
-        ),
-        onPressed: () => setState(() {
-          loading = widget.api.call('downloadFile', {
-            'file_id': data['photo']['sizes'].last['photo']['id'],
-            'priority': 12,
-            'synchronous': true,
+        label: const Text('Spoiler'),
+        onPressed: () {
+          setState(() {
+            loading = fetch();
           });
-        }),
+        },
       );
     }
     return FutureBuilder<Json>(
       future: loading,
       builder: (ctx, s) {
-        if (s.hasError) return const Icon(Icons.broken_image);
-        if (!s.hasData) return const LinearProgressIndicator();
-        final f = File(s.data!['local']['path']);
+        if (s.connectionState != ConnectionState.done) {
+          return const LinearProgressIndicator();
+        }
+        final path = s.data?['local']?['path'];
+        if (path is! String ||
+            path.isEmpty ||
+            s.data?['local']?['is_downloading_completed'] == false) {
+          return IconButton(
+            tooltip: tr(c, 'Bild erneut laden', 'Retry photo'),
+            icon: const Icon(Icons.refresh),
+            onPressed: () {
+              setState(() {
+                loading = fetch();
+              });
+            },
+          );
+        }
+        final f = File(path);
         return InkWell(
           onTap: () => showDialog(
             context: c,
