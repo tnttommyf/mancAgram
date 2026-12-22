@@ -86,8 +86,8 @@ import UserNotifications
         self.tonePlayer = nil
         if call.method == "stopTone" { result(nil); return }
         if let name = call.arguments as? String, ["chime","pulse","pearl","velvet","orbit","bell","echo","ring"].contains(name),
-           let folder = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask).first {
-          self.tonePlayer = try? AVAudioPlayer(contentsOf: folder.appendingPathComponent("Sounds/\(name).wav"))
+           let url = Bundle.main.url(forResource: name, withExtension: "wav") {
+          self.tonePlayer = try? AVAudioPlayer(contentsOf: url)
           self.tonePlayer?.numberOfLoops = 0
           self.tonePlayer?.play()
         } else { AudioServicesPlaySystemSound(1007) }

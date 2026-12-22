@@ -11,9 +11,17 @@
 - Eigene archivierte Stories und fremde Profil-Stories werden getrennt über Telegram geladen. Keine Rekonstruktion abgelaufener fremder Stories.
 - App-Symbolzähler in den appseitigen Meldungen deaktiviert. iOS setzt den Zähler beim Start, Aktivieren und bei verarbeiteten Hintergrundmeldungen zurück. Android verwendet Kanäle ohne App-Symbolzähler und versucht, alte aktive Meldungen geräuschlos umzustellen. Die Nachrichtenanzahl in der App bleibt erhalten.
 
+- Beim Öffnen einer Benachrichtigung bleibt das Ziel bis zur Navigation im passenden Konto vorgemerkt. Der Chat lädt über TDLib auch über die lokale Seite hinaus nach, prüft leere oder doppelte Seitengrenzen erneut und füllt den Bildschirm nach dem Sprung weiter auf.
+- Bei geerbten Telegram-Tönen entscheidet jetzt das Feld `use_default_sound` über die Verwendung des Kategorietons. Eine ungenutzte lokale Ton-ID 0 unterdrückt ihn dann nicht mehr. Explizit lautlose Nachrichten und deaktivierte Töne werden weiterhin berücksichtigt. Die bestehende Sonderregel für Admin-Alarme bleibt erhalten. Individuelle Chat-Töne haben Vorrang vor den Kategorietönen.
+- iOS erhält die acht kurzen WAV-Töne direkt im App-Paket. Android verwendet die Raw-Ressourcen und Kanäle mit hoher Wichtigkeit für Nachrichten. Der getrennte Diensthinweis bleibt lautlos. Die Tonvorschau hat keine Schleife.
+
 ## Prüfung und Grenzen
 
-Flutter-Analyse ohne Befund. Lokal bestanden 177 Tests im Gesamtlauf. Danach bestanden fünf Tests für Benutzerlinks und vier Tests für Anheftungen. Die Tests verwenden simulierte Antworten für Telegram, Gerätespeicher und Galerie. Der Kontotest lädt zwei Identitäten nacheinander im selben Kontoplatz und prüft die gespeicherten Werte nach erneuter Initialisierung. Die gemeldete geräteübergreifende Übertragung ließ sich damit nicht reproduzieren.
+Die Benachrichtigungstests prüfen die an die Plattform-Plugins übergebenen Werte, das Öffnen des Chats und das Laden bei veraltetem oder sehr kurzem Zwischenspeicher. Sie können keinen Lautsprecher testen. Alle acht PCM-Dateien enthalten ein Signal und dauern höchstens eine Sekunde.
+
+Für iOS setzt echte APNs-Zustellung eine passende lokale Signierung mit Push-Berechtigung voraus. Direkt von iOS angezeigte Nachrichten hängen vom APNs-Feld `aps.sound` des Absenders ab. Die App kann dieses Feld bei beendetem Prozess nicht nachträglich setzen. Android nutzt den bestehenden TDLib-Dienst, der nach einem vollständigen Stopp nicht selbst neu startet. Auf beiden Systemen haben Benachrichtigungsrechte, Systemlautstärke, Fokus und stummgeschaltete Systemkanäle Vorrang. Ein Test im Vordergrund, im Hintergrund, bei gesperrtem Bildschirm und nach Beenden der App steht auf beiden Geräten aus.
+
+Flutter-Analyse ohne Befund. Lokal bestanden alle 195 Tests im Gesamtlauf, einschließlich der Tests für Benutzerlinks, Anheftungen, Benachrichtigungstöne und Chatverlauf. Die Tests verwenden simulierte Antworten für Telegram, Gerätespeicher und Galerie. Der Kontotest lädt zwei Identitäten nacheinander im selben Kontoplatz und prüft die gespeicherten Werte nach erneuter Initialisierung. Die gemeldete geräteübergreifende Übertragung ließ sich damit nicht reproduzieren.
 
 14 Bildpaare aus echten Flutter-Komponenten mit Testdaten bei dreifacher Pixeldichte stimmten zwischen iOS- und Android-Konfiguration überein. Nach drei Sekunden waren die statischen Ansichten unverändert. Die Galerie verwendet für den Test öffentliche Motive.
 

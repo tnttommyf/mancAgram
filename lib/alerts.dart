@@ -6,10 +6,8 @@ import 'dart:typed_data';
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:path_provider/path_provider.dart';
 
 import 'appearance.dart';
 import 'boxing.dart' show notifications, initAlerts, permitAlerts, messageTap;
@@ -88,6 +86,73 @@ bool mentioned(Json m, Json me) {
   return false;
 }
 
+// TDLib names this flag use_default_sound, not use_default_sound_id.
+// When inheriting, the unused chat field may be zero even for audible alerts.
+Object? effectiveSound(Json? settings, Json? scope) =>
+    settings?['use_default_sound'] == true
+    ? (scope?['sound_id'])
+    : settings?['sound_id'];
+
+NotificationDetails messageDetails(
+  Json opts, {
+  required String category,
+  required int id,
+  required int slot,
+  required bool foreground,
+  required bool admin,
+  required bool silentMessage,
+  required Object? soundId,
+}) {
+  final silent = !admin && (silentMessage || soundId?.toString() == '0');
+  final audio =
+      !silent &&
+      (!foreground || opts['receiveSound'] != false) &&
+      (opts['sound:chat-$id'] ??
+          opts['sound:$category'] ??
+          (admin || opts['sound'] != false));
+  final vibrate =
+      !silent &&
+      (opts['vibrate:chat-$id'] ??
+          opts['vibrate:$category'] ??
+          (admin || opts['vibrate'] != false));
+  final selected =
+      opts['tone:chat-$id'] ??
+      opts['tone:$category'] ??
+      (admin ? opts['alarmTone'] ?? 'pulse' : opts['chatTone'] ?? 'default');
+  final tone = toneNames.contains(selected) ? selected as String : 'default';
+  final pattern = admin || opts['doubleBuzz'] == true;
+
+  return NotificationDetails(
+    android: AndroidNotificationDetails(
+      'msg-$category-$audio-$tone-$vibrate-$pattern-false',
+      admin ? 'Admin' : 'Chats',
+      importance: Importance.high,
+      priority: Priority.high,
+      playSound: audio,
+      sound: audio && tone != 'default'
+          ? RawResourceAndroidNotificationSound(tone)
+          : null,
+      enableVibration: vibrate,
+      vibrationPattern: vibrate && pattern
+          ? Int64List.fromList([0, 240, 100, 300])
+          : null,
+      channelShowBadge: false,
+
+      visibility: NotificationVisibility.private,
+    ),
+    iOS: DarwinNotificationDetails(
+      presentAlert: true,
+      presentList: true,
+      presentBanner: true,
+      presentSound: audio,
+      sound: audio && tone != 'default' ? '$tone.wav' : null,
+      presentBadge: false,
+      badgeNumber: 0,
+      threadIdentifier: '$slot:$id',
+    ),
+  );
+}
+
 Future<void> receive(Session s, Json m) async {
   try {
     final int id = m['chat_id'], mid = m['id'];
@@ -162,27 +227,6 @@ Future<void> receive(Session s, Json m) async {
       if (opts[type] == false && local != true) return;
     }
     if (!admin && !mention && (value('mute_for') ?? 0) > 0) return;
-    final silent =
-        !admin &&
-        (m['disable_notification'] == true ||
-            value('sound_id')?.toString() == '0');
-    final audio =
-        !silent &&
-        (!foreground || opts['receiveSound'] != false) &&
-        (opts['sound:chat-$id'] ??
-            opts['sound:$category'] ??
-            (admin || opts['sound'] != false));
-    final vibrate =
-        !silent &&
-        (opts['vibrate:chat-$id'] ??
-            opts['vibrate:$category'] ??
-            (admin || opts['vibrate'] != false));
-    final tone =
-        opts['tone:chat-$id'] ??
-        opts['tone:$category'] ??
-        (admin ? opts['alarmTone'] ?? 'pulse' : opts['chatTone'] ?? 'default');
-    final pattern = admin || opts['doubleBuzz'] == true;
-
     final preview =
         m['suppress_preview'] != true &&
         opts['preview'] == true &&
@@ -245,34 +289,15 @@ Future<void> receive(Session s, Json m) async {
           ? body
           : (de ? 'Neue Nachricht' : 'New message'),
       payload: '${s.slot}:$uid:$id:$mid',
-      notificationDetails: NotificationDetails(
-        android: AndroidNotificationDetails(
-          'msg-$category-$audio-$tone-$vibrate-$pattern-false',
-          admin ? 'Admin' : 'Chats',
-          importance: Importance.high,
-          priority: Priority.high,
-          playSound: audio,
-          sound: audio && tone != 'default'
-              ? RawResourceAndroidNotificationSound(tone)
-              : null,
-          enableVibration: vibrate,
-          vibrationPattern: vibrate && pattern
-              ? Int64List.fromList([0, 240, 100, 300])
-              : null,
-          channelShowBadge: false,
-
-          visibility: NotificationVisibility.private,
-        ),
-        iOS: DarwinNotificationDetails(
-          presentAlert: true,
-          presentList: true,
-          presentBanner: true,
-          presentSound: audio,
-          sound: audio && tone != 'default' ? '$tone.wav' : null,
-          presentBadge: false,
-          badgeNumber: 0,
-          threadIdentifier: '${s.slot}:$id',
-        ),
+      notificationDetails: messageDetails(
+        opts,
+        category: category,
+        id: id,
+        slot: s.slot,
+        foreground: foreground,
+        admin: admin,
+        silentMessage: m['disable_notification'] == true,
+        soundId: effectiveSound(settings, scope),
       ),
     );
   } catch (_) {
@@ -283,33 +308,72 @@ Future<void> receive(Session s, Json m) async {
   }
 }
 
+bool _openingTap = false;
 Future<void> openAlert() async {
-  final parts = pendingTap
-      ?.split(':')
-      .map(int.tryParse)
-      .whereType<int>()
-      .toList();
-  if (parts == null || parts.length != 4) return;
+  final tap = pendingTap;
+  if (_openingTap || tap == null) return;
+  final parts = tap.split(':').map(int.tryParse).toList();
+  if (parts.length != 4 || parts.contains(null)) {
+    pendingTap = null;
+    return;
+  }
   final s = accounts.sessions[parts[0]];
   if (s == null || !s.initialized) return;
-  pendingTap = null;
-  if (s.me?['id'] != parts[1]) return;
+  if (s.me?['id'] != parts[1]) {
+    pendingTap = null;
+    return;
+  }
+  final id = parts[2]!, target = parts[3]!;
+  _openingTap = true;
   try {
-    final chat =
-        s.chats[parts[2]] ?? await s.api.call('getChat', {'chat_id': parts[2]});
-    if (accounts.sessions[s.slot] != s) return;
-    if (accounts.active != s.slot) await accounts.select(s.slot);
-    await WidgetsBinding.instance.endOfFrame;
-    final nav = alertNav(s).currentState;
-    if (nav == null || accounts.current != s) return;
-    if (parts[3] == 0) {
-      unawaited(
-        nav.push(MaterialPageRoute(builder: (_) => Requests(s, parts[2], ''))),
-      );
-      return;
+    for (var attempt = 0; attempt < 5; attempt++) {
+      if (pendingTap != tap ||
+          accounts.sessions[s.slot] != s ||
+          !s.initialized ||
+          s.me?['id'] != parts[1]) {
+        return;
+      }
+      try {
+        final chat =
+            s.chats[id] ??
+            await s.api
+                .call('getChat', {'chat_id': id})
+                .timeout(const Duration(seconds: 3));
+        if (pendingTap != tap ||
+            accounts.sessions[s.slot] != s ||
+            s.me?['id'] != parts[1]) {
+          return;
+        }
+        if (accounts.active != s.slot) await accounts.select(s.slot);
+        await WidgetsBinding.instance.endOfFrame;
+        if (pendingTap != tap ||
+            accounts.current != s ||
+            s.me?['id'] != parts[1]) {
+          return;
+        }
+        final nav = alertNav(s).currentState;
+        if (nav != null && nav.mounted) {
+          if (target == 0) {
+            unawaited(
+              nav.push(MaterialPageRoute(builder: (_) => Requests(s, id, ''))),
+            );
+          } else {
+            unawaited(
+              nav.push(roomRoute(s, chat, highlight: target, fromAlert: true)),
+            );
+          }
+          if (pendingTap == tap) pendingTap = null;
+          return;
+        }
+      } on Exception {
+        /* Telegram can still be reconnecting on cold launch. */
+      }
+      await Future<void>.delayed(Duration(milliseconds: 100 * (attempt + 1)));
     }
-    unawaited(nav.push(roomRoute(s, chat, highlight: parts[3])));
-  } catch (_) {}
+  } finally {
+    _openingTap = false;
+    if (pendingTap != null && pendingTap != tap) unawaited(openAlert());
+  }
 }
 
 Future<void> registerApple(String token) async {
@@ -482,19 +546,9 @@ Future<void> startAlerts() async {
   });
   try {
     await initAlerts();
-    pendingTap = (await notifications.getNotificationAppLaunchDetails())
+    pendingTap ??= (await notifications.getNotificationAppLaunchDetails())
         ?.notificationResponse
         ?.payload;
-    if (Platform.isIOS) {
-      final folder = Directory('${(await getLibraryDirectory()).path}/Sounds');
-      await folder.create(recursive: true);
-      for (final tone in toneNames.skip(1)) {
-        final bytes = await rootBundle.load('assets/tones/$tone.wav');
-        await File('${folder.path}/$tone.wav').writeAsBytes(
-          bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
-        );
-      }
-    }
   } catch (_) {
     connection.value = 'error';
   }

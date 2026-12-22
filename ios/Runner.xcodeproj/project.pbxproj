@@ -16,6 +16,14 @@
 		97C146FC1CF9000F007C117D /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FA1CF9000F007C117D /* Main.storyboard */; };
 		97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FD1CF9000F007C117D /* Assets.xcassets */; };
 		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
+		7F9F87DB7D743C5536E1A4F8 /* bell.wav in Resources */ = {isa = PBXBuildFile; fileRef = 60C1A889C71FEC2A17A29B17 /* bell.wav */; };
+		435768F2BDAA4FFFB955C1E5 /* chime.wav in Resources */ = {isa = PBXBuildFile; fileRef = 24A00D72B7F2C5ADBD475DEC /* chime.wav */; };
+		6CAC11B46BB052EDA5768BC5 /* echo.wav in Resources */ = {isa = PBXBuildFile; fileRef = D210698BA9244A3A03936897 /* echo.wav */; };
+		669741E0886CC45D0647609F /* orbit.wav in Resources */ = {isa = PBXBuildFile; fileRef = 00E8E2F74F0D10F7F86DC7C9 /* orbit.wav */; };
+		EFAD2F244F9289BF59EA0962 /* pearl.wav in Resources */ = {isa = PBXBuildFile; fileRef = ABD9470417654F1F96CAB375 /* pearl.wav */; };
+		B95B374528140AB338CA6848 /* pulse.wav in Resources */ = {isa = PBXBuildFile; fileRef = A5995171C0165F6F8CAD838C /* pulse.wav */; };
+		FD793049CE4BD9B1B23004BD /* ring.wav in Resources */ = {isa = PBXBuildFile; fileRef = 6205D0C1E1ED6968BED99079 /* ring.wav */; };
+		7C4A774CF9782F80AF894355 /* velvet.wav in Resources */ = {isa = PBXBuildFile; fileRef = 82BCFD85A4E3C13E0CC63B9D /* velvet.wav */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -59,6 +67,14 @@
 		97C146FD1CF9000F007C117D /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		97C147001CF9000F007C117D /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		97C147021CF9000F007C117D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		60C1A889C71FEC2A17A29B17 /* bell.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = bell.wav; path = "../assets/tones/bell.wav"; sourceTree = SOURCE_ROOT; };
+		24A00D72B7F2C5ADBD475DEC /* chime.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = chime.wav; path = "../assets/tones/chime.wav"; sourceTree = SOURCE_ROOT; };
+		D210698BA9244A3A03936897 /* echo.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = echo.wav; path = "../assets/tones/echo.wav"; sourceTree = SOURCE_ROOT; };
+		00E8E2F74F0D10F7F86DC7C9 /* orbit.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = orbit.wav; path = "../assets/tones/orbit.wav"; sourceTree = SOURCE_ROOT; };
+		ABD9470417654F1F96CAB375 /* pearl.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = pearl.wav; path = "../assets/tones/pearl.wav"; sourceTree = SOURCE_ROOT; };
+		A5995171C0165F6F8CAD838C /* pulse.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = pulse.wav; path = "../assets/tones/pulse.wav"; sourceTree = SOURCE_ROOT; };
+		6205D0C1E1ED6968BED99079 /* ring.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = ring.wav; path = "../assets/tones/ring.wav"; sourceTree = SOURCE_ROOT; };
+		82BCFD85A4E3C13E0CC63B9D /* velvet.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = velvet.wav; path = "../assets/tones/velvet.wav"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -115,6 +131,14 @@
 		97C146F01CF9000F007C117D /* Runner */ = {
 			isa = PBXGroup;
 			children = (
+				60C1A889C71FEC2A17A29B17 /* bell.wav */,
+				24A00D72B7F2C5ADBD475DEC /* chime.wav */,
+				D210698BA9244A3A03936897 /* echo.wav */,
+				00E8E2F74F0D10F7F86DC7C9 /* orbit.wav */,
+				ABD9470417654F1F96CAB375 /* pearl.wav */,
+				A5995171C0165F6F8CAD838C /* pulse.wav */,
+				6205D0C1E1ED6968BED99079 /* ring.wav */,
+				82BCFD85A4E3C13E0CC63B9D /* velvet.wav */,
 				97C146FA1CF9000F007C117D /* Main.storyboard */,
 				97C146FD1CF9000F007C117D /* Assets.xcassets */,
 				97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */,
@@ -228,6 +252,14 @@
 				97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */,
 				3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */,
 				97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */,
+				7F9F87DB7D743C5536E1A4F8 /* bell.wav in Resources */,
+				435768F2BDAA4FFFB955C1E5 /* chime.wav in Resources */,
+				6CAC11B46BB052EDA5768BC5 /* echo.wav in Resources */,
+				669741E0886CC45D0647609F /* orbit.wav in Resources */,
+				EFAD2F244F9289BF59EA0962 /* pearl.wav in Resources */,
+				B95B374528140AB338CA6848 /* pulse.wav in Resources */,
+				FD793049CE4BD9B1B23004BD /* ring.wav in Resources */,
+				7C4A774CF9782F80AF894355 /* velvet.wav in Resources */,
 				97C146FC1CF9000F007C117D /* Main.storyboard in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

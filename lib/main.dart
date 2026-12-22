@@ -1158,6 +1158,7 @@ PageRoute<void> roomRoute(
   Json chat, {
   String? language,
   int? highlight,
+  bool fromAlert = false,
   bool mention = false,
   bool reaction = false,
 }) => CupertinoPageRoute<void>(
@@ -1166,6 +1167,7 @@ PageRoute<void> roomRoute(
     chat,
     language: language,
     highlight: highlight,
+    fromAlert: fromAlert,
     mention: mention,
     reaction: reaction,
   ),
@@ -1176,13 +1178,14 @@ class Room extends StatelessWidget {
   final Json chat;
   final String? language;
   final int? highlight;
-  final bool mention, reaction;
+  final bool fromAlert, mention, reaction;
   const Room(
     this.session,
     this.chat, {
     super.key,
     this.language,
     this.highlight,
+    this.fromAlert = false,
     this.mention = false,
     this.reaction = false,
   });
@@ -1206,6 +1209,7 @@ class Room extends StatelessWidget {
               chat,
               language: language,
               highlight: highlight,
+              fromAlert: fromAlert,
               mention: mention,
               reaction: reaction,
             ),
@@ -1249,12 +1253,13 @@ class _Conversation extends StatefulWidget {
   final Json chat;
   final String? language;
   final int? highlight;
-  final bool mention, reaction;
+  final bool fromAlert, mention, reaction;
   const _Conversation(
     this.session,
     this.chat, {
     this.language,
     this.highlight,
+    required this.fromAlert,
     required this.mention,
     required this.reaction,
   });
@@ -2666,6 +2671,9 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
           if (mounted) setState(() => flash = null);
         });
         checkViews();
+        // A notification can initially yield only its own cached message.
+        // No scroll event will follow when that page fits the viewport.
+        if (widget.fromAlert) scheduleFill();
         return;
       }
       if (pos.extentAfter > 0) {
@@ -2703,16 +2711,50 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
         }
         opened = true;
       }
-      final page = await api
-          .call('getChatHistory', {
-            'chat_id': id,
-            'from_message_id': cursor,
-            'offset': 0,
-            'limit': 50,
-          })
-          .timeout(const Duration(seconds: 15));
+      Future<List> page(int from, {int offset = 0}) async {
+        final result = await api
+            .call('getChatHistory', {
+              'chat_id': id,
+              'from_message_id': from,
+              'offset': offset,
+              'limit': 50,
+              if (widget.fromAlert) 'only_local': false,
+            })
+            .timeout(const Duration(seconds: 15));
+        return result['messages'] as List;
+      }
+
+      var rows = await page(cursor);
       if (!mounted) return;
-      final rows = page['messages'] as List;
+      if (widget.fromAlert) {
+        // Retry an empty/cache-only boundary before treating it as terminal.
+        bool advances(dynamic m) =>
+            m is Json && m['id'] is int && (cursor == 0 || m['id'] < cursor);
+        if (!rows.any(advances)) {
+          rows = await page(cursor);
+          if (!mounted) return;
+        }
+        final target = widget.highlight!;
+        if (cursor == 0 &&
+            !rows.any((m) => m is Json && m['id'] is int && m['id'] > target)) {
+          // A stale local head may precede the notification. Prefer a single
+          // contiguous window instead of stitching unrelated pages together.
+          final around = await page(target, offset: -20);
+          if (!mounted) return;
+          if (around.any((m) => m is Json && m['id'] == target)) {
+            final latest = await page(0);
+            if (!mounted) return;
+            final ids = around.whereType<Json>().map((m) => m['id']).toSet();
+            if (latest.whereType<Json>().any((m) => ids.contains(m['id']))) {
+              rows = [...latest, ...around];
+            } else if (latest.whereType<Json>().any((m) => m['id'] > target)) {
+              rows = latest;
+            } else {
+              rows = around;
+            }
+          }
+        }
+      }
       done = rows.isEmpty;
       for (final m in rows) {
         if (m is! Json ||
