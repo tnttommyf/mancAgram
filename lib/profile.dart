@@ -1,3 +1,4 @@
+import 'profile_parts.dart';
 import 'own.dart';
 import 'stories.dart';
 import 'profile_edit.dart';
@@ -326,25 +327,167 @@ class _Profile extends State<Profile> {
           children: [
             if (own) ...[
               OwnHeader(widget.session, u, info, photos, managePhoto),
-              Center(
-                child: Wrap(
-                  alignment: WrapAlignment.center,
-                  spacing: 8,
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: Column(
                   children: [
-                    FilledButton.icon(
-                      icon: const Icon(Icons.add_a_photo_outlined),
-                      label: Text(tr(c, 'Story hinzufügen', 'Add Story')),
-                      onPressed: () => openStories(c, widget.session, true),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        if (handle != null)
+                          Flexible(
+                            child: TextButton(
+                              onPressed: () => copyValue(c, '@$handle'),
+                              child: Text('@$handle'),
+                            ),
+                          ),
+                        IconButton(
+                          icon: const Icon(Icons.qr_code_rounded),
+                          onPressed: () =>
+                              widget.session.guard(() => qr(handle)),
+                        ),
+                      ],
                     ),
-                    OutlinedButton.icon(
-                      icon: const Icon(Icons.timelapse),
-                      label: Text(tr(c, 'Meine Stories', 'My stories')),
-                      onPressed: () => openStories(c, widget.session, false),
+                    if (info['bio']?['text']?.isNotEmpty == true)
+                      Panel([
+                        ListTile(
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                          ),
+                          leading: const Gem(Icons.link, tone: 1),
+                          title: LinkedText(
+                            widget.session,
+                            info['bio']['text'],
+                            entities: info['bio']['entities'] ?? [],
+                          ),
+                          trailing: IconButton(
+                            icon: const Icon(Icons.copy, size: 18),
+                            onPressed: () => copyValue(c, info['bio']['text']),
+                          ),
+                        ),
+                      ]),
+                    Panel([
+                      LayoutBuilder(
+                        builder: (c, b) => Flex(
+                          direction: b.maxWidth < 350
+                              ? Axis.vertical
+                              : Axis.horizontal,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            for (final (icon, value) in [
+                              if ((u['phone_number'] ?? '').isNotEmpty)
+                                (Icons.phone_outlined, '+${u["phone_number"]}'),
+                              (Icons.badge_outlined, '$uid'),
+                            ])
+                              SizedBox(
+                                width: b.maxWidth < 350
+                                    ? b.maxWidth
+                                    : b.maxWidth / 2,
+                                child: TextButton(
+                                  onPressed: () => copyValue(c, value),
+                                  child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Icon(icon, size: 17),
+                                      const SizedBox(width: 4),
+                                      Flexible(child: Text(value)),
+                                      const SizedBox(width: 5),
+                                      const Icon(Icons.copy, size: 15),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ]),
+                    Row(
+                      children: [
+                        for (final add in [true, false])
+                          Expanded(
+                            child: Padding(
+                              padding: const EdgeInsets.only(
+                                bottom: 10,
+                                left: 3,
+                                right: 3,
+                              ),
+                              child: Glass(
+                                TextButton.icon(
+                                  onPressed: () =>
+                                      openStories(c, widget.session, add),
+                                  icon: Gem(
+                                    add
+                                        ? Icons.add_a_photo_outlined
+                                        : Icons.timelapse,
+                                    tone: add ? 4 : 5,
+                                  ),
+                                  label: Text(
+                                    add
+                                        ? tr(c, 'Story hinzufügen', 'Add Story')
+                                        : tr(c, 'Meine Stories', 'My stories'),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
+                    Panel([
+                      OptionRow(
+                        tr(c, 'Profil bearbeiten', 'Edit profile'),
+                        Icons.edit_rounded,
+                        1,
+                        () => widget.session.guard(edit),
+                      ),
+                      OptionRow(
+                        tr(c, 'Profilbild ändern', 'Change profile photo'),
+                        Icons.photo_camera,
+                        4,
+                        () => managePhoto(false),
+                      ),
+                      OptionRow(
+                        tr(
+                          c,
+                          'Profilbild-Sichtbarkeit',
+                          'Profile Picture Privacy',
+                        ),
+                        Icons.visibility,
+                        2,
+                        () => managePhoto(),
+                      ),
+                      OptionRow(
+                        tr(c, 'Profilfarben · lokal', 'Profile Colors · local'),
+                        Icons.palette,
+                        5,
+                        () => pickPalette(c, widget.session),
+                      ),
+                    ]),
+                    Panel([
+                      if (u['is_premium'] == true)
+                        OptionRow(
+                          tr(c, 'Emoji-Status ändern', 'Change emoji status'),
+                          Icons.emoji_emotions,
+                          2,
+                          () => widget.session.guard(status),
+                        ),
+                      OptionRow(
+                        tr(c, 'Gemeinsame Medien', 'Shared media'),
+                        Icons.collections,
+                        1,
+                        () => widget.session.guard(() => find('PhotoAndVideo')),
+                      ),
+                      OptionRow(
+                        'User History',
+                        Icons.history,
+                        4,
+                        () => showHistory(u),
+                      ),
+                    ]),
+                    ManagedGroups(widget.session),
                   ],
                 ),
               ),
-            ] else
+            ] else ...[
               SizedBox(
                 height: MediaQuery.sizeOf(c).width.clamp(250, 460).toDouble(),
                 child: Stack(
@@ -449,135 +592,103 @@ class _Profile extends State<Profile> {
                   ],
                 ),
               ),
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: Glass(
-                Column(
-                  children: [
-                    if (handle != null || own)
-                      ListTile(
-                        title: handle != null
-                            ? SelectableText('@$handle')
-                            : const Text('QR-Code'),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (handle != null)
-                              IconButton(
-                                icon: const Icon(Icons.copy),
-                                onPressed: () => Clipboard.setData(
-                                  ClipboardData(text: '@$handle'),
-                                ),
-                              ),
-                            IconButton(
-                              icon: const Icon(Icons.qr_code),
-                              onPressed: () =>
-                                  widget.session.guard(() => qr(handle)),
-                            ),
-                          ],
-                        ),
-                      ),
-                    if ((u['phone_number'] ?? '').isNotEmpty)
-                      ListTile(title: SelectableText('+${u['phone_number']}')),
-                    ListTile(
-                      title: SelectableText('ID · $uid'),
-                      trailing: IconButton(
-                        icon: const Icon(Icons.copy),
-                        onPressed: () =>
-                            Clipboard.setData(ClipboardData(text: '$uid')),
-                      ),
-                    ),
-                    if (own) ...[
-                      ListTile(
-                        leading: const Icon(Icons.edit_outlined),
-                        title: Text(tr(c, 'Profil bearbeiten', 'Edit profile')),
-                        onTap: () => widget.session.guard(edit),
-                      ),
-                      ListTile(
-                        leading: const Icon(Icons.photo_camera_outlined),
-                        title: Text(
-                          tr(c, 'Profilbild ändern', 'Change profile photo'),
-                        ),
-                        onTap: () => managePhoto(false),
-                      ),
-                      ListTile(
-                        leading: const Icon(Icons.visibility_outlined),
-                        title: Text(
-                          tr(
-                            c,
-                            'Profilbild-Sichtbarkeit',
-                            'Profile Picture Privacy',
-                          ),
-                        ),
-                        onTap: () => managePhoto(),
-                      ),
-                      ListTile(
-                        leading: const Icon(Icons.palette_outlined),
-                        title: Text(
-                          tr(
-                            c,
-                            'Profilfarben · lokal',
-                            'Profile Colors · local',
-                          ),
-                        ),
-                        onTap: () => pickPalette(c, widget.session),
-                      ),
-                      if (u['is_premium'] == true)
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: Glass(
+                  Column(
+                    children: [
+                      if (handle != null || own)
                         ListTile(
-                          leading: const Icon(Icons.emoji_emotions_outlined),
-                          title: Text(
-                            tr(c, 'Emoji-Status ändern', 'Change emoji status'),
-                          ),
-                          onTap: () => widget.session.guard(status),
-                        ),
-                    ],
-                    ListTile(
-                      leading: const Icon(Icons.collections_outlined),
-                      title: Text(tr(c, 'Gemeinsame Medien', 'Shared media')),
-                      onTap: () =>
-                          widget.session.guard(() => find('PhotoAndVideo')),
-                    ),
-                    if (!own)
-                      ListTile(
-                        leading: const Icon(Icons.flag_outlined),
-                        title: Text(tr(c, 'Benutzer melden', 'Report user')),
-                        onTap: () => widget.session.guard(() async {
-                          final chat = await api.call(
-                            'createPrivateChat',
-                            args,
-                          );
-                          if (!c.mounted) return;
-                          if (chat['can_be_reported'] == true) {
-                            await report(c, widget.session, chat['id']);
-                          } else {
-                            ScaffoldMessenger.of(c).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  tr(
-                                    c,
-                                    'Telegram erlaubt diese Meldung nicht',
-                                    'Reporting unavailable',
+                          title: handle != null
+                              ? SelectableText('@$handle')
+                              : const Text('QR-Code'),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (handle != null)
+                                IconButton(
+                                  icon: const Icon(Icons.copy),
+                                  onPressed: () => Clipboard.setData(
+                                    ClipboardData(text: '@$handle'),
                                   ),
                                 ),
+                              IconButton(
+                                icon: const Icon(Icons.qr_code),
+                                onPressed: () =>
+                                    widget.session.guard(() => qr(handle)),
                               ),
-                            );
-                          }
-                        }),
+                            ],
+                          ),
+                        ),
+                      if ((u['phone_number'] ?? '').isNotEmpty)
+                        ListTile(
+                          title: SelectableText('+${u['phone_number']}'),
+                        ),
+                      ListTile(
+                        title: SelectableText('ID · $uid'),
+                        trailing: IconButton(
+                          icon: const Icon(Icons.copy),
+                          onPressed: () =>
+                              Clipboard.setData(ClipboardData(text: '$uid')),
+                        ),
                       ),
-                  ],
+                      ListTile(
+                        leading: const Icon(Icons.collections_outlined),
+                        title: Text(tr(c, 'Gemeinsame Medien', 'Shared media')),
+                        onTap: () =>
+                            widget.session.guard(() => find('PhotoAndVideo')),
+                      ),
+                      if (!own)
+                        ListTile(
+                          leading: const Icon(Icons.flag_outlined),
+                          title: Text(tr(c, 'Benutzer melden', 'Report user')),
+                          onTap: () => widget.session.guard(() async {
+                            final chat = await api.call(
+                              'createPrivateChat',
+                              args,
+                            );
+                            if (!c.mounted) return;
+                            if (chat['can_be_reported'] == true) {
+                              await report(c, widget.session, chat['id']);
+                            } else {
+                              ScaffoldMessenger.of(c).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    tr(
+                                      c,
+                                      'Telegram erlaubt diese Meldung nicht',
+                                      'Reporting unavailable',
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }
+                          }),
+                        ),
+                    ],
+                  ),
                 ),
               ),
-            ),
+            ],
             if (date != null)
               Text(
                 '${date['day']}.${date['month']}.${date['year'] == 0 ? '' : date['year']}',
               ),
-            if (info['bio'] != null) Text(info['bio']['text']),
-            FilledButton.icon(
-              icon: const Icon(Icons.history),
-              label: const Text('User History'),
-              onPressed: () => showHistory(u),
-            ),
+            if (!own && info['bio'] != null)
+              Padding(
+                padding: const EdgeInsets.all(14),
+                child: LinkedText(
+                  widget.session,
+                  info['bio']['text'],
+                  entities: info['bio']['entities'] ?? [],
+                ),
+              ),
+            if (!own)
+              FilledButton.icon(
+                icon: const Icon(Icons.history),
+                label: const Text('User History'),
+                onPressed: () => showHistory(u),
+              ),
             ListTile(
               leading: const Icon(Icons.note_alt_outlined),
               title: Text(tr(c, 'Lokale Notizen', 'Local notes')),
@@ -590,7 +701,7 @@ class _Profile extends State<Profile> {
                 if (v != null) prefs.set('note-$uid', v);
               },
             ),
-            if (own) ManagedGroups(widget.session),
+
             if (!own) ...[
               ListTile(
                 leading: const Icon(Icons.block, color: Colors.red),

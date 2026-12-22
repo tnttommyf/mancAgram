@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'dart:async';
 import 'dart:io';
 import 'dart:convert';
@@ -52,6 +53,86 @@ int classify(String text) {
   return 0;
 }
 
+String? imageUrl(String source, String? value) {
+  final uri = Uri.tryParse(value ?? '');
+  final host = Uri.parse(feeds[source]!).host.replaceFirst('www.', '');
+  if (uri == null ||
+      uri.scheme != 'https' ||
+      uri.userInfo.isNotEmpty ||
+      uri.port != 443 ||
+      ![
+        host,
+        'www.$host',
+        if (source == 'Boxing News') 'cdn-img.$host',
+      ].contains(uri.host)) {
+    return null;
+  }
+  return uri.toString();
+}
+
+Future<List<int>> picture(String url) async {
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 6);
+  try {
+    final req = await client.getUrl(Uri.parse(url));
+    req.followRedirects = false;
+    final res = await req.close().timeout(const Duration(seconds: 8));
+    if (res.statusCode != 200 ||
+        ![
+          'image/jpeg',
+          'image/webp',
+          'image/png',
+        ].contains(res.headers.contentType?.mimeType)) {
+      throw const FormatException();
+    }
+    final bytes = <int>[];
+    await for (final part in res.timeout(const Duration(seconds: 6))) {
+      if (bytes.length + part.length > 6000000) {
+        throw const FormatException();
+      }
+      bytes.addAll(part);
+    }
+    return bytes;
+  } finally {
+    client.close(force: true);
+  }
+}
+
+class PressPhoto extends StatefulWidget {
+  final String url;
+  final double width, height;
+  const PressPhoto(this.url, this.width, this.height, {super.key});
+  @override
+  State<PressPhoto> createState() => _PressPhoto();
+}
+
+class _PressPhoto extends State<PressPhoto> {
+  late final data = picture(widget.url).then(Uint8List.fromList);
+  @override
+  Widget build(BuildContext context) => FutureBuilder<Uint8List>(
+    future: data,
+    builder: (c, s) {
+      if (s.hasError) {
+        return const SizedBox.shrink();
+      }
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(13),
+        child: SizedBox(
+          width: widget.width,
+          height: widget.height,
+          child: s.data == null
+              ? null
+              : Image.memory(
+                  s.data!,
+                  cacheWidth: widget.width.isFinite ? 256 : 1024,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                ),
+        ),
+      );
+    },
+  );
+}
+
 List<Json> parseFeed(String source, String xml) {
   if (xml.contains('<!DOCTYPE') || xml.length > 2000000) {
     throw const FormatException();
@@ -59,6 +140,15 @@ List<Json> parseFeed(String source, String xml) {
   final host = Uri.parse(feeds[source]!).host.replaceFirst('www.', '');
   final root = XmlDocument.parse(xml).rootElement;
   if (root.name.local != 'rss') throw const FormatException();
+  final logo = imageUrl(
+    source,
+    root
+        .getElement('channel')
+        ?.getElement('image')
+        ?.getElement('url')
+        ?.innerText
+        .trim(),
+  );
   final rows = <Json>[];
   for (final item in root.findAllElements('item')) {
     String field(String key) => item.getElement(key)?.innerText.trim() ?? '';
@@ -75,7 +165,30 @@ List<Json> parseFeed(String source, String xml) {
     final date = field('pubDate').replaceFirst(RegExp(r'\+0000$'), 'GMT');
     try {
       final stamp = HttpDate.parse(date);
+      String? image;
+      for (final element in item.childElements) {
+        if ([
+              'content',
+              'enclosure',
+              'thumbnail',
+            ].contains(element.name.local) &&
+            (element.getAttribute('medium') == 'image' ||
+                (element.getAttribute('type') ?? '').startsWith('image/') ||
+                element.name.local == 'thumbnail')) {
+          image ??= imageUrl(source, element.getAttribute('url'));
+        }
+      }
+      final excerpt = field('description')
+          .replaceAll(RegExp('<[^>]+>'), ' ')
+          .replaceAll('&amp;', '&')
+          .replaceAll('&nbsp;', ' ')
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .trim();
       rows.add({
+        'image': ?image,
+        'logo': ?logo,
+        if (excerpt.isNotEmpty)
+          'excerpt': excerpt.substring(0, min(450, excerpt.length)),
         'title': title,
         'source': source,
         'url': url.toString(),
@@ -388,6 +501,14 @@ class _BoxFeed extends State<BoxFeed> {
           'tone': '',
         });
         if (mounted) setState(() => r['de'] = result['text']);
+        if (mounted && r['excerpt'] != null && rows.first == r) {
+          final summary = await widget.s.api.call('translateText', {
+            'text': formatted(r['excerpt']),
+            'to_language_code': 'de',
+            'tone': '',
+          });
+          if (mounted) setState(() => r['deExcerpt'] = summary['text']);
+        }
       } catch (_) {
         break;
       }
@@ -413,96 +534,317 @@ class _BoxFeed extends State<BoxFeed> {
     }
   }
 
-  @override
-  Widget build(BuildContext c) => Column(
-    children: [
-      SizedBox(
-        height: 44,
-        child: ListView(
-          scrollDirection: Axis.horizontal,
-          children: [
-            for (int i = -1; i < 5; i++)
-              ChoiceChip(
-                label: Text(i < 0 ? tr(c, 'Alle', 'All') : categories[i]),
-                selected: filter == i,
-                onSelected: (_) => setState(() => filter = i),
-              ),
-          ],
-        ),
-      ),
-      if (busy) const LinearProgressIndicator(),
-      Expanded(
-        child: RefreshIndicator(
-          onRefresh: refresh,
-          child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.all(9),
+  bool saved = false;
+  List<Json> get bookmarks =>
+      List<Json>.from(widget.s.preferences.options['boxBookmarks'] ?? []);
+  static const gold = Color(0xffe6c88c);
+  Widget story(BuildContext c, Json row, bool hero, bool marked) {
+    final stamp = row['time'] ~/ 1000;
+    final de = Localizations.localeOf(c).languageCode == 'de';
+    final String title = (de ? row['de'] : null) ?? row['title'];
+    final picture = imageUrl(row['source'], row['image']),
+        logo = imageUrl(row['source'], row['logo']);
+    final category = row['category'];
+    void open() =>
+        launchUrl(Uri.parse(row['url']), mode: LaunchMode.externalApplication);
+    final match = [2, 3].contains(category)
+        ? RegExp(
+            r"^([A-Z][\w'-]+(?: [A-Z][\w'-]+){1,2}) (vs\.?|defeats|stops|beats) ([A-Z][\w'-]+(?: [A-Z][\w'-]+){1,2})(?:$| by (KO|TKO|UD|SD|MD))",
+          ).firstMatch(row['title'])
+        : null;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Glass(
+        Padding(
+          padding: const EdgeInsets.all(11),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (failed.isNotEmpty)
-                Text(
-                  '${tr(c, "Nicht erreichbar", "Unavailable")} · ${failed.join(", ")}',
-                ),
-              if (!busy &&
-                  !rows.any((r) => filter < 0 || filter == r['category']))
-                Text(tr(c, 'Keine aktuellen Meldungen', 'No current stories')),
-              for (final r in rows)
-                if (filter < 0 || filter == r['category'])
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 7),
-                    child: Glass(
-                      Column(
-                        children: [
-                          ListTile(
-                            title: Text(
-                              (Localizations.localeOf(c).languageCode == 'de'
-                                      ? r['de']
-                                      : null) ??
-                                  r['title'],
-                            ),
-                            subtitle: Text(
-                              '${r["source"]} · ${day(c, r["time"] ~/ 1000)}',
-                            ),
-                            onTap: () => launchUrl(
-                              Uri.parse(r['url']),
-                              mode: LaunchMode.externalApplication,
-                            ),
-                          ),
-                          Row(
-                            children: [
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  categories[r['category']],
-                                  style: TextStyle(
-                                    color: r['category'] == 4
-                                        ? Theme.of(c).colorScheme.error
-                                        : Theme.of(c).colorScheme.primary,
-                                  ),
-                                ),
-                              ),
-                              if (r['category'] == 2)
-                                IconButton(
-                                  tooltip: tr(c, 'Erinnern', 'Remind me'),
-                                  icon: const Icon(Icons.alarm_add),
-                                  onPressed: () => widget.s.guard(
-                                    () => remind(c, widget.s, r),
-                                  ),
-                                ),
-                              IconButton(
-                                icon: const Icon(Icons.send_outlined),
-                                onPressed: () => widget.s.guard(() => share(r)),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                      blur: 0,
+              if (hero && picture != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: GestureDetector(
+                    onTap: open,
+                    child: PressPhoto(
+                      picture,
+                      double.infinity,
+                      178,
+                      key: ValueKey(picture),
                     ),
                   ),
+                ),
+              Row(
+                children: [
+                  if (!hero && picture != null)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 11),
+                      child: PressPhoto(
+                        picture,
+                        86,
+                        88,
+                        key: ValueKey(picture),
+                      ),
+                    ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          categories[category].toUpperCase(),
+                          style: TextStyle(
+                            fontSize: 10,
+                            letterSpacing: 1.6,
+                            fontWeight: FontWeight.bold,
+                            color: category == 4 ? Colors.red.shade200 : gold,
+                          ),
+                        ),
+                        const SizedBox(height: 5),
+                        if (match != null)
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  match[1]!,
+                                  style: TextStyle(
+                                    color: match[2]!.startsWith('vs')
+                                        ? null
+                                        : gold,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                              const Padding(
+                                padding: EdgeInsets.all(8),
+                                child: Text('VS'),
+                              ),
+                              Expanded(child: Text(match[3]!)),
+                            ],
+                          ),
+                        InkWell(
+                          onTap: open,
+                          child: Text(
+                            title,
+                            style: TextStyle(
+                              fontSize: hero ? 21 : 15,
+                              height: 1.2,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        if (hero && row['excerpt'] != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: Text(
+                              (de ? row['deExcerpt'] : null) ?? row['excerpt'],
+                              maxLines: 4,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white70,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 9),
+              Row(
+                children: [
+                  if (logo != null)
+                    PressPhoto(logo, 18, 18, key: ValueKey(logo)),
+                  Expanded(
+                    child: Text(
+                      " ${row['source']} · ${day(c, stamp)}  ${clock(c, stamp)}",
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: Colors.white70,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const Divider(thickness: .4, height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton(
+                        onPressed: open,
+                        child: Text(tr(c, 'Weiterlesen', 'Read more')),
+                      ),
+                    ),
+                  ),
+                  if (category == 2)
+                    IconButton(
+                      tooltip: tr(c, 'Erinnern', 'Remind me'),
+                      icon: const Icon(Icons.alarm_add),
+                      onPressed: () =>
+                          widget.s.guard(() => remind(c, widget.s, row)),
+                    ),
+                  IconButton(
+                    tooltip: tr(c, 'Speichern', 'Save'),
+                    icon: Icon(
+                      marked ? Icons.bookmark : Icons.bookmark_border,
+                      color: gold,
+                    ),
+                    onPressed: () {
+                      final list = bookmarks
+                        ..removeWhere((e) => e['url'] == row['url']);
+                      if (!marked) {
+                        list.insert(0, row);
+                      }
+                      widget.s.preferences.set('boxBookmarks', list);
+                      setState(() {});
+                    },
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.ios_share),
+                    onPressed: () => widget.s.guard(() => share(row)),
+                  ),
+                ],
+              ),
             ],
           ),
         ),
+        radius: 20,
+        opacity: .87,
       ),
-    ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext c) => Theme(
+    data: ThemeData.dark().copyWith(
+      colorScheme: const ColorScheme.dark(
+        primary: gold,
+        surface: Color(0xff202126),
+        onPrimary: Colors.black,
+        secondaryContainer: Color(0xff59472c),
+      ),
+    ),
+    child: Builder(
+      builder: (c) {
+        final list = (saved ? bookmarks : rows)
+            .where((r) => filter < 0 || filter == r['category'])
+            .toList();
+        final marks = bookmarks.map((r) => r['url']).toSet();
+        return ColoredBox(
+          color: const Color(0xff08090b),
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 8, 6, 6),
+                child: Row(
+                  children: [
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'BOXING',
+                            style: TextStyle(
+                              fontSize: 23,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 3,
+                              fontStyle: FontStyle.italic,
+                            ),
+                          ),
+                          Text(
+                            'THE WORLD OF BOXING',
+                            style: TextStyle(
+                              color: gold,
+                              fontSize: 9,
+                              letterSpacing: 1.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: tr(c, 'Gespeichert', 'Saved'),
+                      onPressed: () => setState(() => saved = !saved),
+                      icon: Icon(
+                        saved ? Icons.bookmark : Icons.bookmark_border,
+                        color: saved ? gold : null,
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: busy ? null : refresh,
+                      icon: const Icon(Icons.refresh),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.notifications_none),
+                      onPressed: () => Navigator.push(
+                        c,
+                        MaterialPageRoute(
+                          builder: (_) => BoxSettings(widget.s),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              SizedBox(
+                height: 44,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  children: [
+                    for (int i = -1; i < 5; i++)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 7),
+                        child: ChoiceChip(
+                          shape: const StadiumBorder(),
+                          showCheckmark: false,
+                          label: Text(
+                            i < 0 ? tr(c, 'Alle', 'All') : categories[i],
+                          ),
+                          selected: filter == i,
+                          onSelected: (_) => setState(() => filter = i),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              if (busy) const LinearProgressIndicator(),
+              Expanded(
+                child: RefreshIndicator(
+                  onRefresh: refresh,
+                  child: ListView.builder(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.all(10),
+                    itemCount: list.length + 1,
+                    itemBuilder: (c, i) {
+                      if (i == 0) {
+                        return Column(
+                          children: [
+                            if (failed.isNotEmpty)
+                              Text(
+                                '${tr(c, "Nicht erreichbar", "Unavailable")} · ${failed.join(", ")}',
+                              ),
+                            if (!busy && list.isEmpty)
+                              Text(
+                                tr(
+                                  c,
+                                  'Keine aktuellen Meldungen',
+                                  'No current stories',
+                                ),
+                              ),
+                          ],
+                        );
+                      }
+                      final row = list[i - 1];
+                      return story(c, row, i == 1, marks.contains(row['url']));
+                    },
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    ),
   );
 }

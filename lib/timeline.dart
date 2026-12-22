@@ -3,7 +3,10 @@ import 'dart:typed_data';
 
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:just_audio/just_audio.dart';
+import 'package:animated_stickers/animated_stickers.dart' as animated;
+
+import 'voice.dart';
+
 import 'package:lottie/lottie.dart';
 import 'package:video_player/video_player.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -198,12 +201,14 @@ class Playback extends StatefulWidget {
   final Json file;
   final String kind;
   final bool preview;
+  final Json? details;
   const Playback(
     this.session,
     this.file,
     this.kind, {
     super.key,
     this.preview = false,
+    this.details,
   });
   @override
   State<Playback> createState() => _Playback();
@@ -211,13 +216,15 @@ class Playback extends StatefulWidget {
 
 class _Playback extends State<Playback> {
   VideoPlayerController? video;
-  AudioPlayer? audio;
+  String? webm;
   Uint8List? tgs;
   bool failed = false, loading = false;
   @override
   void initState() {
     super.initState();
-    if (widget.kind != 'video' && widget.kind != 'audio') load();
+    if (['gif', 'tgs', 'webm'].contains(widget.kind)) {
+      load();
+    }
   }
 
   Future<void> load() async {
@@ -230,17 +237,15 @@ class _Playback extends State<Playback> {
         case 'tgs':
           final bytes = await file.readAsBytes();
           tgs = Uint8List.fromList(gzip.decode(bytes));
-        case 'audio':
-          final player = audio = AudioPlayer();
-          await player.setFilePath(file.path);
-          if (mounted) player.play();
+        case 'webm':
+          webm = file.path;
         default:
           final v = video = VideoPlayerController.file(file);
           await v.initialize();
           if (!mounted) return;
+          await v.setLooping(widget.kind == 'gif');
           if (widget.kind != 'video') {
             await v.setVolume(0);
-            await v.setLooping(true);
           }
           await v.play();
       }
@@ -255,7 +260,7 @@ class _Playback extends State<Playback> {
   @override
   void dispose() {
     video?.dispose();
-    audio?.dispose();
+
     super.dispose();
   }
 
@@ -269,37 +274,49 @@ class _Playback extends State<Playback> {
       );
     }
     if (tgs != null) return Lottie.memory(tgs!, fit: BoxFit.contain);
-    final a = audio;
-    if (a != null) {
-      return StreamBuilder<PlayerState>(
-        stream: a.playerStateStream,
-        builder: (_, state) => IconButton(
-          icon: Icon(
-            a.playing && a.processingState != ProcessingState.completed
-                ? Icons.pause_circle
-                : Icons.play_circle,
-          ),
-          onPressed: () async {
-            if (a.processingState == ProcessingState.completed) {
-              await a.seek(Duration.zero);
-              a.play();
-            } else if (a.playing) {
-              await a.pause();
-            } else {
-              a.play();
-            }
-          },
-        ),
+    if (webm != null) {
+      return animated.Sticker(
+        source: animated.StickerSource.file(webm!),
+        width: 120,
+        height: 120,
+        errorBuilder: (_, _, _) => const Icon(Icons.broken_image_outlined),
       );
     }
     final v = video;
     if (v == null) {
-      return IconButton(
-        icon: const Icon(Icons.play_circle_fill, size: 38),
-        onPressed: () {
-          load();
-          setState(() {});
-        },
+      final thumb = widget.details?['thumbnail']?['file'];
+      final seconds = widget.details?['duration'];
+      return SizedBox(
+        width: 240,
+        height: 135,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            const ColoredBox(color: Colors.black87),
+            if (thumb is Json) RemoteImage(widget.session, thumb, size: 240),
+            Center(
+              child: IconButton.filled(
+                icon: const Icon(Icons.play_circle_fill, size: 38),
+                onPressed: () {
+                  load();
+                  setState(() {});
+                },
+              ),
+            ),
+            if (seconds is int)
+              Positioned(
+                right: 10,
+                bottom: 8,
+                child: ColoredBox(
+                  color: Colors.black54,
+                  child: Text(
+                    stamp(Duration(seconds: seconds)),
+                    style: const TextStyle(color: Colors.white),
+                  ),
+                ),
+              ),
+          ],
+        ),
       );
     }
     final frame = AspectRatio(
@@ -365,11 +382,26 @@ class MediaPart extends StatelessWidget {
       case 'messageSticker':
         return StickerTile(session, data['sticker']);
       case 'messageVoiceNote':
-        return Playback(session, data['voice_note']['voice'], 'audio');
+        return VoiceNote(session, data['voice_note']);
       case 'messageAudio':
-        return Playback(session, data['audio']['audio'], 'audio');
+        return VoiceNote(session, data['audio'], music: true);
       case 'messageVideo':
-        return Playback(session, data['video']['video'], 'video');
+        return Playback(
+          session,
+          data['video']['video'],
+          'video',
+          details: data['video'],
+        );
+      case 'messageVideoNote':
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(46),
+          child: Playback(
+            session,
+            data['video_note']['video'],
+            'video',
+            details: data['video_note'],
+          ),
+        );
       case 'messageAnimation':
         final a = data['animation'];
         return a['mime_type'] == 'image/gif'

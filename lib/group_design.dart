@@ -1,0 +1,290 @@
+import 'package:material_ui/material_ui.dart';
+
+import 'session.dart';
+import 'telegram.dart';
+import 'own.dart';
+import 'appearance.dart';
+import 'preferences.dart';
+import 'designs.dart';
+import 'skins.dart';
+import 'group.dart' show manager;
+import 'glass.dart';
+import 'profile_parts.dart';
+
+List<Skin> groupSkins(Session s) => [
+  ...standardSkins,
+  ...specialSkins.where((skin) => !skin.local || s.preferences.hasPrivate),
+];
+Skin? assigned(Session s, int id) {
+  final name = s.preferences.options['groupSkin-$id'];
+  if (name == null) {
+    return null;
+  }
+  return groupSkins(s).where((v) => v.name == name).firstOrNull;
+}
+
+Future<void> assign(Session s, Json chat, Skin? skin) async {
+  final type = chat['type'];
+  if (!['chatTypeBasicGroup', 'chatTypeSupergroup'].contains(type['@type']) ||
+      type['is_channel'] == true ||
+      s.me == null) {
+    throw StateError('Not a group');
+  }
+  final id = chat['id'], uid = s.me!['id'];
+  if (skin != null) {
+    if (!groupSkins(s).contains(skin)) {
+      throw StateError('Design unavailable');
+    }
+    final member = await s.api.call('getChatMember', {
+      'chat_id': id,
+      'member_id': user(uid),
+    });
+    if (!manager(member['status']) || s.me?['id'] != uid) {
+      throw StateError('Admin required');
+    }
+  }
+  final p = s.preferences;
+  if (skin == null) {
+    p.options.remove('groupSkin-$id');
+  } else {
+    p.options['groupSkin-$id'] = skin.name;
+  }
+  p.changed();
+  await p.pending;
+  if (p.failed) {
+    throw StateError('Storage');
+  }
+}
+
+class GroupSurface extends StatelessWidget {
+  final Session s;
+  final int id;
+  final Widget child;
+  const GroupSurface(this.s, this.id, this.child, {super.key});
+  @override
+  Widget build(BuildContext c) => ListenableBuilder(
+    listenable: s.preferences,
+    builder: (c, _) {
+      final skin = assigned(s, id);
+      if (skin == null) {
+        return child;
+      }
+      final local = Preferences((_) async {}, {
+        'options': <String, dynamic>{'skin': skin.name, 'auto': false},
+      });
+      final theme = local.theme(Theme.of(c).brightness);
+      return Theme(
+        data: theme.copyWith(scaffoldBackgroundColor: Colors.transparent),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            ColoredBox(color: theme.scaffoldBackgroundColor),
+            if (skin.art != null) ...[
+              SceneArt(skin, s.preferences),
+              SceneArt(skin, s.preferences, top: true),
+              ColoredBox(
+                color: theme.scaffoldBackgroundColor.withValues(alpha: .59),
+              ),
+            ],
+            child,
+          ],
+        ),
+      );
+    },
+  );
+}
+
+class GroupDesigns extends StatefulWidget {
+  final Session s;
+  const GroupDesigns(this.s, {super.key});
+  @override
+  State<GroupDesigns> createState() => _GroupDesigns();
+}
+
+class _GroupDesigns extends State<GroupDesigns> {
+  Session get s => widget.s;
+  Json? target;
+  Future<void> put(Json chat, Skin? skin) async {
+    try {
+      await assign(s, chat, skin);
+      if (mounted) {
+        setState(() => target = null);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              '${chat["title"]} · ${skin?.name ?? s.preferences.skin.name}',
+            ),
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              tr(
+                context,
+                'Berechtigung oder Speicherung fehlgeschlagen',
+                'Permission or storage error',
+              ),
+            ),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> chooseGroup(Skin skin) async {
+    final group =
+        target ??
+        await showModalBottomSheet<Json>(
+          context: context,
+          showDragHandle: true,
+          isScrollControlled: true,
+          builder: (c) => SafeArea(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(c).height * .74,
+              ),
+              child: ListenableBuilder(
+                listenable: s,
+                builder: (_, _) => ListView(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
+                  children: [
+                    Text(
+                      tr(
+                        c,
+                        'Welcher Gruppe möchtest du dieses Design zuordnen?',
+                        'Which group should use this design?',
+                      ),
+                      style: Theme.of(c).textTheme.titleMedium,
+                    ),
+                    for (final own in [true, false]) ...[
+                      ListTile(
+                        title: Text(
+                          own
+                              ? tr(
+                                  c,
+                                  'Meine Gruppen · Inhaber',
+                                  'My Groups · Owner',
+                                )
+                              : tr(
+                                  c,
+                                  'Meine Admin-Gruppen · Administrator',
+                                  'My Admin Groups · Administrator',
+                                ),
+                        ),
+                        trailing: Text('${managed(s, own).length}'),
+                      ),
+                      for (final (chat, _) in managed(s, own))
+                        ListTile(
+                          leading: Avatar(s, chat),
+                          title: Text(chat['title']),
+                          onTap: () => Navigator.pop(c, chat),
+                        ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+    if (group != null && mounted) {
+      await put(group, skin);
+    }
+  }
+
+  @override
+  Widget build(BuildContext c) => ListenableBuilder(
+    listenable: Listenable.merge([s, s.preferences]),
+    builder: (c, _) {
+      final styled = s.chats.values.where((v) => assigned(s, v['id']) != null);
+      return Scaffold(
+        appBar: AppBar(title: Text(tr(c, 'Gruppendesigns', 'Group designs'))),
+        body: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.all(14),
+            children: [
+              Text(
+                tr(c, 'Meine gestalteten Gruppen', 'My styled groups'),
+                style: Theme.of(c).textTheme.titleMedium,
+              ),
+              if (styled.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: Text(
+                    tr(c, 'Noch keine Zuordnungen', 'No assignments yet'),
+                  ),
+                ),
+              for (final chat in styled)
+                Panel([
+                  ListTile(
+                    leading: Avatar(s, chat),
+                    title: Text(chat['title']),
+                    subtitle: Text(assigned(s, chat['id'])!.name),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.edit),
+                          onPressed: () => setState(() => target = chat),
+                        ),
+                        IconButton(
+                          tooltip: tr(c, 'Zurücksetzen', 'Reset'),
+                          icon: const Icon(Icons.restore),
+                          onPressed: () => put(chat, null),
+                        ),
+                      ],
+                    ),
+                  ),
+                ]),
+              if (target != null)
+                ListTile(
+                  title: Text(target!['title']),
+                  trailing: IconButton(
+                    icon: const Icon(Icons.close),
+                    onPressed: () => setState(() => target = null),
+                  ),
+                ),
+              Text(
+                tr(
+                  c,
+                  'Design wählen · nur lokal',
+                  'Select design · only on this device',
+                ),
+              ),
+              for (final skin in groupSkins(s))
+                ListTile(
+                  leading: ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      width: 72,
+                      height: 38,
+                      color: Color(skin.background),
+                      child: skin.art == null
+                          ? Center(
+                              child: CircleAvatar(
+                                radius: 10,
+                                backgroundColor: Color(skin.accent),
+                              ),
+                            )
+                          : SceneArt(
+                              skin,
+                              s.preferences,
+                              preview: true,
+                              top: true,
+                            ),
+                    ),
+                  ),
+                  title: Text(skin.name),
+                  onTap: () => chooseGroup(skin),
+                  trailing: const Icon(Icons.chevron_right),
+                ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}

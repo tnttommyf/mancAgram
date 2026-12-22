@@ -1,3 +1,6 @@
+import 'group_design.dart';
+import 'voice.dart';
+
 import 'dart:math' as math;
 
 import 'designs.dart';
@@ -31,6 +34,7 @@ final accounts = Accounts();
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initArt();
+  await initPlayback();
   await loadBanners();
   await lock.restore();
   await accounts.restore();
@@ -505,6 +509,24 @@ class _Home extends State<Home> {
         Icons.create_new_folder,
         () => editFolder(),
       ),
+      (
+        'Designs',
+        'Designs',
+        Icons.auto_awesome,
+        () => Navigator.push(
+          c,
+          MaterialPageRoute(builder: (_) => DesignPicker(prefs, session.slot)),
+        ),
+      ),
+      (
+        'Gruppendesigns',
+        'Group designs',
+        Icons.groups,
+        () => Navigator.push(
+          c,
+          MaterialPageRoute(builder: (_) => GroupDesigns(session)),
+        ),
+      ),
       ('Darstellung', 'Appearance', Icons.palette, appearance),
       (
         'Sprache',
@@ -652,83 +674,88 @@ class _Home extends State<Home> {
     return Stack(
       fit: StackFit.expand,
       children: [
-        SceneBackground(prefs),
+        if (!boxing) SceneBackground(prefs),
         Column(
           children: [
-            Stack(
-              children: [
-                if (artwork)
-                  SizedBox(
-                    width: double.infinity,
-                    height: math.min(
-                      MediaQuery.sizeOf(c).height * .21,
-                      MediaQuery.sizeOf(c).width *
-                          switch (skin.art) {
-                            '01' => .44,
-                            '10' => .46,
-                            '02' || '03' => .325,
-                            _ => .36,
-                          },
+            if (!boxing) ...[
+              Stack(
+                children: [
+                  if (artwork)
+                    SizedBox(
+                      width: double.infinity,
+                      height: math.min(
+                        MediaQuery.sizeOf(c).height * .21,
+                        MediaQuery.sizeOf(c).width *
+                            switch (skin.art) {
+                              '01' => .44,
+                              '10' => .46,
+                              '02' || '03' => .325,
+                              _ => .36,
+                            },
+                      ),
+                      child: ColoredBox(
+                        color: Color(skin.background),
+                        child: SceneArt(skin, prefs, top: true),
+                      ),
+                    )
+                  else if (image != null)
+                    AspectRatio(
+                      aspectRatio: 1280 / 426,
+                      child: Image(image: image, fit: BoxFit.contain),
                     ),
-                    child: ColoredBox(
-                      color: Color(skin.background),
-                      child: SceneArt(skin, prefs, top: true),
-                    ),
-                  )
-                else if (image != null)
-                  AspectRatio(
-                    aspectRatio: 1280 / 426,
-                    child: Image(image: image, fit: BoxFit.contain),
-                  ),
-                if (!artwork &&
-                    (image == null ||
-                        ![
-                          'Metallic Blue',
-                          'Galaxy',
-                        ].contains(banners[prefs.banner])))
-                  Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Text(
-                        'mancAgram',
-                        style: Theme.of(c).textTheme.headlineSmall?.copyWith(
-                          fontWeight: FontWeight.bold,
-                          color: image == null
-                              ? Theme.of(c).colorScheme.primary
-                              : Colors.white,
-                          shadows: image == null
-                              ? null
-                              : const [Shadow(blurRadius: 6)],
+                  if (!artwork &&
+                      (image == null ||
+                          ![
+                            'Metallic Blue',
+                            'Galaxy',
+                          ].contains(banners[prefs.banner])))
+                    Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Text(
+                          'mancAgram',
+                          style: Theme.of(c).textTheme.headlineSmall?.copyWith(
+                            fontWeight: FontWeight.bold,
+                            color: image == null
+                                ? Theme.of(c).colorScheme.primary
+                                : Colors.white,
+                            shadows: image == null
+                                ? null
+                                : const [Shadow(blurRadius: 6)],
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                Positioned(
-                  top: artwork ? null : 1,
-                  bottom: artwork ? 1 : null,
-                  right: 4,
-                  child: IconButton.filledTonal(
-                    onPressed: appearance,
-                    icon: const Icon(Icons.edit_outlined, size: 18),
-                  ),
-                ),
-              ],
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-              child: SearchBar(
-                leading: const Icon(Icons.search),
-                hintText: tr(c, 'Globale Suche', 'Global search'),
-                onSubmitted: (_) => globalSearch(),
-                trailing: [
-                  IconButton(
-                    icon: const Icon(Icons.travel_explore),
-                    onPressed: globalSearch,
+                  Positioned(
+                    top: artwork ? null : 1,
+                    bottom: artwork ? 1 : null,
+                    right: 4,
+                    child: IconButton.filledTonal(
+                      onPressed: appearance,
+                      icon: const Icon(Icons.edit_outlined, size: 18),
+                    ),
                   ),
                 ],
-                onChanged: (v) => setState(() => query = v),
               ),
-            ),
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 6,
+                ),
+                child: SearchBar(
+                  leading: const Icon(Icons.search),
+                  hintText: tr(c, 'Globale Suche', 'Global search'),
+                  onSubmitted: (_) => globalSearch(),
+                  trailing: [
+                    IconButton(
+                      icon: const Icon(Icons.travel_explore),
+                      onPressed: globalSearch,
+                    ),
+                  ],
+                  onChanged: (v) => setState(() => query = v),
+                ),
+              ),
+            ],
             SizedBox(
               height: 52,
               child: ReorderableListView(
@@ -982,40 +1009,44 @@ class Room extends StatelessWidget {
   final String? language;
   const Room(this.session, this.chat, {super.key, this.language});
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: Stack(
-      fit: StackFit.expand,
-      children: [
-        _Conversation(session, chat, language: language),
-        Positioned(
-          top: MediaQuery.paddingOf(context).top + 5,
-          left: 7,
-          child: Glass(
-            IconButton(
-              tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-              icon: ListenableBuilder(
-                listenable: session,
-                builder: (_, _) {
-                  final unread = session.chats.values
-                      .where(
-                        (v) =>
-                            v['id'] != chat['id'] &&
-                            v['unread_count'] is int &&
-                            v['unread_count'] > 0,
-                      )
-                      .length;
-                  return Badge.count(
-                    count: unread,
-                    isLabelVisible: unread > 0,
-                    child: const Icon(Icons.arrow_back_ios_new, size: 19),
-                  );
-                },
+  Widget build(BuildContext context) => GroupSurface(
+    session,
+    chat['id'],
+    Scaffold(
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          _Conversation(session, chat, language: language),
+          Positioned(
+            top: MediaQuery.paddingOf(context).top + 5,
+            left: 7,
+            child: Glass(
+              IconButton(
+                tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                icon: ListenableBuilder(
+                  listenable: session,
+                  builder: (_, _) {
+                    final unread = session.chats.values
+                        .where(
+                          (v) =>
+                              v['id'] != chat['id'] &&
+                              v['unread_count'] is int &&
+                              v['unread_count'] > 0,
+                        )
+                        .length;
+                    return Badge.count(
+                      count: unread,
+                      isLabelVisible: unread > 0,
+                      child: const Icon(Icons.arrow_back_ios_new, size: 19),
+                    );
+                  },
+                ),
+                onPressed: () => Navigator.maybePop(context),
               ),
-              onPressed: () => Navigator.maybePop(context),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     ),
   );
 }
@@ -1867,11 +1898,12 @@ class _Room extends State<_Conversation> {
   @override
   Widget build(BuildContext c) {
     final prefs = widget.session.preferences;
-    final wallpaper = prefs.image(prefs.options['wallpaper']);
+    final styled = assigned(widget.session, widget.chat["id"]) != null;
+    final wallpaper = styled ? null : prefs.image(prefs.options['wallpaper']);
     final snapshot = Map<int, Json>.of(messages);
     final keys = snapshot.keys.toList()..sort((a, b) => b.compareTo(a));
     return Scaffold(
-      backgroundColor: prefs.color('room'),
+      backgroundColor: styled ? null : prefs.color('room'),
       appBar: picked.isNotEmpty
           ? AppBar(
               leadingWidth: 112,
@@ -2064,17 +2096,21 @@ class _Room extends State<_Conversation> {
             if (error != null && !failedLoad)
               Text(error!, maxLines: 2, overflow: TextOverflow.ellipsis),
             if (widget.chat['permissions']?['can_send_basic_messages'] == true)
-              Composer(
-                widget.session,
-                widget.chat,
-                input,
-                send,
-                busy,
-                reply,
-                () {
-                  if (mounted) setState(() => reply = null);
-                },
-              ),
+              Composer(widget.session, widget.chat, input, send, busy, reply, (
+                sent,
+              ) {
+                if (mounted) {
+                  setState(() {
+                    if (sent['chat_id'] == id &&
+                        sent['id'] is int &&
+                        sent['content'] is Json &&
+                        !removed.contains(sent['id'])) {
+                      messages[sent['id']] = sent;
+                    }
+                    reply = null;
+                  });
+                }
+              }),
           ],
         ),
       ),

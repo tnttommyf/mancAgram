@@ -1,3 +1,5 @@
+import 'profile_parts.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'appearance.dart';
@@ -179,9 +181,18 @@ class OwnHeader extends StatelessWidget {
     listenable: s.preferences,
     builder: (c, _) => Container(
       margin: const EdgeInsets.only(bottom: 12),
-      decoration: finish(
-        s.preferences.options['profilePalette'] ?? palettes.keys.first,
-      ),
+      decoration: s.preferences.options['profilePalette'] == null
+          ? BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Theme.of(c).colorScheme.primary.withValues(alpha: .28),
+                  Colors.transparent,
+                ],
+              ),
+            )
+          : finish(s.preferences.options['profilePalette']),
       padding: EdgeInsets.only(
         top: MediaQuery.paddingOf(c).top + 58,
         bottom: 16,
@@ -198,56 +209,58 @@ class OwnHeader extends StatelessWidget {
                 items.add(info['photo']);
               }
               final Json? pub = info['public_photo'];
-              return SizedBox.square(
-                dimension: 166,
-                child: Stack(
-                  children: [
-                    ClipOval(
-                      child: items.isEmpty
-                          ? GestureDetector(
-                              onTap: () => view(c, items, 0, false),
-                              child: Avatar(s, person, size: 166),
-                            )
-                          : PageView.builder(
-                              itemCount: items.length,
-                              itemBuilder: (_, i) => GestureDetector(
-                                onTap: () => view(c, items, i, false),
-                                child: RemoteImage(
-                                  s,
-                                  items[i]['sizes'].last['photo'],
-                                  size: 166,
+              return MetalRing(
+                SizedBox.square(
+                  dimension: 166,
+                  child: Stack(
+                    children: [
+                      ClipOval(
+                        child: items.isEmpty
+                            ? GestureDetector(
+                                onTap: () => view(c, items, 0, false),
+                                child: Avatar(s, person, size: 166),
+                              )
+                            : PageView.builder(
+                                itemCount: items.length,
+                                itemBuilder: (_, i) => GestureDetector(
+                                  onTap: () => view(c, items, i, false),
+                                  child: RemoteImage(
+                                    s,
+                                    items[i]['sizes'].last['photo'],
+                                    size: 166,
+                                  ),
                                 ),
                               ),
-                            ),
-                    ),
-                    Positioned(
-                      bottom: 0,
-                      right: 0,
-                      child: Tooltip(
-                        message: tr(
-                          c,
-                          'Öffentliches Ersatzbild',
-                          'Public fallback photo',
-                        ),
-                        child: GestureDetector(
-                          onTap: () => view(c, ifPublic(pub), 0, true),
-                          child: CircleAvatar(
-                            radius: 32,
-                            backgroundColor: Theme.of(c).colorScheme.surface,
-                            child: pub == null
-                                ? const Icon(Icons.public)
-                                : ClipOval(
-                                    child: RemoteImage(
-                                      s,
-                                      pub['sizes'].first['photo'],
-                                      size: 58,
+                      ),
+                      Positioned(
+                        bottom: 0,
+                        right: 0,
+                        child: Tooltip(
+                          message: tr(
+                            c,
+                            'Öffentliches Ersatzbild',
+                            'Public fallback photo',
+                          ),
+                          child: GestureDetector(
+                            onTap: () => view(c, ifPublic(pub), 0, true),
+                            child: CircleAvatar(
+                              radius: 32,
+                              backgroundColor: Theme.of(c).colorScheme.surface,
+                              child: pub == null
+                                  ? const Icon(Icons.public)
+                                  : ClipOval(
+                                      child: RemoteImage(
+                                        s,
+                                        pub['sizes'].first['photo'],
+                                        size: 58,
+                                      ),
                                     ),
-                                  ),
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               );
             },
@@ -336,56 +349,63 @@ class ManagedGroups extends StatelessWidget {
   @override
   Widget build(BuildContext c) => ListenableBuilder(
     listenable: s,
-    builder: (c, _) => Column(
-      children: [
-        for (final own in [true, false]) section(c, own, managed(s, own)),
-      ],
-    ),
+    builder: (c, _) => Panel([
+      for (final own in [true, false])
+        OptionRow(
+          own
+              ? tr(c, 'Meine Gruppen', 'My Groups')
+              : tr(c, 'Meine Admin-Gruppen', 'My Admin Groups'),
+          own ? Icons.workspace_premium : Icons.shield,
+          own ? 2 : 1,
+          () => section(c, own),
+          count: managed(s, own).length.toString(),
+        ),
+    ]),
   );
-  Widget section(BuildContext c, bool own, List<(Json, Json)> rows) {
+  void section(BuildContext c, bool own) {
     final role = own ? tr(c, 'Inhaber', 'Owner') : 'Admin';
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-      child: Glass(
-        Column(
-          children: [
-            ListTile(
-              leading: Icon(
-                own ? Icons.workspace_premium_outlined : Icons.shield_outlined,
-                color: Theme.of(c).colorScheme.primary,
+    showModalBottomSheet(
+      context: c,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: ListenableBuilder(
+          listenable: s,
+          builder: (c, _) => ListView(
+            shrinkWrap: true,
+            children: [
+              Center(
+                child: Text(role, style: Theme.of(c).textTheme.titleMedium),
               ),
-              title: Text('${tr(c, "Meine Gruppen", "My Groups")} · $role'),
-              trailing: Text('${rows.length}'),
-            ),
-            for (final (chat, g) in rows)
-              ListTile(
-                leading: Avatar(s, chat),
-                title: Text(chat['title']),
-                subtitle: Text(
-                  [
-                    role,
-                    if ((g['member_count'] ?? 0) > 0)
-                      '${g["member_count"]} ${tr(c, "Mitglieder", "members")}',
-                  ].join(' · '),
-                ),
-                onTap: () => Navigator.push(
-                  c,
-                  MaterialPageRoute(
-                    builder: (_) => GroupProfile(s, chat, () {
-                      if (c.mounted) {
-                        Navigator.push(
-                          c,
-                          MaterialPageRoute(
-                            builder: (_) =>
-                                Room(s, chat, language: tr(c, 'de', 'en')),
-                          ),
-                        );
-                      }
-                    }),
+              for (final (chat, g) in managed(s, own))
+                ListTile(
+                  leading: Avatar(s, chat),
+                  title: Text(chat['title']),
+                  subtitle: Text(
+                    [
+                      role,
+                      if ((g['member_count'] ?? 0) > 0)
+                        '${g["member_count"]} ${tr(c, "Mitglieder", "members")}',
+                    ].join(' · '),
+                  ),
+                  onTap: () => Navigator.push(
+                    c,
+                    MaterialPageRoute(
+                      builder: (_) => GroupProfile(s, chat, () {
+                        if (c.mounted) {
+                          Navigator.push(
+                            c,
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  Room(s, chat, language: tr(c, 'de', 'en')),
+                            ),
+                          );
+                        }
+                      }),
+                    ),
                   ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );

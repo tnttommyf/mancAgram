@@ -1,3 +1,6 @@
+import 'group_design.dart';
+import 'main.dart' show accounts;
+
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -542,6 +545,17 @@ class DesignPicker extends StatelessWidget {
       builder: (c, _) => Scaffold(
         appBar: AppBar(
           title: const Text('Designs'),
+          actions: [
+            if (accounts.sessions[slot] case final session?)
+              TextButton.icon(
+                icon: const Icon(Icons.groups_outlined),
+                label: Text(tr(c, 'Gruppendesigns', 'Group designs')),
+                onPressed: () => Navigator.push(
+                  c,
+                  MaterialPageRoute(builder: (_) => GroupDesigns(session)),
+                ),
+              ),
+          ],
           bottom: TabBar(
             isScrollable: true,
             tabAlignment: TabAlignment.start,

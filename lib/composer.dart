@@ -1,3 +1,8 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'voice.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:record/record.dart';
 import 'package:emoji_picker_flutter/emoji_picker_flutter.dart' as ep;
@@ -61,7 +66,7 @@ class Composer extends StatefulWidget {
   final VoidCallback send;
   final bool busy;
   final int? reply;
-  final VoidCallback sent;
+  final ValueChanged<Json> sent;
   const Composer(
     this.session,
     this.chat,
@@ -86,7 +91,14 @@ class _Composer extends State<Composer> {
   int get id => widget.chat['id'];
   bool can(String k) => widget.chat['permissions']?['can_send_$k'] == true;
   Future<void> guard(Future<void> Function() task) async {
-    if (working || widget.busy) return;
+    if (working || widget.busy) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(tr(context, 'Bitte kurz warten', 'Please wait')),
+        ),
+      );
+      return;
+    }
     setState(() => working = true);
     try {
       await task();
@@ -103,28 +115,73 @@ class _Composer extends State<Composer> {
   @override
   void dispose() {
     focus.dispose();
+    pulse?.cancel();
+    amplitudes?.cancel();
+    scheduleMicrotask(() => AudioBus.stop(previewKey));
+    if (start != null && recorded == null) {
+      recorder?.cancel();
+    }
     recorder?.dispose();
     super.dispose();
   }
 
   Future<void> sendItem(Json data) async {
     final inline = data['query_id'] != null;
-    await s.api.call(inline ? 'sendInlineQueryResultMessage' : 'sendMessage', {
-      'chat_id': id,
-      if (widget.reply != null)
-        'reply_to': {
-          '@type': 'inputMessageReplyToMessage',
-          'message_id': widget.reply,
-        },
-      if (inline) ...data else 'input_message_content': data,
-    });
-    if (mounted) widget.sent();
+    final sent = await s.api.call(
+      inline ? 'sendInlineQueryResultMessage' : 'sendMessage',
+      {
+        'chat_id': id,
+        if (widget.reply != null)
+          'reply_to': {
+            '@type': 'inputMessageReplyToMessage',
+            'message_id': widget.reply,
+          },
+        if (inline) ...data else 'input_message_content': data,
+      },
+    );
+    if (mounted) widget.sent(sent);
   }
 
-  Future<void> record() async {
-    if (start == null) {
-      if (!await mic.hasPermission()) throw StateError('Microphone permission');
+  final elapsed = Stopwatch();
+  final levels = <int>[];
+  final previewKey = Object();
+  Timer? pulse;
+  StreamSubscription<Amplitude>? amplitudes;
+  bool pending = false, locked = false, paused = false, ending = false;
+  bool? released;
+  String? recorded;
+  void resetMic() {
+    elapsed.stop();
+    elapsed.reset();
+    pulse?.cancel();
+    amplitudes?.cancel();
+    recorded = null;
+    levels.clear();
+    locked = false;
+    paused = false;
+    start = null;
+    released = null;
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  Future<void> startMic() async {
+    if (working || pending || ending || start != null || widget.busy) {
+      return;
+    }
+    pending = true;
+    released = null;
+    locked = false;
+    try {
+      if (!await mic.hasPermission()) {
+        throw StateError('Microphone permission');
+      }
+      await AudioBus.stop();
       final dir = await getTemporaryDirectory();
+      if (!mounted || released != null) {
+        return;
+      }
       await mic.start(
         const RecordConfig(
           encoder: AudioEncoder.aacLc,
@@ -133,25 +190,229 @@ class _Composer extends State<Composer> {
         ),
         path: '${dir.path}/voice-${DateTime.now().microsecondsSinceEpoch}.m4a',
       );
-      if (mounted) setState(() => start = DateTime.now());
-    } else {
-      final seconds = DateTime.now().difference(start!).inSeconds;
-      final path = await mic.stop();
-      start = null;
-      if (path != null) {
-        await sendItem({
-          '@type': 'inputMessageVoiceNote',
-          'voice_note': {
-            '@type': 'inputVoiceNote',
-            'voice_note': {'@type': 'inputFileLocal', 'path': path},
-            'duration': seconds,
-            'waveform': '',
-          },
-        });
+      if (!mounted) {
+        await recorder?.cancel();
+        return;
+      }
+      start = DateTime.now();
+      elapsed.start();
+      amplitudes = mic
+          .onAmplitudeChanged(const Duration(milliseconds: 90))
+          .listen((a) {
+            if (!paused && a.current.isFinite) {
+              levels.add(((a.current + 54) / 54 * 31).round().clamp(0, 31));
+            }
+          }, onError: (_) {});
+      pulse = Timer.periodic(const Duration(milliseconds: 100), (_) {
+        if (mounted && !paused) {
+          setState(() {});
+        }
+      });
+      setState(() {
+        panel = false;
+      });
+    } catch (_) {
+      resetMic();
+      micError();
+    } finally {
+      pending = false;
+    }
+    if (released != null && mounted && start != null) {
+      await finishMic(released!);
+    }
+  }
+
+  void micError() {
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            tr(
+              context,
+              'Aufnahme fehlgeschlagen. Mikrofonfreigabe prüfen.',
+              'Recording failed. Check microphone access.',
+            ),
+          ),
+        ),
+      );
+    }
+  }
+
+  void moveMic(LongPressMoveUpdateDetails d) {
+    if (locked || ending) {
+      return;
+    }
+    if (d.offsetFromOrigin.dx < -64) {
+      finishMic(false);
+    } else if (d.offsetFromOrigin.dy < -55) {
+      setState(() => locked = true);
+    }
+  }
+
+  Future<void> pauseMic() async {
+    if (ending || recorded != null) {
+      return;
+    }
+    try {
+      if (!paused) {
+        await mic.pause();
+        elapsed.stop();
+      } else {
+        await mic.resume();
+        elapsed.start();
+      }
+      if (mounted) {
+        setState(() => paused = !paused);
+      }
+    } catch (_) {
+      micError();
+    }
+  }
+
+  Future<void> finishMic(bool send, {bool preview = false}) async {
+    if (pending) {
+      released ??= send;
+      return;
+    }
+    if (start == null || ending) {
+      return;
+    }
+    ending = true;
+    try {
+      await AudioBus.stop(previewKey);
+      if (!send && !preview) {
+        if (recorded == null) {
+          await mic.cancel();
+        } else {
+          final f = File(recorded!);
+          if (await f.exists()) {
+            await f.delete();
+          }
+        }
+        resetMic();
+        return;
+      }
+      if (recorded == null) {
+        elapsed.stop();
+        pulse?.cancel();
+        await amplitudes?.cancel();
+        recorded = await mic.stop();
+        paused = true;
+        locked = true;
+        if (!mounted) {
+          return;
+        }
+        if (recorded == null || elapsed.elapsedMilliseconds < 350) {
+          if (recorded != null) {
+            await File(recorded!).delete();
+          }
+          resetMic();
+          return;
+        }
+      }
+      if (preview) {
+        setState(() {});
+        unawaited(
+          AudioBus.play(previewKey, () async => recorded!).catchError((
+            Object _,
+          ) {
+            micError();
+          }),
+        );
+        return;
+      }
+      if (!mounted) {
+        return;
+      }
+      await sendItem({
+        '@type': 'inputMessageVoiceNote',
+        'voice_note': {
+          '@type': 'inputVoiceNote',
+          'voice_note': {'@type': 'inputFileLocal', 'path': recorded},
+          'duration': (elapsed.elapsedMilliseconds / 1000).ceil(),
+          'waveform': packWave(levels),
+        },
+      });
+      resetMic();
+    } catch (_) {
+      if (recorded == null) {
+        resetMic();
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              tr(
+                context,
+                'Sprachnachricht fehlgeschlagen',
+                'Voice message failed',
+              ),
+            ),
+          ),
+        );
+      }
+    } finally {
+      ending = false;
+      if (mounted) {
+        setState(() {});
       }
     }
   }
 
+  Widget recordingBar(BuildContext c) => Row(
+    children: [
+      const SizedBox(width: 8),
+      Text(stamp(elapsed.elapsed), style: const TextStyle(fontSize: 12)),
+      const SizedBox(width: 6),
+      Expanded(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              height: 19,
+              width: double.infinity,
+              child: CustomPaint(
+                painter: Wave(
+                  levels.length > 36
+                      ? levels.sublist(levels.length - 36)
+                      : levels,
+                  1,
+                  Theme.of(c).colorScheme.primary,
+                ),
+              ),
+            ),
+            if (!locked)
+              Text(
+                tr(c, '← Abbrechen   ↑ Sperren', '← Cancel   ↑ Lock'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 10),
+              ),
+          ],
+        ),
+      ),
+      if (locked && recorded == null)
+        IconButton(
+          icon: Icon(paused ? Icons.mic : Icons.pause),
+          onPressed: pauseMic,
+        ),
+      if (locked && paused)
+        ValueListenableBuilder(
+          valueListenable: AudioBus.active,
+          builder: (c, key, _) => IconButton(
+            tooltip: tr(
+              c,
+              'Aufnahme abschließen und anhören',
+              'Finish recording and preview',
+            ),
+            icon: Icon(key == previewKey ? Icons.stop : Icons.play_arrow),
+            onPressed: () => key == previewKey
+                ? AudioBus.stop(previewKey)
+                : finishMic(false, preview: true),
+          ),
+        ),
+    ],
+  );
   Future<void> attach() async {
     final c = context;
     final action = await showModalBottomSheet<String>(
@@ -310,14 +571,9 @@ class _Composer extends State<Composer> {
               children: [
                 Glass(
                   IconButton(
-                    onPressed: () => guard(
-                      recording
-                          ? () async {
-                              await mic.cancel();
-                              start = null;
-                            }
-                          : attach,
-                    ),
+                    onPressed: recording
+                        ? () => finishMic(false)
+                        : () => guard(attach),
                     icon: Icon(
                       recording ? Icons.delete_outline : Icons.attach_file,
                     ),
@@ -330,10 +586,7 @@ class _Composer extends State<Composer> {
                       children: [
                         Expanded(
                           child: recording
-                              ? Text(
-                                  tr(c, '  ● Aufnahme', '  ● Recording'),
-                                  style: const TextStyle(color: Colors.red),
-                                )
+                              ? recordingBar(c)
                               : TextField(
                                   controller: widget.input,
                                   focusNode: focus,
@@ -376,16 +629,50 @@ class _Composer extends State<Composer> {
                 ),
                 const SizedBox(width: 4),
                 if (active || recording || can('voice_notes'))
-                  IconButton.filled(
-                    onPressed: working || widget.busy
-                        ? null
-                        : recording || !active
-                        ? () => guard(record)
-                        : widget.send,
-                    icon: Icon(
-                      recording || active
-                          ? Icons.send_rounded
-                          : Icons.mic_none_rounded,
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onLongPressStart: active ? null : (_) => startMic(),
+                    onLongPressMoveUpdate: moveMic,
+                    onLongPressEnd: (_) {
+                      if (!locked) {
+                        finishMic(true);
+                      }
+                    },
+                    onLongPressCancel: () {
+                      if (!locked) {
+                        finishMic(false);
+                      }
+                    },
+                    child: IconButton.filled(
+                      tooltip: recording || active
+                          ? tr(c, 'Senden', 'Send')
+                          : tr(
+                              c,
+                              'Zum Aufnehmen gedrückt halten',
+                              'Hold to record',
+                            ),
+                      onPressed: working || widget.busy || ending
+                          ? null
+                          : recording
+                          ? () => finishMic(true)
+                          : active
+                          ? widget.send
+                          : () => ScaffoldMessenger.of(c).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  tr(
+                                    c,
+                                    'Zum Aufnehmen gedrückt halten',
+                                    'Hold to record',
+                                  ),
+                                ),
+                              ),
+                            ),
+                      icon: Icon(
+                        recording || active
+                            ? Icons.send_rounded
+                            : Icons.mic_none_rounded,
+                      ),
                     ),
                   ),
               ],
@@ -445,9 +732,44 @@ class _Picker extends State<Picker> {
   bool busy = false;
   final query = TextEditingController();
   Telegram get api => widget.s.api;
+  StreamSubscription<Json>? changes;
+  @override
+  void initState() {
+    super.initState();
+    changes = widget.s.updates.listen((event) {
+      if (!mounted) {
+        return;
+      }
+      switch (event['@type']) {
+        case 'updateInstalledStickerSets':
+          packs = [];
+          source = 0;
+          if (index == 1) {
+            load();
+          }
+        case 'updateFavoriteStickers':
+          if (index == 1 && source == 1 && query.text.isEmpty) {
+            load();
+          }
+        case 'updateRecentStickers':
+          if (index == 1 &&
+              source == 0 &&
+              query.text.isEmpty &&
+              event['is_attached'] != true) {
+            load();
+          }
+        case 'updateSavedAnimations':
+          if (index == 0 && query.text.isEmpty) {
+            load();
+          }
+      }
+    });
+  }
+
   static const type = {'@type': 'stickerTypeRegular'};
   @override
   void dispose() {
+    changes?.cancel();
     query.dispose();
     super.dispose();
   }
@@ -493,21 +815,62 @@ class _Picker extends State<Picker> {
         }
       } else {
         if (packs.isEmpty) {
-          final list = await api.call('getInstalledStickerSets', {
-            'sticker_type': type,
-          });
-          if (!mounted || seq != request) return;
-          packs = (list['sets'] as List).cast<Json>();
+          try {
+            final list = await api.call('getInstalledStickerSets', {
+              'sticker_type': type,
+            });
+            if (!mounted || seq != request) return;
+            packs = (list['sets'] as List).cast<Json>();
+          } catch (_) {
+            if (!mounted || seq != request) {
+              return;
+            }
+            if (source >= 2) {
+              rethrow;
+            }
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  tr(context, 'Pakete nicht verfügbar', 'Sets unavailable'),
+                ),
+              ),
+            );
+          }
         }
         if (q.isNotEmpty) {
-          result = await api.call('searchStickers', {
-            'sticker_type': type,
-            'emojis': q.characters.length == 1 ? q : '',
-            'query': q.characters.length == 1 ? '' : q,
-            'input_language_codes': ['de', 'en'],
-            'offset': 0,
-            'limit': 60,
-          });
+          final local = api
+              .call('getStickers', {
+                'sticker_type': type,
+                'query': q,
+                'limit': 100,
+                'chat_id': widget.chat,
+              })
+              .catchError((Object _) => <String, dynamic>{'stickers': []});
+          try {
+            result = await api.call('searchStickers', {
+              'sticker_type': type,
+              'emojis': q.characters.length == 1 ? q : '',
+              'query': q.characters.length == 1 ? '' : q,
+              'input_language_codes': ['de', 'en'],
+              'offset': 0,
+              'limit': 100,
+            });
+          } catch (_) {
+            if (((await local)['stickers'] as List).isEmpty) {
+              rethrow;
+            }
+            result = {'stickers': []};
+          }
+          final unique = <int>{};
+          result = {
+            'stickers': [
+              for (final st in [
+                ...(await local)['stickers'],
+                ...result['stickers'],
+              ])
+                if (unique.add(st['sticker']['id'])) st,
+            ],
+          };
         } else if (source == 0) {
           result = await api.call('getRecentStickers', {'is_attached': false});
         } else if (source == 1) {
@@ -545,7 +908,13 @@ class _Picker extends State<Picker> {
                   if (name == null || name.isEmpty) return;
                   await widget.s.guard(() async {
                     final pack = await api.call('searchStickerSet', {
-                      'name': name.split('/').last,
+                      'name': name
+                          .split('?')
+                          .first
+                          .split('/')
+                          .where((v) => v.isNotEmpty)
+                          .last,
+                      'ignore_cache': true,
                     });
                     await api.call('changeStickerSet', {
                       'set_id': pack['id'],
@@ -646,10 +1015,12 @@ class _Picker extends State<Picker> {
                                 )
                               : packs[i - 2]['covers'].isEmpty
                               ? Text(packs[i - 2]['title'])
-                              : StickerTile(
-                                  widget.s,
-                                  packs[i - 2]['covers'].first,
-                                  size: 25,
+                              : IgnorePointer(
+                                  child: StickerTile(
+                                    widget.s,
+                                    packs[i - 2]['covers'].first,
+                                    size: 25,
+                                  ),
                                 ),
                         ),
                     if (index == 0)
@@ -704,7 +1075,8 @@ class _Picker extends State<Picker> {
                     final kind = gif ? 'Animation' : 'Sticker';
                     final field = kind.toLowerCase();
                     return GestureDetector(
-                      key: ValueKey(file['id']),
+                      behavior: HitTestBehavior.opaque,
+                      key: ValueKey('media-${file["id"]}-$i'),
                       onTap: () => widget.send(
                         d['query_id'] != null
                             ? {
@@ -721,7 +1093,10 @@ class _Picker extends State<Picker> {
                                   },
                                   'width': d['width'],
                                   'height': d['height'],
-                                  if (gif) 'duration': d['duration'],
+                                  if (gif) ...{
+                                    'duration': d['duration'],
+                                    'added_sticker_file_ids': <int>[],
+                                  },
                                 },
                                 if (!gif) 'emoji': d['emoji'],
                               },

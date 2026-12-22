@@ -1,3 +1,6 @@
+import 'group_design.dart';
+import 'profile_parts.dart';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:image_picker/image_picker.dart';
@@ -203,10 +206,12 @@ class _GroupProfile extends State<GroupProfile> {
     if (mounted) await refresh();
   }
 
-  void search() async {
+  void search([String? filter]) async {
     final m = await Navigator.push<Json>(
       context,
-      MaterialPageRoute(builder: (_) => Search(s, chat: id)),
+      MaterialPageRoute(
+        builder: (_) => Search(s, chat: id, startFilter: filter),
+      ),
     );
     if (m != null && mounted) await showContext(context, s, m);
   }
@@ -751,61 +756,81 @@ class _GroupProfile extends State<GroupProfile> {
     }
   }
 
+  final tabs = GlobalKey();
+  void section(int i, [bool admin = false]) {
+    tab = i;
+    admins = admin;
+    query = '';
+    load();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (tabs.currentContext case final ctx?) {
+        Scrollable.ensureVisible(
+          ctx,
+          duration: const Duration(milliseconds: 260),
+        );
+      }
+    });
+  }
+
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: s,
-    builder: (c, _) {
-      final muted = (chat['notification_settings']?['mute_for'] ?? 0) > 0;
-      final count =
-          info['member_count'] ??
-          group['member_count'] ??
-          info['members']?.length;
-      final online = s.online[id];
-      final key = 'groupNote-$id';
-      final labels = [
-        t('Mitglieder', 'Members'),
-        t('Medien', 'Media'),
-        t('Dateien', 'Files'),
-        t('Musik', 'Music'),
-        t('Sprache', 'Voice'),
-        'Links',
-        'GIFs',
-      ];
-      return Scaffold(
-        body: SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.all(12),
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Glass(BackButton()),
-                  if (manager(role))
-                    Glass(
-                      IconButton(
-                        icon: const Icon(Icons.edit_outlined),
-                        onPressed: () => run(edit),
+  Widget build(BuildContext context) => GroupSurface(
+    s,
+    id,
+    ListenableBuilder(
+      listenable: s,
+      builder: (c, _) {
+        final muted = (chat['notification_settings']?['mute_for'] ?? 0) > 0;
+        final count =
+            info['member_count'] ??
+            group['member_count'] ??
+            info['members']?.length;
+        final online = s.online[id];
+        final key = 'groupNote-$id';
+        final labels = [
+          t('Mitglieder', 'Members'),
+          t('Medien', 'Media'),
+          t('Dateien', 'Files'),
+          t('Musik', 'Music'),
+          t('Sprache', 'Voice'),
+          'Links',
+          'GIFs',
+        ];
+        return Scaffold(
+          body: SafeArea(
+            child: ListView(
+              padding: const EdgeInsets.all(12),
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Glass(BackButton()),
+                    if (manager(role))
+                      Glass(
+                        IconButton(
+                          icon: const Icon(Icons.edit_outlined),
+                          onPressed: () => run(edit),
+                        ),
                       ),
-                    ),
-                ],
-              ),
-              Center(child: Avatar(s, chat, size: 124)),
-              Text(
-                chat['title'],
-                textAlign: TextAlign.center,
-                style: Theme.of(c).textTheme.headlineSmall,
-              ),
-              Center(
-                child: Text(
-                  [
-                    if (count != null) '$count ${labels.first}',
-                    if (online != null) '$online online',
-                  ].join(' · '),
+                  ],
                 ),
-              ),
-              const SizedBox(height: 10),
-              Glass(
+                Center(child: MetalRing(Avatar(s, chat, size: 136))),
+                Text(
+                  chat['title'],
+                  textAlign: TextAlign.center,
+                  style: Theme.of(c).textTheme.headlineSmall,
+                ),
+                Center(
+                  child: Text(
+                    [
+                      if (count != null) '$count ${labels.first}',
+                      if (online != null) '$online online',
+                    ].join(' · '),
+                  ),
+                ),
+                const SizedBox(height: 10),
                 Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
                   alignment: WrapAlignment.center,
                   children: [
                     IconButton(
@@ -850,123 +875,178 @@ class _GroupProfile extends State<GroupProfile> {
                       icon: const Icon(Icons.more_horiz),
                       onPressed: () => run(more),
                     ),
-                  ],
+                  ].map((button) => Glass(button)).toList(),
                 ),
-              ),
-              const SizedBox(height: 8),
-              Glass(
-                Column(
-                  children: [
-                    ListTile(
-                      title: Text('ID · $id'),
-                      subtitle: link.isEmpty ? null : SelectableText(link),
-                      trailing: IconButton(
-                        icon: const Icon(Icons.copy),
-                        onPressed: () =>
-                            Clipboard.setData(ClipboardData(text: '$id')),
-                      ),
-                    ),
-                    if (description.isNotEmpty)
+                const SizedBox(height: 8),
+                Glass(
+                  Column(
+                    children: [
                       ListTile(
-                        title: Text(
-                          translated ?? description,
-                          maxLines: expanded ? null : 3,
-                          overflow: expanded ? null : TextOverflow.ellipsis,
-                        ),
-                        onTap: () => setState(() => expanded = !expanded),
+                        title: Text('ID · $id'),
+                        subtitle: link.isEmpty ? null : LinkedText(s, link),
                         trailing: IconButton(
-                          icon: const Icon(Icons.translate),
-                          onPressed: () => run(() async {
-                            final text = translated != null
-                                ? null
-                                : (await api.call('translateText', {
-                                    'text': formatted(description),
-                                    'to_language_code': Localizations.localeOf(
-                                      c,
-                                    ).languageCode,
-                                    'tone': '',
-                                  }))['text'];
-                            if (mounted) setState(() => translated = text);
-                          }),
+                          icon: const Icon(Icons.copy),
+                          onPressed: () =>
+                              Clipboard.setData(ClipboardData(text: '$id')),
                         ),
                       ),
-                    ListTile(
-                      leading: const Icon(Icons.note_alt_outlined),
-                      title: Text(
-                        s.preferences.options[key] ??
-                            t('Lokale Notiz', 'Local note'),
-                      ),
-                      onTap: () async {
-                        final v = await ask(
-                          c,
-                          t('Notiz', 'Note'),
-                          s.preferences.options[key] ?? '',
-                        );
-                        if (v != null) s.preferences.set(key, v);
-                      },
-                    ),
-                  ],
+                      if (description.isNotEmpty)
+                        ListTile(
+                          title: LinkedText(
+                            s,
+                            translated ?? description,
+                            lines: expanded ? null : 3,
+                          ),
+                          subtitle: Row(
+                            children: [
+                              TextButton(
+                                onPressed: () =>
+                                    setState(() => expanded = !expanded),
+                                child: Text(
+                                  expanded
+                                      ? t('Weniger', 'Less')
+                                      : t('Mehr', 'More'),
+                                ),
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.copy, size: 18),
+                                onPressed: () => copyValue(c, description),
+                              ),
+                            ],
+                          ),
+                          onTap: () => setState(() => expanded = !expanded),
+                          trailing: IconButton(
+                            icon: const Icon(Icons.translate),
+                            onPressed: () => run(() async {
+                              final text = translated != null
+                                  ? null
+                                  : (await api.call('translateText', {
+                                      'text': formatted(description),
+                                      'to_language_code':
+                                          Localizations.localeOf(c)
+                                              .languageCode,
+                                      'tone': '',
+                                    }))['text'];
+                              if (mounted) setState(() => translated = text);
+                            }),
+                          ),
+                        ),
+                    ],
+                  ),
+                  radius: 20,
                 ),
-                radius: 20,
-              ),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
+                const SizedBox(height: 10),
+                Panel([
+                  OptionRow(
+                    t('Medien, Links und Dateien', 'Media, links and files'),
+                    Icons.collections_rounded,
+                    5,
+                    () => section(1),
+                  ),
+                  OptionRow(
+                    t('Angeheftete Nachrichten', 'Pinned messages'),
+                    Icons.push_pin_rounded,
+                    2,
+                    () => search('Pinned'),
+                  ),
+                  OptionRow(
+                    labels.first,
+                    Icons.people_alt_rounded,
+                    1,
+                    () => section(0),
+                    count: count?.toString(),
+                  ),
+                  if (manager(role))
+                    OptionRow(
+                      t('Gruppeneinstellungen', 'Group settings'),
+                      Icons.settings,
+                      3,
+                      () => run(edit),
+                    ),
+                  OptionRow(
+                    t('Administratoren', 'Administrators'),
+                    Icons.shield,
+                    4,
+                    () => section(0, true),
+                    count: info['administrator_count']?.toString(),
+                  ),
+                  ListTile(
+                    dense: true,
+                    leading: const Gem(Icons.note_alt_outlined, tone: 2),
+                    title: Text(
+                      s.preferences.options[key] ??
+                          t('Lokale Notiz', 'Local note'),
+                    ),
+                    onTap: () async {
+                      final v = await ask(
+                        c,
+                        t('Notiz', 'Note'),
+                        s.preferences.options[key] ?? '',
+                      );
+                      if (v != null) s.preferences.set(key, v);
+                    },
+                  ),
+                ]),
+                SingleChildScrollView(
+                  key: tabs,
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (int i = 0; i < labels.length; i++)
+                        ChoiceChip(
+                          label: Text(labels[i]),
+                          selected: tab == i,
+                          showCheckmark: false,
+                          onSelected: (_) {
+                            tab = i;
+                            admins = false;
+                            query = '';
+                            load();
+                          },
+                        ),
+                    ],
+                  ),
+                ),
+                Row(
                   children: [
-                    for (int i = 0; i < labels.length; i++)
-                      ChoiceChip(
-                        label: Text(labels[i]),
-                        selected: tab == i,
-                        showCheckmark: false,
-                        onSelected: (_) {
-                          tab = i;
-                          admins = false;
-                          query = '';
+                    Expanded(
+                      child: SearchBar(
+                        key: ValueKey('$tab-$admins'),
+                        hintText: admins ? 'Admins' : t('Suche', 'Search'),
+                        onSubmitted: (value) {
+                          query = value;
                           load();
                         },
                       ),
+                    ),
+                    if (can('can_invite_users') && tab == 0)
+                      IconButton(
+                        icon: const Icon(Icons.person_add_alt),
+                        onPressed: () => run(add),
+                      ),
                   ],
                 ),
-              ),
-              Row(
-                children: [
-                  Expanded(
-                    child: SearchBar(
-                      key: ValueKey('$tab-$admins'),
-                      hintText: admins ? 'Admins' : t('Suche', 'Search'),
-                      onSubmitted: (value) {
-                        query = value;
-                        load();
-                      },
+                if (busy) const LinearProgressIndicator(),
+                if (error != null)
+                  Text(error!)
+                else if (rows.isEmpty && !busy)
+                  Text(t('Keine sichtbaren Einträge', 'No visible entries')),
+                for (final row in rows)
+                  if (tab == 0)
+                    memberTile(row)
+                  else
+                    ListTile(
+                      title: Text(summary(row)),
+                      subtitle: Text(day(c, row['date'])),
+                      leading: thumb(row),
+                      onTap: () => showContext(c, s, row),
                     ),
-                  ),
-                  if (can('can_invite_users') && tab == 0)
-                    IconButton(
-                      icon: const Icon(Icons.person_add_alt),
-                      onPressed: () => run(add),
-                    ),
-                ],
-              ),
-              if (busy) const LinearProgressIndicator(),
-              if (error != null)
-                Text(error!)
-              else if (rows.isEmpty && !busy)
-                Text(t('Keine sichtbaren Einträge', 'No visible entries')),
-              for (final row in rows)
-                if (tab == 0)
-                  memberTile(row)
-                else
-                  ListTile(
-                    title: Text(summary(row)),
-                    subtitle: Text(day(c, row['date'])),
-                    leading: thumb(row),
-                    onTap: () => showContext(c, s, row),
-                  ),
-            ],
+              ],
+            ),
           ),
-        ),
-      );
-    },
+        );
+      },
+    ),
   );
   Widget? thumb(Json m) {
     final d = m['content'];
