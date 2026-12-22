@@ -275,9 +275,9 @@ class _Home extends State<Home> {
   bool boxing = false;
   Folder? selected;
   Folder get folder => selected ?? prefs.folders.first;
-  void appearance() => Navigator.push(
+  void openDesigns() => Navigator.push(
     context,
-    MaterialPageRoute(builder: (_) => Appearance(prefs, session.slot)),
+    MaterialPageRoute(builder: (_) => DesignMenu(session)),
   );
   void open(Json chat) => Navigator.push(context, roomRoute(session, chat));
   void private(int id) => session.guard(() async {
@@ -578,15 +578,7 @@ class _Home extends State<Home> {
         Icons.create_new_folder,
         () => editFolder(),
       ),
-      (
-        'Designs',
-        'Designs',
-        Icons.auto_awesome,
-        () => Navigator.push(
-          c,
-          MaterialPageRoute(builder: (_) => DesignMenu(session)),
-        ),
-      ),
+      ('Designs', 'Designs', Icons.auto_awesome, openDesigns),
       (
         'Benachrichtigungen & Töne',
         'Notifications & Sounds',
@@ -823,9 +815,15 @@ class _Home extends State<Home> {
                     top: artwork ? null : 1,
                     bottom: artwork ? 1 : null,
                     right: 4,
-                    child: IconButton.filledTonal(
-                      onPressed: appearance,
-                      icon: const Icon(Icons.edit_outlined, size: 18),
+                    child: Glass(
+                      IconButton(
+                        key: const ValueKey('cover-designs'),
+                        tooltip: 'Designs',
+                        onPressed: openDesigns,
+                        icon: const Icon(Icons.edit_outlined, size: 18),
+                      ),
+                      radius: 28,
+                      blur: 4,
                     ),
                   ),
                 ],

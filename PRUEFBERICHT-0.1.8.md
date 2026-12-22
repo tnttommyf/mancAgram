@@ -2,6 +2,8 @@
 
 ## Änderungen und Grenzen
 
+* Der Stift rechts im Kopfbereich ruft dieselbe vollständige Designseite auf wie die Einstellungen. Die Chatübersicht bleibt im Navigationsstapel erhalten.
+
 * Der gemeinsame Bildbetrachter füllt den verfügbaren Bereich unabhängig von der Höhe der Bedienleiste. Die größte von Telegram angebotene Fotovariante wird zentriert und proportional dargestellt. Profilbilder, Chatfotos und antippbare Vorschauen in Suche, Gruppenmedien und angehefteten Nachrichten nutzen diesen Viewer. Wischen nach unten schließt ihn in der Ausgangsgröße. Bei Vergrößerung dient die Bewegung zum Verschieben. Seitlich sind die geladenen Bilder erreichbar. Geschützte Fotos bleiben getrennt. Absenderzugriff nur auf noch verfügbare Bilder ohne Auslösen der Empfängeransicht.
 * Neue gemeinsame Glaszeichnung und matte Variante, separate Glaskugeln, kompakte Chat-Kopfzeile mit Profilbereich und schwebendem Menü für Suche und chatbezogene Übersetzung. Vollständige Gruppenbeschreibung. Drei neue Motive aus den Originalen. Manchester Luxury ersetzt das entfernte Crystal Glass als Standard. Alte ungültige Zuordnungen fallen auf verfügbare Motive zurück. Die privaten Familienbilder sind nicht enthalten.
 * Eigene Fotoauswahl mit Systemberechtigung, Qualitätswahl, Spoiler und Telegram-Timern. Fotos werden zur Metadatenentfernung neu kodiert. Originalqualität bezeichnet die volle Auflösung, keine bytegleiche Datei.
@@ -11,7 +13,9 @@
 
 ## Prüfung
 
-Flutter-Analyse ohne Beanstandungen und 146 bestandene automatisierte Tests einschließlich Anmeldeoberfläche und Plattformvergleich. Der Bildtest prüft die Fläche des Bildwidgets selbst bei 375 × 812, Mittelpunkt, proportionale Einpassung, Seitenwechsel und Schließen. Die GIF-Suche mit „Notiert“ und die Tonsteuerung wurden mit Testantworten geprüft.
+Flutter-Analyse ohne Beanstandungen und 156 bestandene automatisierte Tests einschließlich Anmeldeoberfläche und Plattformvergleich. Der Bildtest prüft die Fläche des Bildwidgets selbst bei 375 × 812, Mittelpunkt, proportionale Einpassung, Seitenwechsel und Schließen. Die GIF-Suche mit „Notiert“ und die Tonsteuerung wurden mit Testantworten geprüft.
+
+Die ergänzenden Tests dekodieren ein quadratisches Bild, ein breites PNG und ein Hochformatfoto. Bei 375 logischen Pixeln Breite ergaben sich mit proportionaler Einpassung Höhen von 375, 125 und 666,3 Pixeln. Simulierte Zwei-Finger-Gesten vergrößerten die Bilder. Nach dem Zurücksetzen des Zooms und Wischen nach unten lag der Listenausschnitt wieder exakt bei der Startposition von 620 Pixeln. Zusätzlich konnte in beiden Plattformkonfigurationen bei 30 Testfavoriten der 65. Sticker eines Pakets an die simulierte Telegram-Schnittstelle übergeben werden. Der Stift öffnete in beiden Stilen den vollständigen Designbereich und der Rückweg behielt dieselbe Übersichtsinstanz.
 
 Keine physischen Geräte, keine Live-Anmeldung, keine reale Telegram-Zustellung, kein Gespräch zwischen Konten. Ungeprüft bleiben insbesondere das Update auf bestehenden Geräten, Medienzugriff unter echten Berechtigungen, Mehrfingergesten auf Hardware, Selbstzerstörung beim Empfänger, reale Stickerbibliotheken mit 30 Favoriten, hörbare Töne, Vibration sowie Push im Vordergrund, bei App-Wechsel, auf dem Sperrbildschirm und nach längerer Inaktivität. Nur die direkte Stilvergleichsvorlage lag zum Abgleich vor. Eine exakte Übereinstimmung aller Untermenüs mit allen fünf Vorlagen ist offen.
 

@@ -13,6 +13,48 @@ import 'package:mancagram/preferences.dart';
 import 'package:mancagram/skins.dart';
 
 void main() {
+  for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+    testWidgets(
+      '$platform cover pencil opens full Designs and returns to list',
+      (t) async {
+        final s = Session(0)
+          ..state = 'Ready'
+          ..me = {'id': 7};
+        app.accounts.sessions[0] = s;
+        addTearDown(app.accounts.sessions.clear);
+        t.view.physicalSize = const Size(375, 812);
+        t.view.devicePixelRatio = 1;
+        addTearDown(t.view.reset);
+        await t.pumpWidget(
+          MaterialApp(
+            theme: s.preferences
+                .theme(Brightness.dark)
+                .copyWith(platform: platform),
+            home: const app.Home(),
+          ),
+        );
+        await t.pumpAndSettle();
+        for (final soft in [false, true]) {
+          s.preferences.set('soft', soft);
+          await t.pumpAndSettle();
+          final key = find.byKey(const ValueKey('cover-designs'));
+          final original = t.state(find.byType(app.Home));
+          await t.tap(key);
+          await t.pumpAndSettle();
+          final menu = t.widget<DesignMenu>(find.byType(DesignMenu));
+          expect(menu.session, s);
+          expect(menu.glassOnly, isFalse);
+          expect(find.byType(Appearance), findsNothing);
+          expect(find.text('Special Designs'), findsOneWidget);
+          await t.pageBack();
+          await t.pumpAndSettle();
+          expect(key, findsOneWidget);
+          expect(t.state(find.byType(app.Home)), same(original));
+        }
+      },
+    );
+  }
+
   testWidgets(
     'Single Designs route and bilingual search lead to the same controls',
     (t) async {
