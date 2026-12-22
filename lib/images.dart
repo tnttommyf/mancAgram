@@ -1,3 +1,5 @@
+import 'media_privacy.dart';
+
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -175,9 +177,18 @@ Future<void> sendPhotos(
     ),
   );
   if (accepted != true) return;
+  if (!context.mounted) {
+    return;
+  }
+  final failure = blockedMedia(context);
   final contents = <Json>[];
   for (final file in files) {
-    final data = await localPhoto(file, original, slot);
+    late final Json data;
+    try {
+      data = await localPhoto(file, original, slot);
+    } catch (_) {
+      throw FormatException(failure);
+    }
     final text = {
       '@type': 'formattedText',
       'text': contents.isEmpty ? caption : '',

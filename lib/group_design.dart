@@ -87,7 +87,7 @@ class GroupSurface extends StatelessWidget {
             ColoredBox(color: theme.scaffoldBackgroundColor),
             if (skin.art != null) ...[
               SceneArt(skin, s.preferences),
-              SceneArt(skin, s.preferences, top: true),
+              if (!skin.full) SceneArt(skin, s.preferences, top: true),
               ColoredBox(
                 color: theme.scaffoldBackgroundColor.withValues(alpha: .59),
               ),

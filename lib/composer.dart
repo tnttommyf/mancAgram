@@ -1,3 +1,8 @@
+import 'media_privacy.dart';
+
+import 'package:image_picker/image_picker.dart' show ImagePicker, ImageSource;
+import 'package:video_player/video_player.dart';
+
 import 'dart:async';
 import 'dart:io';
 
@@ -443,7 +448,7 @@ class _Composer extends State<Composer> {
           mainAxisSize: MainAxisSize.min,
           children: [
             for (final row in [
-              if (can('photos'))
+              if (can('photos') || can('videos'))
                 (
                   'gallery',
                   Icons.photo_library_outlined,
@@ -471,7 +476,70 @@ class _Composer extends State<Composer> {
     if (!c.mounted) return;
     switch (action) {
       case 'gallery':
-        await sendPhotos(c, s.api, widget.chat, s.slot);
+        final failure = blockedMedia(c);
+        final photo = can('photos'), video = can('videos');
+        final chooseVideo = photo && video
+            ? await showModalBottomSheet<bool>(
+                context: c,
+                showDragHandle: true,
+                builder: (ctx) => SafeArea(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ListTile(
+                        leading: const Icon(Icons.photo_library_outlined),
+                        title: Text(tr(ctx, 'Fotos', 'Photos')),
+                        onTap: () => Navigator.pop(ctx, false),
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.video_library_outlined),
+                        title: const Text('Video'),
+                        onTap: () => Navigator.pop(ctx, true),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            : video;
+        if (chooseVideo == null || !c.mounted) {
+          return;
+        }
+        if (!chooseVideo) {
+          await sendPhotos(c, s.api, widget.chat, s.slot);
+          return;
+        }
+        final clip = await ImagePicker().pickVideo(source: ImageSource.gallery);
+        if (clip == null ||
+            !c.mounted ||
+            !await confirm(c, tr(c, 'Video senden?', 'Send video?'))) {
+          return;
+        }
+        final path = await safeMovie(clip.path, failure);
+        final player = VideoPlayerController.file(File(path));
+        late final Json payload;
+        try {
+          await player.initialize();
+          final size = player.value.size;
+          payload = {
+            '@type': 'inputMessageVideo',
+            'video': {
+              '@type': 'inputVideo',
+              'video': {'@type': 'inputFileLocal', 'path': path},
+              'duration': (player.value.duration.inMilliseconds / 1000).ceil(),
+              'width': size.width.round(),
+              'height': size.height.round(),
+              'added_sticker_file_ids': <int>[],
+              'supports_streaming': false,
+            },
+          };
+        } catch (_) {
+          throw FormatException(failure);
+        } finally {
+          await player.dispose();
+        }
+        if (mounted) {
+          await sendItem(payload);
+        }
       case 'spotify':
         final link = await ask(
           c,
@@ -491,24 +559,17 @@ class _Composer extends State<Composer> {
       case 'file':
         final f = await openFile();
         if (f == null || !c.mounted) return;
-        if (!RegExp(
-          r'\.(pdf|docx?|xlsx?|pptx?|csv|txt|zip|mp3|m4a|ogg|mp4|mov|epub)$',
-          caseSensitive: false,
-        ).hasMatch(f.name)) {
-          throw FormatException(
-            tr(
-              c,
-              'Bitte Bilder über die Galerie senden.',
-              'Please send photos through Gallery.',
-            ),
-          );
-        }
+        final failure = blockedMedia(c);
         if (await confirm(c, '${tr(c, "Senden", "Send")} · ${f.name}?')) {
+          final path = await documentPath(f, s.slot, failure);
+          if (!mounted) {
+            return;
+          }
           await sendItem({
             '@type': 'inputMessageDocument',
             'document': {
               '@type': 'inputDocument',
-              'document': {'@type': 'inputFileLocal', 'path': f.path},
+              'document': {'@type': 'inputFileLocal', 'path': path},
               'disable_content_type_detection': true,
             },
           });

@@ -58,7 +58,7 @@ class StylePicker extends StatelessWidget {
                                 fit: StackFit.expand,
                                 children: [
                                   SceneBackground(p),
-                                  if (p.skin.art != null)
+                                  if (p.skin.art != null && !p.skin.full)
                                     SceneArt(
                                       p.skin,
                                       p,

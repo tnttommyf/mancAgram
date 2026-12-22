@@ -1,3 +1,4 @@
+import 'media_privacy.dart';
 import 'home_button.dart';
 
 import 'dart:io';
@@ -237,9 +238,11 @@ class _Stories extends State<Stories> {
     if (file == null || !mounted) {
       return;
     }
+    final failure = blockedMedia(context);
     String path = file.path;
     double seconds = 0;
     if (video) {
+      path = await safeMovie(path, failure);
       final player = VideoPlayerController.file(File(path));
       try {
         await player.initialize();

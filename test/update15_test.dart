@@ -81,7 +81,7 @@ void main() {
     'Both finishes apply to every group theme without changing the general skin',
     (t) async {
       final s = TestSession();
-      expect(groupSkins(s).length, 30);
+      expect(groupSkins(s).length, 35);
       final p = s.preferences;
       p.options['skin'] = 'Lisa';
       expect(p.skin.local, false);
@@ -121,7 +121,7 @@ void main() {
     await t.tap(find.text('Glass Bubble Avatars'));
     await t.pumpAndSettle();
     expect(s.preferences.options['orbs'], false);
-    expect(s.preferences.skin.name, 'Crystal Glass');
+    expect(s.preferences.skin.name, 'Liquid Silver');
   });
   testWidgets('Welcome runs once for new authentication only', (t) async {
     final s = TestSession()

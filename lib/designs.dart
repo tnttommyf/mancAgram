@@ -327,7 +327,11 @@ class SceneArt extends StatelessWidget {
     if (id == null) {
       return const SizedBox.shrink();
     }
-    final path = top ? 'top' : 'base';
+    final path = skin.full
+        ? 'full'
+        : top
+        ? 'top'
+        : 'base';
 
     if (skin.local) {
       return const Center(child: Icon(Icons.lock_outline));
@@ -337,7 +341,7 @@ class SceneArt extends StatelessWidget {
         : AssetImage('assets/scenes/$id-$path.${top ? "png" : "jpg"}');
     return Image(
       image: ResizeImage.resizeIfNeeded(preview ? 360 : null, null, src),
-      fit: BoxFit.fitWidth,
+      fit: skin.full && !top ? BoxFit.fill : BoxFit.fitWidth,
       alignment: top ? Alignment.topCenter : Alignment.bottomCenter,
       errorBuilder: (_, _, _) => const SizedBox.shrink(),
     );
@@ -446,7 +450,8 @@ class DesignPicker extends StatelessWidget {
                     children: [
                       if (skin.art != null && !locked) ...[
                         SceneArt(skin, p, preview: true),
-                        SceneArt(skin, p, top: true, preview: true),
+                        if (!skin.full)
+                          SceneArt(skin, p, top: true, preview: true),
                       ] else
                         DecoratedBox(
                           decoration: BoxDecoration(

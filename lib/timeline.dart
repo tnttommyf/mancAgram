@@ -551,10 +551,6 @@ class MessageRow extends StatelessWidget {
     final label = display(sender);
     final show = !own && showSender && who != null;
     final scale = emojiSize(m["content"]);
-    final sent = m['sending_state']?['@type'];
-    final read =
-        (session.chats[m['chat_id']]?['last_read_outbox_message_id'] ?? 0) >=
-        m['id'];
     final admin = session.administrators[m['chat_id']]?[who?['user_id']];
     final tag =
         [
@@ -645,16 +641,7 @@ class MessageRow extends StatelessWidget {
                           clock(c, m['date']),
                           style: const TextStyle(fontSize: 10),
                         ),
-                        if (own)
-                          Icon(
-                            sent == null
-                                ? (read ? Icons.done_all : Icons.done)
-                                : sent == 'messageSendingStateFailed'
-                                ? Icons.error_outline
-                                : Icons.schedule,
-                            size: 14,
-                            color: DefaultTextStyle.of(c).style.color,
-                          ),
+                        if (own) Delivery(m, session.chats[m['chat_id']]),
                       ],
                     ),
                   ],
@@ -664,6 +651,69 @@ class MessageRow extends StatelessWidget {
               ),
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+String lastStamp(BuildContext c, int? seconds, {DateTime? now}) {
+  if (seconds == null || seconds <= 0) return '';
+  final d = DateTime.fromMillisecondsSinceEpoch(seconds * 1000);
+  DateTime calendar(DateTime t) => DateTime.utc(t.year, t.month, t.day);
+  final days = calendar(now ?? DateTime.now()).difference(calendar(d)).inDays;
+  if (days == 0) return clock(c, seconds);
+  if (days > 0 && days < 7) {
+    return tr(
+      c,
+      'Mo Di Mi Do Fr Sa So',
+      'Mon Tue Wed Thu Fri Sat Sun',
+    ).split(' ')[d.weekday - 1];
+  }
+  return MaterialLocalizations.of(c).formatShortDate(d);
+}
+
+class Delivery extends StatelessWidget {
+  final Json message;
+  final Json? chat;
+  const Delivery(this.message, this.chat, {super.key});
+  @override
+  Widget build(BuildContext c) {
+    final id = message['id'], boundary = chat?['last_read_outbox_message_id'];
+    final read =
+        id is int &&
+        id > 0 &&
+        boundary is int &&
+        boundary >= id &&
+        chat?['type']?['is_channel'] != true;
+    final (icon, color, label) = switch (message['sending_state']?['@type']) {
+      'messageSendingStateFailed' => (
+        Icons.error_outline,
+        Colors.red,
+        tr(c, 'Fehlgeschlagen', 'Failed'),
+      ),
+      null when read => (
+        Icons.done_all,
+        const Color(0xff087aff),
+        tr(c, 'Gelesen', 'Read'),
+      ),
+      null => (Icons.done, const Color(0xff828995), tr(c, 'Gesendet', 'Sent')),
+      _ => (
+        Icons.schedule,
+        const Color(0xff828995),
+        tr(c, 'Wird gesendet', 'Sending'),
+      ),
+    };
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      child: Icon(
+        icon,
+        size: 16,
+        color: color,
+        semanticLabel: label,
+        shadows: const [
+          Shadow(color: Colors.white, blurRadius: 2),
+          Shadow(color: Colors.black38, offset: Offset(0, 1), blurRadius: 1),
         ],
       ),
     );

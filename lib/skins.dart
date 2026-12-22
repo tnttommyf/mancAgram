@@ -6,6 +6,7 @@ class Skin {
   final String name;
   final int background, surface, accent, border, muted;
   final String? art;
+  bool get full => const {'f12', 'f13', 'f14', 'f15', 'f16'}.contains(art);
   const Skin(
     this.name,
     this.background,
@@ -293,6 +294,51 @@ const specialSkins = [
     0xffbbddff,
     0xffccd7e4,
     'f11',
+  ),
+  Skin(
+    'Mystic Wolves',
+    0xff071528,
+    0xff142e48,
+    0xff99ddff,
+    0xffc7e9ff,
+    0xffafc9df,
+    'f12',
+  ),
+  Skin(
+    'Cherry Luxury 18+',
+    0xff240710,
+    0xff41161d,
+    0xffffca84,
+    0xffffdeb6,
+    0xffe6c6bd,
+    'f13',
+  ),
+  Skin(
+    'White Rose',
+    0xff1d2027,
+    0xff32373f,
+    0xffffe2ba,
+    0xffeef3ff,
+    0xffdadce2,
+    'f14',
+  ),
+  Skin(
+    'Fire & Ice',
+    0xff0a1021,
+    0xff162a43,
+    0xffffa254,
+    0xff95dcff,
+    0xffd5e8ff,
+    'f15',
+  ),
+  Skin(
+    'Liquid Silver',
+    0xff04132b,
+    0xff132c51,
+    0xffb5dfff,
+    0xffe3eeff,
+    0xffcedef2,
+    'f16',
   ),
 ];
 

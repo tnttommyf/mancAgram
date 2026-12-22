@@ -16,10 +16,12 @@ void main() {
     'Only public decorations, valid images and no bundled personal theme',
     () {
       final files = Directory('assets/scenes').listSync().whereType<File>();
-      expect(files.length, 40);
+      expect(files.length, 45);
       for (final skin in specialSkins) {
         for (final part
-            in skin.art!.startsWith('f')
+            in skin.full
+                ? ["full.webp"]
+                : skin.art!.startsWith('f')
                 ? ['top.webp', 'base.webp']
                 : ['top.png', 'base.jpg']) {
           final file = File('assets/scenes/${skin.art}-$part');
@@ -30,9 +32,13 @@ void main() {
           final image = img.decodeImage(file.readAsBytesSync())!;
           expect(
             image.width,
-            part.endsWith('webp') ? (part.startsWith('top') ? 518 : 840) : 941,
+            skin.full
+                ? (skin.art == 'f16' ? 800 : 799)
+                : part.endsWith('webp')
+                ? (part.startsWith('top') ? 490 : 795)
+                : 941,
           );
-          expect(image.height, lessThan(500));
+          expect(image.height, skin.full ? 1420 : lessThan(500));
         }
       }
     },
@@ -44,7 +50,7 @@ void main() {
     }, {});
     expect(p.skin.name, 'Royal Glass');
     expect(standardSkins.length, 10);
-    expect(specialSkins.length, 21);
+    expect(specialSkins.length, 26);
     p.add('Custom')
       ..toggleMember(8)
       ..pins.add(8);

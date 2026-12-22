@@ -1,3 +1,4 @@
+import 'readers.dart';
 import 'welcome.dart';
 import 'home_button.dart';
 import 'style_picker.dart';
@@ -731,10 +732,14 @@ class _Home extends State<Home> {
                               _ => .36,
                             },
                       ),
-                      child: ColoredBox(
-                        color: Color(skin.background),
-                        child: SceneArt(skin, prefs, top: true),
-                      ),
+                      child:
+                          skin.full &&
+                              prefs.image(prefs.options["listArt"]) == null
+                          ? null
+                          : ColoredBox(
+                              color: Color(skin.background),
+                              child: SceneArt(skin, prefs, top: true),
+                            ),
                     )
                   else if (image != null)
                     AspectRatio(
@@ -879,25 +884,51 @@ class _Home extends State<Home> {
                                   ),
                                   textColor: fg,
                                   leading: Avatar(session, chat, pin: pinned),
-                                  title: Text(
-                                    chat['title'],
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
+                                  title: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          chat['title'],
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                      if (chat['last_message']?['is_outgoing'] ==
+                                          true)
+                                        Delivery(chat['last_message'], chat),
+                                      Text(
+                                        lastStamp(
+                                          context,
+                                          chat['last_message']?['date'],
+                                        ),
+                                        style: TextStyle(
+                                          color: fg,
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                  subtitle: Text(
-                                    body(chat['last_message']),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  trailing: chat['unread_count'] > 0
-                                      ? Badge(
+                                  subtitle: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          body(chat['last_message']),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                      if (chat['unread_count'] > 0)
+                                        Badge(
                                           label: Text(
                                             '${chat['unread_count']}',
                                           ),
                                         )
-                                      : chat['is_marked_as_unread'] == true
-                                      ? const Badge()
-                                      : null,
+                                      else if (chat['is_marked_as_unread'] ==
+                                          true)
+                                        const Badge(),
+                                    ],
+                                  ),
                                   onTap: () => open(chat),
                                   onLongPress: () => options(chat),
                                 ),
@@ -1578,6 +1609,20 @@ class _Room extends State<_Conversation> {
     bool copy = false,
     bool save = false,
   }) async {
+    if (ids.any(
+      (mid) => [
+        'messageLocation',
+        'messageVenue',
+      ].contains(messages[mid]?['content']?['@type']),
+    )) {
+      throw FormatException(
+        tr(
+          context,
+          'Standorte können nicht weitergeleitet werden.',
+          'Location forwarding is disabled.',
+        ),
+      );
+    }
     final targets = save
         ? {
             (await api.call('createPrivateChat', {
@@ -1603,6 +1648,8 @@ class _Room extends State<_Conversation> {
     if (!mounted) return;
     final text = m['content']['@type'] == 'messageText';
     final choices = <String, String>{
+      if (readerMenu(widget.chat['type'], m))
+        'viewers': tr(context, 'Gelesen von', 'Read by'),
       if (props['can_be_replied'] == true)
         'reply': tr(context, 'Antworten', 'Reply'),
       if (text &&
@@ -1680,6 +1727,13 @@ class _Room extends State<_Conversation> {
     );
     if (action == null || !mounted) return;
     switch (action) {
+      case 'viewers':
+        await showReaders(
+          context,
+          widget.session,
+          m,
+          props['can_get_viewers'] == true,
+        );
       case 'reply':
         reply = mid;
       case 'copy':
