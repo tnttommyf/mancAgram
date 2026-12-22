@@ -1,3 +1,9 @@
+import 'dart:async';
+
+import 'package:qr_flutter/qr_flutter.dart';
+
+import 'main.dart' show accounts;
+
 import 'package:material_ui/material_ui.dart';
 
 import 'session.dart';
@@ -13,6 +19,28 @@ class Login extends StatefulWidget {
 class _Login extends State<Login> {
   final input = TextEditingController();
   bool busy = false;
+  bool editNumber = false;
+
+  Future<void> qr() async {
+    final s = widget.session;
+    if (busy) return;
+    setState(() => busy = true);
+    await s.guard(() async {
+      if (s.state == 'WaitOtherDeviceConfirmation') {
+        await accounts.cancelQr(s);
+        return;
+      }
+      s.welcome = true;
+      await s.api.call('requestQrCodeAuthentication', {
+        'other_user_ids': [
+          for (final other in accounts.sessions.values)
+            if (other != s && other.initialized) other.me!['id'],
+        ],
+      });
+    });
+    if (mounted) setState(() => busy = false);
+  }
+
   @override
   void dispose() {
     input.dispose();
@@ -24,7 +52,43 @@ class _Login extends State<Login> {
     final s = widget.session;
     final code = s.authorization['code_info'];
     final delivery = code?['type']?['@type'];
-    final step = switch (s.state) {
+    if (s.state == 'WaitOtherDeviceConfirmation') {
+      final link = s.authorization['link'];
+      return SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              tr(
+                c,
+                'Öffne Telegram auf einem anderen angemeldeten Gerät. Wähle Einstellungen → Geräte → Desktop-Gerät verknüpfen und scanne diesen QR-Code. Teile ihn mit niemandem.',
+                'On another signed-in device, open Telegram → Settings → Devices → Link Desktop Device. Scan this QR code. Never share it.',
+              ),
+            ),
+            const SizedBox(height: 16),
+            if (link is String && link.startsWith('tg://login?token='))
+              QrImageView(
+                data: link,
+                size: 230,
+                backgroundColor: Colors.white,
+                padding: const EdgeInsets.all(16),
+              )
+            else
+              const CircularProgressIndicator(),
+            TextButton(
+              onPressed: busy ? null : qr,
+              child: Text(
+                tr(c, 'Zurück zur Telefonnummer', 'Back to phone number'),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    final step = switch (editNumber && s.state == 'WaitCode'
+        ? 'WaitPhoneNumber'
+        : s.state) {
       'WaitPhoneNumber' => (
         'setAuthenticationPhoneNumber',
         'phone_number',
@@ -45,6 +109,22 @@ class _Login extends State<Login> {
             c,
             'Öffne Telegram auf einem bereits angemeldeten Gerät und prüfe den Chat „Telegram“.',
             'Open Telegram on a signed-in device and check the Telegram chat.',
+          ),
+          'authenticationCodeTypeSmsWord' ||
+          'authenticationCodeTypeSmsPhrase' => tr(
+            c,
+            'Gib das Wort oder die Wortfolge aus der SMS ein.',
+            'Enter the word or phrase from the SMS.',
+          ),
+          'authenticationCodeTypeMissedCall' => tr(
+            c,
+            'Gib die letzten Ziffern des verpassten Anrufs ein.',
+            'Enter the last digits of the missed call.',
+          ),
+          'authenticationCodeTypeFragment' => tr(
+            c,
+            'Der Code wird über Fragment zugestellt.',
+            'The code is delivered through Fragment.',
           ),
           'authenticationCodeTypeSms' => tr(
             c,
@@ -117,7 +197,7 @@ class _Login extends State<Login> {
     Future<void> submit({bool resend = false}) async {
       if (busy) return;
       final value = phone
-          ? input.text.replaceAll(RegExp(r'[\s()-]'), '')
+          ? loginNumber(input.text)
           : step.$2 == 'password'
           ? input.text
           : input.text.trim();
@@ -126,7 +206,12 @@ class _Login extends State<Login> {
       setState(() => busy = true);
       await s.guard(() async {
         if (resend) {
+          if (s.state != 'WaitCode' ||
+              s.authorization['code_info']?['next_type'] == null) {
+            return;
+          }
           await s.api.call('resendAuthenticationCode');
+          if (mounted) input.clear();
           return;
         }
         s.welcome = true;
@@ -135,6 +220,10 @@ class _Login extends State<Login> {
               ? {'@type': 'emailAddressAuthenticationCode', 'code': value}
               : value,
         });
+        if (mounted && editNumber) {
+          input.clear();
+          editNumber = false;
+        }
       });
       if (mounted) {
         setState(() => busy = false);
@@ -205,15 +294,123 @@ class _Login extends State<Login> {
                     )
                   : Text(tr(c, 'Weiter', 'Continue')),
             ),
-            if (s.state == 'WaitCode' && code?['next_type'] != null)
+            if (s.state == 'WaitCode' && !editNumber) ...[
+              if (code?['next_type'] != null)
+                _Resend(
+                  key: ObjectKey(code),
+                  next: code['next_type']['@type'],
+                  seconds: code['timeout'] ?? 0,
+                  onTap: busy ? null : () => submit(resend: true),
+                )
+              else
+                Text(
+                  tr(
+                    c,
+                    'Telegram bietet derzeit keinen weiteren Zustellweg an.',
+                    'Telegram currently offers no other delivery method.',
+                  ),
+                ),
               TextButton(
-                onPressed: busy ? null : () => submit(resend: true),
+                onPressed: busy
+                    ? null
+                    : () => setState(() {
+                        input.clear();
+                        editNumber = true;
+                      }),
                 child: Text(
-                  tr(c, 'Neuen Code anfordern', 'Request another code'),
+                  tr(c, 'Telefonnummer korrigieren', 'Correct phone number'),
+                ),
+              ),
+            ],
+            if (editNumber && s.state == 'WaitCode')
+              TextButton(
+                onPressed: busy
+                    ? null
+                    : () => setState(() {
+                        input.clear();
+                        editNumber = false;
+                      }),
+                child: Text(tr(c, 'Zurück zum Code', 'Back to code')),
+              ),
+            if (s.state == 'WaitPhoneNumber' || s.state == 'WaitCode')
+              TextButton.icon(
+                onPressed: busy ? null : qr,
+                icon: const Icon(Icons.qr_code),
+                label: Text(
+                  tr(
+                    c,
+                    'Mit zweitem Gerät anmelden',
+                    'Sign in with another device',
+                  ),
                 ),
               ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+String loginNumber(String raw) => raw
+    .replaceAll(RegExp(r'[\s\u200b-\u200f\u202a-\u202e\u2066-\u2069-]'), '')
+    .replaceFirstMapped(RegExp(r'^(\+49|0049)\(0\)'), (m) => m[1]!)
+    .replaceAll(RegExp('[()]'), '')
+    .replaceFirst(RegExp('^00'), '+');
+
+class _Resend extends StatefulWidget {
+  final String next;
+  final int seconds;
+  final VoidCallback? onTap;
+  const _Resend({
+    super.key,
+    required this.next,
+    required this.seconds,
+    required this.onTap,
+  });
+  @override
+  State<_Resend> createState() => _ResendState();
+}
+
+class _ResendState extends State<_Resend> {
+  late int left;
+  Timer? timer;
+  @override
+  void initState() {
+    super.initState();
+    left = widget.seconds;
+    if (left > 0) {
+      timer = Timer.periodic(const Duration(seconds: 1), (t) {
+        setState(() => left = widget.seconds - t.tick);
+        if (left <= 0) t.cancel();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext c) {
+    final method = switch (widget.next) {
+      'authenticationCodeTypeTelegramMessage' => 'Telegram',
+      'authenticationCodeTypeSms' ||
+      'authenticationCodeTypeSmsWord' ||
+      'authenticationCodeTypeSmsPhrase' => 'SMS',
+      'authenticationCodeTypeCall' ||
+      'authenticationCodeTypeMissedCall' => tr(c, 'Anruf', 'Call'),
+      _ => '',
+    };
+    return TextButton(
+      onPressed: left > 0 ? null : widget.onTap,
+      child: Text(
+        [
+          tr(c, 'Neuen Code anfordern', 'Request another code'),
+          if (method.isNotEmpty) method,
+          if (left > 0) '${left}s',
+        ].join(' · '),
       ),
     );
   }

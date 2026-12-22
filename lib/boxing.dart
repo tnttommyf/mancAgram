@@ -727,20 +727,21 @@ class _BoxFeed extends State<BoxFeed> {
 
   @override
   Widget build(BuildContext c) => Theme(
-    data: ThemeData.dark().copyWith(
-      iconTheme: IconThemeData(
-        color: Colors.white,
-        shadows: Finish.matte(c)
-            ? null
-            : const [Shadow(color: gold, blurRadius: 3)],
-      ),
-      colorScheme: const ColorScheme.dark(
-        primary: gold,
-        surface: Color(0xff202126),
-        onPrimary: Colors.black,
-        secondaryContainer: Color(0xff59472c),
-      ),
-    ),
+    data: ThemeData(brightness: Brightness.dark, platform: TargetPlatform.iOS)
+        .copyWith(
+          iconTheme: IconThemeData(
+            color: Colors.white,
+            shadows: Finish.matte(c)
+                ? null
+                : const [Shadow(color: gold, blurRadius: 3)],
+          ),
+          colorScheme: const ColorScheme.dark(
+            primary: gold,
+            surface: Color(0xff202126),
+            onPrimary: Colors.black,
+            secondaryContainer: Color(0xff59472c),
+          ),
+        ),
     child: Builder(
       builder: (c) {
         final list = (saved ? bookmarks : rows)

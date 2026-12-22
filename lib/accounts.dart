@@ -27,6 +27,25 @@ class Accounts extends ChangeNotifier {
     s.start();
   }
 
+  // QR confirmation is a distinct TDLib state. Close only this unconfirmed
+  // client and reopen the same encrypted database. Never log out or destroy.
+  Future<void> cancelQr(Session s) async {
+    if (sessions[s.slot] != s || s.state != 'WaitOtherDeviceConfirmation') {
+      return;
+    }
+    final closed = s.updates.firstWhere(
+      (u) =>
+          u['@type'] == 'updateAuthorizationState' &&
+          u['authorization_state']['@type'] == 'authorizationStateClosed',
+    );
+    await s.api.call('close');
+    await closed;
+    if (sessions[s.slot] != s) return;
+    s.removeListener(notifyListeners);
+    open(s.slot);
+    notifyListeners();
+  }
+
   Future<void> select(int slot) async {
     if (slot < 0 || slot >= 6) throw RangeError.range(slot, 0, 5);
     if (!sessions.containsKey(slot)) open(slot);

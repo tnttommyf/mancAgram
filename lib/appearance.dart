@@ -88,6 +88,8 @@ extension Design on Preferences {
       borderRadius: BorderRadius.circular(24),
     );
     return ThemeData(
+      // The visual reference is iPhone, including route transitions and typography.
+      platform: TargetPlatform.iOS,
       popupMenuTheme: PopupMenuThemeData(
         shape: shape,
         color: neutral.withValues(alpha: .97),
