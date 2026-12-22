@@ -7,6 +7,13 @@ import UserNotifications
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  @objc private func clearIconCount() {
+    if #available(iOS 16.0, *) {
+      UNUserNotificationCenter.current().setBadgeCount(0, withCompletionHandler: nil)
+    } else {
+      UIApplication.shared.applicationIconBadgeNumber = 0
+    }
+  }
   private var tonePlayer: AVAudioPlayer?
   private var alerts: FlutterMethodChannel?
   override func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
@@ -18,6 +25,7 @@ import UserNotifications
     alerts?.invokeMethod("unavailable", arguments: nil)
   }
   override func application(_ application: UIApplication, didReceiveRemoteNotification payload: [AnyHashable:Any], fetchCompletionHandler completion: @escaping (UIBackgroundFetchResult) -> Void) {
+    clearIconCount()
     guard let bridge = alerts, let data = try? JSONSerialization.data(withJSONObject: payload), let json = String(data:data,encoding:.utf8) else { completion(.noData); return }
     bridge.invokeMethod("push", arguments: json) { response in completion((response as? Bool) == true ? .newData : .noData) }
   }
@@ -25,6 +33,8 @@ import UserNotifications
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    clearIconCount()
+    NotificationCenter.default.addObserver(self, selector: #selector(clearIconCount), name: UIApplication.didBecomeActiveNotification, object: nil)
     UNUserNotificationCenter.current().delegate = self
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
@@ -194,7 +204,10 @@ final class PhotoLibrary18 {
             let opt = PHFetchOptions()
             opt.includeHiddenAssets = false
             opt.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
-            opt.predicate = NSPredicate(format:"mediaType == %d",PHAssetMediaType.image.rawValue)
+            var types = [Int]()
+            if args["images"] as? Bool != false { types.append(PHAssetMediaType.image.rawValue) }
+            if args["videos"] as? Bool == true { types.append(PHAssetMediaType.video.rawValue) }
+            opt.predicate = NSPredicate(format:"mediaType IN %@", types as NSArray)
             if id.isEmpty { self.library = PHAsset.fetchAssets(with: opt) }
             else if let col = PHAssetCollection.fetchAssetCollections(withLocalIdentifiers:[id],options:nil).firstObject {
               self.library = PHAsset.fetchAssets(in:col,options:opt)
@@ -202,10 +215,29 @@ final class PhotoLibrary18 {
             self.album = id
           }
           guard let library = self.library, offset >= 0, offset < library.count else {finish([]);return}
-          finish((offset..<min(offset+60,library.count)).map{["id":library.object(at:$0).localIdentifier]})
+          finish((offset..<min(offset+60,library.count)).map { index in
+            let item = library.object(at:index)
+            return ["id":(item.mediaType == .video ? "video:" : "") + item.localIdentifier]
+          })
           return
         }
-        guard let id = call.arguments as? String, let asset = PHAsset.fetchAssets(withLocalIdentifiers:[id],options:nil).firstObject, asset.mediaType == .image, !asset.isHidden else {finish(nil);return}
+        guard let raw = call.arguments as? String else {finish(nil);return}
+        let video = raw.hasPrefix("video:")
+        let id = video ? String(raw.dropFirst(6)) : raw
+        guard let asset = PHAsset.fetchAssets(withLocalIdentifiers:[id],options:nil).firstObject,
+              asset.mediaType == (video ? PHAssetMediaType.video : PHAssetMediaType.image), !asset.isHidden else {finish(nil);return}
+        if video && call.method != "thumb" {
+          let options = PHVideoRequestOptions()
+          options.isNetworkAccessAllowed = true
+          options.deliveryMode = .highQualityFormat
+          PHImageManager.default().requestAVAsset(forVideo: asset,options:options) { av,_,_ in
+            guard let src = (av as? AVURLAsset)?.url else {finish(nil);return}
+            if call.method == "size" {finish(try? src.resourceValues(forKeys:[.fileSizeKey]).fileSize);return}
+            let dst = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension(src.pathExtension)
+            do {try FileManager.default.copyItem(at:src,to:dst);finish(dst.path)} catch {finish(nil)}
+          }
+          return
+        }
         let opt = PHImageRequestOptions()
         opt.isNetworkAccessAllowed = true
         opt.deliveryMode = .highQualityFormat

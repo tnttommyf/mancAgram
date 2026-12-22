@@ -388,6 +388,8 @@ class Session extends ChangeNotifier {
             u['notification_settings']['mute_for'] ?? 0;
       case 'updateChatEmojiStatus':
         if (c != null) c['emoji_status'] = u['emoji_status'];
+      case 'updateChatUnreadReactionCount':
+      case 'updateMessageUnreadReactions':
       case 'updateChatUnreadMentionCount':
       case 'updateMessageMentionRead':
       case 'updateChatLastMessage':
@@ -406,6 +408,7 @@ class Session extends ChangeNotifier {
           if (u.type == 'updateChatPhoto') c['photo'] = u['photo'];
           for (final k in [
             'unread_mention_count',
+            'unread_reaction_count',
             'last_read_outbox_message_id',
             'notification_settings',
             'last_read_inbox_message_id',

@@ -13,7 +13,7 @@ class ChatRow extends StatelessWidget {
   final Color foreground;
   final bool pinned;
   final VoidCallback open, options;
-  final VoidCallback? openMention;
+  final VoidCallback? openMention, openReaction;
   const ChatRow(
     this.session,
     this.chat,
@@ -22,6 +22,7 @@ class ChatRow extends StatelessWidget {
     this.open,
     this.options, {
     this.openMention,
+    this.openReaction,
     super.key,
   });
 
@@ -37,6 +38,7 @@ class ChatRow extends StatelessWidget {
     final preview = summary(last);
     final date = last?['date'] as int? ?? 0;
     final unread = chat['unread_count'] as int? ?? 0;
+    final hearts = chat["unread_reaction_count"] as int? ?? 0;
     final mention = (chat['unread_mention_count'] ?? 0) > 0;
     final status =
         chat['emoji_status'] ??
@@ -192,6 +194,17 @@ class ChatRow extends StatelessWidget {
                           padding: const EdgeInsets.only(left: 4),
                           child: MentionButton(onTap: openMention ?? open),
                         ),
+                      if (hearts > 0)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 4, right: 6),
+                          child: MentionButton(
+                            key: ValueKey("heart-${chat['id']}"),
+                            heart: true,
+                            compact: true,
+                            count: hearts,
+                            onTap: openReaction ?? open,
+                          ),
+                        ),
                     ],
                   ),
                 ],
@@ -206,21 +219,31 @@ class ChatRow extends StatelessWidget {
 
 class MentionButton extends StatelessWidget {
   final int? count;
-  final VoidCallback? onTap;
-  const MentionButton({super.key, this.count, required this.onTap});
+  final bool heart, compact;
+  final VoidCallback? onTap, onLongPress;
+  const MentionButton({
+    super.key,
+    this.count,
+    this.heart = false,
+    this.compact = false,
+    this.onLongPress,
+    required this.onTap,
+  });
   @override
   Widget build(BuildContext context) {
-    final label = tr(context, 'Erwähnung', 'Mention');
+    final label = heart
+        ? tr(context, 'Reaktionen', 'Reactions')
+        : tr(context, 'Erwähnung', 'Mention');
     final theme = Theme.of(context).colorScheme;
     final inRoom = count != null;
-    final side = inRoom ? 44.0 : 32.0;
+    final side = inRoom && !compact ? 44.0 : 32.0;
     final body = Glass(
       SizedBox.square(
         dimension: side,
         child: Center(
           child: Icon(
-            Icons.alternate_email_rounded,
-            size: inRoom ? 25 : 20,
+            heart ? Icons.favorite_rounded : Icons.alternate_email_rounded,
+            size: inRoom && !compact ? 25 : 20,
             color: theme.onPrimary,
             shadows: const [],
           ),
@@ -237,6 +260,7 @@ class MentionButton extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
+        onLongPress: onLongPress,
         child: inRoom
             ? Badge.count(
                 count: count!,

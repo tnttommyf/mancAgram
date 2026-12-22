@@ -1,3 +1,5 @@
+import 'package:video_player/video_player.dart';
+
 import 'photo_grid.dart';
 import 'media_privacy.dart';
 
@@ -91,25 +93,46 @@ Future<Json?> sendPhotos(
   BuildContext context,
   Telegram api,
   Json chat,
-  int slot, {
+  int slot,
+  Photos result, {
   int? reply,
   Json? topic,
 }) async {
-  final result = await Navigator.push<Photos>(
-    context,
-    MaterialPageRoute(
-      builder: (_) => PhotoGrid(
-        chat['type']['@type'] == 'chatTypePrivate' &&
-            chat['is_self'] != true &&
-            chat['is_bot'] != true,
-      ),
-    ),
-  );
-  if (result == null || !context.mounted) return null;
   final (:files, :original, :album, :spoiler, :ttl) = result;
   final failure = blockedMedia(context);
   final contents = <Json>[];
   for (final file in files) {
+    if (file.startsWith('video:')) {
+      final source = await photosBridge.invokeMethod<String>('movie', file);
+      if (source == null) throw FormatException(failure);
+      late final String path;
+      try {
+        path = await safeMovie(source, failure);
+      } finally {
+        await File(source).delete();
+      }
+      final player = VideoPlayerController.file(File(path));
+      try {
+        await player.initialize();
+        final size = player.value.size;
+        contents.add({
+          '@type': 'inputMessageVideo',
+          'video': {
+            '@type': 'inputVideo',
+            'video': {'@type': 'inputFileLocal', 'path': path},
+            'duration': (player.value.duration.inMilliseconds / 1000).ceil(),
+            'width': size.width.round(),
+            'height': size.height.round(),
+            'added_sticker_file_ids': <int>[],
+            'supports_streaming': false,
+          },
+          'has_spoiler': spoiler,
+        });
+      } finally {
+        await player.dispose();
+      }
+      continue;
+    }
     late final Json data;
     try {
       final bytes = await photosBridge.invokeMethod<Uint8List>('photo', file);

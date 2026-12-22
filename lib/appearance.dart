@@ -1,3 +1,4 @@
+import 'material_settings.dart';
 import 'home_button.dart';
 import 'finish.dart';
 
@@ -77,18 +78,24 @@ extension Design on Preferences {
     final primary = readable(neutral, seed) == seed ? seed : scheme.primary;
     final stroke = Color(design.border);
     final soft = previewSoft ?? options['soft'] == true;
-    final line = BorderSide(
-      color: stroke.withValues(alpha: soft ? .21 : .62),
-      width: soft ? .6 : 1.1,
-    );
-    final shape = PolishedBorder(stroke, 24, soft, side: line);
-    final pill = PolishedBorder(stroke, 40, soft, side: line);
+    final trim = trimOf(this);
+    final controls = options['glassTransparency'] as num?;
+    double alpha(double fallback) =>
+        controls == null ? fallback : 1 - controls.clamp(0, 100) / 100;
+    final line = !trim.enabled
+        ? BorderSide.none
+        : BorderSide(
+            color: trim.color ?? stroke.withValues(alpha: soft ? .21 : .62),
+            width: trim.width,
+          );
+    final shape = PolishedBorder(stroke, 24, soft, trim: trim, side: line);
+    final pill = PolishedBorder(stroke, 40, soft, trim: trim, side: line);
     final action = ButtonStyle(
       animationDuration: Duration.zero,
       elevation: const WidgetStatePropertyAll(0),
       shape: WidgetStatePropertyAll(pill),
       backgroundColor: WidgetStatePropertyAll(
-        neutral.withValues(alpha: soft ? .67 : .85),
+        neutral.withValues(alpha: alpha(soft ? .67 : .85)),
       ),
       foregroundColor: WidgetStatePropertyAll(primary),
     );
@@ -109,7 +116,7 @@ extension Design on Preferences {
           animationDuration: Duration.zero,
           shape: WidgetStatePropertyAll(pill),
           backgroundColor: WidgetStatePropertyAll(
-            neutral.withValues(alpha: soft ? 0.43 : .74),
+            neutral.withValues(alpha: alpha(soft ? 0.43 : .74)),
           ),
         ),
       ),
@@ -134,14 +141,23 @@ extension Design on Preferences {
         elevation: soft ? 3 : 10,
       ),
       filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(shape: pill, elevation: soft ? 0 : 3),
+        style: FilledButton.styleFrom(
+          shape: pill,
+          backgroundColor: controls == null
+              ? null
+              : primary.withValues(alpha: alpha(1)),
+          foregroundColor: controls != null && controls > 50
+              ? scheme.onSurface
+              : null,
+          elevation: soft ? 0 : 3,
+        ),
       ),
       iconTheme: IconThemeData(size: 21, color: primary, shadows: const []),
       scaffoldBackgroundColor: base,
       chipTheme: ChipThemeData(
         side: line,
         shape: pill,
-        backgroundColor: neutral.withValues(alpha: .77),
+        backgroundColor: neutral.withValues(alpha: alpha(.77)),
         selectedColor: soft
             ? Color.alphaBlend(primary.withValues(alpha: .31), neutral)
             : dark
@@ -161,7 +177,9 @@ extension Design on Preferences {
         side: WidgetStatePropertyAll(line),
         elevation: const WidgetStatePropertyAll(0),
         constraints: const BoxConstraints(minHeight: 43),
-        backgroundColor: WidgetStatePropertyAll(neutral.withValues(alpha: .82)),
+        backgroundColor: WidgetStatePropertyAll(
+          neutral.withValues(alpha: alpha(.82)),
+        ),
       ),
       navigationBarTheme: NavigationBarThemeData(
         height: 64,
@@ -174,7 +192,7 @@ extension Design on Preferences {
       ),
       listTileTheme: ListTileThemeData(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        tileColor: neutral.withValues(alpha: soft ? .19 : .12),
+        tileColor: neutral.withValues(alpha: alpha(1) * (soft ? .19 : .12)),
         minTileHeight: 48,
         iconColor: primary,
         contentPadding: const EdgeInsets.symmetric(horizontal: 14),
@@ -224,8 +242,8 @@ extension Design on Preferences {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: neutral.withValues(alpha: .73),
-        border: OpticalInput(stroke, soft),
+        fillColor: neutral.withValues(alpha: alpha(.73)),
+        border: OpticalInput(stroke, soft, trim),
       ),
     );
   }
@@ -439,6 +457,7 @@ class Appearance extends StatelessWidget {
               title: Text(tr(c, 'Schriftgröße', 'Font size')),
               trailing: Text('${o['size'] ?? 16}'),
             ),
+            MaterialSample(prefs),
             Slider(
               min: 12,
               max: 28,

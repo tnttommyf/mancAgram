@@ -245,11 +245,12 @@ Future<List<Json>> fetchNews(String source) async {
 final notifications = FlutterLocalNotificationsPlugin();
 const details = NotificationDetails(
   android: AndroidNotificationDetails(
-    'boxing',
+    'boxing-no-badge',
     'Boxing',
+    channelShowBadge: false,
     importance: Importance.high,
   ),
-  iOS: DarwinNotificationDetails(),
+  iOS: DarwinNotificationDetails(presentBadge: false, badgeNumber: 0),
 );
 void Function(NotificationResponse)? messageTap;
 Future<void>? _initialized;
@@ -262,6 +263,7 @@ Future<void> initializePlugin() async {
       iOS: DarwinInitializationSettings(
         requestAlertPermission: false,
         requestBadgePermission: false,
+        defaultPresentBadge: false,
         requestSoundPermission: false,
       ),
     ),
@@ -275,7 +277,7 @@ Future<bool> permitAlerts() async {
             .resolvePlatformSpecificImplementation<
               IOSFlutterLocalNotificationsPlugin
             >()
-            ?.requestPermissions(alert: true, sound: true, badge: true) ??
+            ?.requestPermissions(alert: true, sound: true, badge: false) ??
         false;
   }
   return await notifications

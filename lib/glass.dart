@@ -1,4 +1,6 @@
-import 'papers.dart';
+import 'material_settings.dart';
+import 'skins.dart';
+
 import 'home_button.dart';
 import 'finish.dart';
 
@@ -17,7 +19,7 @@ class Glass extends StatelessWidget {
   final Widget child;
   final double radius, blur, opacity;
   final Color? color;
-  final bool edge, metal;
+  final bool edge, metal, bubble;
   const Glass(
     this.child, {
     super.key,
@@ -27,13 +29,19 @@ class Glass extends StatelessWidget {
     this.color,
     this.edge = true,
     this.metal = false,
+    this.bubble = false,
   });
   @override
   Widget build(BuildContext c) {
-    final transparency =
-        c.dependOnInheritedWidgetOfExactType<Finish>()?.transparency ?? .45;
+    final finish = c.dependOnInheritedWidgetOfExactType<Finish>();
+    final trim = finish?.trim ?? defaultTrim;
+    final edge = this.edge && trim.enabled;
+    final alpha = bubble
+        ? opacity
+        : (1 - (finish?.transparency ?? .45)) *
+              (opacity + (1 - opacity) * (1 - (finish?.transparency ?? .45)));
     final bg = (color ?? Theme.of(c).colorScheme.surface).withValues(
-      alpha: (opacity * (1.12 - transparency * .88)).clamp(.17, 1.0),
+      alpha: alpha.clamp(0, 1),
     );
     final soft = Finish.matte(c);
     final scheme = Theme.of(c).colorScheme;
@@ -49,11 +57,14 @@ class Glass extends StatelessWidget {
     final ratio = MediaQuery.devicePixelRatioOf(c);
     // Only the backdrop of the outermost matte surface is filtered.
     final frost =
-        soft && blur > 0 && c.findAncestorWidgetOfExactType<Glass>() == null;
+        alpha > 0 &&
+        soft &&
+        blur > 0 &&
+        c.findAncestorWidgetOfExactType<Glass>() == null;
     final face = DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: corners,
-        border: edge && soft
+        border: edge && soft && trim == defaultTrim
             ? Border.all(
                 color: Color.lerp(
                   accent,
@@ -66,25 +77,40 @@ class Glass extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: soft
-              ? [Color.alphaBlend(accent.withValues(alpha: .055), base), base]
-              : [
-                  Color.alphaBlend(
-                    accent.withValues(alpha: metal ? .14 : .075),
-                    base,
-                  ),
-                  base,
-                  Color.alphaBlend(
-                    (dark ? Colors.black : Colors.white).withValues(alpha: .19),
-                    base,
-                  ),
-                  Color.alphaBlend(accent.withValues(alpha: .11), base),
-                ],
-          stops: soft ? null : const [0, .31, .73, 1],
+          colors:
+              (bubble && !metal
+                      ? [bg, bg]
+                      : soft
+                      ? [
+                          Color.alphaBlend(
+                            accent.withValues(alpha: .055),
+                            base,
+                          ),
+                          base,
+                        ]
+                      : [
+                          Color.alphaBlend(
+                            accent.withValues(alpha: metal ? .14 : .075),
+                            base,
+                          ),
+                          base,
+                          Color.alphaBlend(
+                            (dark ? Colors.black : Colors.white).withValues(
+                              alpha: .19,
+                            ),
+                            base,
+                          ),
+                          Color.alphaBlend(accent.withValues(alpha: .11), base),
+                        ])
+                  .map((v) => v.withValues(alpha: alpha.clamp(0, 1)))
+                  .toList(),
+          stops: (bubble && !metal) || soft ? null : const [0, .31, .73, 1],
         ),
       ),
       child: CustomPaint(
-        painter: edge && !soft ? Rim(accent, radius, ratio) : null,
+        painter: edge && (!soft || trim != defaultTrim)
+            ? Rim(accent, radius, ratio, trim, soft)
+            : null,
         child: IconButtonTheme(
           data: const IconButtonThemeData(
             style: ButtonStyle(
@@ -101,7 +127,7 @@ class Glass extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: corners,
-        boxShadow: edge
+        boxShadow: edge && alpha > 0
             ? [
                 BoxShadow(
                   color: Colors.black.withValues(alpha: soft ? .08 : .19),
@@ -357,7 +383,8 @@ class Bubble extends StatelessWidget {
         'Liquid Glass' => 18,
         _ => 12,
       },
-      opacity: value('opacity', style == 'Liquid Glass' ? .71 : .95, .35, 1),
+      bubble: true,
+      opacity: bubbleAlpha(prefs, own),
       blur: value('blur', style == 'Liquid Glass' ? 12 : 0, 0, 30),
       edge:
           selected || (o['edge'] is bool ? o['edge'] : style == 'Liquid Glass'),
@@ -369,7 +396,8 @@ class Bubble extends StatelessWidget {
 
 class BubbleSettings extends StatelessWidget {
   final Preferences p;
-  const BubbleSettings(this.p, {super.key});
+  final Skin? skin;
+  const BubbleSettings(this.p, {super.key, this.skin});
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: p,
@@ -384,38 +412,19 @@ class BubbleSettings extends StatelessWidget {
         body: SafeArea(
           child: Column(
             children: [
-              Container(
-                margin: const EdgeInsets.all(12),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(20),
-                  color: p.color('room') ?? Theme.of(c).scaffoldBackgroundColor,
-                  image: paper(p, PaperArea.chat.option) == null
-                      ? null
-                      : DecorationImage(
-                          image: paper(p, PaperArea.chat.option)!,
-                          fit: BoxFit.cover,
-                        ),
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.sizeOf(c).height * .36,
                 ),
-                child: Column(
-                  children: [
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: Bubble(
-                        p,
-                        false,
-                        Text(tr(c, 'Hallo 👋', 'Hello 👋')),
-                      ),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: SizedBox(
+                    width: MediaQuery.sizeOf(c).width,
+                    child: Padding(
+                      padding: const EdgeInsets.all(10),
+                      child: MaterialSample(p, skin: skin),
                     ),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: Bubble(
-                        p,
-                        true,
-                        Text(tr(c, 'Bis gleich!', 'See you!')),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
               Expanded(
@@ -440,12 +449,6 @@ class BubbleSettings extends StatelessWidget {
                         24.0,
                         glass ? 12.0 : 0.0,
                       ),
-                      (
-                        'opacity',
-                        tr(c, 'Deckkraft', 'Opacity'),
-                        1.0,
-                        glass ? 0.71 : .95,
-                      ),
                     ]) ...[
                       Text(item.$2),
                       Slider(
@@ -455,6 +458,20 @@ class BubbleSettings extends StatelessWidget {
                         onChanged: (v) => p.set(item.$1, v),
                       ),
                     ],
+                    transparency(
+                      p,
+                      c,
+                      'sentOpacity',
+                      'Transparenz · gesendet',
+                      'Transparency · sent',
+                    ),
+                    transparency(
+                      p,
+                      c,
+                      'receivedOpacity',
+                      'Transparenz · empfangen',
+                      'Transparency · received',
+                    ),
                     SwitchListTile(
                       title: Text(tr(c, 'Konturen', 'Outline')),
                       value: o['edge'] ?? glass,
@@ -508,6 +525,8 @@ class BubbleSettings extends StatelessWidget {
                           'received',
                           'font',
                           'room',
+                          'sentOpacity',
+                          'receivedOpacity',
                           'opacity',
                           'blur',
                           'edge',

@@ -34,6 +34,7 @@ class StylePicker extends StatelessWidget {
                   child: Theme(
                     data: p.theme(Theme.of(c).brightness, previewSoft: soft),
                     child: Finish(
+                      trim: trimOf(p),
                       soft: soft,
                       transparency:
                           ((p.options['glassTransparency'] as num?) ?? 45) /

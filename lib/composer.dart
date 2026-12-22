@@ -5,8 +5,7 @@ import 'package:flutter/services.dart';
 import 'gif_search.dart';
 import 'media_privacy.dart';
 
-import 'package:image_picker/image_picker.dart' show ImagePicker, ImageSource;
-import 'package:video_player/video_player.dart';
+import 'photo_grid.dart';
 
 import 'dart:async';
 import 'dart:io';
@@ -492,122 +491,34 @@ class _Composer extends State<Composer> {
   );
   Future<void> attach() async {
     final c = context;
-    final action = await showModalBottomSheet<String>(
-      context: c,
-      showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final row in [
-              if (can('photos') || can('videos'))
-                (
-                  'gallery',
-                  Icons.photo_library_outlined,
-                  tr(c, 'Galerie', 'Gallery'),
-                ),
-              if (can('documents'))
-                (
-                  'file',
-                  Icons.insert_drive_file_outlined,
-                  tr(c, 'Datei', 'File'),
-                ),
-              if (can('polls'))
-                ('poll', Icons.poll_outlined, tr(c, 'Umfrage', 'Poll')),
-              ('spotify', Icons.music_note, 'Spotify · Link'),
-            ])
-              ListTile(
-                leading: Icon(row.$2),
-                title: Text(row.$3),
-                onTap: () => Navigator.pop(ctx, row.$1),
-              ),
-          ],
-        ),
-      ),
+    FocusScope.of(c).unfocus();
+    final selected = await attachmentSheet(
+      c,
+      photos: can('photos'),
+      videos: can('videos'),
+      documents: can('documents'),
+      polls: can('polls'),
+      timer:
+          widget.chat['type']['@type'] == 'chatTypePrivate' &&
+          widget.chat['type']['user_id'] != s.me?['id'] &&
+          s.users[widget.chat['type']['user_id']]?['type']?['@type'] !=
+              'userTypeBot',
     );
-    if (!c.mounted) return;
-    switch (action) {
-      case 'gallery':
-        final failure = blockedMedia(c);
-        final photo = can('photos'), video = can('videos');
-        final chooseVideo = photo && video
-            ? await showModalBottomSheet<bool>(
-                context: c,
-                showDragHandle: true,
-                builder: (ctx) => SafeArea(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      ListTile(
-                        leading: const Icon(Icons.photo_library_outlined),
-                        title: Text(tr(ctx, 'Fotos', 'Photos')),
-                        onTap: () => Navigator.pop(ctx, false),
-                      ),
-                      ListTile(
-                        leading: const Icon(Icons.video_library_outlined),
-                        title: const Text('Video'),
-                        onTap: () => Navigator.pop(ctx, true),
-                      ),
-                    ],
-                  ),
-                ),
-              )
-            : video;
-        if (chooseVideo == null || !c.mounted) {
-          return;
-        }
-        if (!chooseVideo) {
-          final result = await sendPhotos(
-            c,
-            s.api,
-            {
-              ...widget.chat,
-              'is_self': widget.chat['type']?['user_id'] == s.me?['id'],
-              'is_bot':
-                  s.users[widget.chat['type']?['user_id']]?['type']?['@type'] ==
-                  'userTypeBot',
-            },
-            s.slot,
-            reply: widget.reply,
-            topic: widget.topic,
-          );
-          if (mounted && result != null) {
-            widget.sent(result);
-          }
-          return;
-        }
-        final clip = await ImagePicker().pickVideo(source: ImageSource.gallery);
-        if (clip == null ||
-            !c.mounted ||
-            !await confirm(c, tr(c, 'Video senden?', 'Send video?'))) {
-          return;
-        }
-        final path = await safeMovie(clip.path, failure);
-        final player = VideoPlayerController.file(File(path));
-        late final Json payload;
-        try {
-          await player.initialize();
-          final size = player.value.size;
-          payload = {
-            '@type': 'inputMessageVideo',
-            'video': {
-              '@type': 'inputVideo',
-              'video': {'@type': 'inputFileLocal', 'path': path},
-              'duration': (player.value.duration.inMilliseconds / 1000).ceil(),
-              'width': size.width.round(),
-              'height': size.height.round(),
-              'added_sticker_file_ids': <int>[],
-              'supports_streaming': false,
-            },
-          };
-        } catch (_) {
-          throw FormatException(failure);
-        } finally {
-          await player.dispose();
-        }
-        if (mounted) {
-          await sendItem(payload);
-        }
+    if (!c.mounted || selected == null) return;
+    if (selected is Photos) {
+      final result = await sendPhotos(
+        c,
+        s.api,
+        widget.chat,
+        s.slot,
+        selected,
+        reply: widget.reply,
+        topic: widget.topic,
+      );
+      if (mounted && result != null) widget.sent(result);
+      return;
+    }
+    switch (selected) {
       case 'spotify':
         final link = await ask(
           c,

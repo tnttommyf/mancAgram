@@ -69,6 +69,8 @@ class _Stories extends State<Stories> {
   bool get own => id == s.me!['id'];
   bool busy = false;
   String? error;
+  bool older = false;
+  int revision = 0;
   late Future<Json> active = load();
   Future<Json> load() => api.call('getChatActiveStories', {'chat_id': id});
   String t(String de, String en) => tr(context, de, en);
@@ -88,6 +90,7 @@ class _Stories extends State<Stories> {
   void refresh() {
     setState(() {
       active = load();
+      revision++;
     });
   }
 
@@ -603,6 +606,7 @@ class _Stories extends State<Stories> {
     if (mounted) {
       setState(() {
         active = load();
+        revision++;
       });
     }
   }
@@ -616,6 +620,7 @@ class _Stories extends State<Stories> {
         IconButton(
           onPressed: () => setState(() {
             active = load();
+            revision++;
           }),
           icon: const Icon(Icons.refresh),
         ),
@@ -632,47 +637,187 @@ class _Stories extends State<Stories> {
           ),
         if (busy) const LinearProgressIndicator(),
         if (error != null) Text(error!),
-        FutureBuilder<Json>(
-          future: active,
-          builder: (c, result) {
-            if (result.hasError) {
-              return Text(result.error.toString());
-            }
-            if (!result.hasData) {
-              return const LinearProgressIndicator();
-            }
-            final items = result.data!['stories'] as List;
-            return Glass(
-              Column(
-                children: [
-                  if (s.storyError != null) Text(s.storyError!),
-                  if (items.isEmpty)
-                    ListTile(
-                      title: Text(
-                        t('Keine aktiven Stories', 'No active stories'),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Glass(
+            SegmentedButton<bool>(
+              segments: [
+                ButtonSegment(value: false, label: Text(t('Aktiv', 'Active'))),
+                ButtonSegment(
+                  value: true,
+                  label: Text(
+                    own ? t('Archiv', 'Archive') : t('Im Profil', 'On profile'),
+                  ),
+                ),
+              ],
+              selected: {older},
+              onSelectionChanged: (v) => setState(() => older = v.single),
+            ),
+          ),
+        ),
+        if (older)
+          EarlierStories(
+            s,
+            id,
+            (story) => run(() => view(story)),
+            key: ValueKey(revision),
+          )
+        else
+          FutureBuilder<Json>(
+            future: active,
+            builder: (c, result) {
+              if (result.hasError) {
+                return Text(result.error.toString());
+              }
+              if (!result.hasData) {
+                return const LinearProgressIndicator();
+              }
+              final items = result.data!['stories'] as List;
+              return Glass(
+                Column(
+                  children: [
+                    if (s.storyError != null) Text(s.storyError!),
+                    if (items.isEmpty)
+                      ListTile(
+                        title: Text(
+                          t('Keine aktiven Stories', 'No active stories'),
+                        ),
                       ),
-                    ),
-                  for (final item in items)
-                    ListTile(
-                      leading: Avatar(s, own ? s.me : s.users[id]),
-                      title: Text(
-                        MaterialLocalizations.of(c).formatTimeOfDay(
-                          TimeOfDay.fromDateTime(
-                            DateTime.fromMillisecondsSinceEpoch(
-                              item['date'] * 1000,
+                    for (final item in items)
+                      ListTile(
+                        leading: Avatar(s, own ? s.me : s.users[id]),
+                        title: Text(
+                          MaterialLocalizations.of(c).formatTimeOfDay(
+                            TimeOfDay.fromDateTime(
+                              DateTime.fromMillisecondsSinceEpoch(
+                                item['date'] * 1000,
+                              ),
                             ),
                           ),
                         ),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => run(() => view(item['story_id'])),
                       ),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => run(() => view(item['story_id'])),
-                    ),
-                ],
-              ),
-            );
-          },
-        ),
+                  ],
+                ),
+              );
+            },
+          ),
       ],
     ),
   );
+}
+
+// Only the current account has an archive. Other profiles are queried
+// exclusively through the list Telegram exposes on the profile page.
+class EarlierStories extends StatefulWidget {
+  final Session session;
+  final int poster;
+  final ValueChanged<int> open;
+  const EarlierStories(this.session, this.poster, this.open, {super.key});
+  @override
+  State<EarlierStories> createState() => _EarlierStories();
+}
+
+class _EarlierStories extends State<EarlierStories> {
+  final items = <int, Json>{};
+  final cursors = <int>{};
+  int cursor = 0;
+  bool failed = false, done = false, busy = false;
+  bool get own => widget.poster == widget.session.me?['id'];
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  Future<void> load() async {
+    if (done || busy || !mounted) return;
+    setState(() {
+      busy = true;
+      failed = false;
+    });
+    try {
+      final result = await widget.session.api
+          .call(
+            own ? 'getChatArchivedStories' : 'getChatPostedToChatPageStories',
+            {'chat_id': widget.poster, 'from_story_id': cursor, 'limit': 40},
+          )
+          .timeout(const Duration(seconds: 15));
+      if (!mounted) return;
+      final rows = (result['stories'] as List)
+          .whereType<Json>()
+          .where((e) => e['id'] is int && e['poster_chat_id'] == widget.poster)
+          .toList();
+      for (final row in rows) {
+        items[row['id']] = row;
+      }
+      if (rows.isEmpty || !cursors.add(rows.last['id'])) {
+        done = true;
+      } else {
+        cursor = rows.last['id'];
+      }
+    } catch (_) {
+      failed = true;
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final list = items.values.toList();
+    return Column(
+      children: [
+        for (final story in list)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Glass(
+              ListTile(
+                leading: Avatar(
+                  widget.session,
+                  own ? widget.session.me : widget.session.users[widget.poster],
+                ),
+                title: Text(
+                  MaterialLocalizations.of(context).formatMediumDate(
+                    DateTime.fromMillisecondsSinceEpoch(story['date'] * 1000),
+                  ),
+                ),
+                subtitle: Text(
+                  MaterialLocalizations.of(context).formatTimeOfDay(
+                    TimeOfDay.fromDateTime(
+                      DateTime.fromMillisecondsSinceEpoch(story['date'] * 1000),
+                    ),
+                  ),
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => widget.open(story['id']),
+              ),
+            ),
+          ),
+        if (failed)
+          TextButton(
+            onPressed: load,
+            child: Text(tr(context, 'Erneut versuchen', 'Retry')),
+          )
+        else if (!done)
+          Builder(
+            builder: (_) {
+              if (!busy) {
+                WidgetsBinding.instance.addPostFrameCallback((_) => load());
+              }
+              return const LinearProgressIndicator();
+            },
+          )
+        else if (list.isEmpty)
+          Text(
+            tr(
+              context,
+              'Keine weiteren Stories verfügbar',
+              'No more stories available',
+            ),
+          ),
+      ],
+    );
+  }
 }

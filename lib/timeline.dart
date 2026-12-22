@@ -1,3 +1,5 @@
+import 'history.dart' show username;
+import 'user_link.dart';
 import 'documents.dart';
 import 'preferences.dart';
 import 'profile_parts.dart' show followLink;
@@ -31,6 +33,7 @@ String summary(Json? m) {
   final text = part is Json ? part['text'] : part;
   if (text is String && text.isNotEmpty) return text;
   return switch (d?['@type']) {
+    'messagePinMessage' => '📌',
     'messagePhoto' => '📷',
     'messageAnimation' => 'GIF',
     'messageVoiceNote' => '🎙️',
@@ -91,16 +94,17 @@ double? emojiSize(Json? data) {
 class RichMessage extends StatefulWidget {
   final Json text;
   final Session? session;
-  const RichMessage(this.text, {this.session, super.key});
+  final ValueChanged<Offset>? onMessageHold;
+  const RichMessage(this.text, {this.session, this.onMessageHold, super.key});
   @override
   State<RichMessage> createState() => _RichMessage();
 }
 
 class _RichMessage extends State<RichMessage> {
   bool revealed = false;
-  final taps = <TapGestureRecognizer>[];
+  final taps = <String, TapGestureRecognizer>{};
   void clear() {
-    for (final t in taps) {
+    for (final t in taps.values) {
       t.dispose();
     }
     taps.clear();
@@ -120,7 +124,6 @@ class _RichMessage extends State<RichMessage> {
 
   @override
   Widget build(BuildContext c) {
-    clear();
     final String text = widget.text['text'] ?? '';
     final entities = (widget.text['entities'] as List? ?? []).cast<Json>();
     if (entities.isEmpty) return Text(text);
@@ -182,68 +185,90 @@ class _RichMessage extends State<RichMessage> {
       }
       TapGestureRecognizer? tap;
       if (hidden || link != null) {
-        tap = TapGestureRecognizer()
-          ..onTap = () async {
-            if (hidden) {
-              setState(() => revealed = true);
-              return;
-            }
-            final uri = Uri.tryParse(
-              link!.contains('://') ? link : 'https://$link',
+        final session = widget.session;
+        final target = hidden || link == null || session == null
+            ? null
+            : userTarget(link);
+        final key = hidden ? 'spoiler' : 'link:$link';
+        tap = taps.putIfAbsent(
+          key,
+          () => target == null ? TapGestureRecognizer() : UserLinkTap(),
+        );
+        if (tap is UserLinkTap && target != null && session != null) {
+          tap.hold.onLongPressStart = (details) {
+            final point = details.globalPosition;
+            copyUserMenu(
+              c,
+              session,
+              target,
+              point,
+              widget.onMessageHold == null
+                  ? null
+                  : () => widget.onMessageHold!(point),
             );
-            final s = widget.session;
-            if (uri != null && s != null && uri.userInfo.isEmpty) {
-              final uid = int.tryParse(uri.queryParameters['id'] ?? '');
-              if (uri.scheme == 'tg' &&
-                  uri.host == 'user' &&
-                  uid != null &&
-                  uid > 0) {
-                await Navigator.push(
-                  c,
-                  MaterialPageRoute(builder: (_) => Profile(s, uid)),
-                );
-                return;
-              }
-              if (uri.scheme == 'tg' ||
-                  const {
-                    't.me',
-                    'telegram.me',
-                    'telegram.dog',
-                    'www.t.me',
-                    'www.telegram.me',
-                  }.contains(uri.host) ||
-                  uri.host.endsWith('.t.me')) {
-                await followLink(c, s, uri.toString());
-                return;
-              }
-            }
-            if (uri == null ||
-                !['https', 'http'].contains(uri.scheme) ||
-                uri.host.isEmpty) {
-              return;
-            }
-            final ok = await showDialog<bool>(
-              context: c,
-              builder: (ctx) => AlertDialog(
-                title: Text(uri.host),
-                content: Text(uri.toString()),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(ctx, false),
-                    child: Text(tr(ctx, 'Abbrechen', 'Cancel')),
-                  ),
-                  TextButton(
-                    onPressed: () => Navigator.pop(ctx, true),
-                    child: Text(tr(ctx, 'Öffnen', 'Open')),
-                  ),
-                ],
-              ),
-            );
-            if (ok == true) {
-              await launchUrl(uri, mode: LaunchMode.externalApplication);
-            }
           };
-        taps.add(tap);
+        }
+        tap.onTap = () async {
+          if (hidden) {
+            setState(() => revealed = true);
+            return;
+          }
+          final uri = Uri.tryParse(
+            link!.contains('://') ? link : 'https://$link',
+          );
+          final s = widget.session;
+          if (uri != null && s != null && uri.userInfo.isEmpty) {
+            final uid = int.tryParse(uri.queryParameters['id'] ?? '');
+            if (uri.scheme == 'tg' &&
+                uri.host == 'user' &&
+                uid != null &&
+                uid > 0) {
+              await Navigator.push(
+                c,
+                MaterialPageRoute(builder: (_) => Profile(s, uid)),
+              );
+              return;
+            }
+            if (uri.scheme == 'tg' ||
+                const {
+                  't.me',
+                  'telegram.me',
+                  'telegram.dog',
+                  'www.t.me',
+                  'www.telegram.me',
+                }.contains(uri.host) ||
+                uri.host.endsWith('.t.me')) {
+              await followLink(c, s, uri.toString());
+              return;
+            }
+          }
+          if (uri == null ||
+              !['https', 'http'].contains(uri.scheme) ||
+              uri.host.isEmpty) {
+            return;
+          }
+          final ok = await showDialog<bool>(
+            context: c,
+            builder: (ctx) => AlertDialog(
+              title: Text(uri.host),
+              content: Text(uri.toString()),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: Text(tr(ctx, 'Abbrechen', 'Cancel')),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: Text(tr(ctx, 'Öffnen', 'Open')),
+                ),
+              ],
+            ),
+          );
+          if (ok == true) {
+            await launchUrl(uri, mode: LaunchMode.externalApplication);
+          }
+        };
+
         if (!hidden) {
           style = style.copyWith(color: Theme.of(c).colorScheme.primary);
           lines.add(TextDecoration.underline);
@@ -698,6 +723,68 @@ class MessageRow extends StatelessWidget {
     final own = m['is_outgoing'] == true && !log;
     final who = m['sender_id'] as Json?;
     final sender = who == null ? null : session.sender(who);
+    if (!log && m['content']?['@type'] == 'messagePinMessage') {
+      final actor =
+          sender ??
+          (who?['user_id'] != null && who?['user_id'] == session.me?['id']
+              ? session.me
+              : null);
+      final handle = actor == null ? null : username(actor);
+      final author = handle != null && handle.isNotEmpty
+          ? '@$handle'
+          : display(actor).trim();
+      final text = author.isEmpty
+          ? tr(c, 'Eine Nachricht wurde angeheftet.', 'A message was pinned.')
+          : tr(
+              c,
+              '$author hat eine Nachricht angeheftet.',
+              '$author pinned a message.',
+            );
+      final target = m['content']['message_id'];
+      return Center(
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: selected || onOriginal == null
+              ? null
+              : () {
+                  if (target is int && target > 0) {
+                    onOriginal!(target);
+                  } else {
+                    ScaffoldMessenger.of(c).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          tr(
+                            c,
+                            'Nachricht nicht verfügbar',
+                            'Message unavailable',
+                          ),
+                        ),
+                      ),
+                    );
+                  }
+                },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            child: Text(
+              text,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w700,
+                fontSize: 12,
+                shadows: [
+                  Shadow(
+                    color: Colors.black87,
+                    offset: Offset(0, 1),
+                    blurRadius: 1,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     final label = display(sender);
     final show = !own && showSender && who != null;
     final scale = emojiSize(m["content"]);

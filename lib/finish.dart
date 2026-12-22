@@ -2,17 +2,48 @@ import 'package:material_ui/material_ui.dart';
 
 import 'preferences.dart';
 
+typedef Trim = ({
+  bool enabled,
+  Color? color,
+  Color? second,
+  double width,
+  double light,
+});
+const defaultTrim = (
+  enabled: true,
+  color: null,
+  second: null,
+  width: .9,
+  light: 1.0,
+);
+Trim trimOf(Preferences p) {
+  final o = p.options;
+  Color? read(String key) => o[key] is int ? Color(o[key]) : null;
+  return (
+    enabled: o['rimEnabled'] != false,
+    color: read('rimColor'),
+    second: o['rimMulti'] == true
+        ? read('rimSecond') ?? const Color(0xffffcc83)
+        : null,
+    width: ((o['rimWidth'] as num?) ?? .9).toDouble().clamp(.5, 4),
+    light: ((o['rimLight'] as num?) ?? 1).toDouble().clamp(0, 1),
+  );
+}
+
 class Finish extends InheritedWidget {
+  final Trim trim;
   final bool soft, bubbles;
   final double transparency;
   const Finish({
     super.key,
+    this.trim = defaultTrim,
     required this.soft,
     this.transparency = .45,
     required this.bubbles,
     required super.child,
   });
   factory Finish.from(Preferences p, Widget child) => Finish(
+    trim: trimOf(p),
     transparency: ((p.options['glassTransparency'] as num?) ?? 45) / 100,
     soft: p.options['soft'] == true,
     bubbles: p.options['orbs'] != false,
@@ -24,6 +55,7 @@ class Finish extends InheritedWidget {
       c.dependOnInheritedWidgetOfExactType<Finish>()?.bubbles ?? true;
   @override
   bool updateShouldNotify(Finish old) =>
+      trim != old.trim ||
       transparency != old.transparency ||
       soft != old.soft ||
       bubbles != old.bubbles;
@@ -109,13 +141,22 @@ class Rim extends CustomPainter {
   final Color accent;
   final double radius;
   final double dpr;
-  Rim(this.accent, this.radius, [this.dpr = 1]);
+  final Trim trim;
+  final bool matte;
+  Rim(
+    this.accent,
+    this.radius, [
+    this.dpr = 1,
+    this.trim = defaultTrim,
+    this.matte = false,
+  ]);
 
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width, h = size.height;
     if (!size.isFinite || size.shortestSide < 8) return;
-    final stroke = (dpr * .9).round().clamp(1, 10) / dpr;
+    if (!trim.enabled) return;
+    final stroke = (dpr * trim.width).round().clamp(1, 32) / dpr;
     final rect = (Offset.zero & size).deflate(stroke / 2);
     final shape = RRect.fromRectAndRadius(
       rect,
@@ -135,6 +176,7 @@ class Rim extends CustomPainter {
       Color tone,
       double intensity,
     ) {
+      intensity *= trim.light * (matte ? .12 : 1);
       canvas.save();
       canvas.translate(x, y);
       canvas.scale(a, b);
@@ -153,20 +195,29 @@ class Rim extends CustomPainter {
     canvas.save();
     canvas.clipRRect(shape);
     // Convex cap with top sky reflection and bottom refraction.
-    brush.shader = LinearGradient(
-      begin: Alignment.topCenter,
-      end: Alignment.bottomCenter,
-      colors: [
-        pearl.withValues(alpha: .18),
-        blue.withValues(alpha: .13),
-        blue.withValues(alpha: 0),
-        const Color(0x1600020c),
-        blue.withValues(alpha: .08),
-        blue.withValues(alpha: .4),
-      ],
-      stops: [0, span * .38 / h, span / h, 1 - span / h, 1 - span * .33 / h, 1],
-    ).createShader(rect);
-    canvas.drawRect(rect, brush);
+    if (!matte) {
+      brush.shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [
+          pearl.withValues(alpha: trim.light * .18),
+          blue.withValues(alpha: trim.light * .13),
+          blue.withValues(alpha: 0),
+          Colors.black.withValues(alpha: .086 * trim.light),
+          blue.withValues(alpha: trim.light * .08),
+          blue.withValues(alpha: trim.light * .4),
+        ],
+        stops: [
+          0,
+          span * .38 / h,
+          span / h,
+          1 - span / h,
+          1 - span * .33 / h,
+          1,
+        ],
+      ).createShader(rect);
+      canvas.drawRect(rect, brush);
+    }
     light(w * .28, 0, w * .32, span, pearl, small ? .26 : .14);
     light(w * .34, h, w * .29, span * .52, blue, .45);
     if (!small) {
@@ -195,6 +246,19 @@ class Rim extends CustomPainter {
         ],
         stops: const [0, .074, .29, .47, .54, .59, .78, .94, 1],
       ).createShader(rect);
+    if (trim.color != null || trim.second != null || matte) {
+      final a = trim.color ?? accent;
+      final b = trim.second ?? a;
+      brush.shader = LinearGradient(colors: [a, b, a]).createShader(rect);
+    }
+    if (trim.color == null && trim.second == null && !matte && trim.light < 1) {
+      brush.color = accent;
+      final shader = brush.shader;
+      brush.shader = null;
+      canvas.drawRRect(shape, brush);
+      brush.shader = shader;
+      brush.color = Colors.white.withValues(alpha: trim.light);
+    }
     canvas.drawRRect(shape, brush);
     if (!small) {
       brush.style = PaintingStyle.fill;
@@ -205,7 +269,11 @@ class Rim extends CustomPainter {
 
   @override
   bool shouldRepaint(Rim old) =>
-      old.dpr != dpr || old.accent != accent || old.radius != radius;
+      old.trim != trim ||
+      old.matte != matte ||
+      old.dpr != dpr ||
+      old.accent != accent ||
+      old.radius != radius;
 }
 
 class MetalIcon extends StatelessWidget {
@@ -246,34 +314,43 @@ class PolishedBorder extends RoundedRectangleBorder {
   final Color accent;
   final double radius;
   final bool soft;
-  PolishedBorder(this.accent, this.radius, this.soft, {super.side})
-    : super(borderRadius: BorderRadius.circular(radius));
+  final Trim trim;
+  PolishedBorder(
+    this.accent,
+    this.radius,
+    this.soft, {
+    this.trim = defaultTrim,
+    super.side,
+  }) : super(borderRadius: BorderRadius.circular(radius));
   @override
   PolishedBorder copyWith({
     BorderSide? side,
     BorderRadiusGeometry? borderRadius,
-  }) => PolishedBorder(accent, radius, soft, side: side ?? this.side);
+  }) =>
+      PolishedBorder(accent, radius, soft, trim: trim, side: side ?? this.side);
   @override
   void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) {
-    if (soft) {
+    if (!trim.enabled) return;
+    if (soft && trim == defaultTrim) {
       super.paint(canvas, rect, textDirection: textDirection);
       return;
     }
     canvas.save();
     canvas.translate(rect.left, rect.top);
-    Rim(accent, radius).paint(canvas, rect.size);
+    Rim(accent, radius, 1, trim, soft).paint(canvas, rect.size);
     canvas.restore();
   }
 
   @override
   bool operator ==(Object other) =>
       other is PolishedBorder &&
+      other.trim == trim &&
       other.accent == accent &&
       other.radius == radius &&
       other.soft == soft &&
       other.side == side;
   @override
-  int get hashCode => Object.hash(accent, radius, soft, side);
+  int get hashCode => Object.hash(accent, radius, soft, side, trim);
 }
 
 class DisplayScale extends StatelessWidget {
@@ -333,17 +410,23 @@ class _ScaleText extends TextScaler {
 class OpticalInput extends OutlineInputBorder {
   final Color accent;
   final bool soft;
-  OpticalInput(this.accent, this.soft)
+  final Trim trim;
+  OpticalInput(this.accent, this.soft, [this.trim = defaultTrim])
     : super(
         borderRadius: BorderRadius.circular(22),
-        borderSide: BorderSide(color: accent.withValues(alpha: .38), width: .8),
+        borderSide: !trim.enabled
+            ? BorderSide.none
+            : BorderSide(
+                color: trim.color ?? accent.withValues(alpha: .38),
+                width: trim.width,
+              ),
       );
   @override
   OpticalInput copyWith({
     BorderSide? borderSide,
     BorderRadius? borderRadius,
     double? gapPadding,
-  }) => OpticalInput(accent, soft);
+  }) => OpticalInput(accent, soft, trim);
   @override
   void paint(
     Canvas canvas,
@@ -353,7 +436,8 @@ class OpticalInput extends OutlineInputBorder {
     double gapPercentage = 0,
     TextDirection? textDirection,
   }) {
-    if (soft || gapExtent > 0) {
+    if (!trim.enabled) return;
+    if ((soft && trim == defaultTrim) || gapExtent > 0) {
       super.paint(
         canvas,
         rect,
@@ -366,7 +450,7 @@ class OpticalInput extends OutlineInputBorder {
     }
     canvas.save();
     canvas.translate(rect.left, rect.top);
-    Rim(accent, 22).paint(canvas, rect.size);
+    Rim(accent, 22, 1, trim, soft).paint(canvas, rect.size);
     canvas.restore();
   }
 }

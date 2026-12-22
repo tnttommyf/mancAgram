@@ -182,7 +182,7 @@ Future<void> receive(Session s, Json m) async {
         opts['tone:$category'] ??
         (admin ? opts['alarmTone'] ?? 'pulse' : opts['chatTone'] ?? 'default');
     final pattern = admin || opts['doubleBuzz'] == true;
-    final badge = opts['badge'] != false;
+
     final preview =
         m['suppress_preview'] != true &&
         opts['preview'] == true &&
@@ -247,7 +247,7 @@ Future<void> receive(Session s, Json m) async {
       payload: '${s.slot}:$uid:$id:$mid',
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
-          'msg-$category-$audio-$tone-$vibrate-$pattern-$badge',
+          'msg-$category-$audio-$tone-$vibrate-$pattern-false',
           admin ? 'Admin' : 'Chats',
           importance: Importance.high,
           priority: Priority.high,
@@ -259,8 +259,8 @@ Future<void> receive(Session s, Json m) async {
           vibrationPattern: vibrate && pattern
               ? Int64List.fromList([0, 240, 100, 300])
               : null,
-          channelShowBadge: badge,
-          number: badge ? s.unread : null,
+          channelShowBadge: false,
+
           visibility: NotificationVisibility.private,
         ),
         iOS: DarwinNotificationDetails(
@@ -269,8 +269,8 @@ Future<void> receive(Session s, Json m) async {
           presentBanner: true,
           presentSound: audio,
           sound: audio && tone != 'default' ? '$tone.wav' : null,
-          presentBadge: badge,
-          badgeNumber: badge ? s.unread : 0,
+          presentBadge: false,
+          badgeNumber: 0,
           threadIdentifier: '${s.slot}:$id',
         ),
       ),
@@ -648,7 +648,7 @@ class AlertSettings extends StatelessWidget {
                   entry.key,
                   '${entry.value} · ${t("Töne", "Sounds")}',
                 ),
-              toggle('badge', 'Nachrichtenzähler', 'Badge'),
+
               toggle(
                 'inApp',
                 'In-App-Benachrichtigungen',

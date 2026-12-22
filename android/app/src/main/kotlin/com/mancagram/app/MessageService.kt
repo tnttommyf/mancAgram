@@ -11,10 +11,10 @@ import androidx.core.app.NotificationCompat
 class MessageService : Service() {
     override fun onBind(intent: Intent?) = null
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val id = "connection"
+        val id = "connection-no-badge"
         if (Build.VERSION.SDK_INT >= 26) {
             val manager = getSystemService(NotificationManager::class.java)
-            manager.createNotificationChannel(NotificationChannel(id, "Telegram", NotificationManager.IMPORTANCE_LOW))
+            manager.createNotificationChannel(NotificationChannel(id, "Telegram", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
         }
         val text = if (java.util.Locale.getDefault().language == "de") "Nachrichtenempfang aktiv" else "Message reception active"
         val notification = NotificationCompat.Builder(this,id)

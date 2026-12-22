@@ -16,6 +16,7 @@ Future<String?> actionMenu(
     'viewers': Icons.visibility,
     'reply': Icons.reply,
     'copy': Icons.copy,
+    'link': Icons.link,
     'translate': Icons.translate,
     'edit': Icons.edit,
     'pin': Icons.push_pin,

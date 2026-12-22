@@ -165,9 +165,10 @@ NotificationDetails digestDetails(Json o, String category) {
       tone = o['tone:$category'] ?? 'default';
   return NotificationDetails(
     android: AndroidNotificationDetails(
-      '$category-$sound-$buzz-$tone',
+      '$category-$sound-$buzz-$tone-no-badge',
       category,
       importance: Importance.high,
+      channelShowBadge: false,
       playSound: sound,
       enableVibration: buzz,
       sound: sound && tone != 'default'
@@ -176,6 +177,8 @@ NotificationDetails digestDetails(Json o, String category) {
       visibility: NotificationVisibility.private,
     ),
     iOS: DarwinNotificationDetails(
+      presentBadge: false,
+      badgeNumber: 0,
       presentSound: sound,
       sound: sound && tone != 'default' ? '$tone.wav' : null,
     ),

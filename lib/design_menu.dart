@@ -1,3 +1,5 @@
+import 'material_settings.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'appearance.dart';
@@ -117,6 +119,18 @@ List<DesignLink> designLinks(BuildContext c, Session s) {
       () => show(DisplayOptions(s)),
     ),
     (
+      'Umrandungen',
+      'Borders',
+      Icons.border_style,
+      () => show(MaterialSettings(s, borders: true)),
+    ),
+    (
+      'Transparenz',
+      'Transparency',
+      Icons.opacity,
+      () => show(MaterialSettings(s)),
+    ),
+    (
       'Auf Standarddesign zurücksetzen',
       'Reset to default design',
       Icons.restart_alt,
@@ -209,10 +223,11 @@ class DesignMenu extends StatelessWidget {
                   section(entries.skip(4).take(4).map(row).toList()),
                   section([
                     ...entries.skip(8).take(5).map(row),
-                    row(entries[15]),
+                    ...entries.skip(15).take(entries.length - 16).map(row),
                   ]),
                 ],
                 section([
+                  MaterialSample(p, session: session),
                   OrbSwitch(p),
                   Column(
                     children: [
@@ -226,9 +241,9 @@ class DesignMenu extends StatelessWidget {
                       Slider(
                         min: 0,
                         max: 100,
-                        divisions: 100,
+
                         value: value.toDouble().clamp(0, 100),
-                        onChanged: (v) => p.set('glassTransparency', v.round()),
+                        onChanged: (v) => p.set('glassTransparency', v),
                       ),
                     ],
                   ),

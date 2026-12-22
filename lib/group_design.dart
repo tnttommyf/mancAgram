@@ -78,7 +78,11 @@ class GroupSurface extends StatelessWidget {
         'options': <String, dynamic>{
           'skin': skin.name,
           'auto': false,
-          'soft': s.preferences.options['soft'],
+          for (final e in s.preferences.options.entries)
+            if (e.key.startsWith('rim') ||
+                e.key == 'soft' ||
+                e.key == 'glassTransparency')
+              e.key: e.value,
         },
       });
       final theme = local.theme(Theme.of(c).brightness);

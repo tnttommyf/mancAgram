@@ -23,11 +23,12 @@ class MainActivity : AudioServiceFragmentActivity() {
     private fun photos(call: io.flutter.plugin.common.MethodCall, result: MethodChannel.Result) {
         if (call.method == "access") {
             val permissions = when {
-                android.os.Build.VERSION.SDK_INT >= 34 -> arrayOf("android.permission.READ_MEDIA_IMAGES","android.permission.READ_MEDIA_VISUAL_USER_SELECTED")
-                android.os.Build.VERSION.SDK_INT >= 33 -> arrayOf("android.permission.READ_MEDIA_IMAGES")
+                android.os.Build.VERSION.SDK_INT >= 34 -> arrayOf("android.permission.READ_MEDIA_IMAGES","android.permission.READ_MEDIA_VIDEO","android.permission.READ_MEDIA_VISUAL_USER_SELECTED")
+                android.os.Build.VERSION.SDK_INT >= 33 -> arrayOf("android.permission.READ_MEDIA_IMAGES","android.permission.READ_MEDIA_VIDEO")
                 else -> arrayOf("android.permission.READ_EXTERNAL_STORAGE")
             }
-            if (permissions.any { checkSelfPermission(it) == android.content.pm.PackageManager.PERMISSION_GRANTED }) result.success(true)
+            if (permissions.all { checkSelfPermission(it) == android.content.pm.PackageManager.PERMISSION_GRANTED } ||
+                (android.os.Build.VERSION.SDK_INT >= 34 && checkSelfPermission("android.permission.READ_MEDIA_VISUAL_USER_SELECTED") == android.content.pm.PackageManager.PERMISSION_GRANTED)) result.success(true)
             else if (accessReply == null) { accessReply = result; requestPhotos.launch(permissions) }
             else result.success(false)
             return
@@ -39,15 +40,20 @@ class MainActivity : AudioServiceFragmentActivity() {
         }
         images.execute {
             val data = runCatching {
-                val media = android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                val media = android.provider.MediaStore.Files.getContentUri("external")
                 when (call.method) {
                     "page", "albums" -> {
-                        val buckets = linkedMapOf("" to "Fotos")
+                        val buckets = linkedMapOf("" to "Galerie")
+                        val filter = when {
+                            call.argument<Boolean>("videos") != true -> "media_type=1"
+                            call.argument<Boolean>("images") == false -> "media_type=3"
+                            else -> "media_type IN (1,3)"
+                        }
                         val rows = mutableListOf<Map<String,Any>>()
                         val id = call.argument<String>("id") ?: ""
                         val offset = call.argument<Int>("offset") ?: 0
-                        contentResolver.query(media, arrayOf("_id","_size","bucket_id","bucket_display_name"),
-                            if (id.isEmpty()) null else "bucket_id=?",
+                        contentResolver.query(media, arrayOf("_id","_size","bucket_id","bucket_display_name","media_type"),
+                            if (id.isEmpty()) filter else "$filter AND bucket_id=?",
                             if (id.isEmpty()) null else arrayOf(id), "date_added DESC,_id DESC")?.use { cursor ->
                             if (call.method == "albums") {
                                 while (cursor.moveToNext()) {
@@ -58,23 +64,34 @@ class MainActivity : AudioServiceFragmentActivity() {
                             } else {
                                 cursor.moveToPosition(offset - 1)
                                 while (rows.size < 60 && cursor.moveToNext()) {
-                                    rows.add(mapOf("id" to cursor.getLong(0).toString(),"size" to cursor.getLong(1)))
+                                    val prefix = if (cursor.getInt(4)==3) "video:" else ""
+                                    rows.add(mapOf("id" to (prefix+cursor.getLong(0).toString()),"size" to cursor.getLong(1)))
                                 }
                             }
                         }
                         if (call.method == "albums") buckets.map { mapOf("id" to it.key,"name" to it.value) } else rows
                     }
                     else -> {
-                        val id = (call.arguments as String).toLong()
-                        val uri = android.content.ContentUris.withAppendedId(media,id)
+                        val arg = call.arguments as String
+                        val video = arg.startsWith("video:")
+                        val id = arg.removePrefix("video:").toLong()
+                        val collection = if (video) android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI else android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                        val uri = android.content.ContentUris.withAppendedId(collection,id)
                         if (call.method == "thumb") {
                             val bitmap = if (android.os.Build.VERSION.SDK_INT >= 29)
                                 contentResolver.loadThumbnail(uri,android.util.Size(350,350),null)
+                            else if (video) android.provider.MediaStore.Video.Thumbnails.getThumbnail(contentResolver,id,android.provider.MediaStore.Video.Thumbnails.MINI_KIND,null)
                             else android.provider.MediaStore.Images.Thumbnails.getThumbnail(contentResolver,id,android.provider.MediaStore.Images.Thumbnails.MINI_KIND,null)
                             java.io.ByteArrayOutputStream().use { out ->
                                 requireNotNull(bitmap).compress(android.graphics.Bitmap.CompressFormat.JPEG,87,out)
                                 out.toByteArray()
                             }
+                        } else if(video && call.method=="movie") {
+                            val temp = java.io.File.createTempFile("attachment", ".mp4",cacheDir)
+                            try {
+                                requireNotNull(contentResolver.openInputStream(uri)).use { input -> temp.outputStream().use { input.copyTo(it) } }
+                                temp.absolutePath
+                            } catch(e: Exception){ temp.delete(); throw e }
                         } else contentResolver.openInputStream(uri)?.use { it.readBytes() }
                     }
                 }
@@ -130,8 +147,35 @@ class MainActivity : AudioServiceFragmentActivity() {
         }
     }
 
+    // Keep delivered messages and their PendingIntents. Update existing
+    // notification IDs silently, without cancelling unrelated notifications.
+    private fun clearLegacyCounts() {
+        if (android.os.Build.VERSION.SDK_INT < 26) return
+        val manager = getSystemService(android.app.NotificationManager::class.java)
+        if (!manager.areNotificationsEnabled()) return
+        val quiet = "delivered-no-badge"
+        for (entry in manager.activeNotifications) {
+            val old = entry.notification
+            val channel = old.channelId ?: continue
+            if (channel == quiet || !entry.isClearable) continue
+            if (manager.getNotificationChannel(channel)?.canShowBadge() != true) continue
+            if (!(channel.startsWith("msg-") || channel.startsWith("stories-") ||
+                  channel.startsWith("join-") || channel.startsWith("boxing"))) continue
+            runCatching {
+                manager.createNotificationChannel(android.app.NotificationChannel(
+                    quiet, "mancAgram", android.app.NotificationManager.IMPORTANCE_LOW
+                ).apply { setShowBadge(false); setSound(null, null); enableVibration(false) })
+                val updated = android.app.Notification.Builder.recoverBuilder(this, old)
+                    .setChannelId(quiet).setOnlyAlertOnce(true).setNumber(0)
+                    .setBadgeIconType(android.app.Notification.BADGE_ICON_NONE).build()
+                manager.notify(entry.tag, entry.id, updated)
+            }
+        }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        runCatching { clearLegacyCounts() }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger,"com.mancagram.app/photos").setMethodCallHandler { call, result -> photos(call,result) }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.mancagram.app/document")
             .setMethodCallHandler { call, result ->

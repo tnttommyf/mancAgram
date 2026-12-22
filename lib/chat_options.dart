@@ -151,7 +151,7 @@ Future<void> chatDropdown(
     case 'paper':
       page(PaperPicker(s, PaperArea.chat, chatId: id));
     case 'bubble':
-      page(BubbleSettings(p.forChat(id)));
+      page(BubbleSettings(p.forChat(id), skin: assigned(s, id)));
     case 'privacy':
       protection?.call();
     case 'mute':

@@ -204,7 +204,10 @@ const roomKeys = {
   'wallpaperTint',
   'wallpaperStrength',
   'room',
+  'sentOpacity',
+  'receivedOpacity',
   'sent',
+  'size',
   'received',
   'font',
   'bubble',
@@ -240,15 +243,25 @@ extension RoomPreferences on Preferences {
 class _Override extends Preferences {
   final Preferences parent;
   final int id;
+  final Set<String> explicit;
   _Override(this.parent, this.id, Json overrides)
-    : super((_) async {}, {
+    : explicit = overrides.keys.toSet(),
+      super((_) async {}, {
         'options': <String, dynamic>{...parent.options, ...overrides},
       });
   @override
+  void set(String key, dynamic value) {
+    if (roomKeys.contains(key)) explicit.add(key);
+    super.set(key, value);
+  }
+
+  @override
   void changed() {
+    explicit.retainWhere(options.containsKey);
     final data = <String, dynamic>{
       for (final k in roomKeys)
-        if (options.containsKey(k) && options[k] != parent.options[k])
+        if (options.containsKey(k) &&
+            (explicit.contains(k) || options[k] != parent.options[k]))
           k: options[k],
     };
     parent.set('roomOverrides-$id', data);

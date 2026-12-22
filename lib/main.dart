@@ -1,3 +1,4 @@
+import 'new_chat.dart';
 import 'requests.dart';
 import 'mentions.dart';
 import 'chat_options.dart';
@@ -810,6 +811,25 @@ class _Home extends State<Home> {
                       ),
                     ),
                   Positioned(
+                    top: 1,
+                    right: artwork ? 4 : 53,
+                    child: Glass(
+                      IconButton(
+                        key: const ValueKey('new-chat'),
+                        icon: const MetalIcon(Icons.edit_square, size: 20),
+                        tooltip: tr(c, 'Neuer Chat', 'New chat'),
+                        onPressed: () async {
+                          final selected = await Navigator.push<Json>(
+                            context,
+                            MaterialPageRoute(builder: (_) => NewChat(session)),
+                          );
+                          if (mounted && selected != null) open(selected);
+                        },
+                      ),
+                      radius: 24,
+                    ),
+                  ),
+                  Positioned(
                     top: artwork ? null : 1,
                     bottom: artwork ? 1 : null,
                     right: 4,
@@ -939,6 +959,10 @@ class _Home extends State<Home> {
                                   pinned,
                                   () => open(chat),
                                   () => options(chat),
+                                  openReaction: () => Navigator.push(
+                                    context,
+                                    roomRoute(session, chat, reaction: true),
+                                  ),
                                   openMention: () => Navigator.push(
                                     context,
                                     roomRoute(session, chat, mention: true),
@@ -1135,6 +1159,7 @@ PageRoute<void> roomRoute(
   String? language,
   int? highlight,
   bool mention = false,
+  bool reaction = false,
 }) => CupertinoPageRoute<void>(
   builder: (_) => Room(
     session,
@@ -1142,6 +1167,7 @@ PageRoute<void> roomRoute(
     language: language,
     highlight: highlight,
     mention: mention,
+    reaction: reaction,
   ),
 );
 
@@ -1150,7 +1176,7 @@ class Room extends StatelessWidget {
   final Json chat;
   final String? language;
   final int? highlight;
-  final bool mention;
+  final bool mention, reaction;
   const Room(
     this.session,
     this.chat, {
@@ -1158,6 +1184,7 @@ class Room extends StatelessWidget {
     this.language,
     this.highlight,
     this.mention = false,
+    this.reaction = false,
   });
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -1180,6 +1207,7 @@ class Room extends StatelessWidget {
               language: language,
               highlight: highlight,
               mention: mention,
+              reaction: reaction,
             ),
             Positioned(
               top: MediaQuery.paddingOf(context).top + 5,
@@ -1221,13 +1249,14 @@ class _Conversation extends StatefulWidget {
   final Json chat;
   final String? language;
   final int? highlight;
-  final bool mention;
+  final bool mention, reaction;
   const _Conversation(
     this.session,
     this.chat, {
     this.language,
     this.highlight,
     required this.mention,
+    required this.reaction,
   });
   @override
   State<_Conversation> createState() => _Room();
@@ -1398,7 +1427,11 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
     if (translations[m['id']] != null) return Text(translations[m['id']]!);
     final text = data['text'] ?? data['caption'];
     if (text is Json && (text['text'] ?? '').isNotEmpty) {
-      return RichMessage(text, session: widget.session);
+      return RichMessage(
+        text,
+        session: widget.session,
+        onMessageHold: (point) => run(() => menu(m, point)),
+      );
     }
     if ([
       'messagePhoto',
@@ -1745,6 +1778,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
         !(compact && pinned != null) &&
         MediaQuery.sizeOf(c).width >= 211 + controls.length * 41;
     return Finish(
+      trim: trimOf(s.preferences),
       soft: Finish.matte(c),
       transparency:
           ((s.preferences.options["glassTransparency"] as num?) ?? 45) / 100,
@@ -2083,6 +2117,12 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
           props['can_be_copied'] == true &&
           widget.chat['has_protected_content'] == false)
         'copy': tr(context, 'Kopieren', 'Copy'),
+      if (props['can_get_link'] == true &&
+          const {
+            'chatTypeSupergroup',
+            'chatTypeBasicGroup',
+          }.contains(widget.chat['type']['@type']))
+        'link': tr(context, 'Link kopieren', 'Copy link'),
       if (text && widget.chat['type']['@type'] != 'chatTypeSecret')
         'translate': translations.containsKey(mid)
             ? tr(context, 'Original anzeigen', 'Show original')
@@ -2121,6 +2161,20 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
         );
       case 'reply':
         reply = mid;
+      case 'link':
+        final result = await api.call('getMessageLink', {
+          ...args,
+          'media_timestamp': 0,
+          'checklist_task_id': 0,
+          'poll_option_id': '',
+          'for_album': false,
+          'in_message_thread': false,
+        });
+        final url = result['link'];
+        if (url is! String || url.isEmpty) {
+          throw const FormatException('Telegram link unavailable');
+        }
+        await Clipboard.setData(ClipboardData(text: url));
       case 'copy':
         await Clipboard.setData(ClipboardData(text: body(m)));
       case 'translate':
@@ -2267,7 +2321,9 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
         fill();
       }
     });
-    if (widget.mention) unawaited(nextMention());
+    if (widget.mention || widget.reaction) {
+      unawaited(nextMention(heart: widget.reaction));
+    }
     final last = widget.highlight;
     if (last != null) {
       jumpTarget = last;
@@ -2321,6 +2377,13 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
             }
             removed.add(mid);
           }
+        case 'updateMessageUnreadReactions':
+          final mid = u['message_id'];
+          messages[mid]?['unread_reactions'] = u['unread_reactions'];
+          if ((u['unread_reactions'] as List?)?.isNotEmpty == true) {
+            reported.remove(mid);
+            visitedReactions.remove(mid);
+          }
         case 'updateMessageIsPinned':
           meta();
         case 'updateMessageInteractionInfo':
@@ -2345,11 +2408,58 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
       (widget.session.chats[id] ?? widget.chat)['unread_mention_count']
           as int? ??
       0;
+  int get heartCount =>
+      (widget.session.chats[id] ?? widget.chat)['unread_reaction_count']
+          as int? ??
+      0;
+  bool clearingMentions = false;
+  Future<void> clearMentions({bool heart = false}) async {
+    if (clearingMentions ||
+        resolvingMention ||
+        (heart ? heartCount : mentionCount) == 0) {
+      return;
+    }
+    clearingMentions = true;
+    try {
+      await api
+          .call(heart ? 'readAllChatReactions' : 'readAllChatMentions', {
+            'chat_id': id,
+          })
+          .timeout(const Duration(seconds: 15));
+      (heart ? visitedReactions : visitedMentions).clear();
+      // TDLib updates unread_mention_count; never advance the inbox cursor.
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              tr(
+                context,
+                heart
+                    ? 'Reaktionen konnten nicht als gelesen markiert werden'
+                    : 'Erwähnungen konnten nicht als gelesen markiert werden',
+                heart
+                    ? 'Could not mark reactions as read'
+                    : 'Could not mark mentions as read',
+              ),
+            ),
+          ),
+        );
+      }
+    } finally {
+      clearingMentions = false;
+    }
+  }
+
   int? mentionTarget;
   bool resolvingMention = false;
   final visitedMentions = <int>{};
-  Future<void> nextMention() async {
-    if (resolvingMention || locating || initialJump) return;
+  final visitedReactions = <int>{};
+  bool targetIsReaction = false;
+  Future<void> nextMention({bool heart = false}) async {
+    if (clearingMentions || resolvingMention || locating || initialJump) return;
+    targetIsReaction = heart;
+    final visited = heart ? visitedReactions : visitedMentions;
     setState(() => resolvingMention = true);
     try {
       // Ask TDLib for actual pending mentions, not username matches. Never
@@ -2365,7 +2475,11 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
               'from_message_id': cursor,
               'offset': 0,
               'limit': 50,
-              'filter': {'@type': 'searchMessagesFilterUnreadMention'},
+              'filter': {
+                '@type': heart
+                    ? 'searchMessagesFilterUnreadReaction'
+                    : 'searchMessagesFilterUnreadMention',
+              },
             })
             .timeout(const Duration(seconds: 12));
         if (!mounted) return;
@@ -2375,11 +2489,18 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
               mid <= 0 ||
               row['chat_id'] != id ||
               removed.contains(mid) ||
-              row['contains_unread_mention'] == false) {
+              (heart
+                  ? row['is_outgoing'] != true ||
+                        (row['unread_reactions'] as List?)?.isEmpty == true
+                  : row['contains_unread_mention'] == false)) {
             continue;
           }
           first ??= mid;
-          if (!visitedMentions.contains(mid)) {
+          if (!visited.contains(mid)) {
+            if (heart) {
+              reported.remove(mid);
+              messages[mid]?['unread_reactions'] = row['unread_reactions'];
+            }
             mentionTarget = mid;
             findOriginal(mid);
             return;
@@ -2390,7 +2511,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
       }
       if (!mounted) return;
       if (first != null) {
-        visitedMentions.clear();
+        visited.clear();
         mentionTarget = first;
         findOriginal(first);
       } else {
@@ -2399,8 +2520,10 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
             content: Text(
               tr(
                 context,
-                'Keine ungelesene Erwähnung gefunden',
-                'No unread mention found',
+                heart
+                    ? 'Keine ungelesene Reaktion gefunden'
+                    : 'Keine ungelesene Erwähnung gefunden',
+                heart ? 'No unread reaction found' : 'No unread mention found',
               ),
             ),
           ),
@@ -2413,13 +2536,15 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
             content: Text(
               tr(
                 context,
-                'Erwähnungen konnten nicht geladen werden',
-                'Could not load mentions',
+                heart
+                    ? 'Reaktionen konnten nicht geladen werden'
+                    : 'Erwähnungen konnten nicht geladen werden',
+                heart ? 'Could not load reactions' : 'Could not load mentions',
               ),
             ),
             action: SnackBarAction(
               label: tr(context, 'Erneut versuchen', 'Retry'),
-              onPressed: nextMention,
+              onPressed: () => nextMention(heart: heart),
             ),
           ),
         );
@@ -2530,7 +2655,9 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
         initialJump = false;
         Scrollable.ensureVisible(current, alignment: .5);
         if (jumpTarget != null && mentionTarget == jumpTarget) {
-          visitedMentions.add(jumpTarget!);
+          (targetIsReaction ? visitedReactions : visitedMentions).add(
+            jumpTarget!,
+          );
           mentionTarget = null;
         }
         setState(() => flash = jumpTarget);
@@ -2858,7 +2985,10 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                                     : null,
                                 child: GestureDetector(
                                   key:
-                                      m['is_outgoing'] == true ||
+                                      m['is_outgoing'] == true &&
+                                              (m['unread_reactions'] as List?)
+                                                      ?.isNotEmpty !=
+                                                  true ||
                                           m['sending_state'] != null
                                       ? null
                                       : visibleRows.putIfAbsent(
@@ -2867,7 +2997,10 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                                         ),
                                   onLongPressStart: (d) =>
                                       run(() => menu(m, d.globalPosition)),
-                                  onDoubleTap: picked.isEmpty
+                                  onDoubleTap:
+                                      picked.isEmpty &&
+                                          m['content']?['@type'] !=
+                                              'messagePinMessage'
                                       ? () => run(
                                           () => react(
                                             m,
@@ -2951,7 +3084,9 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                                 ListenableBuilder(
                                   listenable: widget.session,
                                   builder: (_, _) => SizedBox(
-                                    height: mentionCount > 0 ? 58 : 0,
+                                    height:
+                                        (mentionCount > 0 ? 58.0 : 0.0) +
+                                        (heartCount > 0 ? 52 : 0),
                                   ),
                                 ),
                             ],
@@ -2965,14 +3100,32 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                       child: ListenableBuilder(
                         listenable: widget.session,
                         builder: (c, _) {
-                          final count = mentionCount;
-                          if (count <= 0) return const SizedBox.shrink();
-                          return MentionButton(
-                            key: const ValueKey('room-mention'),
-                            count: count,
-                            onTap: resolvingMention || locating || initialJump
-                                ? null
-                                : nextMention,
+                          return Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              for (final heart in [true, false])
+                                if ((heart ? heartCount : mentionCount) > 0)
+                                  Padding(
+                                    padding: EdgeInsets.only(
+                                      bottom: heart && mentionCount > 0 ? 8 : 0,
+                                    ),
+                                    child: MentionButton(
+                                      key: ValueKey(
+                                        heart ? 'room-heart' : 'room-mention',
+                                      ),
+                                      heart: heart,
+                                      count: heart ? heartCount : mentionCount,
+                                      onLongPress: () =>
+                                          clearMentions(heart: heart),
+                                      onTap:
+                                          resolvingMention ||
+                                              locating ||
+                                              initialJump
+                                          ? null
+                                          : () => nextMention(heart: heart),
+                                    ),
+                                  ),
+                            ],
                           );
                         },
                       ),
