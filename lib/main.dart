@@ -805,9 +805,6 @@ class _Home extends State<Home> {
                             color: image == null
                                 ? Theme.of(c).colorScheme.primary
                                 : Colors.white,
-                            shadows: image == null
-                                ? null
-                                : const [Shadow(blurRadius: 6)],
                           ),
                         ),
                       ),
@@ -942,6 +939,10 @@ class _Home extends State<Home> {
                                   pinned,
                                   () => open(chat),
                                   () => options(chat),
+                                  openMention: () => Navigator.push(
+                                    context,
+                                    roomRoute(session, chat, mention: true),
+                                  ),
                                 ),
                               ),
                               radius: 19,
@@ -1133,8 +1134,15 @@ PageRoute<void> roomRoute(
   Json chat, {
   String? language,
   int? highlight,
+  bool mention = false,
 }) => CupertinoPageRoute<void>(
-  builder: (_) => Room(session, chat, language: language, highlight: highlight),
+  builder: (_) => Room(
+    session,
+    chat,
+    language: language,
+    highlight: highlight,
+    mention: mention,
+  ),
 );
 
 class Room extends StatelessWidget {
@@ -1142,12 +1150,14 @@ class Room extends StatelessWidget {
   final Json chat;
   final String? language;
   final int? highlight;
+  final bool mention;
   const Room(
     this.session,
     this.chat, {
     super.key,
     this.language,
     this.highlight,
+    this.mention = false,
   });
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -1169,6 +1179,7 @@ class Room extends StatelessWidget {
               chat,
               language: language,
               highlight: highlight,
+              mention: mention,
             ),
             Positioned(
               top: MediaQuery.paddingOf(context).top + 5,
@@ -1210,7 +1221,14 @@ class _Conversation extends StatefulWidget {
   final Json chat;
   final String? language;
   final int? highlight;
-  const _Conversation(this.session, this.chat, {this.language, this.highlight});
+  final bool mention;
+  const _Conversation(
+    this.session,
+    this.chat, {
+    this.language,
+    this.highlight,
+    required this.mention,
+  });
   @override
   State<_Conversation> createState() => _Room();
 }
@@ -1259,6 +1277,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
 
   Future<void> reportVisible() async {
     if (!opened ||
+        resolvingMention ||
         locating ||
         initialJump ||
         !widget.session.ready ||
@@ -2248,6 +2267,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
         fill();
       }
     });
+    if (widget.mention) unawaited(nextMention());
     final last = widget.highlight;
     if (last != null) {
       jumpTarget = last;
@@ -2319,6 +2339,97 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
       translate();
     });
     load();
+  }
+
+  int get mentionCount =>
+      (widget.session.chats[id] ?? widget.chat)['unread_mention_count']
+          as int? ??
+      0;
+  int? mentionTarget;
+  bool resolvingMention = false;
+  final visitedMentions = <int>{};
+  Future<void> nextMention() async {
+    if (resolvingMention || locating || initialJump) return;
+    setState(() => resolvingMention = true);
+    try {
+      // Ask TDLib for actual pending mentions, not username matches. Never
+      // insert search results into the history or mark a result read here.
+      final cursors = <int>{};
+      int cursor = 0;
+      int? first;
+      while (mounted && cursors.add(cursor)) {
+        final page = await api
+            .call('searchChatMessages', {
+              'chat_id': id,
+              'query': '',
+              'from_message_id': cursor,
+              'offset': 0,
+              'limit': 50,
+              'filter': {'@type': 'searchMessagesFilterUnreadMention'},
+            })
+            .timeout(const Duration(seconds: 12));
+        if (!mounted) return;
+        for (final row in (page['messages'] as List).whereType<Json>()) {
+          final mid = row['id'];
+          if (mid is! int ||
+              mid <= 0 ||
+              row['chat_id'] != id ||
+              removed.contains(mid) ||
+              row['contains_unread_mention'] == false) {
+            continue;
+          }
+          first ??= mid;
+          if (!visitedMentions.contains(mid)) {
+            mentionTarget = mid;
+            findOriginal(mid);
+            return;
+          }
+        }
+        cursor = page['next_from_message_id'] ?? 0;
+        if (cursor == 0) break;
+      }
+      if (!mounted) return;
+      if (first != null) {
+        visitedMentions.clear();
+        mentionTarget = first;
+        findOriginal(first);
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              tr(
+                context,
+                'Keine ungelesene Erwähnung gefunden',
+                'No unread mention found',
+              ),
+            ),
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              tr(
+                context,
+                'Erwähnungen konnten nicht geladen werden',
+                'Could not load mentions',
+              ),
+            ),
+            action: SnackBarAction(
+              label: tr(context, 'Erneut versuchen', 'Retry'),
+              onPressed: nextMention,
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => resolvingMention = false);
+        checkViews();
+      }
+    }
   }
 
   final historyScroll = ScrollController();
@@ -2418,6 +2529,10 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
       if (current != null) {
         initialJump = false;
         Scrollable.ensureVisible(current, alignment: .5);
+        if (jumpTarget != null && mentionTarget == jumpTarget) {
+          visitedMentions.add(jumpTarget!);
+          mentionTarget = null;
+        }
         setState(() => flash = jumpTarget);
         flashEnd?.cancel();
         flashEnd = Timer(const Duration(milliseconds: 1300), () {
@@ -2832,7 +2947,32 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                                   ),
                                 ),
                               ),
+                              if (i == 0)
+                                ListenableBuilder(
+                                  listenable: widget.session,
+                                  builder: (_, _) => SizedBox(
+                                    height: mentionCount > 0 ? 58 : 0,
+                                  ),
+                                ),
                             ],
+                          );
+                        },
+                      ),
+                    ),
+                    Positioned(
+                      right: 10,
+                      bottom: showLatest ? 64 : 12,
+                      child: ListenableBuilder(
+                        listenable: widget.session,
+                        builder: (c, _) {
+                          final count = mentionCount;
+                          if (count <= 0) return const SizedBox.shrink();
+                          return MentionButton(
+                            key: const ValueKey('room-mention'),
+                            count: count,
+                            onTap: resolvingMention || locating || initialJump
+                                ? null
+                                : nextMention,
                           );
                         },
                       ),
@@ -2858,7 +2998,8 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                           radius: 26,
                         ),
                       ),
-                    if (!failedLoad && (locating || initialJump))
+                    if (!failedLoad &&
+                        (locating || initialJump || resolvingMention))
                       const Positioned(
                         top: 0,
                         left: 0,

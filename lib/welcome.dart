@@ -79,13 +79,6 @@ class Welcome extends StatelessWidget {
             color: color,
             fontWeight: FontWeight.w600,
             decoration: TextDecoration.none,
-            shadows: const [
-              Shadow(
-                color: Colors.black87,
-                blurRadius: 6,
-                offset: Offset(0, 2),
-              ),
-            ],
           ),
         );
         return Opacity(

@@ -108,13 +108,15 @@ class Orb extends CustomPainter {
 class Rim extends CustomPainter {
   final Color accent;
   final double radius;
-  Rim(this.accent, this.radius);
+  final double dpr;
+  Rim(this.accent, this.radius, [this.dpr = 1]);
 
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width, h = size.height;
     if (!size.isFinite || size.shortestSide < 8) return;
-    final rect = (Offset.zero & size).deflate(.55);
+    final stroke = (dpr * .9).round().clamp(1, 10) / dpr;
+    final rect = (Offset.zero & size).deflate(stroke / 2);
     final shape = RRect.fromRectAndRadius(
       rect,
       Radius.circular(radius),
@@ -123,7 +125,7 @@ class Rim extends CustomPainter {
     final gold = Color.lerp(const Color(0xffffb16e), accent, .12)!;
     const pearl = Color(0xfff8fbff);
     final small = w < h * 1.65 && h < 90;
-    final span = (h * .25).clamp(1.0, 15.0);
+    final span = (h * .17).clamp(1.0, 8.0);
     final brush = Paint();
     void light(
       double x,
@@ -155,7 +157,7 @@ class Rim extends CustomPainter {
       begin: Alignment.topCenter,
       end: Alignment.bottomCenter,
       colors: [
-        pearl.withValues(alpha: .28),
+        pearl.withValues(alpha: .18),
         blue.withValues(alpha: .13),
         blue.withValues(alpha: 0),
         const Color(0x1600020c),
@@ -165,26 +167,18 @@ class Rim extends CustomPainter {
       stops: [0, span * .38 / h, span / h, 1 - span / h, 1 - span * .33 / h, 1],
     ).createShader(rect);
     canvas.drawRect(rect, brush);
-    light(w * .28, 0, w * .46, span * 1.24, pearl, small ? .38 : .19);
-    light(w * .32, h, w * .37, span * .62, blue, .64);
-    if (small) {
-      light(w * .48, 1, w * .26, span * .57, pearl, .84);
-      light(w * .5, h - 1, w * .28, span * .36, blue, .74);
-    }
+    light(w * .28, 0, w * .32, span, pearl, small ? .26 : .14);
+    light(w * .34, h, w * .29, span * .52, blue, .45);
     if (!small) {
-      light(1, h * .54, span * .66, h * .56, blue, .4);
-      light(w * .59, .7, w * .18, span * .69, gold, .68);
-      light(w * .59, .7, 9, 5, pearl, .98);
-      light(w * .19, .7, w * .15, span * .7, blue, .56);
-      light(w * .91, h - .9, w * .07, span * .42, gold, .46);
-      light(w * .78, h - .6, 9, 4, pearl, .88);
-      light(w * .59, .55, w * .065, 3.8, pearl, .92);
-      light(w * .78, h - .4, w * .11, 5.2, blue, .83);
+      light(1, h * .52, span * .47, h * .43, blue, .32);
+      light(w * .59, .7, w * .12, span * .52, gold, .52);
+      light(w * .59, .7, 7, 2.7, pearl, .92);
+      light(w * .78, h - .6, w * .09, 2.8, blue, .65);
     }
     canvas.restore();
     brush
       ..style = PaintingStyle.stroke
-      ..strokeWidth = small ? .85 : 1.04
+      ..strokeWidth = stroke
       ..shader = LinearGradient(
         begin: const Alignment(-1, -.28),
         end: const Alignment(1, .28),
@@ -210,7 +204,8 @@ class Rim extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(Rim old) => old.accent != accent || old.radius != radius;
+  bool shouldRepaint(Rim old) =>
+      old.dpr != dpr || old.accent != accent || old.radius != radius;
 }
 
 class MetalIcon extends StatelessWidget {
@@ -310,7 +305,9 @@ class DisplayScale extends StatelessWidget {
     );
     return SizedBox.expand(
       child: FittedBox(
-        fit: BoxFit.contain,
+        // Do not resample the native 100% layout. Keep the same element
+        // tree when the user changes scale so routes retain their state.
+        fit: factor == 1 ? BoxFit.none : BoxFit.contain,
         alignment: Alignment.topLeft,
         child: SizedBox.fromSize(size: logical, child: content),
       ),

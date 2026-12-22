@@ -13,6 +13,7 @@ class ChatRow extends StatelessWidget {
   final Color foreground;
   final bool pinned;
   final VoidCallback open, options;
+  final VoidCallback? openMention;
   const ChatRow(
     this.session,
     this.chat,
@@ -20,6 +21,7 @@ class ChatRow extends StatelessWidget {
     this.pinned,
     this.open,
     this.options, {
+    this.openMention,
     super.key,
   });
 
@@ -166,16 +168,6 @@ class ChatRow extends StatelessWidget {
                             color: secondary,
                           ),
                         ),
-                      if (mention)
-                        Padding(
-                          padding: const EdgeInsets.only(left: 4),
-                          child: Icon(
-                            Icons.alternate_email_rounded,
-                            size: 16,
-                            color: foreground,
-                            semanticLabel: tr(c, 'Erwähnung', 'Mention'),
-                          ),
-                        ),
                       if (unread > 0)
                         Padding(
                           padding: const EdgeInsets.only(left: 4),
@@ -195,6 +187,11 @@ class ChatRow extends StatelessWidget {
                         )
                       else if (chat['is_marked_as_unread'] == true)
                         const Badge(),
+                      if (mention)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 4),
+                          child: MentionButton(onTap: openMention ?? open),
+                        ),
                     ],
                   ),
                 ],
@@ -202,6 +199,52 @@ class ChatRow extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class MentionButton extends StatelessWidget {
+  final int? count;
+  final VoidCallback? onTap;
+  const MentionButton({super.key, this.count, required this.onTap});
+  @override
+  Widget build(BuildContext context) {
+    final label = tr(context, 'Erwähnung', 'Mention');
+    final theme = Theme.of(context).colorScheme;
+    final inRoom = count != null;
+    final side = inRoom ? 44.0 : 32.0;
+    final body = Glass(
+      SizedBox.square(
+        dimension: side,
+        child: Center(
+          child: Icon(
+            Icons.alternate_email_rounded,
+            size: inRoom ? 25 : 20,
+            color: theme.onPrimary,
+            shadows: const [],
+          ),
+        ),
+      ),
+      color: theme.primary,
+      opacity: 1,
+      blur: 0,
+      radius: side / 2,
+    );
+    return Semantics(
+      button: true,
+      label: inRoom ? '$label · $count' : label,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: inRoom
+            ? Badge.count(
+                count: count!,
+                backgroundColor: theme.error,
+                textColor: theme.onError,
+                child: body,
+              )
+            : body,
       ),
     );
   }

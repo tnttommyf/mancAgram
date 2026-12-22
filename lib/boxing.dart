@@ -731,18 +731,7 @@ class _BoxFeed extends State<BoxFeed> {
     data: widget.s.preferences
         .theme(Brightness.dark, previewSoft: Finish.matte(c))
         .copyWith(
-          iconTheme: IconThemeData(
-            color: Colors.white,
-            shadows: Finish.matte(c)
-                ? null
-                : const [
-                    Shadow(
-                      color: Colors.black54,
-                      offset: Offset(0, 1),
-                      blurRadius: 1.5,
-                    ),
-                  ],
-          ),
+          iconTheme: const IconThemeData(color: Colors.white, shadows: []),
           colorScheme: const ColorScheme.dark(
             primary: gold,
             surface: Color(0xff202126),

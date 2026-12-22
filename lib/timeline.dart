@@ -904,10 +904,7 @@ class Delivery extends StatelessWidget {
         size: 16,
         color: color,
         semanticLabel: label,
-        shadows: const [
-          Shadow(color: Colors.white, blurRadius: 2),
-          Shadow(color: Colors.black38, offset: Offset(0, 1), blurRadius: 1),
-        ],
+        shadows: const [],
       ),
     );
   }

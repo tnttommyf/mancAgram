@@ -63,7 +63,7 @@ class MetalRing extends StatelessWidget {
               alpha: Finish.matte(context) ? .15 : .32,
             ),
             offset: const Offset(0, 3),
-            blurRadius: 10,
+            blurRadius: 2,
           ),
         ],
       ),

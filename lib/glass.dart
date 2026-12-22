@@ -46,6 +46,10 @@ class Glass extends StatelessWidget {
         alpha: soft ? .12 : .23,
       ),
     );
+    final ratio = MediaQuery.devicePixelRatioOf(c);
+    // Only the backdrop of the outermost matte surface is filtered.
+    final frost =
+        soft && blur > 0 && c.findAncestorWidgetOfExactType<Glass>() == null;
     final face = DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: corners,
@@ -79,16 +83,19 @@ class Glass extends StatelessWidget {
           stops: soft ? null : const [0, .31, .73, 1],
         ),
       ),
-      child: IconButtonTheme(
-        data: const IconButtonThemeData(
-          style: ButtonStyle(
-            shape: WidgetStatePropertyAll(CircleBorder()),
-            backgroundColor: WidgetStatePropertyAll(Colors.transparent),
-            side: WidgetStatePropertyAll(BorderSide.none),
-            animationDuration: Duration.zero,
+      child: CustomPaint(
+        painter: edge && !soft ? Rim(accent, radius, ratio) : null,
+        child: IconButtonTheme(
+          data: const IconButtonThemeData(
+            style: ButtonStyle(
+              shape: WidgetStatePropertyAll(CircleBorder()),
+              backgroundColor: WidgetStatePropertyAll(Colors.transparent),
+              side: WidgetStatePropertyAll(BorderSide.none),
+              animationDuration: Duration.zero,
+            ),
           ),
+          child: child,
         ),
-        child: child,
       ),
     );
     return DecoratedBox(
@@ -97,24 +104,24 @@ class Glass extends StatelessWidget {
         boxShadow: edge
             ? [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: soft ? .10 : .33),
-                  offset: const Offset(0, 3),
-                  blurRadius: soft ? 4 : 7,
+                  color: Colors.black.withValues(alpha: soft ? .08 : .19),
+                  offset: const Offset(0, 1.5),
+                  blurRadius: 2,
                 ),
               ]
             : null,
       ),
-      child: CustomPaint(
-        foregroundPainter: edge && !soft ? Rim(accent, radius) : null,
-        child: ClipRRect(
-          borderRadius: corners,
-          child: blur == 0
-              ? face
-              : BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-                  child: face,
+      child: ClipRRect(
+        borderRadius: corners,
+        child: !frost
+            ? face
+            : BackdropFilter(
+                filter: ImageFilter.blur(
+                  sigmaX: blur.clamp(0, 3.0).toDouble(),
+                  sigmaY: blur.clamp(0, 3.0).toDouble(),
                 ),
-        ),
+                child: face,
+              ),
       ),
     );
   }
@@ -169,7 +176,8 @@ class _RemoteImage extends State<RemoteImage> {
         return Image.file(
           File(s.data!),
           fit: widget.fit,
-          cacheWidth: (widget.size * MediaQuery.devicePixelRatioOf(c)).round(),
+          filterQuality: FilterQuality.high,
+          cacheWidth: (widget.size * MediaQuery.devicePixelRatioOf(c)).ceil(),
           errorBuilder: (_, _, _) => retry(),
         );
       },
@@ -248,7 +256,10 @@ class Avatar extends StatelessWidget {
   });
   @override
   Widget build(BuildContext c) {
-    final file = data?['photo']?['small'] ?? data?['profile_photo']?['small'];
+    final photo = data?['photo'] ?? data?['profile_photo'];
+    final file = size * MediaQuery.devicePixelRatioOf(c) > 160
+        ? (photo?['big'] ?? photo?['small'])
+        : (photo?['small'] ?? photo?['big']);
     final label = display(data);
     return Stack(
       clipBehavior: Clip.none,

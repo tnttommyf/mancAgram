@@ -136,23 +136,7 @@ extension Design on Preferences {
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(shape: pill, elevation: soft ? 0 : 3),
       ),
-      iconTheme: IconThemeData(
-        size: 21,
-        color: primary,
-        shadows: soft
-            ? const []
-            : [
-                Shadow(
-                  color: (dark ? Colors.black : Colors.black26),
-                  offset: const Offset(0, 1.1),
-                  blurRadius: 1.6,
-                ),
-                Shadow(
-                  color: Colors.white.withValues(alpha: .38),
-                  offset: const Offset(0, -.45),
-                ),
-              ],
-      ),
+      iconTheme: IconThemeData(size: 21, color: primary, shadows: const []),
       scaffoldBackgroundColor: base,
       chipTheme: ChipThemeData(
         side: line,
