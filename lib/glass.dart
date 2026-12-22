@@ -45,14 +45,16 @@ class Glass extends StatelessWidget {
     );
     final soft = Finish.matte(c);
     final scheme = Theme.of(c).colorScheme;
+    final light = Theme.of(c).extension<CoverLight>();
     final accent = scheme.outline;
     final dark = scheme.brightness == Brightness.dark;
     final corners = BorderRadius.circular(radius);
     Color tint(Color overlay) => Color.alphaBlend(overlay, bg);
     final base = tint(
-      (dark ? const Color(0xff03101e) : Colors.white).withValues(
-        alpha: soft ? .12 : .23,
-      ),
+      (dark
+              ? (light == null ? const Color(0xff03101e) : scheme.surface)
+              : Colors.white)
+          .withValues(alpha: soft ? .12 : .23),
     );
     final ratio = MediaQuery.devicePixelRatioOf(c);
     // Only the backdrop of the outermost matte surface is filtered.
@@ -109,7 +111,7 @@ class Glass extends StatelessWidget {
       ),
       child: CustomPaint(
         painter: edge && (!soft || trim != defaultTrim)
-            ? Rim(accent, radius, ratio, trim, soft)
+            ? Rim(accent, radius, ratio, trim, soft, light?.highlight)
             : null,
         child: IconButtonTheme(
           data: const IconButtonThemeData(

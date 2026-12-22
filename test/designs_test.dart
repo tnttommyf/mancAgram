@@ -16,11 +16,13 @@ void main() {
     'Only public decorations, valid images and no bundled personal theme',
     () {
       final files = Directory('assets/scenes').listSync().whereType<File>();
-      expect(files.length, 57);
+      expect(files.length, 64);
       for (final skin in specialSkins) {
         if (skin.portrait) {
-          final art = img.decodeJpg(
-            File('assets/scenes/${skin.art}-full.jpg').readAsBytesSync(),
+          final art = img.decodeImage(
+            File(
+              'assets/scenes/${skin.art}-full.${skin.cover20 ? 'webp' : 'jpg'}',
+            ).readAsBytesSync(),
           )!;
           expect(art.width, greaterThanOrEqualTo(941));
           expect(art.height, greaterThanOrEqualTo(1536));
@@ -58,7 +60,7 @@ void main() {
     }, {});
     expect(p.skin.name, 'Royal Glass');
     expect(standardSkins.length, 10);
-    expect(specialSkins.length, 39);
+    expect(specialSkins.length, 46);
     p.add('Custom')
       ..toggleMember(8)
       ..pins.add(8);
@@ -89,7 +91,7 @@ void main() {
     source.setPixelRgb(3, 49, 255, 255, 255);
     final bytes = img.encodePng(source);
     for (final band in [(0.0, .2), (.7, .9)]) {
-      final part = img.decodeJpg(raster((bytes, band.$1, band.$2)))!;
+      final part = img.decodeImage(raster((bytes, band.$1, band.$2)))!;
       expect(part.height, 20);
       expect(part.getPixel(3, 10).r, 0);
     }

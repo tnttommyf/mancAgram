@@ -758,7 +758,17 @@ class _Home extends State<Home> {
                   if (artwork)
                     SizedBox(
                       width: double.infinity,
-                      height: skin.luxuryArt
+                      height: skin.cover20
+                          ? math.min(
+                              MediaQuery.sizeOf(c).height * .29,
+                              math.max(
+                                MediaQuery.sizeOf(c).height * .2,
+                                MediaQuery.sizeOf(c).width *
+                                    skin.motifHeight! /
+                                    941,
+                              ),
+                            )
+                          : skin.luxuryArt
                           ? math.min(
                               MediaQuery.sizeOf(c).height * .29,
                               MediaQuery.sizeOf(c).width *

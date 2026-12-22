@@ -59,9 +59,9 @@ void main() {
     expect(restored.forChat(-8).options['sentOpacity'], null);
     expect((await login(2)).preferences.options['sent'], 0xff555555);
   });
-  test('Only chat backgrounds can select the eight supplied images', () {
+  test('Only chat backgrounds can select the thirteen supplied images', () {
     final p = Preferences((_) async {}, {});
-    expect([...extraStandard, ...luxuryPapers].length, 8);
+    expect([...extraStandard, ...luxuryPapers].length, 13);
     for (final key in [...extraStandard, ...luxuryPapers]) {
       expect(File(paperFile(key)).existsSync(), true);
       p.set('wallpaper', key);

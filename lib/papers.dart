@@ -31,6 +31,11 @@ const luxuryPapers = [
   'Angel_Luxury',
   'Midnight_Moon',
   'Black_Carbon',
+  'Ruby_Roses',
+  'Royal_Peacock',
+  'Frozen_Diamonds',
+  'Golden_Lion',
+  'Lavender_Luxury',
 ];
 String paperFile(String name) =>
     'assets/papers/$name.${papers.contains(name) ? 'jpg' : 'webp'}';

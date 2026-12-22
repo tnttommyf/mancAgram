@@ -10,6 +10,18 @@ class Skin {
       art == "f12" ||
       art?.startsWith("f") == true &&
           (int.tryParse(art!.substring(1)) ?? 0) >= 17;
+  // Source pixels up to the lower edge of the top illustration (941 x 1672).
+  int? get motifHeight => switch (art) {
+    'f35' => 450,
+    'f36' => 390,
+    'f37' => 490,
+    'f38' => 420,
+    'f39' => 375,
+    'f40' => 406,
+    'f41' => 460,
+    _ => null,
+  };
+  bool get cover20 => motifHeight != null;
   bool get full => portrait;
   bool get luxuryArt => const {'f32', 'f33', 'f34'}.contains(art);
   const Skin(
@@ -461,6 +473,69 @@ const specialSkins = [
     0xffffa7d0,
     0xffccd5df,
     'f31',
+  ),
+  Skin(
+    'Egyptian Empire',
+    0xff070604,
+    0xff251b10,
+    0xffffd478,
+    0xffd7a94f,
+    0xffe4d3ad,
+    'f35',
+  ),
+  Skin(
+    'Candy Palace',
+    0xff201735,
+    0xff452e59,
+    0xffffaace,
+    0xff99e0ff,
+    0xffffeaf6,
+    'f36',
+  ),
+  Skin(
+    'White Tiger',
+    0xff061421,
+    0xff142e44,
+    0xffa4dfff,
+    0xffc9e9ff,
+    0xffd6efff,
+    'f37',
+  ),
+  Skin(
+    'Galaxy Edition',
+    0xff090820,
+    0xff21194b,
+    0xffcaadff,
+    0xff859eff,
+    0xffdddaff,
+    'f38',
+  ),
+  Skin(
+    'Halloween Night',
+    0xff140822,
+    0xff321447,
+    0xffffb260,
+    0xffb884ff,
+    0xfff3d9fc,
+    'f39',
+  ),
+  Skin(
+    'Mystic Wolf',
+    0xff040e22,
+    0xff122a4b,
+    0xffb7dfff,
+    0xff8abbe3,
+    0xffc9ddf7,
+    'f40',
+  ),
+  Skin(
+    'Golden Butterfly',
+    0xff03112c,
+    0xff0a2b60,
+    0xffffd075,
+    0xff649ffb,
+    0xffe0eaff,
+    'f41',
   ),
 ];
 

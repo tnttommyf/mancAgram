@@ -369,6 +369,67 @@ class SceneArt extends StatelessWidget {
     if (id == null) {
       return const SizedBox.shrink();
     }
+    if (skin.cover20) {
+      return LayoutBuilder(
+        builder: (c, b) {
+          final w = b.maxWidth, h = b.maxHeight;
+          final path = 'assets/scenes/$id-full.webp';
+          // Keep both illustrations at one uniform scale. Only the open field
+          // between them adapts to taller viewports. Wide views show all pixels.
+          final scale = math.min(w / 941, h / 1672);
+          final top = scale * skin.motifHeight!;
+          final bottom = scale * 660;
+          Widget strip(double y, double height, double a, double z) {
+            final full = height * 1672 / (z - a);
+            return Positioned(
+              top: y,
+              left: 0,
+              right: 0,
+              height: height,
+              child: ClipRect(
+                child: OverflowBox(
+                  alignment: Alignment.topCenter,
+                  minHeight: full,
+                  maxHeight: full,
+                  child: Transform.translate(
+                    offset: Offset(0, -a * full / 1672),
+                    child: Image.asset(
+                      path,
+                      fit: BoxFit.fill,
+                      width: 941 * scale,
+                      height: full,
+                      cacheWidth: preview ? 400 : null,
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }
+
+          if (w / 941 >= h / 1672) {
+            return Image.asset(
+              path,
+              fit: BoxFit.contain,
+              alignment: Alignment.topCenter,
+              cacheWidth: preview ? 400 : null,
+            );
+          }
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              strip(
+                top - .5,
+                h - top - bottom + 1,
+                skin.motifHeight!.toDouble(),
+                1012,
+              ),
+              strip(0, top, 0, skin.motifHeight!.toDouble()),
+              strip(h - bottom, bottom, 1012, 1672),
+            ],
+          );
+        },
+      );
+    }
     if (skin.luxuryArt) {
       return LayoutBuilder(
         builder: (c, b) {
@@ -525,6 +586,118 @@ class SceneBackground extends StatelessWidget {
       BackdropScene(prefs, prefs.skin, area: PaperArea.list);
 }
 
+class CoverSample extends StatelessWidget {
+  final Skin skin;
+  final Preferences p;
+  const CoverSample(this.skin, this.p, {super.key});
+  @override
+  Widget build(BuildContext context) {
+    final sample = p;
+    final theme = p.theme(Theme.of(context).brightness, previewSkin: skin);
+    return Theme(
+      data: theme,
+      child: Finish.from(
+        sample,
+        FractionallySizedBox(
+          widthFactor: .91,
+          heightFactor: .9,
+          child: FittedBox(
+            fit: BoxFit.contain,
+            child: SizedBox(
+              width: 264,
+              height: 436,
+              child: Column(
+                children: [
+                  const Spacer(flex: 3),
+                  for (final row in [
+                    (Icons.forum_rounded, 'Chats'),
+                    (Icons.person_rounded, tr(context, 'Kontakte', 'Contacts')),
+                  ])
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 5),
+                      child: Glass(
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: 6,
+                            horizontal: 12,
+                          ),
+                          child: Row(
+                            children: [
+                              Lens(
+                                CircleAvatar(
+                                  radius: 15,
+                                  backgroundColor: theme.colorScheme.primary,
+                                  child: Icon(
+                                    row.$1,
+                                    size: 17,
+                                    color: theme.colorScheme.onPrimary,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 9),
+                              Expanded(
+                                child: Text(
+                                  row.$2,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              const MetalIcon(Icons.chevron_right, size: 19),
+                            ],
+                          ),
+                        ),
+                        radius: 18,
+                        blur: 0,
+                      ),
+                    ),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Bubble(
+                      sample,
+                      false,
+                      Text(tr(context, 'Hallo!', 'Hello!')),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: Bubble(
+                      sample,
+                      true,
+                      Text(tr(context, 'Bis gleich!', 'See you!')),
+                    ),
+                  ),
+                  const Spacer(flex: 4),
+                  const Glass(
+                    Padding(
+                      padding: EdgeInsets.symmetric(vertical: 8),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        children: [
+                          MetalIcon(Icons.contacts_outlined),
+                          MetalIcon(Icons.forum_rounded),
+                          MetalIcon(Icons.settings_outlined),
+                          MetalIcon(Icons.person_outline),
+                        ],
+                      ),
+                    ),
+                    radius: 22,
+                    blur: 0,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class DesignPicker extends StatelessWidget {
   final Preferences p;
   final int slot;
@@ -572,124 +745,163 @@ class DesignPicker extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(20),
-                child: ColoredBox(
-                  color: Color(skin.background),
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      if (skin.art != null && !locked) ...[
-                        SceneArt(skin, p, preview: true),
-                        if (!skin.full && !skin.art!.startsWith("f"))
-                          SceneArt(skin, p, top: true, preview: true),
-                      ] else
-                        DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: [
-                                Color(skin.surface),
-                                Color(skin.background),
-                              ],
+            if (skin.cover20)
+              Expanded(
+                child: Center(
+                  child: AspectRatio(
+                    aspectRatio: 941 / 1672,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          ColoredBox(color: Color(skin.background)),
+                          SceneArt(skin, p, preview: true),
+                          CoverSample(skin, p),
+                          if (selected)
+                            Positioned(
+                              top: 4,
+                              right: 4,
+                              child: CircleAvatar(
+                                radius: 10,
+                                backgroundColor: Color(skin.accent),
+                                child: const Icon(
+                                  Icons.check,
+                                  size: 15,
+                                  color: Colors.black,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              )
+            else
+              Expanded(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(20),
+                  child: ColoredBox(
+                    color: Color(skin.background),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        if (skin.art != null && !locked) ...[
+                          SceneArt(skin, p, preview: true),
+                          if (!skin.full && !skin.art!.startsWith("f"))
+                            SceneArt(skin, p, top: true, preview: true),
+                        ] else
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [
+                                  Color(skin.surface),
+                                  Color(skin.background),
+                                ],
+                              ),
                             ),
                           ),
-                        ),
-                      if (locked)
-                        const Center(
-                          child: Icon(
-                            Icons.lock,
-                            size: 30,
-                            color: Colors.white,
-                          ),
-                        )
-                      else
-                        Center(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                for (final icon in [
-                                  Icons.search,
-                                  Icons.forum_rounded,
-                                  Icons.settings_outlined,
-                                ])
-                                  Padding(
-                                    padding: const EdgeInsets.only(bottom: 4),
-                                    child: Glass(
-                                      SizedBox(
-                                        height: 28,
-                                        child: Row(
-                                          children: [
-                                            const SizedBox(width: 8),
-                                            Lens(
-                                              CircleAvatar(
-                                                radius: 10,
-                                                backgroundColor: Color(
-                                                  skin.accent,
-                                                ),
-                                                child: Icon(
-                                                  icon,
-                                                  size: 13,
-                                                  color: Color(skin.background),
-                                                ),
-                                              ),
-                                            ),
-                                            const SizedBox(width: 6),
-                                            Expanded(
-                                              child: Text(
-                                                icon == Icons.search
-                                                    ? tr(c, 'Suche', 'Search')
-                                                    : icon ==
-                                                          Icons.forum_rounded
-                                                    ? 'Chats'
-                                                    : tr(
-                                                        c,
-                                                        'Einstellungen',
-                                                        'Settings',
-                                                      ),
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: TextStyle(
-                                                  color: Color(skin.muted),
-                                                  fontSize: 10,
+                        if (locked)
+                          const Center(
+                            child: Icon(
+                              Icons.lock,
+                              size: 30,
+                              color: Colors.white,
+                            ),
+                          )
+                        else
+                          Center(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                              ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  for (final icon in [
+                                    Icons.search,
+                                    Icons.forum_rounded,
+                                    Icons.settings_outlined,
+                                  ])
+                                    Padding(
+                                      padding: const EdgeInsets.only(bottom: 4),
+                                      child: Glass(
+                                        SizedBox(
+                                          height: 28,
+                                          child: Row(
+                                            children: [
+                                              const SizedBox(width: 8),
+                                              Lens(
+                                                CircleAvatar(
+                                                  radius: 10,
+                                                  backgroundColor: Color(
+                                                    skin.accent,
+                                                  ),
+                                                  child: Icon(
+                                                    icon,
+                                                    size: 13,
+                                                    color: Color(
+                                                      skin.background,
+                                                    ),
+                                                  ),
                                                 ),
                                               ),
-                                            ),
-                                          ],
+                                              const SizedBox(width: 6),
+                                              Expanded(
+                                                child: Text(
+                                                  icon == Icons.search
+                                                      ? tr(c, 'Suche', 'Search')
+                                                      : icon ==
+                                                            Icons.forum_rounded
+                                                      ? 'Chats'
+                                                      : tr(
+                                                          c,
+                                                          'Einstellungen',
+                                                          'Settings',
+                                                        ),
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    color: Color(skin.muted),
+                                                    fontSize: 10,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
                                         ),
+                                        color: Color(skin.surface),
+                                        radius: 12,
+                                        blur: 0,
                                       ),
-                                      color: Color(skin.surface),
-                                      radius: 12,
-                                      blur: 0,
                                     ),
-                                  ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
-                        ),
-                      if (selected)
-                        Positioned(
-                          top: 6,
-                          right: 6,
-                          child: CircleAvatar(
-                            radius: 13,
-                            backgroundColor: Color(skin.accent),
-                            child: const Icon(
-                              Icons.check,
-                              size: 18,
-                              color: Colors.black,
+                        if (selected)
+                          Positioned(
+                            top: 6,
+                            right: 6,
+                            child: CircleAvatar(
+                              radius: 13,
+                              backgroundColor: Color(skin.accent),
+                              child: const Icon(
+                                Icons.check,
+                                size: 18,
+                                color: Colors.black,
+                              ),
                             ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 6),
               child: Text(

@@ -56,14 +56,18 @@ extension Design on Preferences {
     return null;
   }
 
-  ThemeData theme(Brightness brightness, {bool? previewSoft}) {
-    final design = skin;
+  ThemeData theme(
+    Brightness brightness, {
+    bool? previewSoft,
+    Skin? previewSkin,
+  }) {
+    final design = previewSkin ?? skin;
     final dark = brightness == Brightness.dark;
     final base = design.tone(design.background, brightness, base: true);
     final neutral = design.tone(design.surface, brightness, base: true);
     final custom =
         (options['auto'] != false &&
-                (skin.art == null || options['specialHeader'] == false)
+                (design.art == null || options['specialHeader'] == false)
             ? color('derived')
             : null) ??
         color('accent');
@@ -88,8 +92,23 @@ extension Design on Preferences {
             color: trim.color ?? stroke.withValues(alpha: soft ? .21 : .62),
             width: trim.width,
           );
-    final shape = PolishedBorder(stroke, 24, soft, trim: trim, side: line);
-    final pill = PolishedBorder(stroke, 40, soft, trim: trim, side: line);
+    final highlight = design.cover20 ? Color(design.accent) : null;
+    final shape = PolishedBorder(
+      stroke,
+      24,
+      soft,
+      highlight: highlight,
+      trim: trim,
+      side: line,
+    );
+    final pill = PolishedBorder(
+      stroke,
+      40,
+      soft,
+      highlight: highlight,
+      trim: trim,
+      side: line,
+    );
     final action = ButtonStyle(
       animationDuration: Duration.zero,
       elevation: const WidgetStatePropertyAll(0),
@@ -100,6 +119,7 @@ extension Design on Preferences {
       foregroundColor: WidgetStatePropertyAll(primary),
     );
     return ThemeData(
+      extensions: [if (highlight != null) CoverLight(highlight)],
       splashFactory: NoSplash.splashFactory,
       splashColor: Colors.transparent,
       highlightColor: Colors.transparent,
@@ -158,7 +178,7 @@ extension Design on Preferences {
         side: line,
         shape: pill,
         backgroundColor: neutral.withValues(alpha: alpha(.77)),
-        selectedColor: soft
+        selectedColor: soft || design.cover20
             ? Color.alphaBlend(primary.withValues(alpha: .31), neutral)
             : dark
             ? Color.lerp(const Color(0xff663607), stroke, .14)!
@@ -181,6 +201,12 @@ extension Design on Preferences {
           neutral.withValues(alpha: alpha(.82)),
         ),
       ),
+      badgeTheme: design.cover20
+          ? BadgeThemeData(
+              backgroundColor: primary,
+              textColor: readable(primary, null),
+            )
+          : null,
       navigationBarTheme: NavigationBarThemeData(
         height: 64,
         labelTextStyle: const WidgetStatePropertyAll(
@@ -243,7 +269,7 @@ extension Design on Preferences {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: neutral.withValues(alpha: alpha(.73)),
-        border: OpticalInput(stroke, soft, trim),
+        border: OpticalInput(stroke, soft, trim, highlight),
       ),
     );
   }

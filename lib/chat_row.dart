@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'appearance.dart';
 import 'glass.dart';
+import 'finish.dart';
 import 'own.dart' show StatusSticker;
 import 'session.dart';
 import 'telegram.dart';
@@ -177,7 +178,10 @@ class ChatRow extends StatelessWidget {
                             backgroundColor: muted
                                 ? const Color(0xff596676)
                                 : null,
-                            textColor: Colors.white,
+                            textColor: muted
+                                ? Colors.white
+                                : Theme.of(c).badgeTheme.textColor ??
+                                      Colors.white,
                             label: Text(
                               unread > 999 ? '999+' : '$unread',
                               style: const TextStyle(
@@ -235,6 +239,7 @@ class MentionButton extends StatelessWidget {
         ? tr(context, 'Reaktionen', 'Reactions')
         : tr(context, 'Erwähnung', 'Mention');
     final theme = Theme.of(context).colorScheme;
+    final cover = Theme.of(context).extension<CoverLight>() != null;
     final inRoom = count != null;
     final side = inRoom && !compact ? 44.0 : 32.0;
     final body = Glass(
@@ -264,8 +269,10 @@ class MentionButton extends StatelessWidget {
         child: inRoom
             ? Badge.count(
                 count: count!,
-                backgroundColor: theme.error,
-                textColor: theme.onError,
+                backgroundColor: cover ? theme.outline : theme.error,
+                textColor: cover
+                    ? readable(theme.outline, null)
+                    : theme.onError,
                 child: body,
               )
             : body,

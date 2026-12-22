@@ -2,6 +2,19 @@ import 'package:material_ui/material_ui.dart';
 
 import 'preferences.dart';
 
+// Scoped to the active theme so a group cover can differ from the app.
+class CoverLight extends ThemeExtension<CoverLight> {
+  final Color highlight;
+  const CoverLight(this.highlight);
+  @override
+  CoverLight copyWith({Color? highlight}) =>
+      CoverLight(highlight ?? this.highlight);
+  @override
+  CoverLight lerp(CoverLight? other, double t) => other == null
+      ? this
+      : CoverLight(Color.lerp(highlight, other.highlight, t)!);
+}
+
 typedef Trim = ({
   bool enabled,
   Color? color,
@@ -143,12 +156,14 @@ class Rim extends CustomPainter {
   final double dpr;
   final Trim trim;
   final bool matte;
+  final Color? highlight;
   Rim(
     this.accent,
     this.radius, [
     this.dpr = 1,
     this.trim = defaultTrim,
     this.matte = false,
+    this.highlight,
   ]);
 
   @override
@@ -162,8 +177,10 @@ class Rim extends CustomPainter {
       rect,
       Radius.circular(radius),
     ).scaleRadii();
-    final blue = Color.lerp(const Color(0xff139aff), accent, .24)!;
-    final gold = Color.lerp(const Color(0xffffb16e), accent, .12)!;
+    final blue = highlight == null
+        ? Color.lerp(const Color(0xff139aff), accent, .24)!
+        : accent;
+    final gold = highlight ?? Color.lerp(const Color(0xffffb16e), accent, .12)!;
     const pearl = Color(0xfff8fbff);
     final small = w < h * 1.65 && h < 90;
     final span = (h * .17).clamp(1.0, 8.0);
@@ -269,6 +286,7 @@ class Rim extends CustomPainter {
 
   @override
   bool shouldRepaint(Rim old) =>
+      old.highlight != highlight ||
       old.trim != trim ||
       old.matte != matte ||
       old.dpr != dpr ||
@@ -315,19 +333,27 @@ class PolishedBorder extends RoundedRectangleBorder {
   final double radius;
   final bool soft;
   final Trim trim;
+  final Color? highlight;
   PolishedBorder(
     this.accent,
     this.radius,
     this.soft, {
     this.trim = defaultTrim,
+    this.highlight,
     super.side,
   }) : super(borderRadius: BorderRadius.circular(radius));
   @override
   PolishedBorder copyWith({
     BorderSide? side,
     BorderRadiusGeometry? borderRadius,
-  }) =>
-      PolishedBorder(accent, radius, soft, trim: trim, side: side ?? this.side);
+  }) => PolishedBorder(
+    accent,
+    radius,
+    soft,
+    highlight: highlight,
+    trim: trim,
+    side: side ?? this.side,
+  );
   @override
   void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) {
     if (!trim.enabled) return;
@@ -337,20 +363,21 @@ class PolishedBorder extends RoundedRectangleBorder {
     }
     canvas.save();
     canvas.translate(rect.left, rect.top);
-    Rim(accent, radius, 1, trim, soft).paint(canvas, rect.size);
+    Rim(accent, radius, 1, trim, soft, highlight).paint(canvas, rect.size);
     canvas.restore();
   }
 
   @override
   bool operator ==(Object other) =>
       other is PolishedBorder &&
+      other.highlight == highlight &&
       other.trim == trim &&
       other.accent == accent &&
       other.radius == radius &&
       other.soft == soft &&
       other.side == side;
   @override
-  int get hashCode => Object.hash(accent, radius, soft, side, trim);
+  int get hashCode => Object.hash(accent, radius, soft, side, trim, highlight);
 }
 
 class DisplayScale extends StatelessWidget {
@@ -411,22 +438,27 @@ class OpticalInput extends OutlineInputBorder {
   final Color accent;
   final bool soft;
   final Trim trim;
-  OpticalInput(this.accent, this.soft, [this.trim = defaultTrim])
-    : super(
-        borderRadius: BorderRadius.circular(22),
-        borderSide: !trim.enabled
-            ? BorderSide.none
-            : BorderSide(
-                color: trim.color ?? accent.withValues(alpha: .38),
-                width: trim.width,
-              ),
-      );
+  final Color? highlight;
+  OpticalInput(
+    this.accent,
+    this.soft, [
+    this.trim = defaultTrim,
+    this.highlight,
+  ]) : super(
+         borderRadius: BorderRadius.circular(22),
+         borderSide: !trim.enabled
+             ? BorderSide.none
+             : BorderSide(
+                 color: trim.color ?? accent.withValues(alpha: .38),
+                 width: trim.width,
+               ),
+       );
   @override
   OpticalInput copyWith({
     BorderSide? borderSide,
     BorderRadius? borderRadius,
     double? gapPadding,
-  }) => OpticalInput(accent, soft, trim);
+  }) => OpticalInput(accent, soft, trim, highlight);
   @override
   void paint(
     Canvas canvas,
@@ -450,7 +482,7 @@ class OpticalInput extends OutlineInputBorder {
     }
     canvas.save();
     canvas.translate(rect.left, rect.top);
-    Rim(accent, 22, 1, trim, soft).paint(canvas, rect.size);
+    Rim(accent, 22, 1, trim, soft, highlight).paint(canvas, rect.size);
     canvas.restore();
   }
 }
