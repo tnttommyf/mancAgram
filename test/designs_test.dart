@@ -16,7 +16,7 @@ void main() {
     'Only public decorations, valid images and no bundled personal theme',
     () {
       final files = Directory('assets/scenes').listSync().whereType<File>();
-      expect(files.length, 60);
+      expect(files.length, 57);
       for (final skin in specialSkins) {
         if (skin.portrait) {
           final art = img.decodeJpg(
@@ -58,7 +58,7 @@ void main() {
     }, {});
     expect(p.skin.name, 'Royal Glass');
     expect(standardSkins.length, 10);
-    expect(specialSkins.length, 41);
+    expect(specialSkins.length, 39);
     p.add('Custom')
       ..toggleMember(8)
       ..pins.add(8);

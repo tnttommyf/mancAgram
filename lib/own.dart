@@ -168,8 +168,9 @@ class OwnHeader extends StatelessWidget {
               final items = (p.data?['photos'] as List? ?? [])
                   .cast<Json>()
                   .toList();
-              if (items.isEmpty && info['photo'] != null) {
-                items.add(info['photo']);
+              if (items.isEmpty &&
+                  (info['photo'] ?? person['profile_photo']) != null) {
+                items.add(info['photo'] ?? person['profile_photo']);
               }
               final Json? pub = info['public_photo'];
               return MetalRing(
@@ -188,11 +189,7 @@ class OwnHeader extends StatelessWidget {
                                 itemBuilder: (_, i) => GestureDetector(
                                   onTap: () => view(c, items, i, false),
                                   child: Lens(
-                                    RemoteImage(
-                                      s,
-                                      items[i]['sizes'].last['photo'],
-                                      size: 166,
-                                    ),
+                                    RemoteImage(s, best(items[i])!, size: 166),
                                   ),
                                 ),
                               ),

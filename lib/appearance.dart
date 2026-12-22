@@ -81,8 +81,8 @@ extension Design on Preferences {
       color: stroke.withValues(alpha: soft ? .21 : .62),
       width: soft ? .6 : 1.1,
     );
-    final shape = PolishedBorder(primary, 24, soft, side: line);
-    final pill = PolishedBorder(primary, 40, soft, side: line);
+    final shape = PolishedBorder(stroke, 24, soft, side: line);
+    final pill = PolishedBorder(stroke, 40, soft, side: line);
     final action = ButtonStyle(
       shape: WidgetStatePropertyAll(pill),
       backgroundColor: WidgetStatePropertyAll(
@@ -93,6 +93,14 @@ extension Design on Preferences {
     return ThemeData(
       // The visual reference is iPhone, including route transitions and typography.
       platform: TargetPlatform.iOS,
+      textButtonTheme: TextButtonThemeData(
+        style: ButtonStyle(
+          shape: WidgetStatePropertyAll(pill),
+          backgroundColor: WidgetStatePropertyAll(
+            neutral.withValues(alpha: soft ? 0.43 : .74),
+          ),
+        ),
+      ),
       iconButtonTheme: IconButtonThemeData(style: action),
       outlinedButtonTheme: OutlinedButtonThemeData(style: action),
       elevatedButtonTheme: ElevatedButtonThemeData(style: action),
@@ -120,8 +128,17 @@ extension Design on Preferences {
         color: primary,
         shadows: soft
             ? null
-            : const [
+            : [
                 Shadow(
+                  color: Colors.white.withValues(alpha: .68),
+                  offset: const Offset(-.4, -.8),
+                ),
+                Shadow(
+                  color: stroke,
+                  offset: const Offset(0, 1.3),
+                  blurRadius: 2,
+                ),
+                const Shadow(
                   color: Colors.black26,
                   offset: Offset(0, 1),
                   blurRadius: 2,
@@ -189,13 +206,19 @@ extension Design on Preferences {
           fontWeight: FontWeight.w600,
         ),
       ),
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? primary
+              : scheme.onSurfaceVariant,
+        ),
+        trackColor: WidgetStatePropertyAll(neutral),
+        trackOutlineColor: WidgetStatePropertyAll(line.color),
+      ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: neutral.withValues(alpha: .73),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(22),
-          borderSide: BorderSide.none,
-        ),
+        border: OpticalInput(stroke, soft),
       ),
     );
   }

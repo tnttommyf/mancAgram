@@ -1,3 +1,4 @@
+import Photos
 import AVFoundation
 import AudioToolbox
 import Flutter
@@ -31,6 +32,8 @@ import UserNotifications
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     guard let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "LocalArtwork") else { return }
+    let images = PhotoLibrary18()
+    FlutterMethodChannel(name:"com.mancagram.app/photos",binaryMessenger:registrar.messenger()).setMethodCallHandler { call,result in images.handle(call,result: result) }
     FlutterMethodChannel(name: "com.mancagram.app/document", binaryMessenger: registrar.messenger())
       .setMethodCallHandler { call, result in
         guard call.method == "export", let args = call.arguments as? [String:String],
@@ -68,10 +71,14 @@ import UserNotifications
       }
     alerts = FlutterMethodChannel(name:"com.mancagram.app/alerts", binaryMessenger: registrar.messenger())
     alerts?.setMethodCallHandler { call, result in
-      if call.method == "tone" {
-        if let name = call.arguments as? String, ["chime","pulse"].contains(name),
+      if call.method == "stopTone" || call.method == "tone" {
+        self.tonePlayer?.stop()
+        self.tonePlayer = nil
+        if call.method == "stopTone" { result(nil); return }
+        if let name = call.arguments as? String, ["chime","pulse","pearl","velvet","orbit","bell","echo","ring"].contains(name),
            let folder = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask).first {
           self.tonePlayer = try? AVAudioPlayer(contentsOf: folder.appendingPathComponent("Sounds/\(name).wav"))
+          self.tonePlayer?.numberOfLoops = 0
           self.tonePlayer?.play()
         } else { AudioServicesPlaySystemSound(1007) }
         result(nil)
@@ -141,5 +148,80 @@ import UserNotifications
         DispatchQueue.main.async { result(destination.path) }
       }
     } catch { fail() }
+  }
+}
+
+
+
+final class PhotoLibrary18 {
+  private let queue = DispatchQueue(label: "com.mancagram.photos", qos: .userInitiated)
+  private var library: PHFetchResult<PHAsset>?
+  private var album: String?
+  func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    if call.method == "access" {
+      PHPhotoLibrary.requestAuthorization(for: .readWrite) { status in
+        self.queue.async {
+          self.library = nil
+          DispatchQueue.main.async { result(status == .authorized || status == .limited) }
+        }
+      }
+      return
+    }
+    if call.method == "settings" {
+      if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+      result(nil)
+      return
+    }
+    queue.async {
+      autoreleasepool {
+        func finish(_ value: Any?) { DispatchQueue.main.async { result(value) } }
+        if call.method == "albums" {
+          var folders = [["id":"", "name":NSLocalizedString("Fotos", comment: "")]]
+          for kind in [PHAssetCollectionType.album,.smartAlbum] {
+            let collections = PHAssetCollection.fetchAssetCollections(with: kind, subtype: .any, options: nil)
+            collections.enumerateObjects { item,_,_ in
+              if item.assetCollectionSubtype != .smartAlbumAllHidden && item.assetCollectionSubtype != .smartAlbumUserLibrary, let name = item.localizedTitle {
+                folders.append(["id":item.localIdentifier, "name":name])
+              }
+            }
+          }
+          finish(folders)
+          return
+        }
+        if call.method == "page", let args = call.arguments as? [String:Any], let id = args["id"] as? String {
+          let offset = args["offset"] as? Int ?? 0
+          if self.library == nil || self.album != id || offset == 0 {
+            let opt = PHFetchOptions()
+            opt.includeHiddenAssets = false
+            opt.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
+            opt.predicate = NSPredicate(format:"mediaType == %d",PHAssetMediaType.image.rawValue)
+            if id.isEmpty { self.library = PHAsset.fetchAssets(with: opt) }
+            else if let col = PHAssetCollection.fetchAssetCollections(withLocalIdentifiers:[id],options:nil).firstObject {
+              self.library = PHAsset.fetchAssets(in:col,options:opt)
+            } else { finish([]);return }
+            self.album = id
+          }
+          guard let library = self.library, offset >= 0, offset < library.count else {finish([]);return}
+          finish((offset..<min(offset+60,library.count)).map{["id":library.object(at:$0).localIdentifier]})
+          return
+        }
+        guard let id = call.arguments as? String, let asset = PHAsset.fetchAssets(withLocalIdentifiers:[id],options:nil).firstObject, asset.mediaType == .image, !asset.isHidden else {finish(nil);return}
+        let opt = PHImageRequestOptions()
+        opt.isNetworkAccessAllowed = true
+        opt.deliveryMode = .highQualityFormat
+        opt.isSynchronous = true
+        if call.method == "thumb" {
+          opt.resizeMode = .fast
+          PHImageManager.default().requestImage(for:asset,targetSize:CGSize(width:350,height:350),contentMode:.aspectFill,options:opt) { image,_ in
+            finish(image?.jpegData(compressionQuality:0.87).map{FlutterStandardTypedData(bytes:$0)})
+          }
+        } else {
+          PHImageManager.default().requestImageDataAndOrientation(for:asset,options:opt) { data,_,_,_ in
+            if call.method == "size" { finish(data?.count) }
+            else { finish(data.map{FlutterStandardTypedData(bytes:$0)}) }
+          }
+        }
+      }
+    }
   }
 }

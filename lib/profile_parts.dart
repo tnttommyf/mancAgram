@@ -229,11 +229,13 @@ class LinkedText extends StatelessWidget {
   final String text;
   final List entities;
   final int? lines;
+  final TextStyle? style;
   const LinkedText(
     this.s,
     this.text, {
     super.key,
     this.entities = const [],
+    this.style,
     this.lines,
   });
   @override
@@ -299,7 +301,8 @@ class LinkedText extends StatelessWidget {
         textScaler: MediaQuery.textScalerOf(c),
         overflow: lines == null ? TextOverflow.visible : TextOverflow.ellipsis,
         text: TextSpan(
-          style: Theme.of(c).textTheme.bodyMedium?.copyWith(height: 1.35),
+          style:
+              style ?? Theme.of(c).textTheme.bodyMedium?.copyWith(height: 1.35),
           children: spans,
         ),
       ),

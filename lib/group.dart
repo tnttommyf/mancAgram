@@ -1,3 +1,4 @@
+import 'group_stories.dart';
 import 'admins.dart';
 import 'invites.dart';
 import 'requests.dart';
@@ -109,7 +110,7 @@ class _GroupProfile extends State<GroupProfile> {
   bool get channel => chat['type']['is_channel'] == true;
   Json info = {}, group = {}, role = {};
   bool can(String k) => allowed(role, k);
-  bool busy = false, expanded = false;
+  bool busy = false;
   String? translated;
   String get username =>
       firstItem(group['usernames']?['active_usernames'])?.toString() ?? '';
@@ -933,51 +934,89 @@ class _GroupProfile extends State<GroupProfile> {
                                 Clipboard.setData(ClipboardData(text: '$id')),
                           ),
                         ),
-                        if (description.isNotEmpty)
-                          ListTile(
-                            title: LinkedText(
-                              s,
-                              translated ?? description,
-                              lines: expanded ? null : 3,
-                            ),
-                            subtitle: Row(
-                              children: [
-                                TextButton(
-                                  onPressed: () =>
-                                      setState(() => expanded = !expanded),
-                                  child: Text(
-                                    expanded
-                                        ? t('Weniger', 'Less')
-                                        : t('Mehr', 'More'),
-                                  ),
-                                ),
-                                IconButton(
-                                  icon: const Icon(Icons.copy, size: 18),
-                                  onPressed: () => copyValue(c, description),
-                                ),
-                              ],
-                            ),
-                            onTap: () => setState(() => expanded = !expanded),
-                            trailing: IconButton(
-                              icon: const Icon(Icons.translate),
-                              onPressed: () => run(() async {
-                                final text = translated != null
-                                    ? null
-                                    : (await api.call('translateText', {
-                                        'text': formatted(description),
-                                        'to_language_code':
-                                            Localizations.localeOf(c)
-                                                .languageCode,
-                                        'tone': '',
-                                      }))['text'];
-                                if (mounted) setState(() => translated = text);
-                              }),
-                            ),
-                          ),
                       ],
                     ),
                     radius: 20,
                   ),
+                  if (description.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    Glass(
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 14, 16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    channel
+                                        ? t(
+                                            'Kanalbeschreibung',
+                                            'Channel description',
+                                          )
+                                        : t(
+                                            'Gruppenbeschreibung',
+                                            'Group description',
+                                          ),
+                                    style: const TextStyle(
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                                IconButton(
+                                  tooltip: t('Kopieren', 'Copy'),
+                                  visualDensity: VisualDensity.compact,
+                                  onPressed: () => copyValue(c, description),
+                                  icon: const Icon(Icons.copy, size: 17),
+                                ),
+                                IconButton(
+                                  tooltip: translated == null
+                                      ? t('Übersetzen', 'Translate')
+                                      : t('Original', 'Original'),
+                                  visualDensity: VisualDensity.compact,
+                                  icon: Icon(
+                                    translated == null
+                                        ? Icons.translate
+                                        : Icons.undo,
+                                    size: 18,
+                                  ),
+                                  onPressed: () => run(() async {
+                                    final text = translated != null
+                                        ? null
+                                        : (await api.call('translateText', {
+                                            'text': formatted(description),
+                                            'to_language_code':
+                                                Localizations.localeOf(c)
+                                                    .languageCode,
+                                            'tone': '',
+                                          }))['text'];
+                                    if (mounted) {
+                                      setState(() => translated = text);
+                                    }
+                                  }),
+                                ),
+                              ],
+                            ),
+                            const Divider(thickness: .4, height: 14),
+                            LinkedText(
+                              s,
+                              translated ?? description,
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w500,
+                                height: 1.42,
+                                color: Theme.of(c).colorScheme.onSurface,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      radius: 22,
+                      opacity: .99,
+                    ),
+                  ],
                   const SizedBox(height: 10),
                   Panel([
                     OptionRow(
@@ -999,6 +1038,8 @@ class _GroupProfile extends State<GroupProfile> {
                       () => section(0),
                       count: count?.toString(),
                     ),
+                    if (!channel && can("can_post_stories"))
+                      GroupStoryPanel(s, id),
                     if (manager(role))
                       OptionRow(
                         t('Gruppeneinstellungen', 'Group settings'),
@@ -1113,7 +1154,13 @@ class _GroupProfile extends State<GroupProfile> {
         firstObject(d['photo']?['sizes'])?['photo'] ??
         d['video']?['thumbnail']?['file'] ??
         d['animation']?['thumbnail']?['file'];
-    return f == null ? null : RemoteImage(s, f);
+    if (f == null) return null;
+    return visiblePhoto(m)
+        ? GestureDetector(
+            onTap: () => album(context, s, rows, m),
+            child: RemoteImage(s, f),
+          )
+        : RemoteImage(s, f);
   }
 
   Widget memberTile(Json row) {

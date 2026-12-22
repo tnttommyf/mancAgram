@@ -16,8 +16,6 @@ import 'main.dart' show ask;
 import 'privacy.dart';
 import 'search.dart';
 
-import 'dart:io';
-
 import 'package:material_ui/material_ui.dart';
 
 import 'appearance.dart';
@@ -82,32 +80,11 @@ class _Profile extends State<Profile> {
     'offset_chat_id': 0,
     'limit': 100,
   });
-  final files = <int, Future<Json>>{};
   Widget photo(Json item) {
-    final int id = item['sizes'].last['photo']['id'];
-    return FutureBuilder<Json>(
-      future: files.putIfAbsent(
-        id,
-        () => api.call('downloadFile', {
-          'file_id': id,
-          'priority': 12,
-          'synchronous': true,
-        }),
-      ),
-      builder: (c, s) {
-        if (s.hasError) return const Icon(Icons.broken_image);
-        if (!s.hasData) return const Center(child: CircularProgressIndicator());
-        return InteractiveViewer(
-          child: Image.file(
-            File(s.data!['local']['path']),
-            fit: BoxFit.cover,
-            width: double.infinity,
-            height: double.infinity,
-            errorBuilder: (_, _, _) => const Icon(Icons.broken_image),
-          ),
-        );
-      },
-    );
+    final f = best(item);
+    return f == null
+        ? Avatar(widget.session, null)
+        : RemoteImage(widget.session, f, size: 260);
   }
 
   void showHistory(Json u) => showModalBottomSheet(
@@ -244,7 +221,6 @@ class _Profile extends State<Profile> {
     if (mounted) {
       setState(() {
         current = 0;
-        files.clear();
         details = fetchDetails();
         photos = fetchPhotos();
       });
@@ -542,8 +518,9 @@ class _Profile extends State<Profile> {
                       builder: (_, p) {
                         final items = (p.data?['photos'] as List? ?? [])
                             .toList();
-                        if (items.isEmpty && info['photo'] != null) {
-                          items.add(info['photo']);
+                        if (items.isEmpty &&
+                            (info['photo'] ?? u['profile_photo']) != null) {
+                          items.add(info['photo'] ?? u['profile_photo']);
                         }
                         if (items.isEmpty) {
                           return Center(

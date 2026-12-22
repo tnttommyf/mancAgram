@@ -1,7 +1,7 @@
 name: mancagram
 description: "mancAgram – Telegram client for Android and iOS."
 publish_to: 'none'
-version: 0.1.7+13
+version: 0.1.8+14
 
 environment:
   sdk: ^3.14.3

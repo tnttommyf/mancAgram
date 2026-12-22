@@ -76,7 +76,55 @@ class Preferences extends ChangeNotifier {
               Folder('archive', 'Archived'),
             ]
           : [for (final f in j['folders']) Folder.read(f)],
-      options = j['options'] ?? <String, dynamic>{};
+      options = j['options'] ?? <String, dynamic>{} {
+    const removed = {
+      'Crystal Glass',
+      'Cherry Luxury 18+',
+      'White Rose',
+      'Fire & Ice',
+      'Liquid Silver',
+      'City Nights',
+      'Aurora Sky',
+      'Golden Luxury',
+      'Red Velvet',
+      'Tropical Sunset',
+      'Galaxy Stars',
+      'Steam Train',
+      'Neon Waves',
+      'Dragon Fire',
+      'Cyber Blue',
+      'Ocean Luxury',
+      'Moonlight Wolf',
+      'Cherry Luxury',
+      'Galaxy Universe',
+      'Luxury Rose',
+      'Boxing Arena II',
+      'Midnight Elegance',
+      'Rose Gold Elegance',
+      'Sapphire Luxury',
+      'Platinum Diamond',
+      'Emerald Elegance',
+    };
+    var dirty = false;
+    for (final data in [
+      options,
+      ...(options['savedDesigns'] as List? ?? []).whereType<Json>(),
+    ]) {
+      if (removed.contains(data['skin'])) {
+        data['skin'] = 'Manchester Luxury';
+        dirty = true;
+      }
+      data.removeWhere((key, value) {
+        if (RegExp(r'^(private|group|channel|bot)Skin-').hasMatch(key) &&
+            removed.contains(value)) {
+          dirty = true;
+          return true;
+        }
+        return false;
+      });
+    }
+    if (dirty) changed();
+  }
 
   List<String> get strip {
     final keys = {

@@ -125,8 +125,8 @@ List<DesignLink> designLinks(BuildContext c, Session s) {
           c,
           tr(
             c,
-            'Crystal Glass aktivieren und alle lokalen Chatdesign-Zuordnungen dieses Kontos zurücksetzen? Gespeicherte Designs bleiben erhalten.',
-            'Restore Crystal Glass and reset all chat assignments for this account? Saved designs are kept.',
+            'Manchester Luxury aktivieren und alle lokalen Chatdesign-Zuordnungen dieses Kontos zurücksetzen? Gespeicherte Designs bleiben erhalten.',
+            'Restore Manchester Luxury and reset all chat assignments for this account? Saved designs are kept.',
           ),
         )) {
           p.restoreCrystal();

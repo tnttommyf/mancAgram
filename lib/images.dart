@@ -1,3 +1,4 @@
+import 'photo_grid.dart';
 import 'media_privacy.dart';
 
 import 'dart:io';
@@ -94,139 +95,30 @@ Future<Json?> sendPhotos(
   int? reply,
   Json? topic,
 }) async {
-  final files = [
-    ...await ImagePicker().pickMultiImage(requestFullMetadata: false),
-  ];
-  final sizes = {for (final f in files) f: await f.length()};
-  if (files.isEmpty || !context.mounted) return null;
-  bool album = files.length > 1 && files.length <= 10;
-  bool original = false, spoiler = false;
-  String caption = '';
-  int ttl = 0;
-  final accepted = await showModalBottomSheet<bool>(
-    context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
-    builder: (ctx) => StatefulBuilder(
-      builder: (c, update) => SafeArea(
-        child: SingleChildScrollView(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.viewInsetsOf(c).bottom,
-            left: 16,
-            right: 16,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                '${files.length} · ${(files.fold<int>(0, (n, f) => n + sizes[f]!) / 1048576).toStringAsFixed(2)} MB',
-              ),
-              SizedBox(
-                height: 124,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  children: [
-                    for (final f in files)
-                      Padding(
-                        padding: const EdgeInsets.all(4),
-                        child: Stack(
-                          children: [
-                            Image.file(File(f.path), cacheHeight: 320),
-                            if (files.length > 1)
-                              Positioned(
-                                top: 0,
-                                right: 0,
-                                child: IconButton(
-                                  icon: const Icon(Icons.remove_circle),
-                                  onPressed: () => update(() {
-                                    files.remove(f);
-                                    if (files.length == 1) album = false;
-                                  }),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              TextField(
-                decoration: InputDecoration(
-                  labelText: tr(c, 'Bildunterschrift', 'Caption'),
-                ),
-                onChanged: (v) => caption = v,
-              ),
-              SwitchListTile(
-                title: Text(
-                  tr(
-                    c,
-                    'Originalauflösung als PNG',
-                    'Original resolution as PNG',
-                  ),
-                ),
-                value: original,
-                onChanged: (v) => update(() {
-                  original = v;
-                  if (v) {
-                    ttl = 0;
-                    spoiler = false;
-                  }
-                }),
-              ),
-              if (!original)
-                SwitchListTile(
-                  title: const Text('Spoiler'),
-                  value: spoiler,
-                  onChanged: (v) => update(() {
-                    spoiler = v;
-                    if (v) ttl = 0;
-                  }),
-                ),
-              if (files.length > 1 && files.length <= 10)
-                SwitchListTile(
-                  title: const Text('Album'),
-                  value: album,
-                  onChanged: (v) => update(() => album = v),
-                ),
-              if (!original &&
-                  files.length == 1 &&
-                  chat['type']['@type'] == 'chatTypePrivate')
-                DropDownTimer(
-                  ttl,
-                  (v) => update(() {
-                    ttl = v;
-                    if (v != 0) spoiler = false;
-                  }),
-                ),
-              FilledButton.icon(
-                icon: const Icon(Icons.send),
-                label: Text(tr(c, 'Senden', 'Send')),
-                onPressed: () => Navigator.pop(c, true),
-              ),
-            ],
-          ),
-        ),
+  final result = await Navigator.push<Photos>(
+    context,
+    MaterialPageRoute(
+      builder: (_) => PhotoGrid(
+        chat['type']['@type'] == 'chatTypePrivate' &&
+            chat['is_self'] != true &&
+            chat['is_bot'] != true,
       ),
     ),
   );
-  if (accepted != true) return null;
-  if (!context.mounted) {
-    return null;
-  }
+  if (result == null || !context.mounted) return null;
+  final (:files, :original, :album, :spoiler, :ttl) = result;
   final failure = blockedMedia(context);
   final contents = <Json>[];
   for (final file in files) {
     late final Json data;
     try {
-      data = await localPhoto(file, original, slot);
+      final bytes = await photosBridge.invokeMethod<Uint8List>('photo', file);
+      if (bytes == null) throw StateError('unavailable');
+      data = await localPhoto(XFile.fromData(bytes), original, slot);
     } catch (_) {
       throw FormatException(failure);
     }
-    final text = {
-      '@type': 'formattedText',
-      'text': contents.isEmpty ? caption : '',
-      'entities': [],
-    };
+    final text = {'@type': 'formattedText', 'text': '', 'entities': []};
     contents.add(
       original
           ? {
@@ -391,6 +283,7 @@ class _ChatPhotoView extends State<ChatPhotoView> {
               ),
           child: Image.file(
             f,
+            width: MediaQuery.sizeOf(c).width * .72,
             fit: BoxFit.contain,
             cacheWidth: 720,
             errorBuilder: (_, _, _) => const Icon(Icons.broken_image),

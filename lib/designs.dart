@@ -297,7 +297,7 @@ extension Personal on Preferences {
           k.startsWith('roomOverrides-') ||
           RegExp(r'^(private|group|channel|bot)Skin-').hasMatch(k),
     );
-    options['skin'] = 'Crystal Glass';
+    options['skin'] = 'Manchester Luxury';
     changed();
   }
 
@@ -358,6 +358,60 @@ class SceneArt extends StatelessWidget {
     final id = skin.art;
     if (id == null) {
       return const SizedBox.shrink();
+    }
+    if (skin.luxuryArt) {
+      return LayoutBuilder(
+        builder: (c, b) {
+          final w = b.maxWidth, h = b.maxHeight;
+          final natural = id == 'f34' ? 1671.0 : 1672.0;
+          final scaled = w * natural / 941;
+          final path = 'assets/scenes/$id-full.jpg';
+          if (scaled >= h) {
+            return Image.asset(
+              path,
+              fit: BoxFit.contain,
+              alignment: Alignment.topCenter,
+            );
+          }
+          // Use one decoded texture with the same scale on both illustrated ends.
+          // Extend only the uninterrupted negative space between the decorations.
+          final top = w * 795 / 941, bottom = w * (natural - 1135) / 941;
+          Widget strip(double y, double height, double a, double z) {
+            final full = height * natural / (z - a);
+            return Positioned(
+              left: 0,
+              right: 0,
+              top: y,
+              height: height,
+              child: ClipRect(
+                child: OverflowBox(
+                  alignment: Alignment.topLeft,
+                  minHeight: full,
+                  maxHeight: full,
+                  child: Transform.translate(
+                    offset: Offset(0, -full * a / natural),
+                    child: Image.asset(
+                      path,
+                      fit: BoxFit.fill,
+                      width: w,
+                      height: full,
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }
+
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              strip(top - 0.5, h - top - bottom + 1, 795, 1135),
+              strip(0, top, 0, 795),
+              strip(h - bottom, bottom, 1135, natural),
+            ],
+          );
+        },
+      );
     }
     if (skin.portrait) {
       return Image.asset(

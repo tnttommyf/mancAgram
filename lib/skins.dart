@@ -10,8 +10,8 @@ class Skin {
       art == "f12" ||
       art?.startsWith("f") == true &&
           (int.tryParse(art!.substring(1)) ?? 0) >= 17;
-  bool get full =>
-      portrait || const {'f12', 'f13', 'f14', 'f15', 'f16'}.contains(art);
+  bool get full => portrait;
+  bool get luxuryArt => const {'f32', 'f33', 'f34'}.contains(art);
   const Skin(
     this.name,
     this.background,
@@ -292,15 +292,6 @@ const specialSkins = [
     'f10',
   ),
   Skin(
-    'Crystal Glass',
-    0xff060f1e,
-    0xff182d49,
-    0xffbbddff,
-    0xffbbddff,
-    0xffccd7e4,
-    'f11',
-  ),
-  Skin(
     'Mystic Wolves',
     0xff071528,
     0xff142e48,
@@ -310,40 +301,31 @@ const specialSkins = [
     'f12',
   ),
   Skin(
-    'Cherry Luxury 18+',
-    0xff240710,
-    0xff41161d,
-    0xffffca84,
-    0xffffdeb6,
-    0xffe6c6bd,
-    'f13',
+    'Deep Rose Luxury',
+    0xff100308,
+    0xff391021,
+    0xffffb598,
+    0xffe99075,
+    0xffffd6cf,
+    'f32',
   ),
   Skin(
-    'White Rose',
-    0xff1d2027,
-    0xff32373f,
-    0xffffe2ba,
-    0xffeef3ff,
-    0xffdadce2,
-    'f14',
+    'Manchester Luxury',
+    0xff030b19,
+    0xff0a213c,
+    0xffffce7e,
+    0xff67bfff,
+    0xffc7d9ee,
+    'f33',
   ),
   Skin(
-    'Fire & Ice',
-    0xff0a1021,
-    0xff162a43,
-    0xffffa254,
-    0xff95dcff,
-    0xffd5e8ff,
-    'f15',
-  ),
-  Skin(
-    'Liquid Silver',
-    0xff04132b,
-    0xff132c51,
-    0xffb5dfff,
-    0xffe3eeff,
-    0xffcedef2,
-    'f16',
+    'Manchester Boxing Gym',
+    0xff050d16,
+    0xff10263b,
+    0xffedb452,
+    0xff88caff,
+    0xffc8deed,
+    'f34',
   ),
   Skin(
     'Christmas Luxury',
@@ -487,7 +469,7 @@ extension SkinPrefs on Preferences {
     (s) => !s.local && s.name == options['skin'],
     orElse: () => options['skin'] == null
         ? standardSkins.first
-        : specialSkins.firstWhere((s) => s.name == 'Crystal Glass'),
+        : specialSkins.firstWhere((s) => s.name == 'Manchester Luxury'),
   );
   void selectSkin(Skin s) {
     options['skin'] = s.name;

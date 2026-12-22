@@ -3,7 +3,7 @@ import 'mentions.dart';
 import 'chat_options.dart';
 import 'moderation.dart';
 import 'chat_row.dart';
-import 'gallery.dart' show Portraits, best;
+import 'gallery.dart' show Portraits, best, album, visiblePhoto;
 import 'reply.dart';
 
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoPageRoute;
@@ -764,17 +764,24 @@ class _Home extends State<Home> {
                   if (artwork)
                     SizedBox(
                       width: double.infinity,
-                      height: math.min(
-                        MediaQuery.sizeOf(c).height * .21,
-                        MediaQuery.sizeOf(c).width *
-                            switch (skin.art) {
-                              final String id when id.startsWith('f') => .486,
-                              '01' => .44,
-                              '10' => .46,
-                              '02' || '03' => .325,
-                              _ => .36,
-                            },
-                      ),
+                      height: skin.luxuryArt
+                          ? math.min(
+                              MediaQuery.sizeOf(c).height * .29,
+                              MediaQuery.sizeOf(c).width *
+                                  (skin.art == 'f32' ? 0.37 : .43),
+                            )
+                          : math.min(
+                              MediaQuery.sizeOf(c).height * .21,
+                              MediaQuery.sizeOf(c).width *
+                                  switch (skin.art) {
+                                    final String id when id.startsWith('f') =>
+                                      .486,
+                                    '01' => .44,
+                                    '10' => .46,
+                                    '02' || '03' => .325,
+                                    _ => .36,
+                                  },
+                            ),
                       child:
                           (skin.art?.startsWith('f') ?? false) ||
                               paper(prefs, 'listArt') != null
@@ -923,7 +930,7 @@ class _Home extends State<Home> {
                           final chat = chats[i];
                           final pinned = folder.pins.contains(chat['id']);
                           return Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 1.5),
+                            padding: const EdgeInsets.symmetric(vertical: 2.5),
                             child: Glass(
                               Material(
                                 type: MaterialType.transparency,
@@ -1386,7 +1393,118 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
   }
 
   Json? pinned;
-  late String? target = widget.language;
+  String get translationKey => 'translation-$id';
+  Json get languageSettings =>
+      widget.session.preferences.options[translationKey] as Json? ?? {};
+  late String? target = languageSettings.isEmpty
+      ? widget.language
+      : languageSettings['enabled'] == true
+      ? languageSettings['code']
+      : null;
+  Future<void> translationMenu() async {
+    final data = Map<String, dynamic>.from(languageSettings);
+    data['code'] ??= target ?? 'en';
+    data['enabled'] ??= target != null;
+    data['auto'] ??= false;
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => StatefulBuilder(
+        builder: (c, update) {
+          String t(String de, String en) => tr(c, de, en);
+          void apply(String key, dynamic value) {
+            if (!mounted) return;
+            update(() => data[key] = value);
+            if (data['auto'] != true) {
+              data['through'] = messages.keys.fold<int>(0, math.max);
+            }
+            widget.session.preferences.set(
+              translationKey,
+              Map<String, dynamic>.of(data),
+            );
+            changeLanguage(data['enabled'] == true ? data['code'] : null);
+          }
+
+          return SafeArea(
+            child: Glass(
+              SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SwitchListTile(
+                      title: Text(t('Übersetzung', 'Translation')),
+                      value: data['enabled'],
+                      onChanged: (v) => apply('enabled', v),
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.language),
+                      title: Text(t('Zielsprache', 'Target language')),
+                      trailing: DropdownButton<String>(
+                        value: data['code'],
+                        items: [
+                          for (final v in <String>{
+                            data['code'],
+                            'de',
+                            'en',
+                            'fr',
+                            'it',
+                            'es',
+                            'tr',
+                            'ar',
+                            'nl',
+                            'pl',
+                            'ru',
+                            'uk',
+                            'pt',
+                            'sv',
+                            'el',
+                            'ja',
+                            'zh',
+                            'ko',
+                          })
+                            DropdownMenuItem(
+                              value: v,
+                              child: Text(v.toUpperCase()),
+                            ),
+                        ],
+                        onChanged: (v) {
+                          if (v != null) apply('code', v);
+                        },
+                      ),
+                    ),
+                    SwitchListTile(
+                      title: Text(
+                        t(
+                          'Eingehende Nachrichten automatisch übersetzen',
+                          'Automatically translate incoming messages',
+                        ),
+                      ),
+                      value: data['auto'],
+                      onChanged: data['enabled'] == true
+                          ? (v) => apply('auto', v)
+                          : null,
+                    ),
+                    TextButton.icon(
+                      icon: const Icon(Icons.undo),
+                      label: Text(
+                        t('Originalnachrichten anzeigen', 'Show originals'),
+                      ),
+                      onPressed: () {
+                        apply('enabled', false);
+                        Navigator.pop(c);
+                      },
+                    ),
+                  ],
+                ),
+              ),
+              opacity: 1,
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   int epoch = 0;
   bool translating = false;
   int? members;
@@ -1442,6 +1560,10 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
             messages.keys
                 .where(
                   (mid) =>
+                      messages[mid]?['is_outgoing'] != true &&
+                      (languageSettings.isEmpty ||
+                          languageSettings['auto'] == true ||
+                          mid <= (languageSettings['through'] ?? 0)) &&
                       !attempted.contains(mid) &&
                       !translations.containsKey(mid) &&
                       (messages[mid]?['content']['text'] != null ||
@@ -1523,11 +1645,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
       MaterialPageRoute(
         builder: (_) => uid != null
             ? Profile(widget.session, uid)
-            : GroupProfile(
-                widget.session,
-                widget.chat,
-                () => changeLanguage(target == null ? 'en' : null),
-              ),
+            : GroupProfile(widget.session, widget.chat, translationMenu),
       ),
     );
   }
@@ -1562,20 +1680,20 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
         lux ? Glass(child, radius: 24, metal: true) : child;
     final controls = <Widget>[
       action(
-        IconButton(
-          visualDensity: VisualDensity.compact,
-          icon: const Icon(Icons.more_vert),
-          onPressed: () => Navigator.push(
-            c,
-            MaterialPageRoute(builder: (_) => ChatOptions(s, chat, admin)),
+        Builder(
+          builder: (anchor) => IconButton(
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.more_vert),
+            onPressed: () => chatDropdown(
+              anchor,
+              s,
+              chat,
+              admin,
+              protection: uid == null ? null : changeProtection,
+              translation: translationMenu,
+              searchChat: () => search(),
+            ),
           ),
-        ),
-      ),
-      action(
-        IconButton(
-          visualDensity: VisualDensity.compact,
-          icon: const Icon(Icons.search),
-          onPressed: () => search(),
         ),
       ),
       if (admin && chat['type']['supergroup_id'] != null)
@@ -1602,24 +1720,12 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
             ),
           ),
         ),
-      if (uid != null)
-        action(
-          IconButton(
-            visualDensity: VisualDensity.compact,
-            onPressed: busy ? null : changeProtection,
-            icon: Icon(
-              chat['has_protected_content'] == true
-                  ? Icons.shield
-                  : Icons.shield_outlined,
-            ),
-          ),
-        ),
     ];
     final inline =
         !(compact && pinned != null) &&
-        MediaQuery.sizeOf(c).width >= 266 + controls.length * 41;
+        MediaQuery.sizeOf(c).width >= 211 + controls.length * 41;
     return Finish(
-      soft: !lux && Finish.matte(c),
+      soft: Finish.matte(c),
       transparency:
           ((s.preferences.options["glassTransparency"] as num?) ?? 45) / 100,
       bubbles: Finish.orbs(c),
@@ -1644,36 +1750,43 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                               : 8,
                           horizontal: 7,
                         ),
-                        child: Column(
+                        child: Row(
                           children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Flexible(
-                                  child: Text(
-                                    chat['title'],
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 15,
+                            Avatar(s, chat, size: compact ? 30 : 36),
+                            const SizedBox(width: 7),
+                            Expanded(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Flexible(
+                                        child: Text(
+                                          chat['title'],
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 15,
+                                          ),
+                                        ),
+                                      ),
+                                      if (muted)
+                                        const Icon(
+                                          Icons.volume_off_outlined,
+                                          size: 15,
+                                        ),
+                                    ],
+                                  ),
+                                  if (sub.isNotEmpty)
+                                    Text(
+                                      sub,
+                                      style: const TextStyle(fontSize: 11),
                                     ),
-                                  ),
-                                ),
-                                if (muted)
-                                  const Icon(
-                                    Icons.volume_off_outlined,
-                                    size: 15,
-                                  ),
-                              ],
-                            ),
-                            if (sub.isNotEmpty)
-                              Text(
-                                sub,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontSize: 11),
+                                ],
                               ),
+                            ),
                           ],
                         ),
                       ),
@@ -1681,52 +1794,6 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                   ),
                 ),
                 if (inline) ...controls,
-                const SizedBox(width: 5),
-                Glass(
-                  SizedBox.square(
-                    dimension: 36,
-                    child: PopupMenuButton<String>(
-                      tooltip: tr(c, 'Übersetzen', 'Translate'),
-                      padding: EdgeInsets.zero,
-                      icon: Icon(
-                        Icons.translate,
-                        size: 19,
-                        color: target == null
-                            ? null
-                            : Theme.of(c).colorScheme.primary,
-                      ),
-                      itemBuilder: (_) => [
-                        if (target != null)
-                          PopupMenuItem(
-                            value: 'off',
-                            child: Text(tr(c, 'Original', 'Show Original')),
-                          ),
-                        for (final code in [
-                          'de',
-                          'en',
-                          'fr',
-                          'it',
-                          'es',
-                          'tr',
-                          'ar',
-                        ])
-                          CheckedPopupMenuItem(
-                            value: code,
-                            checked: target == code,
-                            child: Text(code.toUpperCase()),
-                          ),
-                      ],
-                      onSelected: (v) => changeLanguage(v == 'off' ? null : v),
-                    ),
-                  ),
-                  radius: 20,
-                  metal: lux,
-                ),
-                const SizedBox(width: 5),
-                GestureDetector(
-                  onTap: openProfile,
-                  child: Avatar(s, chat, size: compact ? 34 : 44),
-                ),
               ],
             ),
             if (!compact && pinned != null)
@@ -1736,7 +1803,18 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                     if (photo != null &&
                         pinned!['content']['has_spoiler'] != true &&
                         pinned!['content']['is_secret'] != true)
-                      RemoteImage(s, photo, size: 32),
+                      GestureDetector(
+                        onTap: visiblePhoto(pinned!)
+                            ? () => album(
+                                c,
+                                s,
+                                messages.values,
+                                pinned!,
+                                forward: (mid) => forward([mid]),
+                              )
+                            : null,
+                        child: RemoteImage(s, photo, size: 32),
+                      ),
                     Expanded(
                       child: TextButton.icon(
                         onPressed: () => findOriginal(pinned!['id']),
@@ -2029,7 +2107,9 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
         if (translations.remove(mid) == null) {
           final r = await api.call('translateMessageText', {
             ...args,
-            'to_language_code': Localizations.localeOf(context).languageCode,
+            'to_language_code':
+                languageSettings['code'] ??
+                Localizations.localeOf(context).languageCode,
             'tone': '',
           });
           translations[mid] = r['text'];

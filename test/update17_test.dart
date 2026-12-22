@@ -231,7 +231,7 @@ void main() {
               MaterialApp(home: Finish.from(p, SceneArt(skin, p))),
             );
             await t.pumpAndSettle();
-            expect(t.getSize(find.byType(Image)), size);
+            expect(t.getSize(find.byType(SceneArt)), size);
             expect(t.takeException(), isNull);
           }
         }

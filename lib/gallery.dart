@@ -1,6 +1,7 @@
 import 'appearance.dart' show tr;
 import 'timeline.dart' show Playback;
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -13,8 +14,52 @@ import 'glass.dart';
 
 Json? best(Json? item) {
   final sizes = (item?['sizes'] as List? ?? []).whereType<Json>().toList();
-  sizes.sort((a, b) => ((a['width'] ?? 0) as int).compareTo(b['width'] ?? 0));
+  sizes.removeWhere((v) => v['photo']?['id'] is! int);
+  int pixels(Json v) => (v['width'] ?? 0) * (v['height'] ?? 1);
+  sizes.sort((a, b) => pixels(a).compareTo(pixels(b)));
   return sizes.lastOrNull?['photo'] ?? item?['big'] ?? item?['small'];
+}
+
+bool visiblePhoto(Json m) {
+  final d = m['content'];
+  return d?['@type'] == 'messagePhoto' &&
+      d['has_spoiler'] != true &&
+      d['is_secret'] != true &&
+      m['self_destruct_type'] == null &&
+      best(d['photo']) != null;
+}
+
+void album(
+  BuildContext c,
+  Session s,
+  Iterable<Json> rows,
+  Json target, {
+  ValueChanged<int>? forward,
+}) {
+  if (!visiblePhoto(target)) return;
+  final all = rows.where(visiblePhoto).toList();
+  var start = all.indexWhere(
+    (m) => m['id'] == target['id'] && m['chat_id'] == target['chat_id'],
+  );
+  if (start < 0) {
+    start = all.length;
+    all.add(target);
+  }
+  final files = <Json>[
+    for (final m in all)
+      {
+        ...best(m['content']['photo'])!,
+        'sourceChat': m['chat_id'],
+        'sourceMessage': m['id'],
+      },
+  ];
+  Navigator.push(
+    c,
+    MaterialPageRoute<bool>(
+      builder: (_) =>
+          Portraits(s, files, start, false, null, onForward: forward),
+    ),
+  );
 }
 
 Future<bool?> gallery(
@@ -109,6 +154,7 @@ class _Portraits extends State<Portraits> {
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: Colors.black,
     body: Stack(
+      fit: StackFit.expand,
       children: [
         Positioned.fill(
           child: GestureDetector(
@@ -117,8 +163,11 @@ class _Portraits extends State<Portraits> {
             onVerticalDragUpdate: zoom ? null : (d) => dy += d.delta.dy,
             onVerticalDragEnd: zoom
                 ? null
-                : (_) {
-                    if (dy.abs() > 95) Navigator.pop(context);
+                : (details) {
+                    if (dy > 50 ||
+                        dy > 15 && (details.primaryVelocity ?? 0) > 600) {
+                      Navigator.pop(context);
+                    }
                   },
             child: PageView.builder(
               controller: pages,
@@ -163,31 +212,34 @@ class _Portraits extends State<Portraits> {
           SafeArea(
             child: Padding(
               padding: const EdgeInsets.all(12),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Glass(
-                    IconButton(
-                      icon: const Icon(Icons.close),
-                      onPressed: () => Navigator.pop(context),
-                    ),
-                  ),
-                  if (widget.onForward != null &&
-                      widget.files[current]['chatVideo'] == null)
-                    _PhotoActions(
-                      widget.s,
-                      widget.files[current],
-                      widget.onForward!,
-                      key: ValueKey(current),
-                    ),
-                  if (widget.edit)
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
                     Glass(
                       IconButton(
-                        icon: const Icon(Icons.edit),
-                        onPressed: () => Navigator.pop(context, true),
+                        icon: const Icon(Icons.close),
+                        onPressed: () => Navigator.pop(context),
                       ),
                     ),
-                ],
+                    if (widget.onForward != null &&
+                        widget.files[current]['chatVideo'] == null)
+                      _PhotoActions(
+                        widget.s,
+                        widget.files[current],
+                        widget.onForward!,
+                        key: ValueKey(current),
+                      ),
+                    if (widget.edit)
+                      Glass(
+                        IconButton(
+                          icon: const Icon(Icons.edit),
+                          onPressed: () => Navigator.pop(context, true),
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -290,7 +342,11 @@ class _ZoomState extends State<_Zoom> {
     super.dispose();
   }
 
-  void notify() => widget.changed(transform.value.getMaxScaleOnAxis() > 1.01);
+  void notify() {
+    setState(() {});
+    widget.changed(transform.value.getMaxScaleOnAxis() > 1.01);
+  }
+
   @override
   Widget build(BuildContext context) => GestureDetector(
     onDoubleTapDown: (d) => tap = d.localPosition,
@@ -304,6 +360,7 @@ class _ZoomState extends State<_Zoom> {
     },
     child: InteractiveViewer(
       transformationController: transform,
+      panEnabled: transform.value.getMaxScaleOnAxis() > 1.01,
       maxScale: 6,
       onInteractionEnd: (_) => notify(),
       child: FutureBuilder<String>(
@@ -331,6 +388,155 @@ class _ZoomState extends State<_Zoom> {
                 const Icon(Icons.broken_image, color: Colors.white),
           );
         },
+      ),
+    ),
+  );
+}
+
+// Only a sender-visible TDLib photo can enter this route. Never issue
+// openMessageContent, persist a copy, or fall back to the original upload.
+class SenderPhoto extends StatelessWidget {
+  final Session s;
+  final Json message;
+  const SenderPhoto(this.s, this.message, {super.key});
+  @override
+  Widget build(BuildContext context) => Glass(
+    TextButton.icon(
+      icon: const Icon(Icons.timer_outlined),
+      label: Text(tr(context, 'Eigenes Bild ansehen', 'View my photo')),
+      onPressed: () => Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => _PrivatePhoto(s, message)),
+      ),
+    ),
+  );
+}
+
+class _PrivatePhoto extends StatefulWidget {
+  final Session s;
+  final Json message;
+  const _PrivatePhoto(this.s, this.message);
+  @override
+  State<_PrivatePhoto> createState() => _PrivateState();
+}
+
+class _PrivateState extends State<_PrivatePhoto> with WidgetsBindingObserver {
+  StreamSubscription<Json>? events;
+  MemoryImage? photo;
+  bool failed = false, hidden = false;
+  double dy = 0;
+  int get id => widget.message['id'];
+  int get chat => widget.message['chat_id'];
+  Future<Json?> available() async {
+    final m = await widget.s.api
+        .call('getMessage', {'chat_id': chat, 'message_id': id})
+        .timeout(const Duration(seconds: 8));
+    if (m['is_outgoing'] != true ||
+        m['content']?['@type'] != 'messagePhoto' ||
+        m['content']?['is_secret'] != true ||
+        (m['self_destruct_in'] ?? 0) > 0) {
+      return null;
+    }
+    return best(m['content']['photo']);
+  }
+
+  void close() {
+    if (!mounted || hidden) return;
+    hidden = true;
+    photo?.evict();
+    setState(() => photo = null);
+    final r = ModalRoute.of(context);
+    if (r != null && r.isActive) Navigator.of(context).removeRoute(r);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) close();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    events = widget.s.updates.listen((e) {
+      if (e['chat_id'] != chat) return;
+      if (e['@type'] == 'updateDeleteMessages' &&
+              (e['message_ids'] as List).contains(id) ||
+          e['message_id'] == id &&
+              const {
+                'updateMessageContent',
+                'updateMessageContentOpened',
+              }.contains(e['@type'])) {
+        close();
+      }
+    });
+    load();
+  }
+
+  Future<void> load() async {
+    try {
+      final f = await available();
+      if (f == null || !mounted) throw StateError('unavailable');
+      final path = await widget.s
+          .download(f)
+          .timeout(const Duration(seconds: 18));
+      final data = await File(path).readAsBytes();
+      if (!mounted || hidden || (await available())?['id'] != f['id']) {
+        throw StateError('expired');
+      }
+      if (mounted && !hidden) setState(() => photo = MemoryImage(data));
+    } catch (_) {
+      if (mounted && !hidden) setState(() => failed = true);
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    events?.cancel();
+    photo?.evict();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: Colors.black,
+    body: GestureDetector(
+      onVerticalDragStart: (_) => dy = 0,
+      onVerticalDragUpdate: (d) => dy += d.delta.dy,
+      onVerticalDragEnd: (_) {
+        if (dy > 50) close();
+      },
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (photo != null)
+            InteractiveViewer(
+              panEnabled: false,
+              child: Image(image: photo!, fit: BoxFit.contain),
+            )
+          else
+            Center(
+              child: failed
+                  ? Text(
+                      tr(
+                        context,
+                        'Telegram stellt dieses Bild nicht mehr bereit.',
+                        'This photo is no longer available from Telegram.',
+                      ),
+                      style: const TextStyle(color: Colors.white),
+                    )
+                  : const CircularProgressIndicator(),
+            ),
+          SafeArea(
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: Glass(
+                IconButton(icon: const Icon(Icons.close), onPressed: close),
+              ),
+            ),
+          ),
+        ],
       ),
     ),
   );

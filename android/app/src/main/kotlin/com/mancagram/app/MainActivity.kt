@@ -12,6 +12,93 @@ import java.nio.ByteBuffer
 import kotlin.concurrent.thread
 
 class MainActivity : AudioServiceFragmentActivity() {
+    private var accessReply: MethodChannel.Result? = null
+    private val requestPhotos = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        accessReply?.success(grants.values.any { it })
+        accessReply = null
+    }
+    private val images = java.util.concurrent.Executors.newFixedThreadPool(2)
+    private fun photos(call: io.flutter.plugin.common.MethodCall, result: MethodChannel.Result) {
+        if (call.method == "access") {
+            val permissions = when {
+                android.os.Build.VERSION.SDK_INT >= 34 -> arrayOf("android.permission.READ_MEDIA_IMAGES","android.permission.READ_MEDIA_VISUAL_USER_SELECTED")
+                android.os.Build.VERSION.SDK_INT >= 33 -> arrayOf("android.permission.READ_MEDIA_IMAGES")
+                else -> arrayOf("android.permission.READ_EXTERNAL_STORAGE")
+            }
+            if (permissions.any { checkSelfPermission(it) == android.content.pm.PackageManager.PERMISSION_GRANTED }) result.success(true)
+            else if (accessReply == null) { accessReply = result; requestPhotos.launch(permissions) }
+            else result.success(false)
+            return
+        }
+        if (call.method == "settings") {
+            startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName")))
+            result.success(null)
+            return
+        }
+        images.execute {
+            val data = runCatching {
+                val media = android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                when (call.method) {
+                    "page", "albums" -> {
+                        val buckets = linkedMapOf("" to "Fotos")
+                        val rows = mutableListOf<Map<String,Any>>()
+                        val id = call.argument<String>("id") ?: ""
+                        val offset = call.argument<Int>("offset") ?: 0
+                        contentResolver.query(media, arrayOf("_id","_size","bucket_id","bucket_display_name"),
+                            if (id.isEmpty()) null else "bucket_id=?",
+                            if (id.isEmpty()) null else arrayOf(id), "date_added DESC,_id DESC")?.use { cursor ->
+                            if (call.method == "albums") {
+                                while (cursor.moveToNext()) {
+                                    val label = cursor.getString(3) ?: continue
+                                    val key = cursor.getString(2) ?: continue
+                                    buckets[key] = label
+                                }
+                            } else {
+                                cursor.moveToPosition(offset - 1)
+                                while (rows.size < 60 && cursor.moveToNext()) {
+                                    rows.add(mapOf("id" to cursor.getLong(0).toString(),"size" to cursor.getLong(1)))
+                                }
+                            }
+                        }
+                        if (call.method == "albums") buckets.map { mapOf("id" to it.key,"name" to it.value) } else rows
+                    }
+                    else -> {
+                        val id = (call.arguments as String).toLong()
+                        val uri = android.content.ContentUris.withAppendedId(media,id)
+                        if (call.method == "thumb") {
+                            val bitmap = if (android.os.Build.VERSION.SDK_INT >= 29)
+                                contentResolver.loadThumbnail(uri,android.util.Size(350,350),null)
+                            else android.provider.MediaStore.Images.Thumbnails.getThumbnail(contentResolver,id,android.provider.MediaStore.Images.Thumbnails.MINI_KIND,null)
+                            java.io.ByteArrayOutputStream().use { out ->
+                                requireNotNull(bitmap).compress(android.graphics.Bitmap.CompressFormat.JPEG,87,out)
+                                out.toByteArray()
+                            }
+                        } else contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    }
+                }
+            }
+            runOnUiThread {
+                if (data.isFailure) result.error("photos","Photo unavailable",null)
+                else result.success(data.getOrNull())
+            }
+        }
+    }
+    override fun onDestroy() {
+        images.shutdownNow()
+        super.onDestroy()
+    }
+    private var sample: android.media.MediaPlayer? = null
+    private fun stopSample() {
+        val old = sample
+        sample = null
+        old?.release()
+    }
+    override fun onPause() {
+        stopSample()
+        super.onPause()
+    }
     private var exportRequest: Pair<File, MethodChannel.Result>? = null
     private val destination = registerForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
@@ -45,6 +132,7 @@ class MainActivity : AudioServiceFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger,"com.mancagram.app/photos").setMethodCallHandler { call, result -> photos(call,result) }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.mancagram.app/document")
             .setMethodCallHandler { call, result ->
                 if (call.method != "export") { result.notImplemented(); return@setMethodCallHandler }
@@ -65,12 +153,26 @@ class MainActivity : AudioServiceFragmentActivity() {
             }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.mancagram.app/alerts")
             .setMethodCallHandler { call, result ->
-                if (call.method == "tone") {
-                    val uri = when (call.arguments) {
-                        "chime", "pulse" -> android.net.Uri.parse("android.resource://$packageName/raw/${call.arguments}")
-                        else -> android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION)
+                if (call.method == "tone" || call.method == "stopTone") {
+                    stopSample()
+                    if (call.method == "tone") {
+                        val uri = when (call.arguments) {
+                            "chime","pulse","pearl","velvet","orbit","bell","echo","ring" -> android.net.Uri.parse("android.resource://$packageName/raw/${call.arguments}")
+                            else -> android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION)
+                        }
+                        runCatching {
+                            val player = android.media.MediaPlayer()
+                            sample = player
+                            player.setAudioAttributes(android.media.AudioAttributes.Builder()
+                                .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION).build())
+                            player.setDataSource(this,uri)
+                            player.isLooping = false
+                            player.setOnPreparedListener { if (sample === it) it.start() }
+                            player.setOnCompletionListener { if (sample === it) stopSample() }
+                            player.setOnErrorListener { p, _, _ -> if (sample === p) stopSample(); true }
+                            player.prepareAsync()
+                        }.onFailure { stopSample() }
                     }
-                    runCatching { android.media.RingtoneManager.getRingtone(this, uri)?.play() }
                     result.success(null)
                     return@setMethodCallHandler
                 }

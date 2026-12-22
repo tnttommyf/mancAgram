@@ -108,7 +108,21 @@ Future<void> receive(Session s, Json m) async {
     final opts = s.preferences.options;
     final type = kind(chat);
     final admin = await isAlarm(s, chat, m);
-    final mention = !admin && type == 'groups' && mentioned(m, s.me!);
+    var mention =
+        !admin &&
+        type == 'groups' &&
+        (mentioned(m, s.me!) || m['contains_unread_mention'] == true);
+    if (!admin &&
+        !mention &&
+        type == 'groups' &&
+        m['reply_to']?['@type'] == 'messageReplyToMessage') {
+      try {
+        final original = await s.api
+            .call('getRepliedMessage', {'chat_id': id, 'message_id': mid})
+            .timeout(const Duration(milliseconds: 900));
+        mention = original['sender_id']?['user_id'] == uid;
+      } catch (_) {}
+    }
     if (mention && opts['mentions'] == false) return;
     final category = admin
         ? 'adminAlarm'
@@ -143,7 +157,10 @@ Future<void> receive(Session s, Json m) async {
     dynamic value(String key) => settings?['use_default_$key'] == true
         ? (scope?[key])
         : (settings?[key]);
-    if (mention && settings?['disable_mention_notifications'] == true) return;
+    if (mention && value('disable_mention_notifications') == true) {
+      mention = false;
+      if (opts[type] == false && local != true) return;
+    }
     if (!admin && !mention && (value('mute_for') ?? 0) > 0) return;
     final silent =
         !admin &&
@@ -167,6 +184,7 @@ Future<void> receive(Session s, Json m) async {
     final pattern = admin || opts['doubleBuzz'] == true;
     final badge = opts['badge'] != false;
     final preview =
+        m['suppress_preview'] != true &&
         opts['preview'] == true &&
         value('show_preview') == true &&
         chat['type']?['@type'] != 'chatTypeSecret' &&
@@ -214,6 +232,7 @@ Future<void> receive(Session s, Json m) async {
         accounts.sessions[s.slot] != s) {
       return;
     }
+    if ((s.chats[id]?['last_read_inbox_message_id'] ?? 0) >= mid) return;
     final visible = identity && opts['showNames'] != false;
     await notifications.show(
       id: 1000 + Object.hash(uid, id, mid).abs() % 2000000000,
@@ -257,6 +276,9 @@ Future<void> receive(Session s, Json m) async {
       ),
     );
   } catch (_) {
+    if (s.me?['id'] is int && m['chat_id'] is int && m['id'] is int) {
+      seen.remove((s.me!['id'] as int, m['chat_id'] as int, m['id'] as int));
+    }
     connection.value = 'error';
   }
 }
@@ -327,7 +349,7 @@ Future<void> activateAlerts(Session s, {bool retry = false}) async {
         await bridge.invokeMethod('register');
       }
     } else if (Platform.isAndroid &&
-        s.preferences.options['backgroundListen'] == true) {
+        s.preferences.options['backgroundListen'] != false) {
       await bridge.invokeMethod('listen', true);
       connection.value = 'service';
     } else if (connection.value != 'service') {
@@ -429,15 +451,31 @@ Future<void> startAlerts() async {
       await registerApple(appleToken!);
     }
     if (call.method == 'unavailable') connection.value = 'local';
-    if (call.method == 'push') {
+    if (call.method == 'push' && call.arguments is String) {
+      // A cold-start notification can arrive before getMe and registerDevice.
+      // Keep it only in memory and respect the system's background deadline.
       final data = {'payload': call.arguments};
-      for (final s in accounts.sessions.values.where((v) => v.initialized)) {
-        try {
-          final target = await s.api.call('getPushReceiverId', data);
-          if (target['id']?.toString() != deviceReceivers[s]) continue;
-          await s.api.call('processPushNotification', data);
-          return true;
-        } catch (_) {}
+      final end = DateTime.now().add(const Duration(seconds: 16));
+      while (DateTime.now().isBefore(end)) {
+        for (final s in accounts.sessions.values.toList()) {
+          if (!s.initialized || deviceReceivers[s] == null) continue;
+          try {
+            final target = await s.api
+                .call('getPushReceiverId', data)
+                .timeout(const Duration(seconds: 2));
+            if (target['id']?.toString() != deviceReceivers[s] ||
+                !s.initialized) {
+              continue;
+            }
+            await s.api
+                .call('processPushNotification', data)
+                .timeout(const Duration(seconds: 6));
+            return true;
+          } catch (_) {
+            return false;
+          }
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 400));
       }
     }
     return false;
@@ -450,7 +488,7 @@ Future<void> startAlerts() async {
     if (Platform.isIOS) {
       final folder = Directory('${(await getLibraryDirectory()).path}/Sounds');
       await folder.create(recursive: true);
-      for (final tone in ['chime', 'pulse']) {
+      for (final tone in toneNames.skip(1)) {
         final bytes = await rootBundle.load('assets/tones/$tone.wav');
         await File('${folder.path}/$tone.wav').writeAsBytes(
           bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
@@ -483,17 +521,8 @@ class AlertSettings extends StatelessWidget {
         trailing: DropdownButton<String>(
           value: o[key] ?? (admin ? 'pulse' : 'default'),
           items: [
-            for (final v in ['default', 'chime', 'pulse'])
-              DropdownMenuItem(
-                value: v,
-                child: Text(
-                  v == 'default'
-                      ? t('System', 'System')
-                      : v == 'chime'
-                      ? 'Chime'
-                      : 'Pulse',
-                ),
-              ),
+            for (final v in toneNames)
+              DropdownMenuItem(value: v, child: Text(toneLabel(v))),
           ],
           onChanged: (v) => p.set(key, v),
         ),
@@ -553,13 +582,15 @@ class AlertSettings extends StatelessWidget {
                       'Visible service while running. May use more battery.',
                     ),
                   ),
-                  value: o['backgroundListen'] == true,
+                  value: o['backgroundListen'] != false,
                   onChanged: (v) async {
                     p.set('backgroundListen', v);
                     if (v) {
                       await activateAlerts(s, retry: true);
                     } else if (!accounts.sessions.values.any(
-                      (v) => v.preferences.options['backgroundListen'] == true,
+                      (v) =>
+                          v.initialized &&
+                          v.preferences.options['backgroundListen'] != false,
                     )) {
                       await bridge.invokeMethod('listen', false);
                       connection.value = 'local';
@@ -597,6 +628,12 @@ class AlertSettings extends StatelessWidget {
                 'In-app received sound',
               ),
               toggle('storyAlerts', 'Stories', 'Stories', initial: false),
+              toggle(
+                'publicGroupStories',
+                'Öffentliche Gruppen-Stories · für später vormerken',
+                'Public group stories · save preference for later',
+                initial: false,
+              ),
               for (final entry in {
                 'private': t('Privat', 'Private'),
                 'groups': t('Gruppen', 'Groups'),

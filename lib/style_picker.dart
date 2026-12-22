@@ -43,7 +43,9 @@ class StylePicker extends StatelessWidget {
                           children: [
                             ListTile(
                               title: Text(
-                                soft ? 'Soft Glass' : 'Luxury 3D',
+                                soft
+                                    ? 'Soft Glass – Clean Style'
+                                    : 'Luxury 3D Style',
                                 style: const TextStyle(
                                   fontWeight: FontWeight.w700,
                                 ),

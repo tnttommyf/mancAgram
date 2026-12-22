@@ -87,7 +87,7 @@ void main() {
         }, {});
       final p = s.preferences;
       p.options.addAll({
-        'skin': 'Crystal Glass',
+        'skin': 'Manchester Luxury',
         'listArt': 'Silver_Leaves',
         'privateSkin-5': 'Ocean Dreams',
         'groupSkin-7': 'Black Rose',
@@ -98,7 +98,7 @@ void main() {
       });
       p.restoreDesign({
         'name': 'Saved',
-        'skin': 'Crystal Glass',
+        'skin': 'Manchester Luxury',
         'listArt': 'Silver_Leaves',
         'wallpaper': 'Soft_Hearts',
       });
@@ -113,7 +113,7 @@ void main() {
         final skin = assigned(s, id) ?? r.skin;
         expect(
           skin.name,
-          {5: 'Ocean Dreams', 7: 'Black Rose', 9: 'Crystal Glass'}[id],
+          {5: 'Ocean Dreams', 7: 'Black Rose', 9: 'Manchester Luxury'}[id],
         );
         for (final explicit in [true, false]) {
           r.set('wallpaper', explicit ? 'Winter_Crystal' : null);

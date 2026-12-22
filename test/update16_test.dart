@@ -25,7 +25,7 @@ import 'room_test.dart' show TestSession;
 
 void main() {
   test(
-    'Crystal reset preserves personal designs, chat settings, pins and privacy',
+    'Default reset preserves personal designs, chat settings, pins and privacy',
     () async {
       String saved = '';
       final p = Preferences((v) async {
@@ -48,7 +48,7 @@ void main() {
       p.restoreCrystal();
       await p.pending;
       final after = Preferences((_) async {}, jsonDecode(saved));
-      expect(after.skin.name, 'Crystal Glass');
+      expect(after.skin.name, 'Manchester Luxury');
       expect(after.options.keys.toSet(), {
         'skin',
         'preview',

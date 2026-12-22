@@ -2,6 +2,8 @@ import 'documents.dart';
 import 'preferences.dart';
 import 'profile_parts.dart' show followLink;
 
+import 'gallery.dart' show SenderPhoto;
+
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -482,7 +484,12 @@ class MediaPart extends StatelessWidget {
     if (data['@type'] == 'messageExpiredPhoto') {
       return Text(tr(c, 'Bild abgelaufen', 'Photo expired'));
     }
-    if (data['is_secret'] == true) return const Icon(Icons.timer);
+    if (data['is_secret'] == true) {
+      if (message?['is_outgoing'] == true && data['@type'] == 'messagePhoto') {
+        return SenderPhoto(session, message!);
+      }
+      return const Icon(Icons.timer);
+    }
     if (data['@type'] == 'messagePhoto') {
       return ChatPhotoView(data, session.api, open: onPhoto);
     }
@@ -534,17 +541,23 @@ class MediaPart extends StatelessWidget {
         );
       case 'messageAnimation':
         final a = data['animation'];
-        return a['mime_type'] == 'image/gif'
-            ? RemoteImage(
-                session,
-                a['animation'],
-                size: 175,
-                fit: BoxFit.contain,
-              )
-            : SizedBox(
-                height: 170,
-                child: Playback(session, a['animation'], 'gif'),
-              );
+        final double ratio = (a['width'] ?? 0) > 0 && (a['height'] ?? 0) > 0
+            ? a['width'] / a['height']
+            : 1.0;
+        return ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 236, maxHeight: 210),
+          child: AspectRatio(
+            aspectRatio: ratio,
+            child: a['mime_type'] == 'image/gif'
+                ? RemoteImage(
+                    session,
+                    a['animation'],
+                    size: 236,
+                    fit: BoxFit.contain,
+                  )
+                : Playback(session, a['animation'], 'gif'),
+          ),
+        );
       default:
         return const SizedBox.shrink();
     }
@@ -822,7 +835,11 @@ class MessageRow extends StatelessWidget {
                   ],
                 ),
                 bare:
-                    scale != null || m['content']['@type'] == 'messageSticker',
+                    scale != null ||
+                    const {
+                      'messageSticker',
+                      'messageAnimation',
+                    }.contains(m['content']['@type']),
                 selected: selected,
               ),
             ),

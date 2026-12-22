@@ -2,6 +2,7 @@ import 'mentions.dart';
 
 import 'package:flutter/services.dart';
 
+import 'gif_search.dart';
 import 'media_privacy.dart';
 
 import 'package:image_picker/image_picker.dart' show ImagePicker, ImageSource;
@@ -116,6 +117,10 @@ class _Composer extends State<Composer> {
   @override
   void didUpdateWidget(Composer old) {
     super.didUpdateWidget(old);
+    if (old.chat["id"] != widget.chat["id"] || old.session != widget.session) {
+      panel = false;
+      large = false;
+    }
     if (widget.editing && !old.editing) {
       panel = false;
       focus.requestFocus();
@@ -173,6 +178,25 @@ class _Composer extends State<Composer> {
     super.dispose();
   }
 
+  void hidePanel() {
+    if (mounted) {
+      setState(() {
+        panel = false;
+        large = false;
+      });
+    }
+  }
+
+  Future<void> gifSearch([String initial = '']) async {
+    final result = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => GifSearch(s, id, sendItem, initial: initial),
+      ),
+    );
+    if (mounted && result == true) hidePanel();
+  }
+
   Future<void> sendItem(Json data) async {
     final inline = data['query_id'] != null;
     final sent = await s.api.call(
@@ -189,6 +213,9 @@ class _Composer extends State<Composer> {
         if (inline) ...data else 'input_message_content': data,
       },
     );
+    if (sent['sending_state']?['@type'] == 'messageSendingStateFailed') {
+      throw StateError('Send failed');
+    }
     if (mounted) widget.sent(sent);
   }
 
@@ -533,7 +560,13 @@ class _Composer extends State<Composer> {
           final result = await sendPhotos(
             c,
             s.api,
-            widget.chat,
+            {
+              ...widget.chat,
+              'is_self': widget.chat['type']?['user_id'] == s.me?['id'],
+              'is_bot':
+                  s.users[widget.chat['type']?['user_id']]?['type']?['@type'] ==
+                  'userTypeBot',
+            },
             s.slot,
             reply: widget.reply,
             topic: widget.topic,
@@ -667,212 +700,239 @@ class _Composer extends State<Composer> {
       final recording = start != null;
       final active = v.text.trim().isNotEmpty;
       final height = MediaQuery.sizeOf(c).height;
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (!recording &&
-              widget.input is EntityInput &&
-              const {
-                'chatTypeBasicGroup',
-                'chatTypeSupergroup',
-              }.contains(widget.chat['type']?['@type']) &&
-              widget.chat['type']?['is_channel'] != true)
-            Suggestions(s, id, widget.input as EntityInput),
-          if (emojis.isNotEmpty && !recording && !widget.editing)
-            Glass(
-              SizedBox(
-                height: 44,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  children: [
-                    for (final e in emojis)
-                      TextButton(
-                        onPressed: () {
-                          final current = widget.input.text;
-                          if (widget.busy || working || current != v.text) {
-                            return;
-                          }
-                          if (widget.suggest != null) {
-                            widget.suggest!(e);
-                            focus.requestFocus();
-                            return;
-                          }
-                          if (RegExp(r'^[a-zA-ZäöüÄÖÜß]+$')
-                                  .hasMatch(current.trim()) &&
-                              word.trim() == current.trim() &&
-                              (!v.selection.isValid ||
-                                  v.selection.isCollapsed)) {
-                            guard(() async {
-                              await sendItem({
-                                '@type': 'inputMessageText',
-                                'text': formatted(e),
-                                'clear_draft': true,
-                              });
-                              if (mounted && widget.input.text == current) {
-                                widget.input.clear();
-                              }
-                            });
-                          } else {
-                            insert(e);
-                          }
-                        },
-                        child: Text(e, style: const TextStyle(fontSize: 24)),
-                      ),
-                  ],
-                ),
-              ),
-              radius: 22,
-            ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(7, 4, 7, 5),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
+      return PopScope(
+        canPop: !panel,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop && panel) hidePanel();
+        },
+        child: TapRegion(
+          onTapOutside: (_) {
+            if (panel && ModalRoute.of(c)?.isCurrent == true) hidePanel();
+          },
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (!recording &&
+                  widget.input is EntityInput &&
+                  const {
+                    'chatTypeBasicGroup',
+                    'chatTypeSupergroup',
+                  }.contains(widget.chat['type']?['@type']) &&
+                  widget.chat['type']?['is_channel'] != true)
+                Suggestions(s, id, widget.input as EntityInput),
+              if (emojis.isNotEmpty && !recording && !widget.editing)
                 Glass(
-                  IconButton(
-                    onPressed: widget.editing
-                        ? null
-                        : recording
-                        ? () => finishMic(false)
-                        : () => guard(attach),
-                    icon: Icon(
-                      recording ? Icons.delete_outline : Icons.attach_file,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 5),
-                Expanded(
-                  child: Glass(
-                    Row(
+                  SizedBox(
+                    height: 44,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
                       children: [
-                        Expanded(
-                          child: recording
-                              ? recordingBar(c)
-                              : TextField(
-                                  controller: widget.input,
-                                  focusNode: focus,
-                                  minLines: 1,
-                                  maxLines: 4,
-                                  onTap: () => setState(() => panel = false),
-                                  decoration: InputDecoration(
-                                    hintText: tr(c, 'Nachricht', 'Message'),
-                                    filled: false,
-                                    border: InputBorder.none,
-                                    enabledBorder: InputBorder.none,
-                                    focusedBorder: InputBorder.none,
-                                    contentPadding: const EdgeInsets.only(
-                                      left: 14,
-                                      top: 10,
-                                      bottom: 10,
-                                    ),
-                                  ),
-                                ),
-                        ),
-                        if (!recording && !widget.editing)
-                          IconButton(
-                            icon: Icon(
-                              panel
-                                  ? Icons.keyboard
-                                  : Icons.sentiment_satisfied_alt,
-                            ),
+                        for (final e in emojis)
+                          TextButton(
                             onPressed: () {
-                              if (panel) {
-                                focus.requestFocus();
-                              } else {
-                                FocusScope.of(c).unfocus();
+                              final current = widget.input.text;
+                              if (widget.busy || working || current != v.text) {
+                                return;
                               }
-                              setState(() => panel = !panel);
+                              if (widget.suggest != null) {
+                                widget.suggest!(e);
+                                focus.requestFocus();
+                                return;
+                              }
+                              if (RegExp(r'^[a-zA-ZäöüÄÖÜß]+$')
+                                      .hasMatch(current.trim()) &&
+                                  word.trim() == current.trim() &&
+                                  (!v.selection.isValid ||
+                                      v.selection.isCollapsed)) {
+                                guard(() async {
+                                  await sendItem({
+                                    '@type': 'inputMessageText',
+                                    'text': formatted(e),
+                                    'clear_draft': true,
+                                  });
+                                  if (mounted && widget.input.text == current) {
+                                    widget.input.clear();
+                                  }
+                                });
+                              } else {
+                                insert(e);
+                              }
                             },
+                            child: Text(
+                              e,
+                              style: const TextStyle(fontSize: 24),
+                            ),
                           ),
                       ],
                     ),
                   ),
+                  radius: 22,
                 ),
-                const SizedBox(width: 4),
-                if (widget.editing)
-                  IconButton.filled(
-                    icon: const Icon(Icons.check),
-                    onPressed: active && !widget.busy ? widget.send : null,
-                  )
-                else if (active || recording || can('voice_notes'))
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onLongPressStart: active ? null : (_) => startMic(),
-                    onLongPressMoveUpdate: moveMic,
-                    onLongPressEnd: (_) {
-                      if (!locked) {
-                        finishMic(true);
-                      }
-                    },
-                    onLongPressCancel: () {
-                      if (!locked) {
-                        finishMic(false);
-                      }
-                    },
-                    child: IconButton.filled(
-                      // A Tooltip would claim the long press before the microphone.
-                      tooltip: active ? tr(c, 'Senden', 'Send') : null,
-                      onPressed: working || widget.busy || ending
-                          ? null
-                          : recording
-                          ? () => finishMic(true)
-                          : active
-                          ? () {
-                              widget.send();
-                              if (!panel) {
-                                focus.requestFocus();
-                              }
-                            }
-                          : () => ScaffoldMessenger.of(c).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  tr(
+              Padding(
+                padding: const EdgeInsets.fromLTRB(7, 4, 7, 5),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Glass(
+                      IconButton(
+                        onPressed: widget.editing
+                            ? null
+                            : recording
+                            ? () => finishMic(false)
+                            : () => guard(attach),
+                        icon: Icon(
+                          recording ? Icons.delete_outline : Icons.attach_file,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 5),
+                    Expanded(
+                      child: Glass(
+                        Row(
+                          children: [
+                            Expanded(
+                              child: recording
+                                  ? recordingBar(c)
+                                  : TextField(
+                                      controller: widget.input,
+                                      focusNode: focus,
+                                      minLines: 1,
+                                      maxLines: 4,
+                                      onTap: () =>
+                                          setState(() => panel = false),
+                                      decoration: InputDecoration(
+                                        hintText: tr(c, 'Nachricht', 'Message'),
+                                        filled: false,
+                                        border: InputBorder.none,
+                                        enabledBorder: InputBorder.none,
+                                        focusedBorder: InputBorder.none,
+                                        contentPadding: const EdgeInsets.only(
+                                          left: 14,
+                                          top: 10,
+                                          bottom: 10,
+                                        ),
+                                      ),
+                                    ),
+                            ),
+                            if (!recording && !widget.editing)
+                              IconButton(
+                                icon: Icon(
+                                  panel
+                                      ? Icons.keyboard
+                                      : Icons.sentiment_satisfied_alt,
+                                ),
+                                onPressed: () {
+                                  if (panel) {
+                                    focus.requestFocus();
+                                  } else {
+                                    FocusScope.of(c).unfocus();
+                                  }
+                                  setState(() => panel = !panel);
+                                },
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    if (widget.editing)
+                      IconButton.filled(
+                        icon: const Icon(Icons.check),
+                        onPressed: active && !widget.busy ? widget.send : null,
+                      )
+                    else if (active || recording || can('voice_notes'))
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onLongPressStart: active ? null : (_) => startMic(),
+                        onLongPressMoveUpdate: moveMic,
+                        onLongPressEnd: (_) {
+                          if (!locked) {
+                            finishMic(true);
+                          }
+                        },
+                        onLongPressCancel: () {
+                          if (!locked) {
+                            finishMic(false);
+                          }
+                        },
+                        child: IconButton.filled(
+                          // A Tooltip would claim the long press before the microphone.
+                          tooltip: active ? tr(c, 'Senden', 'Send') : null,
+                          onPressed: working || widget.busy || ending
+                              ? null
+                              : recording
+                              ? () => finishMic(true)
+                              : active
+                              ? () {
+                                  widget.send();
+                                  if (!panel) {
+                                    focus.requestFocus();
+                                  }
+                                }
+                              : () => ScaffoldMessenger.of(c).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      tr(
+                                        c,
+                                        'Zum Aufnehmen gedrückt halten',
+                                        'Hold to record',
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                          icon: Icon(
+                            recording || active
+                                ? Icons.send_rounded
+                                : Icons.mic_rounded,
+                            size: 26,
+                            color: Theme.of(c).colorScheme.onPrimary,
+                            semanticLabel: recording || active
+                                ? tr(c, 'Senden', 'Send')
+                                : tr(
                                     c,
                                     'Zum Aufnehmen gedrückt halten',
                                     'Hold to record',
                                   ),
-                                ),
-                              ),
-                            ),
-                      icon: Icon(
-                        recording || active
-                            ? Icons.send_rounded
-                            : Icons.mic_rounded,
-                        size: 26,
-                        color: Theme.of(c).colorScheme.onPrimary,
-                        semanticLabel: recording || active
-                            ? tr(c, 'Senden', 'Send')
-                            : tr(
-                                c,
-                                'Zum Aufnehmen gedrückt halten',
-                                'Hold to record',
-                              ),
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-              ],
-            ),
+                  ],
+                ),
+              ),
+              AnimatedSize(
+                duration: const Duration(milliseconds: 180),
+                child: panel
+                    ? SizedBox(
+                        height: (height * (large ? 0.48 : .31))
+                            .clamp(150, 420)
+                            .toDouble(),
+                        child: Picker(
+                          s,
+                          id,
+                          can('other_messages'),
+                          insert,
+                          (d) => guard(() async {
+                            await sendItem(d);
+                            if (d['@type'] == 'inputMessageAnimation') {
+                              hidePanel();
+                            }
+                          }),
+                          () {
+                            if (large) {
+                              hidePanel();
+                            } else {
+                              setState(() => large = true);
+                            }
+                          },
+                          large,
+                          search: gifSearch,
+                        ),
+                      )
+                    : const SizedBox.shrink(),
+              ),
+            ],
           ),
-          AnimatedSize(
-            duration: const Duration(milliseconds: 180),
-            child: panel
-                ? SizedBox(
-                    height: (height * (large ? 0.48 : .31))
-                        .clamp(150, 420)
-                        .toDouble(),
-                    child: Picker(
-                      s,
-                      id,
-                      can('other_messages'),
-                      insert,
-                      (d) => guard(() => sendItem(d)),
-                      () => setState(() => large = !large),
-                      large,
-                    ),
-                  )
-                : const SizedBox.shrink(),
-          ),
-        ],
+        ),
       );
     },
   );
@@ -882,6 +942,7 @@ class Picker extends StatefulWidget {
   final Session s;
   final int chat;
   final bool stickers;
+  final void Function(String) search;
   final ValueChanged<String> insert;
   final ValueChanged<Json> send;
   final VoidCallback expand;
@@ -894,6 +955,7 @@ class Picker extends StatefulWidget {
     this.send,
     this.expand,
     this.large, {
+    required this.search,
     super.key,
   });
   @override
@@ -923,7 +985,7 @@ class _Picker extends State<Picker> {
             load();
           }
         case 'updateFavoriteStickers':
-          if (index == 1 && source == 1 && query.text.isEmpty) {
+          if (index == 1 && query.text.isEmpty) {
             load();
           }
         case 'updateRecentStickers':
@@ -1012,6 +1074,10 @@ class _Picker extends State<Picker> {
             );
           }
         }
+        if (q.isEmpty) {
+          sections.clear();
+          return;
+        }
         if (q.isNotEmpty) {
           final local = api
               .call('getStickers', {
@@ -1081,6 +1147,145 @@ class _Picker extends State<Picker> {
     }
   }
 
+  Widget tile(Json d, int i) {
+    final gif = index == 0;
+    final file = d[gif ? 'animation' : 'sticker'];
+    final kind = gif ? 'Animation' : 'Sticker';
+    final field = kind.toLowerCase();
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      key: ValueKey('media-${file["id"]}-$i'),
+      onLongPress: remote(d, gif).isEmpty
+          ? null
+          : () => widget.s.guard(() => favorite(d, gif)),
+      onTap: () {
+        final id = remote(d, gif);
+        if (id.isNotEmpty) {
+          final pref = widget.s.preferences;
+          final scores = Map<String, dynamic>.from(
+            pref.options['mediaFrequency'] ?? {},
+          );
+          scores[id] = (scores[id] ?? 0) + 1;
+          pref.set('mediaFrequency', scores);
+        }
+        widget.send(
+          d['query_id'] != null
+              ? {'query_id': d['query_id'], 'result_id': d['result_id']}
+              : {
+                  '@type': 'inputMessage$kind',
+                  field: {
+                    '@type': 'input$kind',
+                    field: {'@type': 'inputFileId', 'id': file['id']},
+                    'width': d['width'],
+                    'height': d['height'],
+                    if (gif) ...{
+                      'duration': d['duration'],
+                      'added_sticker_file_ids': <int>[],
+                    },
+                  },
+                  if (!gif) 'emoji': d['emoji'],
+                },
+        );
+      },
+      child: IgnorePointer(
+        child: gif
+            ? MediaPart(widget.s, {'@type': 'messageAnimation', 'animation': d})
+            : StickerTile(widget.s, d, size: 62),
+      ),
+    );
+  }
+
+  final sections = <int, Future<List<Json>>>{};
+  Future<List<Json>> section(int n) async {
+    if (n == 1) {
+      final list = await api.call('getFavoriteStickers');
+      return library((list['stickers'] as List).cast<Json>(), false, request);
+    }
+    if (n == 0 || n == -1) {
+      final data = await api.call('getRecentStickers', {'is_attached': false});
+      final recent = (data['stickers'] as List).cast<Json>();
+      if (n == 0) return recent;
+      final scores =
+          widget.s.preferences.options['mediaFrequency'] as Json? ?? {};
+      final ranked = recent
+          .where((v) => scores.containsKey(remote(v, false)))
+          .toList();
+      ranked.sort(
+        (a, b) => scores[remote(b, false)].compareTo(scores[remote(a, false)]),
+      );
+      return ranked;
+    }
+    final set = await api.call('getStickerSet', {'set_id': packs[n - 2]['id']});
+    return (set['stickers'] as List).cast<Json>();
+  }
+
+  Widget stickerShelf(BuildContext c) {
+    final order = [1, -1, 0, for (int i = 0; i < packs.length; i++) i + 2];
+    if (source != 1) {
+      order.remove(source);
+      order.insert(0, source);
+    }
+    return ListView.builder(
+      key: ValueKey('shelf-$source-$request'),
+      itemCount: order.length,
+      itemBuilder: (_, i) {
+        final n = order[i];
+        final label = switch (n) {
+          1 => tr(c, 'Favoriten', 'Favorites'),
+          -1 => tr(c, 'Häufig verwendet', 'Frequent'),
+          0 => tr(c, 'Zuletzt verwendet', 'Recent'),
+          _ => packs[n - 2]['title'] as String,
+        };
+        return FutureBuilder<List<Json>>(
+          future: sections.putIfAbsent(
+            n,
+            () => section(n).timeout(const Duration(seconds: 15)),
+          ),
+          builder: (context, snap) {
+            if (snap.hasError) {
+              return TextButton(
+                onPressed: () => setState(() => sections.remove(n)),
+                child: Text('$label · ${tr(context, "Wiederholen", "Retry")}'),
+              );
+            }
+            if (!snap.hasData) {
+              return const SizedBox(
+                height: 65,
+                child: Center(child: CircularProgressIndicator()),
+              );
+            }
+            final list = snap.data!;
+            if (list.isEmpty) return const SizedBox.shrink();
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(left: 8),
+                  child: Text(
+                    label,
+                    style: Theme.of(context).textTheme.labelSmall,
+                  ),
+                ),
+                for (int j = 0; j < list.length; j += 5)
+                  Row(
+                    children: [
+                      for (int k = j; k < j + 5; k++)
+                        Expanded(
+                          child: SizedBox(
+                            height: 62,
+                            child: k < list.length ? tile(list[k], k) : null,
+                          ),
+                        ),
+                    ],
+                  ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
   String mediaKey(bool gif) => gif ? 'savedAnimations17' : 'savedStickers17';
   Json local(bool gif) => Map<String, dynamic>.from(
     widget.s.preferences.options[mediaKey(gif)] ?? {},
@@ -1133,6 +1338,26 @@ class _Picker extends State<Picker> {
       }
       db.remove(id);
     } else {
+      if (!gif) {
+        final favorites = await api
+            .call('getFavoriteStickers')
+            .timeout(const Duration(seconds: 10));
+        final all = (favorites['stickers'] as List).cast<Json>();
+        if (!mounted) return;
+        final count =
+            all.length +
+            db.keys.where((v) => !all.any((f) => remote(f, false) == v)).length;
+        if (count >= 30) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                tr(context, '30 Favoriten erreicht', '30 favorites reached'),
+              ),
+            ),
+          );
+          return;
+        }
+      }
       db[id] = {
         for (final k in [
           'duration',
@@ -1274,11 +1499,11 @@ class _Picker extends State<Picker> {
             children: [
               IconButton(
                 onPressed: () async {
-                  final q = await ask(
-                    c,
-                    index == 0 ? 'GIF · Telegram Bot' : 'Sticker',
-                    query.text,
-                  );
+                  if (index == 0) {
+                    widget.search('');
+                    return;
+                  }
+                  final q = await ask(c, 'Sticker', query.text);
                   if (q != null && mounted) {
                     query.text = q;
                     load();
@@ -1323,6 +1548,10 @@ class _Picker extends State<Picker> {
                     for (final e in ['😂', '❤️', '👍', '🔥', '😘', '👀'])
                       TextButton(
                         onPressed: () {
+                          if (index == 0) {
+                            widget.search(e);
+                            return;
+                          }
                           query.text = e;
                           load();
                         },
@@ -1342,6 +1571,8 @@ class _Picker extends State<Picker> {
         Expanded(
           child: busy
               ? const Center(child: CircularProgressIndicator())
+              : index == 1 && query.text.isEmpty && error == null
+              ? stickerShelf(c)
               : items.isEmpty
               ? Center(
                   child: Text(
@@ -1359,61 +1590,7 @@ class _Picker extends State<Picker> {
                   ),
                   itemCount: items.length,
                   itemBuilder: (c, i) {
-                    final d = items[i];
-                    final gif = index == 0;
-                    final file = d[gif ? 'animation' : 'sticker'];
-                    final kind = gif ? 'Animation' : 'Sticker';
-                    final field = kind.toLowerCase();
-                    return GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      key: ValueKey('media-${file["id"]}-$i'),
-                      onLongPress: remote(d, gif).isEmpty
-                          ? null
-                          : () => favorite(d, gif),
-                      onTap: () {
-                        final id = remote(d, gif);
-                        if (id.isNotEmpty) {
-                          final pref = widget.s.preferences;
-                          final scores = Map<String, dynamic>.from(
-                            pref.options['mediaFrequency'] ?? {},
-                          );
-                          scores[id] = (scores[id] ?? 0) + 1;
-                          pref.set('mediaFrequency', scores);
-                        }
-                        widget.send(
-                          d['query_id'] != null
-                              ? {
-                                  'query_id': d['query_id'],
-                                  'result_id': d['result_id'],
-                                }
-                              : {
-                                  '@type': 'inputMessage$kind',
-                                  field: {
-                                    '@type': 'input$kind',
-                                    field: {
-                                      '@type': 'inputFileId',
-                                      'id': file['id'],
-                                    },
-                                    'width': d['width'],
-                                    'height': d['height'],
-                                    if (gif) ...{
-                                      'duration': d['duration'],
-                                      'added_sticker_file_ids': <int>[],
-                                    },
-                                  },
-                                  if (!gif) 'emoji': d['emoji'],
-                                },
-                        );
-                      },
-                      child: IgnorePointer(
-                        child: gif
-                            ? MediaPart(widget.s, {
-                                '@type': 'messageAnimation',
-                                'animation': d,
-                              })
-                            : StickerTile(widget.s, d, size: 62),
-                      ),
-                    );
+                    return tile(items[i], i);
                   },
                 ),
         ),
@@ -1434,14 +1611,21 @@ class _Picker extends State<Picker> {
         ),
       Glass(
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          mainAxisSize: MainAxisSize.min,
           children: [
             for (int i = widget.stickers ? 0 : 2; i < 3; i++)
               TextButton(
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(40, 34),
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  backgroundColor: index == i
+                      ? Theme.of(c).colorScheme.primary.withValues(alpha: .26)
+                      : Colors.transparent,
+                ),
                 onPressed: () {
                   setState(() {
                     index = i;
-                    source = 0;
+                    source = i == 1 ? 1 : 0;
                     query.clear();
                   });
                   load();

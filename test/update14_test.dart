@@ -222,7 +222,7 @@ void main() {
       for (final (id, f) in [
         (5, null),
         (6, find.byIcon(Icons.star_outline)),
-        (7, find.text('Set')),
+        (7, find.text('Set').first),
         (8, find.text('GIFs')),
       ]) {
         if (f != null) {

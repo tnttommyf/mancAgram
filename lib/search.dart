@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'appearance.dart';
 import 'glass.dart';
+import 'gallery.dart';
 import 'mentions.dart';
 import 'designs.dart';
 import 'timeline.dart' show summary;
@@ -479,6 +480,18 @@ class _Search extends State<Search> {
                                           ],
                                         ),
                                       ),
+                                      if (visiblePhoto(m))
+                                        GestureDetector(
+                                          onTap: () => album(c, s, results, m),
+                                          child: RemoteImage(
+                                            s,
+                                            firstObject(
+                                                  content['photo']['sizes'],
+                                                )?['photo'] ??
+                                                best(content['photo'])!,
+                                            size: 42,
+                                          ),
+                                        ),
                                       if (m['is_pinned'] == true ||
                                           filter == 'Pinned')
                                         const Icon(Icons.push_pin, size: 17),

@@ -36,7 +36,9 @@ class Glass extends StatelessWidget {
       alpha: (opacity * (1.12 - transparency * .88)).clamp(.17, 1.0),
     );
     final soft = Finish.matte(c);
-    final accent = Theme.of(c).colorScheme.primary;
+    final scheme = Theme.of(c).colorScheme;
+    final accent = scheme.outline;
+    final dark = scheme.brightness == Brightness.dark;
     final corners = BorderRadius.circular(radius);
     Color tint(Color overlay) => Color.alphaBlend(overlay, bg);
     final face = DecoratedBox(
@@ -54,11 +56,19 @@ class Glass extends StatelessWidget {
           colors: soft
               ? [tint(Colors.white.withValues(alpha: .12)), bg]
               : [
-                  tint(Colors.white.withValues(alpha: edge ? .42 : .08)),
-                  tint(Colors.white.withValues(alpha: metal ? .16 : .05)),
-                  bg,
-                  tint(Colors.black.withValues(alpha: .06)),
-                  tint(accent.withValues(alpha: edge ? .38 : .04)),
+                  tint(accent.withValues(alpha: edge ? 0.44 : .09)),
+                  tint(Colors.white.withValues(alpha: metal ? 0.10 : .035)),
+                  tint(
+                    (dark ? Colors.black : Colors.white).withValues(
+                      alpha: edge ? 0.31 : .04,
+                    ),
+                  ),
+                  tint(
+                    (dark ? const Color(0xff000615) : Colors.white).withValues(
+                      alpha: edge ? 0.24 : .03,
+                    ),
+                  ),
+                  tint(accent.withValues(alpha: edge ? 0.43 : .07)),
                 ],
           stops: soft ? null : const [0, .18, .45, .81, 1],
         ),
@@ -70,6 +80,12 @@ class Glass extends StatelessWidget {
         borderRadius: corners,
         boxShadow: edge
             ? [
+                if (!soft)
+                  BoxShadow(
+                    color: accent.withValues(alpha: .29),
+                    blurRadius: 6,
+                    offset: const Offset(0, 1.5),
+                  ),
                 BoxShadow(
                   color: Colors.black.withValues(alpha: soft ? .10 : .33),
                   offset: const Offset(0, 3),

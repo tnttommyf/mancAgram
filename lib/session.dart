@@ -72,7 +72,7 @@ class Session extends ChangeNotifier {
       (data) => vault.write(key: key, value: data),
       stored == null
           ? {
-              'options': <String, dynamic>{'skin': 'Crystal Glass'},
+              'options': <String, dynamic>{'skin': 'Manchester Luxury'},
             }
           : jsonDecode(stored),
     );
@@ -136,7 +136,7 @@ class Session extends ChangeNotifier {
       'system_language_code': Platform.localeName.split('_').first,
       'system_version': Platform.operatingSystemVersion,
       'device_model': Platform.operatingSystem,
-      'application_version': '0.1.7',
+      'application_version': '0.1.8',
     });
   }
 
@@ -265,6 +265,41 @@ class Session extends ChangeNotifier {
           onSent?.call(this);
         }
         outbox.update(u);
+      case 'updateNotificationGroup':
+        if (initialized) {
+          for (final note in u['added_notifications'] ?? []) {
+            final kind = note['type'];
+            if (kind?['@type'] == 'notificationTypeNewMessage' &&
+                kind['message'] is Json) {
+              onIncoming?.call(this, {
+                ...kind['message'] as Json,
+                if (note['is_silent'] == true ||
+                    u['notification_sound_id']?.toString() == '0')
+                  'disable_notification': true,
+                if (kind['show_preview'] == false) 'suppress_preview': true,
+              });
+            } else if (kind?['@type'] == 'notificationTypeNewPushMessage' &&
+                kind['is_outgoing'] == false) {
+              final uid = me?['id'];
+              api
+                  .call('getMessage', {
+                    'chat_id': u['chat_id'],
+                    'message_id': kind['message_id'],
+                  })
+                  .then((message) {
+                    if (initialized && me?['id'] == uid) {
+                      onIncoming?.call(this, {
+                        ...message,
+                        if (note['is_silent'] == true)
+                          'disable_notification': true,
+                      });
+                    }
+                  })
+                  .catchError((Object _) {});
+            }
+          }
+        }
+        return;
       case 'updateNewMessage':
         if (initialized && u['message'] is Json) {
           onIncoming?.call(this, u['message']);

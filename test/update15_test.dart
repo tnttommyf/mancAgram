@@ -81,7 +81,7 @@ void main() {
     'Both finishes apply to every group theme without changing the general skin',
     (t) async {
       final s = TestSession();
-      expect(groupSkins(s).length, 50);
+      expect(groupSkins(s).length, 48);
       final p = s.preferences;
       p.options['skin'] = 'Lisa';
       expect(p.skin.local, false);
@@ -113,17 +113,17 @@ void main() {
   ) async {
     final s = TestSession()..me = {'id': 1, 'first_name': 'Test'};
     s.preferences.selectSkin(
-      specialSkins.firstWhere((s) => s.name == 'Liquid Silver'),
+      specialSkins.firstWhere((s) => s.name == 'Deep Rose Luxury'),
     );
     await t.pumpWidget(MaterialApp(home: StylePicker(s)));
     await t.pumpAndSettle();
-    await t.tap(find.text('Soft Glass'));
+    await t.tap(find.text('Soft Glass – Clean Style'));
     await t.pump();
     expect(s.preferences.options['soft'], true);
     await t.tap(find.text('Glass Bubble Avatars'));
     await t.pumpAndSettle();
     expect(s.preferences.options['orbs'], false);
-    expect(s.preferences.skin.name, 'Liquid Silver');
+    expect(s.preferences.skin.name, 'Deep Rose Luxury');
   });
   testWidgets('Welcome runs once for new authentication only', (t) async {
     final s = TestSession()
