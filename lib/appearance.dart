@@ -55,7 +55,7 @@ extension Design on Preferences {
     return null;
   }
 
-  ThemeData theme(Brightness brightness) {
+  ThemeData theme(Brightness brightness, {bool? previewSoft}) {
     final design = skin;
     final dark = brightness == Brightness.dark;
     final base = design.tone(design.background, brightness, base: true);
@@ -76,7 +76,7 @@ extension Design on Preferences {
     );
     final primary = readable(neutral, seed) == seed ? seed : scheme.primary;
     final stroke = Color(design.border);
-    final soft = options['soft'] == true;
+    final soft = previewSoft ?? options['soft'] == true;
     final line = BorderSide(
       color: stroke.withValues(alpha: soft ? .21 : .62),
       width: soft ? .6 : 1.1,
@@ -84,6 +84,8 @@ extension Design on Preferences {
     final shape = PolishedBorder(stroke, 24, soft, side: line);
     final pill = PolishedBorder(stroke, 40, soft, side: line);
     final action = ButtonStyle(
+      animationDuration: Duration.zero,
+      elevation: const WidgetStatePropertyAll(0),
       shape: WidgetStatePropertyAll(pill),
       backgroundColor: WidgetStatePropertyAll(
         neutral.withValues(alpha: soft ? .67 : .85),
@@ -91,10 +93,20 @@ extension Design on Preferences {
       foregroundColor: WidgetStatePropertyAll(primary),
     );
     return ThemeData(
+      splashFactory: NoSplash.splashFactory,
+      splashColor: Colors.transparent,
+      highlightColor: Colors.transparent,
+      dividerTheme: DividerThemeData(
+        color: stroke.withValues(alpha: .21),
+        thickness: .6,
+        space: 1,
+      ),
       // The visual reference is iPhone, including route transitions and typography.
       platform: TargetPlatform.iOS,
+      fontFamily: 'Roboto',
       textButtonTheme: TextButtonThemeData(
         style: ButtonStyle(
+          animationDuration: Duration.zero,
           shape: WidgetStatePropertyAll(pill),
           backgroundColor: WidgetStatePropertyAll(
             neutral.withValues(alpha: soft ? 0.43 : .74),
@@ -125,23 +137,19 @@ extension Design on Preferences {
         style: FilledButton.styleFrom(shape: pill, elevation: soft ? 0 : 3),
       ),
       iconTheme: IconThemeData(
+        size: 21,
         color: primary,
         shadows: soft
-            ? null
+            ? const []
             : [
                 Shadow(
-                  color: Colors.white.withValues(alpha: .68),
-                  offset: const Offset(-.4, -.8),
+                  color: (dark ? Colors.black : Colors.black26),
+                  offset: const Offset(0, 1.1),
+                  blurRadius: 1.6,
                 ),
                 Shadow(
-                  color: stroke,
-                  offset: const Offset(0, 1.3),
-                  blurRadius: 2,
-                ),
-                const Shadow(
-                  color: Colors.black26,
-                  offset: Offset(0, 1),
-                  blurRadius: 2,
+                  color: Colors.white.withValues(alpha: .38),
+                  offset: const Offset(0, -.45),
                 ),
               ],
       ),
@@ -150,7 +158,18 @@ extension Design on Preferences {
         side: line,
         shape: pill,
         backgroundColor: neutral.withValues(alpha: .77),
-        selectedColor: primary.withValues(alpha: .23),
+        selectedColor: soft
+            ? Color.alphaBlend(primary.withValues(alpha: .31), neutral)
+            : dark
+            ? Color.lerp(const Color(0xff663607), stroke, .14)!
+            : Color.lerp(const Color(0xffffdc9c), stroke, .12)!,
+        labelPadding: const EdgeInsets.symmetric(horizontal: 5),
+        labelStyle: TextStyle(
+          fontFamily: 'Roboto',
+          color: scheme.onSurface,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+        ),
         padding: const EdgeInsets.symmetric(horizontal: 3),
       ),
       searchBarTheme: SearchBarThemeData(
@@ -170,8 +189,11 @@ extension Design on Preferences {
         elevation: 0,
       ),
       listTileTheme: ListTileThemeData(
-        shape: PolishedBorder(primary, 17, soft, side: line),
-        tileColor: neutral.withValues(alpha: soft ? .34 : .46),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        tileColor: neutral.withValues(alpha: soft ? .19 : .12),
+        minTileHeight: 48,
+        iconColor: primary,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14),
         minVerticalPadding: 5,
         horizontalTitleGap: 10,
       ),
@@ -189,7 +211,7 @@ extension Design on Preferences {
         primary: primary,
         onPrimary: readable(primary, null),
         outline: stroke,
-        outlineVariant: stroke.withValues(alpha: dark ? .92 : .4),
+        outlineVariant: stroke.withValues(alpha: dark ? .38 : .25),
         onSurfaceVariant: readable(
           neutral,
           design.tone(design.muted, brightness),
@@ -201,9 +223,10 @@ extension Design on Preferences {
         backgroundColor: Colors.transparent,
         scrolledUnderElevation: 0,
         titleTextStyle: TextStyle(
+          fontFamily: 'Roboto',
           color: scheme.onSurface,
           fontSize: 18,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w700,
         ),
       ),
       switchTheme: SwitchThemeData(

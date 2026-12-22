@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import 'appearance.dart';
 import 'glass.dart';
+import 'finish.dart';
 import 'images.dart' show DropDownTimer;
 
 const photosBridge = MethodChannel('com.mancagram.app/photos');
@@ -190,6 +191,7 @@ class _PhotoGrid extends State<PhotoGrid> {
                 return false;
               },
               child: GridView.builder(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
                 key: ValueKey(folder?.id),
                 gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: 3,
@@ -214,7 +216,10 @@ class _PhotoGrid extends State<PhotoGrid> {
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        PhotoTile(photo, key: ValueKey(photo.id)),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: PhotoTile(photo, key: ValueKey(photo.id)),
+                        ),
                         if (checked)
                           ColoredBox(
                             color: Theme.of(context).colorScheme.primary
@@ -226,12 +231,12 @@ class _PhotoGrid extends State<PhotoGrid> {
                           child: Glass(
                             Padding(
                               padding: const EdgeInsets.all(4),
-                              child: Icon(
-                                checked
-                                    ? Icons.check_circle
-                                    : Icons.circle_outlined,
-                                size: 22,
-                              ),
+                              child: checked
+                                  ? const MetalIcon(
+                                      Icons.check_rounded,
+                                      size: 22,
+                                    )
+                                  : const SizedBox.square(dimension: 22),
                             ),
                           ),
                         ),
@@ -243,110 +248,125 @@ class _PhotoGrid extends State<PhotoGrid> {
             ),
           ),
           if (selected.isNotEmpty)
-            Glass(
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SizedBox(
-                    height: 52,
-                    child: ListView(
-                      scrollDirection: Axis.horizontal,
-                      children: [
-                        for (final f in selected.values)
-                          GestureDetector(
-                            onTap: sending
-                                ? null
-                                : () => setState(() {
-                                    selected.remove(f.id);
-                                  }),
-                            child: SizedBox.square(
-                              dimension: 52,
-                              child: Stack(
-                                fit: StackFit.expand,
-                                children: [
-                                  PhotoTile(f, key: ValueKey(f.id)),
-                                  const Align(
-                                    alignment: Alignment.topRight,
-                                    child: Icon(
-                                      Icons.cancel,
-                                      size: 18,
-                                      color: Colors.white,
-                                    ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(6, 5, 6, 6),
+              child: Glass(
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 9, 10, 6),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        height: 52,
+                        child: ListView(
+                          scrollDirection: Axis.horizontal,
+                          children: [
+                            for (final f in selected.values)
+                              GestureDetector(
+                                onTap: sending
+                                    ? null
+                                    : () => setState(() {
+                                        selected.remove(f.id);
+                                      }),
+                                child: SizedBox.square(
+                                  dimension: 52,
+                                  child: Stack(
+                                    fit: StackFit.expand,
+                                    children: [
+                                      ClipRRect(
+                                        borderRadius: BorderRadius.circular(10),
+                                        child: PhotoTile(
+                                          f,
+                                          key: ValueKey(f.id),
+                                        ),
+                                      ),
+                                      const Align(
+                                        alignment: Alignment.topRight,
+                                        child: Icon(
+                                          Icons.cancel,
+                                          size: 18,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                ],
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          spacing: 6,
+                          children: [
+                            FilterChip(
+                              label: Text(
+                                t('Originalqualität', 'Original quality'),
+                              ),
+                              selected: original,
+                              onSelected: (v) => setState(() {
+                                original = v;
+                                if (v) {
+                                  ttl = 0;
+                                  spoiler = false;
+                                }
+                              }),
+                            ),
+                            if (!original)
+                              FilterChip(
+                                label: const Text('Spoiler'),
+                                selected: spoiler,
+                                onSelected: (v) => setState(() {
+                                  spoiler = v;
+                                  if (v) ttl = 0;
+                                }),
+                              ),
+                            if (!original &&
+                                widget.timer &&
+                                selected.length == 1)
+                              DropDownTimer(
+                                ttl,
+                                (v) => setState(() {
+                                  ttl = v;
+                                  if (v != 0) spoiler = false;
+                                }),
+                              ),
+                            if (selected.length > 1 && selected.length <= 10)
+                              FilterChip(
+                                label: const Text('Album'),
+                                selected: album,
+                                onSelected: (v) => setState(() => album = v),
+                              ),
+                          ],
+                        ),
+                      ),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: FutureBuilder<List<int>>(
+                              future: Future.wait(
+                                selected.values.map((e) => e.fileSize),
+                              ),
+                              builder: (_, v) => Text(
+                                v.hasData
+                                    ? ' ${(v.data!.fold<int>(0, (n, b) => n + b) / 1048576).toStringAsFixed(2)} MB'
+                                    : '',
                               ),
                             ),
                           ),
-                      ],
-                    ),
-                  ),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        FilterChip(
-                          label: Text(
-                            t('Originalqualität', 'Original quality'),
+                          FilledButton.icon(
+                            onPressed: sending ? null : submit,
+                            icon: const Icon(Icons.send),
+                            label: Text(
+                              '${t("Senden", "Send")} · ${selected.length}',
+                            ),
                           ),
-                          selected: original,
-                          onSelected: (v) => setState(() {
-                            original = v;
-                            if (v) {
-                              ttl = 0;
-                              spoiler = false;
-                            }
-                          }),
-                        ),
-                        if (!original)
-                          FilterChip(
-                            label: const Text('Spoiler'),
-                            selected: spoiler,
-                            onSelected: (v) => setState(() {
-                              spoiler = v;
-                              if (v) ttl = 0;
-                            }),
-                          ),
-                        if (!original && widget.timer && selected.length == 1)
-                          DropDownTimer(
-                            ttl,
-                            (v) => setState(() {
-                              ttl = v;
-                              if (v != 0) spoiler = false;
-                            }),
-                          ),
-                        if (selected.length > 1 && selected.length <= 10)
-                          FilterChip(
-                            label: const Text('Album'),
-                            selected: album,
-                            onSelected: (v) => setState(() => album = v),
-                          ),
-                      ],
-                    ),
-                  ),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: FutureBuilder<List<int>>(
-                          future: Future.wait(
-                            selected.values.map((e) => e.fileSize),
-                          ),
-                          builder: (_, v) => Text(
-                            v.hasData
-                                ? ' ${(v.data!.fold<int>(0, (n, b) => n + b) / 1048576).toStringAsFixed(2)} MB'
-                                : '',
-                          ),
-                        ),
-                      ),
-                      FilledButton.icon(
-                        onPressed: sending ? null : submit,
-                        icon: const Icon(Icons.send),
-                        label: Text(
-                          '${t("Senden", "Send")} · ${selected.length}',
-                        ),
+                        ],
                       ),
                     ],
                   ),
-                ],
+                ),
               ),
             ),
         ],

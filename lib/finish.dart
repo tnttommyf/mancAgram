@@ -70,22 +70,13 @@ class Orb extends CustomPainter {
         ..shader = RadialGradient(
           colors: [
             Colors.transparent,
-            Colors.transparent,
-            Colors.black38,
-            accent.withValues(alpha: soft ? .46 : .76),
-            Colors.white,
-            Colors.black54,
+            Colors.black.withValues(alpha: soft ? .08 : .2),
+            accent.withValues(alpha: soft ? .28 : .5),
+            Colors.white70,
           ],
-          stops: const [0, .62, .825, .91, .968, 1],
+          stops: const [.69, .87, .96, 1],
         ).createShader(rect),
     );
-    final arc = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeWidth = 2.6
-      ..color = Colors.white.withValues(alpha: soft ? .65 : .93);
-    canvas.drawArc(rect.deflate(5), 3.46, 1.56, false, arc);
-    canvas.drawArc(rect.deflate(6), .32, 1.15, false, arc..strokeWidth = 1.65);
     canvas.rotate(-.43);
     final glint = Rect.fromCenter(
       center: const Offset(0, -30),
@@ -99,20 +90,11 @@ class Orb extends CustomPainter {
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
-            Colors.white.withValues(alpha: soft ? .62 : .87),
+            Colors.white.withValues(alpha: soft ? .27 : .59),
             Colors.white10,
             Colors.transparent,
           ],
         ).createShader(glint),
-    );
-    canvas.drawOval(
-      const Rect.fromLTWH(-26, -35, 12, 5),
-      Paint()..color = Colors.white70,
-    );
-    canvas.drawCircle(
-      const Offset(-30, -28),
-      1.85,
-      Paint()..color = Colors.white,
     );
     canvas.restore();
   }
@@ -121,124 +103,147 @@ class Orb extends CustomPainter {
   bool shouldRepaint(Orb old) => old.accent != accent || old.soft != soft;
 }
 
+// A single contour, with fixed reflections in surface-local coordinates.
+// The broad highlights fade into the face before the text baseline.
 class Rim extends CustomPainter {
   final Color accent;
   final double radius;
   Rim(this.accent, this.radius);
+
   @override
   void paint(Canvas canvas, Size size) {
-    if (size.shortestSide < 10) {
-      return;
-    }
-    final rect = (Offset.zero & size).deflate(.65);
-    final shape = RRect.fromRectAndRadius(rect, Radius.circular(radius));
-    final warm = Color.lerp(const Color(0xffffb159), accent, .16)!;
-    final ice = Color.lerp(const Color(0xff32aaff), accent, .29)!;
-    final tint = Color.lerp(ice, accent, .6)!;
-    final paint = Paint()..style = PaintingStyle.stroke;
-    void stroke(double offset, double w, Gradient g) {
-      paint
-        ..strokeWidth = w
-        ..shader = g.createShader(rect);
-      canvas.drawRRect(shape.deflate(offset), paint);
-    }
-
-    const white = Colors.white;
-    const dark = Color(0xff071020);
-    final depth = (size.shortestSide * .12).clamp(2.0, 6.0);
-    canvas.save();
-    canvas.clipRRect(shape);
-    // Opposing internal reflections follow the rounded silhouette. These
-    // are inset optical bands, independent of content and wallpaper.
-    for (int i = 6; i >= 1; i--) {
-      final f = i / 6;
-      stroke(
-        depth * f,
-        depth * .53,
-        LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            Color.lerp(white, ice, f)!.withValues(alpha: .28 * (1 - f)),
-            dark.withValues(alpha: .20 * (1 - f)),
-            tint.withValues(alpha: .26 * (1 - f)),
-          ],
-        ),
-      );
-    }
-    void lens(double x, double y, double w, double h, Color color) {
+    final w = size.width, h = size.height;
+    if (!size.isFinite || size.shortestSide < 8) return;
+    final rect = (Offset.zero & size).deflate(.55);
+    final shape = RRect.fromRectAndRadius(
+      rect,
+      Radius.circular(radius),
+    ).scaleRadii();
+    final blue = Color.lerp(const Color(0xff139aff), accent, .24)!;
+    final gold = Color.lerp(const Color(0xffffb16e), accent, .12)!;
+    const pearl = Color(0xfff8fbff);
+    final small = w < h * 1.65 && h < 90;
+    final span = (h * .25).clamp(1.0, 15.0);
+    final brush = Paint();
+    void light(
+      double x,
+      double y,
+      double a,
+      double b,
+      Color tone,
+      double intensity,
+    ) {
       canvas.save();
       canvas.translate(x, y);
-      canvas.scale(w, h);
-      canvas.drawCircle(
-        Offset.zero,
-        1,
-        Paint()
-          ..shader = RadialGradient(colors: [color, color.withValues(alpha: 0)])
-              .createShader(const Rect.fromLTWH(-1, -1, 2, 2)),
-      );
+      canvas.scale(a, b);
+      brush.shader = RadialGradient(
+        colors: [
+          tone.withValues(alpha: intensity),
+          tone.withValues(alpha: intensity * .32),
+          tone.withValues(alpha: 0),
+        ],
+        stops: const [0, .48, 1],
+      ).createShader(const Rect.fromLTWH(-1, -1, 2, 2));
+      canvas.drawCircle(Offset.zero, 1, brush);
       canvas.restore();
     }
 
-    final w = size.width, h = size.height;
-    lens(w * .32, 0, w * .5, depth * 2.7, ice.withValues(alpha: .30));
-    lens(w * .69, h, w * .42, depth * 2.1, ice.withValues(alpha: .47));
-    final curve = Path()
-      ..moveTo(0, 0)
-      ..lineTo(w, 0)
-      ..lineTo(w, h * .13)
-      ..cubicTo(w * .68, h * .01, w * .3, h * .37, 0, h * .22)
-      ..close();
-    canvas.drawPath(
-      curve,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Colors.white38, Colors.transparent],
-        ).createShader(Rect.fromLTWH(0, 0, w, h * .24)),
-    );
-    stroke(
-      1.7,
-      1.8,
-      LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [dark, ice, dark, ice, dark],
-      ),
-    );
-    stroke(
-      .6,
-      1.35,
-      LinearGradient(
-        colors: [warm, white, ice, dark, white, warm, white, ice, white, warm],
-        stops: const [0, .025, .14, .29, .45, .56, .64, .85, .98, 1],
-      ),
-    );
-    stroke(
-      2.8,
-      .7,
-      LinearGradient(
-        colors: [
-          Colors.white70,
-          ice.withValues(alpha: .02),
-          Colors.white24,
-          white,
-        ],
-      ),
-    );
-    for (final top in [true, false]) {
-      final x = w * (top ? 0.59 : .77), y = top ? 1.8 : h - 2;
-      lens(x, y, w * .2, 6, top ? warm.withValues(alpha: .72) : ice);
-      lens(x, y, w * .095, 2.1, white);
-      lens(x, y, 5, 5, white);
-      lens(w * .12, y, w * .09, 2, top ? ice : warm);
+    canvas.save();
+    canvas.clipRRect(shape);
+    // Convex cap with top sky reflection and bottom refraction.
+    brush.shader = LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: [
+        pearl.withValues(alpha: .28),
+        blue.withValues(alpha: .13),
+        blue.withValues(alpha: 0),
+        const Color(0x1600020c),
+        blue.withValues(alpha: .08),
+        blue.withValues(alpha: .4),
+      ],
+      stops: [0, span * .38 / h, span / h, 1 - span / h, 1 - span * .33 / h, 1],
+    ).createShader(rect);
+    canvas.drawRect(rect, brush);
+    light(w * .28, 0, w * .46, span * 1.24, pearl, small ? .38 : .19);
+    light(w * .32, h, w * .37, span * .62, blue, .64);
+    if (small) {
+      light(w * .48, 1, w * .26, span * .57, pearl, .84);
+      light(w * .5, h - 1, w * .28, span * .36, blue, .74);
+    }
+    if (!small) {
+      light(1, h * .54, span * .66, h * .56, blue, .4);
+      light(w * .59, .7, w * .18, span * .69, gold, .68);
+      light(w * .59, .7, 9, 5, pearl, .98);
+      light(w * .19, .7, w * .15, span * .7, blue, .56);
+      light(w * .91, h - .9, w * .07, span * .42, gold, .46);
+      light(w * .78, h - .6, 9, 4, pearl, .88);
+      light(w * .59, .55, w * .065, 3.8, pearl, .92);
+      light(w * .78, h - .4, w * .11, 5.2, blue, .83);
     }
     canvas.restore();
+    brush
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = small ? .85 : 1.04
+      ..shader = LinearGradient(
+        begin: const Alignment(-1, -.28),
+        end: const Alignment(1, .28),
+        colors: [
+          blue,
+          pearl,
+          blue.withValues(alpha: .55),
+          pearl,
+          gold,
+          pearl,
+          blue,
+          pearl,
+          gold,
+        ],
+        stops: const [0, .074, .29, .47, .54, .59, .78, .94, 1],
+      ).createShader(rect);
+    canvas.drawRRect(shape, brush);
+    if (!small) {
+      brush.style = PaintingStyle.fill;
+      light(w * .59, .65, w * .079, 1.65, pearl, .99);
+      light(w * .78, h - .65, w * .078, 1.55, pearl, .98);
+    }
   }
 
   @override
   bool shouldRepaint(Rim old) => old.accent != accent || old.radius != radius;
+}
+
+class MetalIcon extends StatelessWidget {
+  final IconData? icon;
+  final double size;
+  final Color? color;
+  const MetalIcon(this.icon, {super.key, this.size = 20, this.color});
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final tint = color ?? scheme.primary;
+    if (Finish.matte(context)) return Icon(icon, size: size, color: tint);
+    final dark = scheme.brightness == Brightness.dark;
+    final shine = Color.lerp(tint, Colors.white, dark ? .88 : .26)!;
+    final shade = Color.lerp(tint, Colors.black, dark ? .36 : .57)!;
+    return ShaderMask(
+      blendMode: BlendMode.srcIn,
+      shaderCallback: (r) => LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          tint,
+          shine,
+          Color.lerp(tint, shine, .62)!,
+          shade,
+          tint,
+          shine,
+        ],
+        stops: const [0, .23, .47, .53, .73, 1],
+      ).createShader(r),
+      child: Icon(icon, color: Colors.white, size: size, shadows: const []),
+    );
+  }
 }
 
 // The same perimeter treatment is used by overlays, chips, actions and sheets.

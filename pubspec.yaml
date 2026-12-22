@@ -1,7 +1,7 @@
 name: mancagram
 description: "mancAgram – Telegram client for Android and iOS."
 publish_to: 'none'
-version: 0.1.8+14
+version: 0.1.9+15
 
 environment:
   sdk: ^3.14.3
@@ -46,3 +46,17 @@ flutter:
     - assets/scenes/
     - assets/papers/
     - assets/tones/
+    - assets/type/Roboto_LICENSE.txt
+  fonts:
+    - family: Roboto
+      fonts:
+        - asset: assets/type/Roboto-Regular.ttf
+        - asset: assets/type/Roboto-Medium.ttf
+          weight: 500
+        - asset: assets/type/Roboto-Bold.ttf
+          weight: 700
+        - asset: assets/type/Roboto-Italic.ttf
+          style: italic
+        - asset: assets/type/Roboto-BoldItalic.ttf
+          weight: 700
+          style: italic

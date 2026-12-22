@@ -5,6 +5,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'actions.dart';
 import 'appearance.dart';
 import 'glass.dart';
+import 'finish.dart';
 import 'group_design.dart';
 import 'main.dart' show confirm;
 import 'requests.dart';
@@ -247,7 +248,15 @@ class _Manager extends State<InviteManager> {
                 '${entry["name"] ?? ""} · $state',
                 style: const TextStyle(fontWeight: FontWeight.bold),
               ),
-              SelectableText(link),
+              const SizedBox(height: 5),
+              SelectableText(
+                link,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.primary,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              const SizedBox(height: 4),
               Text(
                 '$joined ${t("Beitritte", "joins")}${limit > 0 ? " / $limit" : ""}${expiry > now ? " · ${((expiry - now) / 60).ceil()} min" : ""}',
               ),
@@ -326,7 +335,7 @@ class _Manager extends State<InviteManager> {
         actions: [
           if (!revoked)
             IconButton(
-              icon: const Icon(Icons.add_link),
+              icon: const MetalIcon(Icons.add_link, size: 22),
               onPressed: busy ? null : () => edit(),
             ),
         ],
@@ -334,16 +343,19 @@ class _Manager extends State<InviteManager> {
       body: ListView(
         padding: const EdgeInsets.all(12),
         children: [
-          SwitchListTile(
-            title: Text(t('Widerrufene Links', 'Revoked links')),
-            value: revoked,
-            onChanged: busy
-                ? null
-                : (v) {
-                    revoked = v;
-                    load();
-                  },
+          Glass(
+            SwitchListTile(
+              title: Text(t('Widerrufene Links', 'Revoked links')),
+              value: revoked,
+              onChanged: busy
+                  ? null
+                  : (v) {
+                      revoked = v;
+                      load();
+                    },
+            ),
           ),
+          const SizedBox(height: 10),
           if (busy) const LinearProgressIndicator(),
           if (failed)
             TextButton(

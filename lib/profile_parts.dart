@@ -34,85 +34,40 @@ class Gem extends StatelessWidget {
         child: Icon(icon, color: color, size: 20),
       );
     }
-    return Container(
-      width: 32,
-      height: 32,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(11),
-        border: Border.all(width: .7, color: Colors.white54),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Color.lerp(color, Colors.white, .56)!,
-            color,
-            Color.lerp(color, Colors.black, .45)!,
-          ],
-          stops: const [0, .38, 1],
+    return SizedBox.square(
+      dimension: 32,
+      child: Center(
+        child: MetalIcon(
+          icon,
+          size: 23,
+          color: Color.lerp(color, Theme.of(c).colorScheme.primary, .2),
         ),
-        boxShadow: [
-          BoxShadow(
-            color: color.withValues(alpha: .21),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Icon(
-        icon,
-        color: Colors.white,
-        size: 20,
-        shadows: const [
-          Shadow(color: Colors.black54, blurRadius: 4, offset: Offset(0, 1)),
-        ],
       ),
     );
   }
 }
 
+// Lens already paints the profile contour. Keep one optical boundary.
 class MetalRing extends StatelessWidget {
   final Widget child;
   const MetalRing(this.child, {super.key});
   @override
   Widget build(BuildContext context) {
-    final a = Theme.of(context).colorScheme.primary;
-    if (!Finish.orbs(context)) {
-      return child;
-    }
-    if (Finish.matte(context)) {
-      return Container(
-        padding: const EdgeInsets.all(2),
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: a.withValues(alpha: .3),
-        ),
-        child: child,
-      );
-    }
-    return Container(
-      padding: const EdgeInsets.all(3),
+    if (!Finish.orbs(context)) return child;
+    return DecoratedBox(
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        gradient: SweepGradient(
-          colors: [
-            a,
-            Colors.white,
-            Color.lerp(a, Colors.black, .55)!,
-            a,
-            Colors.white70,
-            a,
-          ],
-        ),
-        boxShadow: [BoxShadow(color: a.withValues(alpha: .22), blurRadius: 18)],
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(
+              alpha: Finish.matte(context) ? .15 : .32,
+            ),
+            offset: const Offset(0, 3),
+            blurRadius: 10,
+          ),
+        ],
       ),
-      child: Container(
-        padding: const EdgeInsets.all(2),
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: Theme.of(context).colorScheme.surface,
-        ),
-        child: child,
-      ),
+      child: child,
     );
   }
 }
@@ -302,7 +257,8 @@ class LinkedText extends StatelessWidget {
         overflow: lines == null ? TextOverflow.visible : TextOverflow.ellipsis,
         text: TextSpan(
           style:
-              style ?? Theme.of(c).textTheme.bodyMedium?.copyWith(height: 1.35),
+              style?.copyWith(fontFamily: style?.fontFamily ?? 'Roboto') ??
+              Theme.of(c).textTheme.bodyMedium?.copyWith(height: 1.35),
           children: spans,
         ),
       ),

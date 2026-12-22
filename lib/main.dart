@@ -64,6 +64,7 @@ Future<void> main() async {
         final p = s.preferences;
         final lang = p.options['lang'];
         return MaterialApp(
+          themeAnimationDuration: Duration.zero,
           navigatorKey: alertNav(s),
           key: ObjectKey(s),
           title: 'mancAgram',
@@ -835,6 +836,8 @@ class _Home extends State<Home> {
                 ),
                 child: Glass(
                   SearchBar(
+                    shape: const WidgetStatePropertyAll(StadiumBorder()),
+                    side: const WidgetStatePropertyAll(BorderSide.none),
                     backgroundColor: const WidgetStatePropertyAll(
                       Colors.transparent,
                     ),

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'appearance.dart';
 import 'glass.dart';
+import 'finish.dart';
 import 'gallery.dart';
 import 'mentions.dart';
 import 'designs.dart';
@@ -86,7 +87,7 @@ class _Search extends State<Search> {
     }
   }
 
-  double get extent => 68 * MediaQuery.textScalerOf(context).scale(14) / 14 + 8;
+  double get extent => 51 * MediaQuery.textScalerOf(context).scale(14) / 14 + 8;
   int? author;
 
   @override
@@ -253,6 +254,11 @@ class _Search extends State<Search> {
         fit: StackFit.expand,
         children: [
           SceneBackground(s.preferences),
+          IgnorePointer(
+            child: ColoredBox(
+              color: Theme.of(c).scaffoldBackgroundColor.withValues(alpha: .68),
+            ),
+          ),
           SafeArea(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -275,7 +281,7 @@ class _Search extends State<Search> {
                       ),
                       if (!global)
                         IconButton(
-                          icon: const Icon(Icons.calendar_today, size: 19),
+                          icon: const MetalIcon(Icons.calendar_today, size: 19),
                           onPressed: byDate,
                         ),
                     ],
@@ -283,9 +289,15 @@ class _Search extends State<Search> {
                   Glass(
                     TextField(
                       controller: input,
+                      textAlignVertical: TextAlignVertical.center,
                       textInputAction: TextInputAction.search,
                       onSubmitted: (_) => search(),
                       decoration: InputDecoration(
+                        border: InputBorder.none,
+                        contentPadding: const EdgeInsets.symmetric(
+                          vertical: 10,
+                        ),
+                        filled: false,
                         isDense: true,
                         hintText: tr(
                           c,
@@ -293,7 +305,7 @@ class _Search extends State<Search> {
                           'Search messages …',
                         ),
                         prefixIcon: IconButton(
-                          icon: const Icon(Icons.search),
+                          icon: const MetalIcon(Icons.search),
                           onPressed: loading ? null : () => search(),
                         ),
                         suffixIcon: global
@@ -315,7 +327,13 @@ class _Search extends State<Search> {
                     Glass(
                       TextField(
                         controller: sender,
+                        textAlignVertical: TextAlignVertical.center,
                         decoration: InputDecoration(
+                          border: InputBorder.none,
+                          contentPadding: const EdgeInsets.symmetric(
+                            vertical: 10,
+                          ),
+                          filled: false,
                           isDense: true,
                           hintText: tr(
                             c,
@@ -339,13 +357,16 @@ class _Search extends State<Search> {
                       children: [
                         for (final f in filters.entries)
                           Padding(
-                            padding: const EdgeInsets.only(right: 4),
+                            padding: const EdgeInsets.only(right: 5),
                             child: ChoiceChip(
                               showCheckmark: false,
                               visualDensity: VisualDensity.compact,
                               label: Text(
                                 f.value,
-                                style: const TextStyle(fontSize: 12),
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontFamily: "Roboto",
+                                ),
                               ),
                               selected: filter == f.key,
                               onSelected: loading
@@ -449,7 +470,7 @@ class _Search extends State<Search> {
                                             ),
                                             Row(
                                               children: [
-                                                Icon(icon, size: 15),
+                                                MetalIcon(icon, size: 16),
                                                 const SizedBox(width: 5),
                                                 Expanded(
                                                   child: Text.rich(
@@ -494,7 +515,13 @@ class _Search extends State<Search> {
                                         ),
                                       if (m['is_pinned'] == true ||
                                           filter == 'Pinned')
-                                        const Icon(Icons.push_pin, size: 17),
+                                        MetalIcon(
+                                          Icons.push_pin,
+                                          size: 17,
+                                          color: Finish.matte(c)
+                                              ? null
+                                              : const Color(0xffffc780),
+                                        ),
                                     ],
                                   ),
                                 ),
@@ -518,6 +545,7 @@ class _Search extends State<Search> {
                             : null,
                         icon: const Icon(Icons.keyboard_arrow_up),
                       ),
+                      const SizedBox(width: 10),
                       Flexible(
                         child: Glass(
                           Padding(
@@ -531,6 +559,7 @@ class _Search extends State<Search> {
                           ),
                         ),
                       ),
+                      const SizedBox(width: 10),
                       IconButton(
                         onPressed:
                             (selected + 1 < results.length || more) && !loading

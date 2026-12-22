@@ -5,6 +5,7 @@ import 'group_design.dart';
 import 'designs.dart';
 import 'skins.dart';
 import 'glass.dart';
+import 'finish.dart';
 import 'papers.dart';
 import 'preferences.dart';
 import 'session.dart';
@@ -111,7 +112,7 @@ Future<void> chatDropdown(
                             ),
                             child: Row(
                               children: [
-                                Icon(item.value.$1, size: 20),
+                                MetalIcon(item.value.$1, size: 20),
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: Text(

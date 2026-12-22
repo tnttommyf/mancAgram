@@ -41,55 +41,65 @@ class Glass extends StatelessWidget {
     final dark = scheme.brightness == Brightness.dark;
     final corners = BorderRadius.circular(radius);
     Color tint(Color overlay) => Color.alphaBlend(overlay, bg);
+    final base = tint(
+      (dark ? const Color(0xff03101e) : Colors.white).withValues(
+        alpha: soft ? .12 : .23,
+      ),
+    );
     final face = DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: corners,
         border: edge && soft
             ? Border.all(
-                color: Theme.of(c).colorScheme.onSurface.withValues(alpha: .13),
-                width: .7,
+                color: Color.lerp(
+                  accent,
+                  scheme.onSurface,
+                  .22,
+                )!.withValues(alpha: .49),
+                width: .75,
               )
             : null,
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: soft
-              ? [tint(Colors.white.withValues(alpha: .12)), bg]
+              ? [Color.alphaBlend(accent.withValues(alpha: .055), base), base]
               : [
-                  tint(accent.withValues(alpha: edge ? 0.44 : .09)),
-                  tint(Colors.white.withValues(alpha: metal ? 0.10 : .035)),
-                  tint(
-                    (dark ? Colors.black : Colors.white).withValues(
-                      alpha: edge ? 0.31 : .04,
-                    ),
+                  Color.alphaBlend(
+                    accent.withValues(alpha: metal ? .14 : .075),
+                    base,
                   ),
-                  tint(
-                    (dark ? const Color(0xff000615) : Colors.white).withValues(
-                      alpha: edge ? 0.24 : .03,
-                    ),
+                  base,
+                  Color.alphaBlend(
+                    (dark ? Colors.black : Colors.white).withValues(alpha: .19),
+                    base,
                   ),
-                  tint(accent.withValues(alpha: edge ? 0.43 : .07)),
+                  Color.alphaBlend(accent.withValues(alpha: .11), base),
                 ],
-          stops: soft ? null : const [0, .18, .45, .81, 1],
+          stops: soft ? null : const [0, .31, .73, 1],
         ),
       ),
-      child: child,
+      child: IconButtonTheme(
+        data: const IconButtonThemeData(
+          style: ButtonStyle(
+            shape: WidgetStatePropertyAll(CircleBorder()),
+            backgroundColor: WidgetStatePropertyAll(Colors.transparent),
+            side: WidgetStatePropertyAll(BorderSide.none),
+            animationDuration: Duration.zero,
+          ),
+        ),
+        child: child,
+      ),
     );
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: corners,
         boxShadow: edge
             ? [
-                if (!soft)
-                  BoxShadow(
-                    color: accent.withValues(alpha: .29),
-                    blurRadius: 6,
-                    offset: const Offset(0, 1.5),
-                  ),
                 BoxShadow(
                   color: Colors.black.withValues(alpha: soft ? .10 : .33),
                   offset: const Offset(0, 3),
-                  blurRadius: soft ? 6 : 12,
+                  blurRadius: soft ? 4 : 7,
                 ),
               ]
             : null,

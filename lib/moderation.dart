@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'session.dart';
 import 'appearance.dart';
 import 'glass.dart';
+import 'finish.dart';
 import 'telegram.dart';
 import 'group.dart' show allowed, manager;
 
@@ -80,7 +81,14 @@ Future<String?> actionMenu(
                                         padding: const EdgeInsets.all(5),
                                         child: Text(
                                           v,
-                                          style: const TextStyle(fontSize: 22),
+                                          style: const TextStyle(
+                                            fontSize: 22,
+                                            fontFamily: "Roboto",
+                                            fontFamilyFallback: [
+                                              "Noto Color Emoji",
+                                              "Apple Color Emoji",
+                                            ],
+                                          ),
                                         ),
                                       ),
                                     ),
@@ -94,12 +102,18 @@ Future<String?> actionMenu(
                               onTap: () => Navigator.pop(ctx, entry.key),
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 7,
+                                  horizontal: 14,
+                                  vertical: 8,
                                 ),
                                 child: Row(
                                   children: [
-                                    Icon(symbols[entry.key], size: 18),
+                                    MetalIcon(
+                                      symbols[entry.key],
+                                      size: 19,
+                                      color: entry.key == 'delete'
+                                          ? Colors.redAccent
+                                          : null,
+                                    ),
                                     const SizedBox(width: 11),
                                     Expanded(
                                       child: Text(
