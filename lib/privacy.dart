@@ -96,6 +96,7 @@ class _Privacy extends State<Privacy> {
         ids.addAll((r['user_ids'] as List).cast<int>());
       }
     }
+    if (mode == 'RestrictAll' && ids.isNotEmpty) mode = 'Selected';
     if (pictures) {
       final uid = widget.session.me!['id'];
       fallback = (await api.call('getUserFullInfo', {
@@ -361,7 +362,12 @@ class _Privacy extends State<Privacy> {
                         'Custom Telegram rules active',
                       ),
                     ),
-                  for (final m in ['AllowAll', 'AllowContacts', 'RestrictAll'])
+                  for (final m in [
+                    'AllowAll',
+                    'AllowContacts',
+                    'RestrictAll',
+                    'Selected',
+                  ])
                     ListTile(
                       selected: mode == m,
                       leading: Icon(
@@ -372,15 +378,21 @@ class _Privacy extends State<Privacy> {
                             ? tr(c, 'Alle', 'Everyone')
                             : m == 'AllowContacts'
                             ? tr(c, 'Kontakte', 'Contacts')
+                            : m == 'RestrictAll'
+                            ? tr(c, 'Niemand', 'Nobody')
                             : tr(
                                 c,
                                 'Nur ausgewählte Personen',
                                 'Selected users only',
                               ),
                       ),
-                      onTap: mode == m ? null : () => apply(m, {}),
+                      onTap: mode == m
+                          ? null
+                          : m == 'Selected'
+                          ? choose
+                          : () => apply(m, {}),
                     ),
-                  if (mode == 'RestrictAll') ...[
+                  if (mode == 'Selected' || mode == 'RestrictAll') ...[
                     FilledButton.icon(
                       onPressed: choose,
                       icon: const Icon(Icons.person_add),
@@ -398,7 +410,8 @@ class _Privacy extends State<Privacy> {
                             Icons.remove_circle,
                             color: Colors.red,
                           ),
-                          onPressed: () => apply(mode, {...ids}..remove(id)),
+                          onPressed: () =>
+                              apply('RestrictAll', {...ids}..remove(id)),
                         ),
                       ),
                   ],

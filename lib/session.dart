@@ -41,7 +41,11 @@ class Session extends ChangeNotifier {
     final stored = await vault.read(key: key);
     preferences = Preferences(
       (data) => vault.write(key: key, value: data),
-      jsonDecode(stored ?? '{}'),
+      stored == null
+          ? {
+              'options': <String, dynamic>{'skin': 'Crystal Glass'},
+            }
+          : jsonDecode(stored),
     );
     preferences.addListener(notifyListeners);
     me = account;
@@ -103,7 +107,7 @@ class Session extends ChangeNotifier {
       'system_language_code': Platform.localeName.split('_').first,
       'system_version': Platform.operatingSystemVersion,
       'device_model': Platform.operatingSystem,
-      'application_version': '0.1.5',
+      'application_version': '0.1.6',
     });
   }
 

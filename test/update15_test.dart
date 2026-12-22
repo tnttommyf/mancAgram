@@ -81,7 +81,7 @@ void main() {
     'Both finishes apply to every group theme without changing the general skin',
     (t) async {
       final s = TestSession();
-      expect(groupSkins(s).length, 35);
+      expect(groupSkins(s).length, 67);
       final p = s.preferences;
       p.options['skin'] = 'Lisa';
       expect(p.skin.local, false);
@@ -112,7 +112,9 @@ void main() {
     t,
   ) async {
     final s = TestSession()..me = {'id': 1, 'first_name': 'Test'};
-    s.preferences.selectSkin(specialSkins.last);
+    s.preferences.selectSkin(
+      specialSkins.firstWhere((s) => s.name == 'Liquid Silver'),
+    );
     await t.pumpWidget(MaterialApp(home: StylePicker(s)));
     await t.pumpAndSettle();
     await t.tap(find.text('Soft Glass'));

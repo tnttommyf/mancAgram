@@ -16,7 +16,6 @@ import 'lock.dart';
 import 'glass.dart';
 import 'session.dart';
 import 'telegram.dart';
-import 'search.dart' show showContext;
 import 'timeline.dart' show summary;
 
 final alertKeys = Expando<GlobalKey<NavigatorState>>();
@@ -134,15 +133,46 @@ Future<void> receive(Session s, Json m) async {
         accounts.sessions[s.slot] != s) {
       return;
     }
+    String body = de ? 'Neue Nachricht' : 'New message';
+    if (preview) {
+      body = summary(m);
+      if (type == 'groups' && m['sender_id'] is Json) {
+        final Json who = m['sender_id'];
+        final userId = who['user_id'];
+        Json? sender = userId == null
+            ? s.chats[who['chat_id']]
+            : s.users[userId];
+        if (sender == null) {
+          try {
+            sender = await s.api
+                .call(userId == null ? 'getChat' : 'getUser', {
+                  if (userId != null)
+                    'user_id': userId
+                  else
+                    'chat_id': who['chat_id'],
+                })
+                .timeout(const Duration(seconds: 2));
+          } catch (_) {}
+        }
+        final label = display(sender);
+        if (label.isNotEmpty) body = '$label: $body';
+      }
+    }
     await initAlerts();
+    if (!s.initialized ||
+        s.me?['id'] != uid ||
+        accounts.sessions[s.slot] != s) {
+      return;
+    }
+    final visible = preview && !lock.enabled && opts['preview'] == true;
     await notifications.show(
       id: 1000 + Object.hash(uid, id, mid).abs() % 2000000000,
-      title: admin
+      title: visible
+          ? '${admin ? '@Admin · ' : ''}${chat['title']}'
+          : admin
           ? 'mancAgram · @Admin'
-          : preview
-          ? chat['title']
           : 'mancAgram',
-      body: preview ? summary(m) : (de ? 'Neue Nachricht' : 'New message'),
+      body: visible ? body : (de ? 'Neue Nachricht' : 'New message'),
       payload: '${s.slot}:$uid:$id:$mid',
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
@@ -160,9 +190,7 @@ Future<void> receive(Session s, Json m) async {
               : null,
           channelShowBadge: badge,
           number: badge ? s.unread : null,
-          visibility: preview
-              ? NotificationVisibility.public
-              : NotificationVisibility.private,
+          visibility: NotificationVisibility.private,
         ),
         iOS: DarwinNotificationDetails(
           presentAlert: true,
@@ -195,20 +223,12 @@ Future<void> openAlert() async {
   try {
     final chat =
         s.chats[parts[2]] ?? await s.api.call('getChat', {'chat_id': parts[2]});
-    final hit = await s.api.call('getMessage', {
-      'chat_id': parts[2],
-      'message_id': parts[3],
-    });
     if (accounts.sessions[s.slot] != s) return;
     if (accounts.active != s.slot) await accounts.select(s.slot);
     await WidgetsBinding.instance.endOfFrame;
     final nav = alertNav(s).currentState;
     if (nav == null || accounts.current != s) return;
-    unawaited(nav.push(roomRoute(s, chat)));
-    await WidgetsBinding.instance.endOfFrame;
-    if (nav.mounted && accounts.current == s) {
-      await showContext(nav.overlay!.context, s, hit);
-    }
+    unawaited(nav.push(roomRoute(s, chat, highlight: parts[3])));
   } catch (_) {}
 }
 

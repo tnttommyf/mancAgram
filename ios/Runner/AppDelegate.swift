@@ -29,6 +29,41 @@ import UserNotifications
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     guard let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "LocalArtwork") else { return }
+    FlutterMethodChannel(name: "com.mancagram.app/document", binaryMessenger: registrar.messenger())
+      .setMethodCallHandler { call, result in
+        guard call.method == "export", let args = call.arguments as? [String:String],
+              let path = args["path"], let name = args["name"],
+              !name.isEmpty, name != ".", name != "..", !name.contains("/"),
+              let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        else { result(FlutterMethodNotImplemented); return }
+        let src = URL(fileURLWithPath:path).resolvingSymlinksInPath()
+        guard src.path.hasPrefix(base.resolvingSymlinksInPath().path + "/td-"), src.path.contains("/files/") else {
+          result(FlutterError(code:"document",message:"Invalid path",details:nil));return
+        }
+        let fm = FileManager.default
+        let folder = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let url = folder.appendingPathComponent(name)
+        do {
+          try fm.createDirectory(at:folder,withIntermediateDirectories:true)
+          try fm.linkItem(at:src,to:url)
+          guard var controller = UIApplication.shared.connectedScenes.compactMap({$0 as? UIWindowScene})
+            .flatMap({$0.windows}).first(where:{$0.isKeyWindow})?.rootViewController else {
+            throw CocoaError(.fileNoSuchFile)
+          }
+          while let top = controller.presentedViewController { controller = top }
+          let sheet = UIActivityViewController(activityItems:[url],applicationActivities:nil)
+          sheet.popoverPresentationController?.sourceView = controller.view
+          sheet.popoverPresentationController?.sourceRect = CGRect(x:controller.view.bounds.midX,y:controller.view.bounds.midY,width:1,height:1)
+          sheet.completionWithItemsHandler = { _,done,_,_ in
+            try? fm.removeItem(at:folder)
+            result(done)
+          }
+          controller.present(sheet,animated:true)
+        } catch {
+          try? fm.removeItem(at:folder)
+          result(FlutterError(code:"document",message:"Export failed",details:nil))
+        }
+      }
     alerts = FlutterMethodChannel(name:"com.mancagram.app/alerts", binaryMessenger: registrar.messenger())
     alerts?.setMethodCallHandler { call, result in
       guard call.method == "register" else { result(FlutterMethodNotImplemented);return }

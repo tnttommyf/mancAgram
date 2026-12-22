@@ -272,6 +272,36 @@ const savedKeys = [
 ];
 
 extension Personal on Preferences {
+  void restoreCrystal() {
+    const visual = {
+      ...savedKeys,
+      'customDesign',
+      'soft',
+      'orbs',
+      'glassTransparency',
+      'header',
+      'opacity',
+      'edge',
+      'blur',
+      'bubble',
+      'profilePalette',
+      'size',
+      'listArtShade',
+      'listArtTint',
+      'listArtStrength',
+      'wallpaperShade',
+      'wallpaperTint',
+      'wallpaperStrength',
+    };
+    options.removeWhere(
+      (k, v) =>
+          visual.contains(k) ||
+          RegExp(r'^(private|group|channel|bot)Skin-').hasMatch(k),
+    );
+    options['skin'] = 'Crystal Glass';
+    changed();
+  }
+
   List<Json> get savedDesigns =>
       (options['savedDesigns'] as List? ?? []).whereType<Json>().toList();
   void saveDesign(String name, {String? old}) {
@@ -329,6 +359,13 @@ class SceneArt extends StatelessWidget {
     final id = skin.art;
     if (id == null) {
       return const SizedBox.shrink();
+    }
+    if (skin.portrait) {
+      return Image.asset(
+        'assets/scenes/$id-full.jpg',
+        fit: BoxFit.cover,
+        cacheWidth: preview ? 180 : null,
+      );
     }
     final path = skin.full
         ? 'full'
@@ -626,6 +663,28 @@ class DesignPicker extends StatelessWidget {
         body: SafeArea(
           child: Column(
             children: [
+              TextButton.icon(
+                icon: const Icon(Icons.restart_alt),
+                label: Text(
+                  tr(
+                    c,
+                    'Auf Standarddesign zurücksetzen',
+                    'Reset to default design',
+                  ),
+                ),
+                onPressed: () async {
+                  if (await confirm(
+                    c,
+                    tr(
+                      c,
+                      'Crystal Glass aktivieren und alle lokalen Chatdesign-Zuordnungen dieses Kontos zurücksetzen? Gespeicherte Designs bleiben erhalten.',
+                      'Restore Crystal Glass and reset all chat assignments for this account? Saved designs are kept.',
+                    ),
+                  )) {
+                    p.restoreCrystal();
+                  }
+                },
+              ),
               if (accounts.sessions[slot] case final session?) ...[
                 SizedBox(
                   height: 44,

@@ -1,3 +1,4 @@
+import 'gallery.dart' show gallery;
 import 'reply.dart';
 
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoPageRoute;
@@ -61,7 +62,8 @@ Future<void> main() async {
           navigatorKey: alertNav(s),
           key: ObjectKey(s),
           title: 'mancAgram',
-          builder: (_, child) => Finish.from(p, LockGate(child!)),
+          builder: (_, child) =>
+              Finish.from(p, KeyboardDismiss(child: LockGate(child!))),
           debugShowCheckedModeBanner: false,
           locale: lang == null ? null : Locale(lang),
           supportedLocales: const [Locale('en'), Locale('de')],
@@ -77,6 +79,45 @@ Future<void> main() async {
       },
     ),
   );
+}
+
+class KeyboardDismiss extends StatelessWidget {
+  final Widget child;
+  const KeyboardDismiss({required this.child, super.key});
+  @override
+  Widget build(BuildContext context) {
+    final h = MediaQuery.viewInsetsOf(context).bottom;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        child,
+        if (h > 0)
+          Positioned(
+            left: 8,
+            bottom: h + 54,
+            child: Material(
+              type: MaterialType.transparency,
+              child: Glass(
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () =>
+                      FocusManager.instance.primaryFocus?.unfocus(),
+                  icon: Icon(
+                    Icons.keyboard_arrow_down,
+                    semanticLabel: tr(
+                      context,
+                      'Tastatur ausblenden',
+                      'Hide keyboard',
+                    ),
+                  ),
+                ),
+                radius: 25,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
 }
 
 String body(Json? m) => summary(m);
@@ -1182,16 +1223,27 @@ class _Home extends State<Home> {
 // Keep navigation outside content initialization, loading and metadata rebuilds.
 // The route keeps the previous page mounted. Its interactive edge recognizer
 // runs on both platforms, independently of the app's visual theme.
-PageRoute<void> roomRoute(Session session, Json chat, {String? language}) =>
-    CupertinoPageRoute<void>(
-      builder: (_) => Room(session, chat, language: language),
-    );
+PageRoute<void> roomRoute(
+  Session session,
+  Json chat, {
+  String? language,
+  int? highlight,
+}) => CupertinoPageRoute<void>(
+  builder: (_) => Room(session, chat, language: language, highlight: highlight),
+);
 
 class Room extends StatelessWidget {
   final Session session;
   final Json chat;
   final String? language;
-  const Room(this.session, this.chat, {super.key, this.language});
+  final int? highlight;
+  const Room(
+    this.session,
+    this.chat, {
+    super.key,
+    this.language,
+    this.highlight,
+  });
   @override
   Widget build(BuildContext context) => GroupSurface(
     session,
@@ -1205,7 +1257,12 @@ class Room extends StatelessWidget {
             assigned(session, chat['id']) ?? session.preferences.skin,
             room: true,
           ),
-          _Conversation(session, chat, language: language),
+          _Conversation(
+            session,
+            chat,
+            language: language,
+            highlight: highlight,
+          ),
           Positioned(
             top: MediaQuery.paddingOf(context).top + 5,
             left: 7,
@@ -1244,7 +1301,8 @@ class _Conversation extends StatefulWidget {
   final Session session;
   final Json chat;
   final String? language;
-  const _Conversation(this.session, this.chat, {this.language});
+  final int? highlight;
+  const _Conversation(this.session, this.chat, {this.language, this.highlight});
   @override
   State<_Conversation> createState() => _Room();
 }
@@ -1419,6 +1477,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
     if ([
       'messagePhoto',
       'messageSticker',
+      'messageDocument',
       'messageAnimation',
       'messageVideo',
     ].contains(data['@type'])) {
@@ -1521,6 +1580,18 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
     }
   }
 
+  void openPhotos(Json selected) {
+    final list = messages.values.where((m) {
+      final d = m['content'];
+      return d['@type'] == 'messagePhoto' &&
+          d['is_secret'] != true &&
+          (d['has_spoiler'] != true || m == selected);
+    }).toList()..sort((a, b) => (a['id'] as int).compareTo(b['id']));
+    gallery(context, widget.session, [
+      for (final m in list) m['content']['photo'] as Json,
+    ], start: list.indexOf(selected));
+  }
+
   void openProfile() {
     final uid = widget.chat['type']['user_id'];
     Navigator.push(
@@ -1564,6 +1635,54 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
     final compact = mode == 'Compact', lux = mode == 'Luxury 3D';
     Widget action(Widget child) =>
         lux ? Glass(child, radius: 24, metal: true) : child;
+    final controls = <Widget>[
+      action(
+        IconButton(
+          visualDensity: VisualDensity.compact,
+          icon: const Icon(Icons.search),
+          onPressed: () => search(),
+        ),
+      ),
+      if (admin && chat['type']['supergroup_id'] != null)
+        action(
+          IconButton(
+            visualDensity: VisualDensity.compact,
+            tooltip: 'Log',
+            icon: const Icon(Icons.history),
+            onPressed: () => Navigator.push(
+              c,
+              MaterialPageRoute(builder: (_) => EventLog(s, id)),
+            ),
+          ),
+        ),
+      if (admin && chat['type']['is_channel'] != true)
+        action(
+          IconButton(
+            visualDensity: VisualDensity.compact,
+            tooltip: tr(c, 'Benutzernachrichten', 'View User Messages'),
+            icon: const Icon(Icons.person_search),
+            onPressed: () => Navigator.push(
+              c,
+              MaterialPageRoute(builder: (_) => MemberSearch(api, id)),
+            ),
+          ),
+        ),
+      if (uid != null)
+        action(
+          IconButton(
+            visualDensity: VisualDensity.compact,
+            onPressed: busy ? null : changeProtection,
+            icon: Icon(
+              chat['has_protected_content'] == true
+                  ? Icons.lock
+                  : Icons.lock_open,
+            ),
+          ),
+        ),
+    ];
+    final inline =
+        !(compact && pinned != null) &&
+        MediaQuery.sizeOf(c).width >= 266 + controls.length * 41;
     return Finish(
       soft: !lux && Finish.matte(c),
       transparency:
@@ -1626,6 +1745,48 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                     ),
                   ),
                 ),
+                if (inline) ...controls,
+                const SizedBox(width: 5),
+                Glass(
+                  SizedBox.square(
+                    dimension: 36,
+                    child: PopupMenuButton<String>(
+                      tooltip: tr(c, 'Übersetzen', 'Translate'),
+                      padding: EdgeInsets.zero,
+                      icon: Icon(
+                        Icons.translate,
+                        size: 19,
+                        color: target == null
+                            ? null
+                            : Theme.of(c).colorScheme.primary,
+                      ),
+                      itemBuilder: (_) => [
+                        if (target != null)
+                          PopupMenuItem(
+                            value: 'off',
+                            child: Text(tr(c, 'Original', 'Show Original')),
+                          ),
+                        for (final code in [
+                          'de',
+                          'en',
+                          'fr',
+                          'it',
+                          'es',
+                          'tr',
+                          'ar',
+                        ])
+                          CheckedPopupMenuItem(
+                            value: code,
+                            checked: target == code,
+                            child: Text(code.toUpperCase()),
+                          ),
+                      ],
+                      onSelected: (v) => changeLanguage(v == 'off' ? null : v),
+                    ),
+                  ),
+                  radius: 20,
+                  metal: lux,
+                ),
                 const SizedBox(width: 5),
                 GestureDetector(
                   onTap: openProfile,
@@ -1659,121 +1820,38 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                   ],
                 ),
               ),
-            const SizedBox(height: 3),
-            Glass(
-              SizedBox(
-                height: compact
-                    ? 32
-                    : lux
-                    ? 42
-                    : dense
-                    ? 34
-                    : 38,
-                child: Row(
-                  children: [
-                    if (compact && pinned != null)
-                      Flexible(
-                        child: TextButton.icon(
-                          icon: const Icon(Icons.push_pin, size: 14),
-                          label: Text(
-                            summary(pinned),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          onPressed: () => showContext(c, s, pinned!),
-                          onLongPress: () => search('Pinned'),
-                        ),
-                      ),
-                    Expanded(
-                      child: TextButton(
-                        onPressed: () => changeLanguage(
-                          target == null
-                              ? (Localizations.localeOf(c).languageCode == 'de'
-                                    ? 'de'
-                                    : 'en')
-                              : null,
-                        ),
-                        child: Text(
-                          target == null
-                              ? tr(c, 'Übersetzen', 'Translate to English')
-                              : tr(c, 'Original', 'Show Original'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ),
-                    PopupMenuButton<String>(
-                      icon: const Icon(Icons.translate, size: 17),
-                      itemBuilder: (_) => [
-                        for (final code in [
-                          'de',
-                          'en',
-                          'fr',
-                          'it',
-                          'es',
-                          'tr',
-                          'ar',
-                        ])
-                          PopupMenuItem(
-                            value: code,
-                            child: Text(code.toUpperCase()),
-                          ),
-                      ],
-                      onSelected: changeLanguage,
-                    ),
-                    action(
-                      IconButton(
-                        visualDensity: VisualDensity.compact,
-                        icon: const Icon(Icons.search),
-                        onPressed: () => search(),
-                      ),
-                    ),
-                    if (admin && chat['type']['supergroup_id'] != null)
-                      action(
-                        IconButton(
-                          visualDensity: VisualDensity.compact,
-                          tooltip: 'Log',
-                          icon: const Icon(Icons.history),
-                          onPressed: () => Navigator.push(
-                            c,
-                            MaterialPageRoute(builder: (_) => EventLog(s, id)),
-                          ),
-                        ),
-                      ),
-                    if (admin && chat['type']['is_channel'] != true)
-                      action(
-                        IconButton(
-                          visualDensity: VisualDensity.compact,
-                          tooltip: tr(
-                            c,
-                            'Benutzernachrichten',
-                            'View User Messages',
-                          ),
-                          icon: const Icon(Icons.person_search),
-                          onPressed: () => Navigator.push(
-                            c,
-                            MaterialPageRoute(
-                              builder: (_) => MemberSearch(api, id),
+            if (!inline) const SizedBox(height: 3),
+            if (!inline)
+              Glass(
+                SizedBox(
+                  height: compact
+                      ? 32
+                      : lux
+                      ? 42
+                      : dense
+                      ? 34
+                      : 38,
+                  child: Row(
+                    children: [
+                      if (compact && pinned != null)
+                        Flexible(
+                          child: TextButton.icon(
+                            icon: const Icon(Icons.push_pin, size: 14),
+                            label: Text(
+                              summary(pinned),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
+                            onPressed: () => showContext(c, s, pinned!),
+                            onLongPress: () => search('Pinned'),
                           ),
                         ),
-                      ),
-                    if (uid != null)
-                      action(
-                        IconButton(
-                          visualDensity: VisualDensity.compact,
-                          onPressed: busy ? null : changeProtection,
-                          icon: Icon(
-                            chat['has_protected_content'] == true
-                                ? Icons.lock
-                                : Icons.lock_open,
-                          ),
-                        ),
-                      ),
-                  ],
+                      if (!compact || pinned == null) const Spacer(),
+                      ...controls,
+                    ],
+                  ),
                 ),
               ),
-            ),
           ],
         ),
       ),
@@ -2157,7 +2235,12 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
     } catch (e) {
       error = e.toString();
     }
-    if (mounted) setState(() => busy = false);
+    if (mounted) {
+      setState(() => busy = false);
+      if (locating || initialJump) {
+        scheduleFill();
+      }
+    }
   }
 
   @override
@@ -2166,13 +2249,20 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     historyScroll.addListener(() {
       checkViews();
+      final away = historyScroll.offset > 8;
+      if (away != showLatest) {
+        setState(() {
+          showLatest = away;
+          if (!away) buffered.clear();
+        });
+      }
       if (!initialJump && !locating) {
         fill();
       }
     });
-    final last = widget.chat['last_read_inbox_message_id'];
-    if (last is int && (widget.chat['unread_count'] ?? 0) > 0) {
-      readBoundary = last;
+    final last = widget.highlight;
+    if (last != null) {
+      jumpTarget = last;
       locating = true;
     }
     checkAdmin();
@@ -2202,12 +2292,18 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
           removed.add(u['old_message_id']);
           messages[m['id']] = m;
         case 'updateNewMessage':
+          if (m['is_outgoing'] == true) {
+            latest();
+          } else if (showLatest && !messages.containsKey(m['id'])) {
+            buffered.add(m['id']);
+          }
           messages[m['id']] = m;
         case 'updateDeleteMessages':
           for (final mid in u['message_ids']) {
             picked.remove(mid);
             translations.remove(mid);
             transcripts.remove(mid);
+            buffered.remove(mid);
             messages.remove(mid);
             if (reply == mid) {
               reply = null;
@@ -2235,9 +2331,71 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
 
   final historyScroll = ScrollController();
   final anchor = GlobalKey();
-  int? unreadTarget;
-  int? readBoundary;
+  int? jumpTarget;
+  final buffered = <int>{};
+  bool showLatest = false;
+  int? flash;
+  Timer? flashEnd;
+  void latest() {
+    if (!mounted) return;
+    setState(() {
+      buffered.clear();
+      showLatest = false;
+      initialJump = false;
+      locating = false;
+      jumpTarget = null;
+    });
+    if (historyScroll.hasClients &&
+        historyScroll.position.hasContentDimensions) {
+      historyScroll.jumpTo(0);
+    }
+  }
+
+  void unavailable() {
+    setState(() {
+      locating = false;
+      initialJump = false;
+      jumpTarget = null;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          tr(
+            context,
+            'Originalnachricht nicht verfügbar',
+            'Original message unavailable',
+          ),
+        ),
+      ),
+    );
+  }
+
+  void findOriginal(int mid) {
+    if (removed.contains(mid)) {
+      unavailable();
+      return;
+    }
+    setState(() {
+      jumpTarget = mid;
+      locating = true;
+      initialJump = false;
+      buffered.clear();
+    });
+    scheduleFill();
+  }
+
   bool locating = false, initialJump = false;
+  bool pendingFill = false;
+  void scheduleFill() {
+    if (pendingFill || !mounted) return;
+    pendingFill = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      pendingFill = false;
+      fill();
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
   void fill() {
     if (!mounted || !historyScroll.hasClients || failedLoad || busy) {
       return;
@@ -2246,11 +2404,34 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
     if (!pos.hasContentDimensions) {
       return;
     }
+    if (locating) {
+      final mid = jumpTarget;
+      if (messages.containsKey(mid)) {
+        locating = false;
+        initialJump = true;
+        if (anchor.currentContext == null && pos.pixels > 0) {
+          historyScroll.jumpTo(0);
+          scheduleFill();
+          return;
+        }
+      } else if (done ||
+          (historyLoaded && messages.keys.any((v) => v < mid!))) {
+        unavailable();
+        checkViews();
+        return;
+      }
+    }
     if (initialJump) {
       final current = anchor.currentContext;
       if (current != null) {
         initialJump = false;
-        Scrollable.ensureVisible(current, alignment: .12);
+        Scrollable.ensureVisible(current, alignment: .5);
+        setState(() => flash = jumpTarget);
+        flashEnd?.cancel();
+        flashEnd = Timer(const Duration(milliseconds: 1300), () {
+          if (mounted) setState(() => flash = null);
+        });
+        checkViews();
         return;
       }
       if (pos.extentAfter > 0) {
@@ -2260,10 +2441,10 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
             pos.pixels + pos.viewportDimension * .75,
           ),
         );
-        WidgetsBinding.instance.addPostFrameCallback((_) => fill());
+        scheduleFill();
         return;
       }
-      initialJump = false;
+      unavailable();
     }
     if (!done && (locating || pos.extentAfter < 180)) {
       load();
@@ -2316,24 +2497,8 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
       if (cursor != 0 && !messages.keys.any((mid) => mid < cursor)) {
         done = true;
       }
-      if (locating &&
-          messages.isNotEmpty &&
-          (done || messages.keys.any((mid) => mid <= readBoundary!))) {
-        locating = false;
-        final ids =
-            messages.keys
-                .where(
-                  (mid) =>
-                      mid > readBoundary! &&
-                      messages[mid]?['is_outgoing'] != true,
-                )
-                .toList()
-              ..sort();
-        unreadTarget = ids.firstOrNull;
-        initialJump = unreadTarget != null;
-      }
       historyLoaded = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) => fill());
+      scheduleFill();
     } catch (_) {
       failedLoad = true;
       rethrow;
@@ -2350,6 +2515,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     opening?.removeStatusListener(routeChanged);
     retryRead?.cancel();
+    flashEnd?.cancel();
     historyScroll.dispose();
     sub.cancel();
     input.dispose();
@@ -2370,13 +2536,15 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
     );
     if (!mounted || m == null) return;
     if (!removed.contains(m['id'])) messages[m['id']] = m;
+    latest();
     reply = null;
   });
   @override
   Widget build(BuildContext c) {
     checkViews();
     final snapshot = Map<int, Json>.of(messages);
-    final keys = snapshot.keys.toList()..sort((a, b) => b.compareTo(a));
+    final keys = snapshot.keys.where((v) => !buffered.contains(v)).toList()
+      ..sort((a, b) => b.compareTo(a));
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: picked.isNotEmpty
@@ -2427,158 +2595,206 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                 ),
               ),
             Expanded(
-              child: DecoratedBox(
-                decoration: const BoxDecoration(),
-                child: NotificationListener<ScrollStartNotification>(
-                  onNotification: (n) {
-                    if (n.dragDetails != null) {
-                      initialJump = false;
-                      locating = false;
-                    }
-                    return false;
-                  },
-                  child: ListView.builder(
-                    key: viewport,
-                    controller: historyScroll,
-                    reverse: true,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    itemCount: keys.length + 1,
-                    itemBuilder: (_, i) {
-                      if (i == keys.length) {
-                        if (failedLoad || busy) {
-                          return const SizedBox.shrink();
+              child: LayoutBuilder(
+                builder: (c, b) => Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    NotificationListener<ScrollStartNotification>(
+                      onNotification: (n) {
+                        if (n.dragDetails != null) {
+                          initialJump = false;
+                          locating = false;
                         }
-                        return done
-                            ? (keys.isEmpty
-                                  ? Center(
-                                      child: Text(
-                                        tr(
-                                          c,
-                                          'Noch keine Nachrichten',
-                                          'No messages yet',
-                                        ),
-                                      ),
-                                    )
-                                  : const SizedBox.shrink())
-                            : const SizedBox.shrink();
-                      }
-                      final m = snapshot[keys[i]]!;
-                      final stamp = day(c, m['date']);
-                      return Column(
-                        key: unreadTarget == m['id']
-                            ? anchor
-                            : ValueKey(m['id']),
-                        children: [
-                          if (i == keys.length - 1 ||
-                              stamp != day(c, snapshot[keys[i + 1]]!['date']))
-                            Padding(
-                              padding: const EdgeInsets.all(6),
-                              child: Glass(
+                        return false;
+                      },
+                      child: ListView.builder(
+                        key: viewport,
+                        controller: historyScroll,
+                        reverse: true,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        itemCount: keys.length + 1,
+                        itemBuilder: (_, i) {
+                          if (i == keys.length) {
+                            if (failedLoad || busy) {
+                              return const SizedBox.shrink();
+                            }
+                            return done
+                                ? (keys.isEmpty
+                                      ? Center(
+                                          child: Text(
+                                            tr(
+                                              c,
+                                              'Noch keine Nachrichten',
+                                              'No messages yet',
+                                            ),
+                                          ),
+                                        )
+                                      : const SizedBox.shrink())
+                                : const SizedBox.shrink();
+                          }
+                          final m = snapshot[keys[i]]!;
+                          final stamp = day(c, m['date']);
+                          return Column(
+                            key: jumpTarget == m['id']
+                                ? anchor
+                                : ValueKey(m['id']),
+                            children: [
+                              if (i == keys.length - 1 ||
+                                  stamp !=
+                                      day(c, snapshot[keys[i + 1]]!['date']))
                                 Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 3,
-                                  ),
-                                  child: Text(
-                                    stamp,
-                                    style: const TextStyle(fontSize: 12),
+                                  padding: const EdgeInsets.all(6),
+                                  child: Glass(
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 3,
+                                      ),
+                                      child: Text(
+                                        stamp,
+                                        style: const TextStyle(fontSize: 12),
+                                      ),
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ),
-                          ReplyDrag(
-                            onReply:
-                                picked.isEmpty &&
-                                    m['sending_state'] == null &&
-                                    widget.chat['permissions']?['can_send_basic_messages'] ==
-                                        true
-                                ? () => startReply(m)
-                                : null,
-                            child: GestureDetector(
-                              key:
-                                  m['is_outgoing'] == true ||
-                                      m['sending_state'] != null
-                                  ? null
-                                  : visibleRows.putIfAbsent(
-                                      m['id'],
-                                      () => GlobalKey(),
-                                    ),
-                              onLongPress: () => run(() => menu(m)),
-                              onDoubleTap: picked.isEmpty
-                                  ? () => run(
-                                      () => react(
-                                        m,
-                                        widget
-                                                .session
-                                                .preferences
-                                                .options['reaction'] ??
-                                            '👍',
-                                      ),
-                                    )
-                                  : null,
-                              onTap: picked.isEmpty
-                                  ? null
-                                  : () => setState(() {
-                                      if (!picked.remove(m['id'])) {
-                                        picked.add(m['id']);
-                                      }
-                                    }),
-                              child: ListenableBuilder(
-                                listenable: widget.session,
-                                builder: (ctx, _) => MessageRow(
-                                  widget.session,
-                                  m,
-                                  content(c, m),
-                                  selected: picked.contains(m['id']),
-                                  showSender:
-                                      widget.chat['type']['user_id'] == null,
-                                  reactions: reactions(m).isEmpty
+                              ReplyDrag(
+                                onBack: picked.isEmpty
+                                    ? () => Navigator.maybePop(c)
+                                    : null,
+                                onReply:
+                                    picked.isEmpty &&
+                                        m['sending_state'] == null &&
+                                        widget.chat['permissions']?['can_send_basic_messages'] ==
+                                            true
+                                    ? () => startReply(m)
+                                    : null,
+                                child: GestureDetector(
+                                  key:
+                                      m['is_outgoing'] == true ||
+                                          m['sending_state'] != null
                                       ? null
-                                      : Wrap(
-                                          spacing: 4,
-                                          children: [
-                                            for (final r in reactions(m))
-                                              if (r['type']['emoji'] != null)
-                                                GestureDetector(
-                                                  onTap: () => run(
-                                                    () => react(
-                                                      m,
-                                                      r['type']['emoji'],
-                                                    ),
-                                                  ),
-                                                  child: Glass(
-                                                    Padding(
-                                                      padding:
-                                                          const EdgeInsets.symmetric(
-                                                            horizontal: 6,
-                                                            vertical: 2,
+                                      : visibleRows.putIfAbsent(
+                                          m['id'],
+                                          () => GlobalKey(),
+                                        ),
+                                  onLongPress: () => run(() => menu(m)),
+                                  onDoubleTap: picked.isEmpty
+                                      ? () => run(
+                                          () => react(
+                                            m,
+                                            widget
+                                                    .session
+                                                    .preferences
+                                                    .options['reaction'] ??
+                                                '👍',
+                                          ),
+                                        )
+                                      : null,
+                                  onTap: picked.isEmpty
+                                      ? null
+                                      : () => setState(() {
+                                          if (!picked.remove(m['id'])) {
+                                            picked.add(m['id']);
+                                          }
+                                        }),
+                                  child: AnimatedContainer(
+                                    duration: const Duration(milliseconds: 220),
+                                    color: flash == m['id']
+                                        ? Theme.of(c).colorScheme.primary
+                                              .withValues(alpha: .28)
+                                        : Colors.transparent,
+                                    child: ListenableBuilder(
+                                      listenable: widget.session,
+                                      builder: (ctx, _) => MessageRow(
+                                        widget.session,
+                                        m,
+                                        content(c, m),
+                                        onOriginal: findOriginal,
+                                        mediaHeight: b.maxHeight * .35,
+                                        onPhoto: () => openPhotos(m),
+                                        selected: picked.contains(m['id']),
+                                        showSender:
+                                            widget.chat['type']['user_id'] ==
+                                            null,
+                                        reactions: reactions(m).isEmpty
+                                            ? null
+                                            : Wrap(
+                                                spacing: 4,
+                                                children: [
+                                                  for (final r in reactions(m))
+                                                    if (r['type']['emoji'] !=
+                                                        null)
+                                                      GestureDetector(
+                                                        onTap: () => run(
+                                                          () => react(
+                                                            m,
+                                                            r['type']['emoji'],
                                                           ),
-                                                      child: Text(
-                                                        "${r['type']['emoji']} ${r['total_count']}",
-                                                        style: TextStyle(
-                                                          fontSize: 12,
-                                                          color: Theme.of(c)
-                                                              .colorScheme
-                                                              .onSurface,
+                                                        ),
+                                                        child: Glass(
+                                                          Padding(
+                                                            padding:
+                                                                const EdgeInsets.symmetric(
+                                                                  horizontal: 6,
+                                                                  vertical: 2,
+                                                                ),
+                                                            child: Text(
+                                                              "${r['type']['emoji']} ${r['total_count']}",
+                                                              style: TextStyle(
+                                                                fontSize: 12,
+                                                                color: Theme.of(c)
+                                                                    .colorScheme
+                                                                    .onSurface,
+                                                              ),
+                                                            ),
+                                                          ),
+                                                          blur: 0,
                                                         ),
                                                       ),
-                                                    ),
-                                                    blur: 0,
-                                                  ),
-                                                ),
-                                          ],
-                                        ),
+                                                ],
+                                              ),
+                                      ),
+                                    ),
+                                  ),
                                 ),
                               ),
+                            ],
+                          );
+                        },
+                      ),
+                    ),
+                    if (showLatest)
+                      Positioned(
+                        right: 10,
+                        bottom: 9,
+                        child: Glass(
+                          Badge.count(
+                            count: buffered.length,
+                            isLabelVisible: buffered.isNotEmpty,
+                            child: IconButton(
+                              tooltip: tr(
+                                c,
+                                'Neueste Nachricht',
+                                'Latest message',
+                              ),
+                              onPressed: latest,
+                              icon: const Icon(Icons.arrow_downward),
                             ),
                           ),
-                        ],
-                      );
-                    },
-                  ),
+                          radius: 26,
+                        ),
+                      ),
+                    if (!failedLoad && (locating || initialJump))
+                      const Positioned(
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        child: LinearProgressIndicator(),
+                      ),
+                  ],
                 ),
               ),
             ),
@@ -2609,6 +2825,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                           sent['content'] is Json &&
                           !removed.contains(sent['id'])) {
                         messages[sent['id']] = sent;
+                        latest();
                       }
                       reply = null;
                     });

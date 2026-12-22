@@ -70,5 +70,23 @@ void main() {
     s.preferences.options['adminAlarm'] = false;
     await receive(s, msg(-7, 4, '@ADMIN'));
     expect(sent.length, 2);
+    s.preferences.options.addAll({'preview': true, 'groups': true});
+    s.users[9] = {'id': 9, 'first_name': 'Sender'};
+    for (final id in [4, -7, -9]) {
+      s.chats[id] = {
+        'id': id,
+        'title': 'Title $id',
+        'type': id == 4
+            ? {'@type': 'chatTypePrivate'}
+            : {'@type': 'chatTypeSupergroup', 'is_channel': id == -9},
+        'notification_settings': {'show_preview': true, 'mute_for': 0},
+      };
+      await receive(s, {...msg(id, 10, 'Message'), 'sender_id': user(9)});
+      expect(sent.last.arguments['title'], 'Title $id');
+      expect(
+        sent.last.arguments['body'],
+        id == -7 ? 'Sender: Message' : 'Message',
+      );
+    }
   });
 }

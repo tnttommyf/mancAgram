@@ -12,8 +12,57 @@ import java.nio.ByteBuffer
 import kotlin.concurrent.thread
 
 class MainActivity : AudioServiceFragmentActivity() {
+    private var exportRequest: Pair<File, MethodChannel.Result>? = null
+    private val destination = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) { response ->
+        val request = exportRequest ?: return@registerForActivityResult
+        exportRequest = null
+        val uri = response.data?.data
+        if (response.resultCode != RESULT_OK || uri == null || uri.scheme != "content") {
+            request.second.success(false)
+            return@registerForActivityResult
+        }
+        thread {
+            val copied = runCatching {
+                requireNotNull(contentResolver.openOutputStream(uri, "wt")).use { out ->
+                    request.first.inputStream().use { input -> input.copyTo(out) }
+                }
+            }
+            runOnUiThread {
+                if (copied.isFailure) {
+                    request.second.error("save", "Save failed", null)
+                } else {
+                    val view = android.content.Intent(android.content.Intent.ACTION_VIEW)
+                        .setDataAndType(uri, runCatching { contentResolver.getType(uri) }.getOrNull() ?: "*/*")
+                        .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    runCatching { startActivity(android.content.Intent.createChooser(view, null)) }
+                    request.second.success(true)
+                }
+            }
+        }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.mancagram.app/document")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "export") { result.notImplemented(); return@setMethodCallHandler }
+                if (exportRequest != null) { result.error("busy","Busy",null); return@setMethodCallHandler }
+                try {
+                    val file = File(requireNotNull(call.argument<String>("path"))).canonicalFile
+                    require(file.isFile && file.path.startsWith(filesDir.canonicalPath + "/td-") && file.path.contains("/files/"))
+                    val name = File(requireNotNull(call.argument<String>("name"))).name
+                    val mime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.').lowercase()) ?: "application/octet-stream"
+                    exportRequest = Pair(file, result)
+                    destination.launch(android.content.Intent(android.content.Intent.ACTION_CREATE_DOCUMENT)
+                        .setType(mime).addCategory(android.content.Intent.CATEGORY_OPENABLE)
+                        .putExtra(android.content.Intent.EXTRA_TITLE, name))
+                } catch (_: Exception) {
+                    exportRequest = null
+                    result.error("export","Unavailable",null)
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.mancagram.app/alerts")
             .setMethodCallHandler { call, result ->
                 if (call.method != "listen") { result.notImplemented(); return@setMethodCallHandler }

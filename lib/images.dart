@@ -277,7 +277,8 @@ class DropDownTimer extends StatelessWidget {
 class ChatPhotoView extends StatefulWidget {
   final Json content;
   final Telegram api;
-  const ChatPhotoView(this.content, this.api, {super.key});
+  final VoidCallback? open;
+  const ChatPhotoView(this.content, this.api, {super.key, this.open});
   @override
   State<ChatPhotoView> createState() => _ChatPhotoView();
 }
@@ -295,9 +296,15 @@ class _ChatPhotoView extends State<ChatPhotoView> {
         sizes.last['photo']?['id'] is! int) {
       return const Icon(Icons.broken_image_outlined);
     }
+    final preview = sizes
+        .whereType<Json>()
+        .where((s) => s['photo']?['id'] is int && (s['width'] ?? 0) >= 560)
+        .firstOrNull;
     Future<Json> fetch() => widget.api
         .call('downloadFile', {
-          'file_id': sizes.last['photo']['id'],
+          'file_id':
+              (widget.open == null ? null : preview?['photo']?['id']) ??
+              sizes.last['photo']['id'],
           'priority': 12,
           'synchronous': true,
         })
@@ -338,17 +345,22 @@ class _ChatPhotoView extends State<ChatPhotoView> {
         }
         final f = File(path);
         return InkWell(
-          onTap: () => showDialog(
-            context: c,
-            builder: (_) => Dialog.fullscreen(
-              child: Scaffold(
-                appBar: AppBar(),
-                body: Center(child: InteractiveViewer(child: Image.file(f))),
+          onTap:
+              widget.open ??
+              () => showDialog(
+                context: c,
+                builder: (_) => Dialog.fullscreen(
+                  child: Scaffold(
+                    appBar: AppBar(),
+                    body: Center(
+                      child: InteractiveViewer(child: Image.file(f)),
+                    ),
+                  ),
+                ),
               ),
-            ),
-          ),
           child: Image.file(
             f,
+            fit: BoxFit.contain,
             cacheWidth: 720,
             errorBuilder: (_, _, _) => const Icon(Icons.broken_image),
           ),

@@ -11,8 +11,13 @@ import 'telegram.dart';
 
 class ReplyDrag extends StatefulWidget {
   final Widget child;
-  final VoidCallback? onReply;
-  const ReplyDrag({super.key, required this.onReply, required this.child});
+  final VoidCallback? onReply, onBack;
+  const ReplyDrag({
+    super.key,
+    required this.onReply,
+    this.onBack,
+    required this.child,
+  });
   @override
   State<ReplyDrag> createState() => _Drag();
 }
@@ -24,6 +29,7 @@ class _Drag extends State<ReplyDrag> with SingleTickerProviderStateMixin {
   );
   static const limit = 76.0;
   bool edge = false, armed = false;
+  double travel = 0;
   void reset() {
     armed = false;
     motion.animateBack(0, curve: Curves.easeOutCubic);
@@ -37,18 +43,18 @@ class _Drag extends State<ReplyDrag> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext c) {
-    if (widget.onReply == null) return widget.child;
+    if (widget.onReply == null && widget.onBack == null) return widget.child;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onHorizontalDragDown: (d) {
+        travel = 0;
         edge = d.globalPosition.dx < math.max(MediaQuery.paddingOf(c).left, 20);
       },
       onHorizontalDragUpdate: (d) {
         if (edge) return;
-        motion.value = (motion.value + (d.primaryDelta ?? 0) / limit).clamp(
-          0,
-          1,
-        );
+        travel += d.primaryDelta ?? 0;
+        if (widget.onReply == null) return;
+        motion.value = (-travel / limit).clamp(0, 1);
         if (!armed && motion.value >= .74) {
           armed = true;
           HapticFeedback.selectionClick();
@@ -57,6 +63,7 @@ class _Drag extends State<ReplyDrag> with SingleTickerProviderStateMixin {
       onHorizontalDragEnd: (_) {
         final trigger = armed && !edge && motion.value >= .58;
         reset();
+        if (!edge && travel >= 76 && !trigger) widget.onBack?.call();
         if (trigger) {
           widget.onReply?.call();
         }
@@ -70,7 +77,7 @@ class _Drag extends State<ReplyDrag> with SingleTickerProviderStateMixin {
           children: [
             if (motion.value > 0)
               Positioned(
-                left: 4,
+                right: 4,
                 top: 0,
                 bottom: 0,
                 child: Center(
@@ -91,7 +98,7 @@ class _Drag extends State<ReplyDrag> with SingleTickerProviderStateMixin {
                 ),
               ),
             Transform.translate(
-              offset: Offset(motion.value * limit, 0),
+              offset: Offset(-motion.value * limit, 0),
               child: child,
             ),
           ],

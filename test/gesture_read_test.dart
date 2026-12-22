@@ -138,10 +138,10 @@ void main() {
           expect(viewed.last['force_read'], true);
           final row = find.byType(MessageRow).last;
           final center = t.getCenter(row);
-          final g = await t.startGesture(Offset(82, center.dy));
-          await g.moveBy(const Offset(24, 0));
+          final g = await t.startGesture(Offset(211, center.dy));
+          await g.moveBy(const Offset(-24, 0));
           await t.pump();
-          await g.moveBy(const Offset(76, 0));
+          await g.moveBy(const Offset(-76, 0));
           await t.pump();
           expect(find.byIcon(Icons.reply_rounded), findsOneWidget);
           await g.up();

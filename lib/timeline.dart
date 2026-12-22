@@ -1,3 +1,5 @@
+import 'documents.dart';
+
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -316,14 +318,21 @@ class _Playback extends State<Playback> {
     if (v == null) {
       final thumb = widget.details?['thumbnail']?['file'];
       final seconds = widget.details?['duration'];
-      return SizedBox(
-        width: 240,
-        height: 135,
+      final width = widget.details?['width'] ?? 0,
+          height = widget.details?['height'] ?? 0;
+      return AspectRatio(
+        aspectRatio: width > 0 && height > 0 ? width / height : 16 / 9,
         child: Stack(
           fit: StackFit.expand,
           children: [
             const ColoredBox(color: Colors.black87),
-            if (thumb is Json) RemoteImage(widget.session, thumb, size: 240),
+            if (thumb is Json)
+              RemoteImage(
+                widget.session,
+                thumb,
+                size: 240,
+                fit: BoxFit.contain,
+              ),
             Center(
               child: IconButton.filled(
                 icon: const Icon(Icons.play_circle_fill, size: 38),
@@ -357,9 +366,11 @@ class _Playback extends State<Playback> {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        GestureDetector(
-          onTap: () => v.value.isPlaying ? v.pause() : v.play(),
-          child: frame,
+        Flexible(
+          child: GestureDetector(
+            onTap: () => v.value.isPlaying ? v.pause() : v.play(),
+            child: frame,
+          ),
         ),
         VideoProgressIndicator(v, allowScrubbing: true),
       ],
@@ -393,22 +404,43 @@ class StickerTile extends StatelessWidget {
 class MediaPart extends StatelessWidget {
   final Session session;
   final Json data;
-  const MediaPart(this.session, this.data, {super.key});
+  final VoidCallback? onPhoto;
+  final Json? message;
+  const MediaPart(
+    this.session,
+    this.data, {
+    super.key,
+    this.onPhoto,
+    this.message,
+  });
   @override
   Widget build(BuildContext c) {
     if (data['is_secret'] == true) return const Icon(Icons.timer);
     if (data['@type'] == 'messagePhoto') {
-      return ChatPhotoView(data, session.api);
+      return ChatPhotoView(data, session.api, open: onPhoto);
     }
     if (data['has_spoiler'] == true) {
       return ExpansionTile(
         title: const Text('Spoiler'),
         children: [
-          MediaPart(session, {...data, 'has_spoiler': false}),
+          MediaPart(
+            session,
+            {...data, 'has_spoiler': false},
+            message: message,
+            onPhoto: onPhoto,
+          ),
         ],
       );
     }
     switch (data['@type']) {
+      case 'messageDocument':
+        return message == null
+            ? const SizedBox.shrink()
+            : DocumentCard(
+                session,
+                message!,
+                key: ValueKey(data['document']['document']['id']),
+              );
       case 'messageSticker':
         return StickerTile(session, data['sticker']);
       case 'messageVoiceNote':
@@ -454,7 +486,8 @@ class MediaPart extends StatelessWidget {
 class Quote extends StatefulWidget {
   final Session s;
   final Json message;
-  const Quote(this.s, this.message, {super.key});
+  final ValueChanged<int>? onOriginal;
+  const Quote(this.s, this.message, {super.key, this.onOriginal});
   @override
   State<Quote> createState() => _Quote();
 }
@@ -478,7 +511,33 @@ class _Quote extends State<Quote> {
       final color = Theme.of(c).colorScheme.primary;
       final photo = firstObject(m?['content']?['photo']?['sizes'])?['photo'];
       return InkWell(
-        onTap: m == null ? null : () => showContext(c, widget.s, m),
+        onTap: () async {
+          try {
+            final item = await original;
+            if (!c.mounted) return;
+            if (widget.onOriginal != null &&
+                chat == widget.message['chat_id'] &&
+                item['id'] == r['message_id']) {
+              widget.onOriginal!(item['id']);
+              return;
+            }
+            await showContext(c, widget.s, item);
+          } catch (_) {
+            if (c.mounted) {
+              ScaffoldMessenger.of(c).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    tr(
+                      c,
+                      'Originalnachricht nicht verfügbar',
+                      'Original message unavailable',
+                    ),
+                  ),
+                ),
+              );
+            }
+          }
+        },
         child: Container(
           margin: const EdgeInsets.only(bottom: 2),
           padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
@@ -510,7 +569,11 @@ class _Quote extends State<Quote> {
                     ),
                     Text(
                       r['quote']?['text']?['text'] ??
-                          (m == null ? '…' : summary(m)),
+                          (s.hasError
+                              ? tr(c, 'Nicht verfügbar', 'Unavailable')
+                              : m == null
+                              ? '…'
+                              : summary(m)),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 13),
@@ -532,12 +595,18 @@ class MessageRow extends StatelessWidget {
   final Widget content;
   final Widget? reactions;
   final bool selected, showSender, log;
+  final ValueChanged<int>? onOriginal;
+  final VoidCallback? onPhoto;
+  final double? mediaHeight;
   const MessageRow(
     this.session,
     this.message,
     this.content, {
     super.key,
     this.reactions,
+    this.onOriginal,
+    this.mediaHeight,
+    this.onPhoto,
     this.selected = false,
     this.showSender = true,
     this.log = false,
@@ -625,12 +694,29 @@ class MessageRow extends StatelessWidget {
                       Quote(
                         session,
                         m,
+                        onOriginal: onOriginal,
                         key: ValueKey(m['reply_to']['message_id']),
                       ),
-                    MediaPart(
-                      session,
-                      m['content'],
-                      key: ValueKey(m['content']),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: MediaQuery.sizeOf(c).width * .75,
+                        maxHeight:
+                            const {
+                              'messagePhoto',
+                              'messageVideo',
+                              'messageVideoNote',
+                            }.contains(m['content']['@type'])
+                            ? (mediaHeight ?? MediaQuery.sizeOf(c).height * .35)
+                                  .clamp(48.0, double.infinity)
+                            : double.infinity,
+                      ),
+                      child: MediaPart(
+                        session,
+                        m['content'],
+                        key: ValueKey(m['content']),
+                        message: m,
+                        onPhoto: onPhoto,
+                      ),
                     ),
                     Wrap(
                       alignment: WrapAlignment.end,
@@ -659,7 +745,8 @@ class MessageRow extends StatelessWidget {
                     ),
                   ],
                 ),
-                bare: scale != null,
+                bare:
+                    scale != null || m['content']['@type'] == 'messageSticker',
                 selected: selected,
               ),
             ),
