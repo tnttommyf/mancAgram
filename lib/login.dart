@@ -4,6 +4,10 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import 'main.dart' show accounts;
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+
+import 'android_login.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'session.dart';
@@ -41,8 +45,26 @@ class _Login extends State<Login> {
     if (mounted) setState(() => busy = false);
   }
 
+  Timer? ticker;
+  String? feedback;
+
+  void countdown(AndroidLogin auth) {
+    if (ticker != null ||
+        (auth.wait == 0 && auth.limit == 0 && !auth.pending)) {
+      return;
+    }
+    ticker = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (auth.wait == 0 && auth.limit == 0 && !auth.pending) {
+        timer.cancel();
+        ticker = null;
+      }
+      if (mounted) setState(() {});
+    });
+  }
+
   @override
   void dispose() {
+    ticker?.cancel();
     input.dispose();
     super.dispose();
   }
@@ -86,9 +108,15 @@ class _Login extends State<Login> {
         ),
       );
     }
-    final step = switch (editNumber && s.state == 'WaitCode'
-        ? 'WaitPhoneNumber'
-        : s.state) {
+    final android = defaultTargetPlatform == TargetPlatform.android;
+    final auth = android ? AndroidLogin.forSession(s) : null;
+    final de = Localizations.localeOf(c).languageCode == 'de';
+    if (auth != null) {
+      auth.observe(s.state == 'WaitCode' ? code : null);
+      countdown(auth);
+    }
+    final blocked = busy || (auth?.pending ?? false) || (auth?.limit ?? 0) > 0;
+    final step = switch (editNumber ? 'WaitPhoneNumber' : s.state) {
       'WaitPhoneNumber' => (
         'setAuthenticationPhoneNumber',
         'phone_number',
@@ -104,44 +132,46 @@ class _Login extends State<Login> {
         'checkAuthenticationCode',
         'code',
         tr(c, 'Anmeldecode', 'Login code'),
-        switch (delivery) {
-          'authenticationCodeTypeTelegramMessage' => tr(
-            c,
-            'Öffne Telegram auf einem bereits angemeldeten Gerät und prüfe den Chat „Telegram“.',
-            'Open Telegram on a signed-in device and check the Telegram chat.',
-          ),
-          'authenticationCodeTypeSmsWord' ||
-          'authenticationCodeTypeSmsPhrase' => tr(
-            c,
-            'Gib das Wort oder die Wortfolge aus der SMS ein.',
-            'Enter the word or phrase from the SMS.',
-          ),
-          'authenticationCodeTypeMissedCall' => tr(
-            c,
-            'Gib die letzten Ziffern des verpassten Anrufs ein.',
-            'Enter the last digits of the missed call.',
-          ),
-          'authenticationCodeTypeFragment' => tr(
-            c,
-            'Der Code wird über Fragment zugestellt.',
-            'The code is delivered through Fragment.',
-          ),
-          'authenticationCodeTypeSms' => tr(
-            c,
-            'Telegram hat dir eine SMS geschickt.',
-            'Telegram sent you an SMS.',
-          ),
-          'authenticationCodeTypeCall' => tr(
-            c,
-            'Gib den Code aus dem Anruf ein.',
-            'Enter the code from the call.',
-          ),
-          _ => tr(
-            c,
-            'Gib den von Telegram angeforderten Code ein.',
-            'Enter the code requested by Telegram.',
-          ),
-        },
+        android
+            ? AndroidLogin.delivery(delivery, de)
+            : switch (delivery) {
+                'authenticationCodeTypeTelegramMessage' => tr(
+                  c,
+                  'Öffne Telegram auf einem bereits angemeldeten Gerät und prüfe den Chat „Telegram“.',
+                  'Open Telegram on a signed-in device and check the Telegram chat.',
+                ),
+                'authenticationCodeTypeSmsWord' ||
+                'authenticationCodeTypeSmsPhrase' => tr(
+                  c,
+                  'Gib das Wort oder die Wortfolge aus der SMS ein.',
+                  'Enter the word or phrase from the SMS.',
+                ),
+                'authenticationCodeTypeMissedCall' => tr(
+                  c,
+                  'Gib die letzten Ziffern des verpassten Anrufs ein.',
+                  'Enter the last digits of the missed call.',
+                ),
+                'authenticationCodeTypeFragment' => tr(
+                  c,
+                  'Der Code wird über Fragment zugestellt.',
+                  'The code is delivered through Fragment.',
+                ),
+                'authenticationCodeTypeSms' => tr(
+                  c,
+                  'Telegram hat dir eine SMS geschickt.',
+                  'Telegram sent you an SMS.',
+                ),
+                'authenticationCodeTypeCall' => tr(
+                  c,
+                  'Gib den Code aus dem Anruf ein.',
+                  'Enter the code from the call.',
+                ),
+                _ => tr(
+                  c,
+                  'Gib den von Telegram angeforderten Code ein.',
+                  'Enter the code requested by Telegram.',
+                ),
+              },
         TextInputType.text,
       ),
       'WaitPassword' => (
@@ -195,7 +225,84 @@ class _Login extends State<Login> {
     final phone = step.$2 == 'phone_number';
     final secret = ['code', 'password'].contains(step.$2);
     Future<void> submit({bool resend = false}) async {
-      if (busy) return;
+      if (blocked) return;
+      if (auth != null) {
+        final raw = input.text;
+        final normalized = phone ? internationalPhone(loginNumber(raw)) : null;
+        if (phone && normalized == null) {
+          final hint = tr(
+            c,
+            'Mit + und Ländervorwahl eingeben, z. B. +49 ohne die erste 0.',
+            'Include + and country code, e.g. +49 without the first 0.',
+          );
+          setState(() => feedback = hint);
+          return;
+        }
+        if (!resend && raw.trim().isEmpty) return;
+        final current = s.authorization;
+        final value = normalized ?? (step.$2 == 'password' ? raw : raw.trim());
+        final request = <String, dynamic>{
+          '@type': step.$1,
+          step.$2: s.state == 'WaitEmailCode'
+              ? {'@type': 'emailAddressAuthenticationCode', 'code': value}
+              : value,
+          if (phone)
+            'settings': {
+              '@type': 'phoneNumberAuthenticationSettings',
+              'allow_missed_call': true,
+              'allow_flash_call': false,
+              'allow_sms_retriever_api': false,
+              'authentication_tokens': <String>[],
+            },
+        };
+        s.error = null;
+        s.welcome = true;
+        setState(() {
+          busy = true;
+          feedback = null;
+        });
+        final problem = await auth.request(
+          s.api.invoke,
+          request,
+          de,
+          resend: resend,
+        );
+        if (!mounted) return;
+        if (problem == null &&
+            identical(current, s.authorization) &&
+            (resend || phone)) {
+          try {
+            final status = await s.api
+                .invoke({'@type': 'getAuthorizationState'})
+                .timeout(const Duration(seconds: 6));
+            if (mounted &&
+                identical(current, s.authorization) &&
+                status['@type'] == 'authorizationStateWaitCode') {
+              s.update({
+                '@type': 'updateAuthorizationState',
+                'authorization_state': status,
+              });
+            }
+          } catch (_) {
+            // The TDLib update stream can still deliver a delayed response.
+          }
+        }
+        if (!mounted) return;
+        setState(() {
+          busy = false;
+          feedback = problem;
+          if (problem == null) {
+            input.clear();
+            editNumber = false;
+            if (phone && s.state == 'WaitPhoneNumber') {
+              feedback = de
+                  ? 'Zustellung noch nicht bestätigt.'
+                  : 'Delivery not confirmed yet.';
+            }
+          }
+        });
+        return;
+      }
       final value = phone
           ? loginNumber(input.text)
           : step.$2 == 'password'
@@ -261,10 +368,17 @@ class _Login extends State<Login> {
             ),
             const SizedBox(height: 10),
             Text(step.$4, style: theme.textTheme.bodyLarge),
+            if (!editNumber && s.state == 'WaitCode') ...[
+              if (code?['phone_number'] is String)
+                Text(code['phone_number'] as String),
+            ],
+            if (feedback != null) Text(feedback!),
+            if (auth != null && auth.limit > 0)
+              Text('${tr(c, "Bitte warten", "Please wait")} · ${auth.limit} s'),
             const SizedBox(height: 20),
             TextField(
               controller: input,
-              enabled: !busy,
+              enabled: !blocked,
               keyboardType: step.$5,
               obscureText: secret,
               enableSuggestions: false,
@@ -285,7 +399,7 @@ class _Login extends State<Login> {
             ),
             const SizedBox(height: 14),
             FilledButton(
-              onPressed: busy ? null : () => submit(),
+              onPressed: blocked ? null : () => submit(),
               style: FilledButton.styleFrom(minimumSize: const Size(0, 52)),
               child: busy
                   ? const SizedBox.square(
@@ -300,7 +414,9 @@ class _Login extends State<Login> {
                   key: ObjectKey(code),
                   next: code['next_type']['@type'],
                   seconds: code['timeout'] ?? 0,
-                  onTap: busy ? null : () => submit(resend: true),
+                  onTap: blocked || (auth?.wait ?? 0) > 0
+                      ? null
+                      : () => submit(resend: true),
                 )
               else
                 Text(
@@ -311,10 +427,11 @@ class _Login extends State<Login> {
                   ),
                 ),
               TextButton(
-                onPressed: busy
+                onPressed: blocked
                     ? null
                     : () => setState(() {
                         input.clear();
+                        feedback = null;
                         editNumber = true;
                       }),
                 child: Text(
@@ -324,17 +441,18 @@ class _Login extends State<Login> {
             ],
             if (editNumber && s.state == 'WaitCode')
               TextButton(
-                onPressed: busy
+                onPressed: blocked
                     ? null
                     : () => setState(() {
                         input.clear();
+                        feedback = null;
                         editNumber = false;
                       }),
                 child: Text(tr(c, 'Zurück zum Code', 'Back to code')),
               ),
             if (s.state == 'WaitPhoneNumber' || s.state == 'WaitCode')
               TextButton.icon(
-                onPressed: busy ? null : qr,
+                onPressed: blocked ? null : qr,
                 icon: const Icon(Icons.qr_code),
                 label: Text(
                   tr(

@@ -72,15 +72,50 @@ void main() {
         await tester.tap(find.textContaining('Request another'));
         expect(calls, isEmpty);
         await tester.pump(const Duration(seconds: 2));
+        if (platform == TargetPlatform.android) {
+          // New TDLib state after the server timeout. The native stopwatch
+          // is independent of the test scheduler's simulated time.
+          s.authorization = {
+            'code_info': {
+              ...code,
+              'timeout': 0,
+              'next_type': {'@type': 'authenticationCodeTypeSms'},
+            },
+          };
+          await render();
+        }
         await tester.tap(find.textContaining('Request another'));
         await tester.pumpAndSettle();
-        expect(calls.single['@type'], 'resendAuthenticationCode');
+        expect(calls.first['@type'], 'resendAuthenticationCode');
         await tester.tap(find.text('Correct phone number'));
         await tester.pumpAndSettle();
-        await tester.enterText(find.byType(TextField), '0049 (0) 123');
+        await tester.enterText(find.byType(TextField), '0049 (0) 1234567');
         await tester.tap(find.text('Continue'));
         await tester.pumpAndSettle();
-        expect(calls.last['phone_number'], '+49123');
+        expect(
+          calls.firstWhere(
+            (r) => r['@type'] == 'setAuthenticationPhoneNumber',
+          )['phone_number'],
+          '+491234567',
+        );
+        final android = platform == TargetPlatform.android;
+        expect(calls.map((r) => r['@type']), [
+          'resendAuthenticationCode',
+          if (android) 'getAuthorizationState',
+          'setAuthenticationPhoneNumber',
+          if (android) 'getAuthorizationState',
+        ]);
+        if (android) {
+          expect(
+            calls[calls.length - 2]['settings']['allow_flash_call'],
+            false,
+          );
+          expect(
+            calls[calls.length - 2]['settings']['allow_missed_call'],
+            true,
+          );
+        }
+        await tester.ensureVisible(find.text('Sign in with another device'));
         await tester.tap(find.text('Sign in with another device'));
         await tester.pumpAndSettle();
         expect(calls.last['@type'], 'requestQrCodeAuthentication');

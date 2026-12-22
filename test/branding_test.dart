@@ -57,5 +57,6 @@ void main() {
         isEmpty,
       );
     },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
   );
 }
