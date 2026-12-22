@@ -1,3 +1,7 @@
+import 'dart:async';
+import 'dart:io' show Platform;
+
+import 'android_login.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'session.dart';
@@ -13,8 +17,24 @@ class Login extends StatefulWidget {
 class _Login extends State<Login> {
   final input = TextEditingController();
   bool busy = false;
+  bool changeNumber = false;
+  Timer? ticker;
+  String? feedback;
+
+  void countdown(AndroidLogin auth) {
+    if (ticker != null || (auth.wait == 0 && auth.limit == 0 && !auth.pending)) return;
+    ticker = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (auth.wait == 0 && auth.limit == 0 && !auth.pending) {
+        timer.cancel();
+        ticker = null;
+      }
+      if (mounted) setState(() {});
+    });
+  }
+
   @override
   void dispose() {
+    ticker?.cancel();
     input.dispose();
     super.dispose();
   }
@@ -24,7 +44,15 @@ class _Login extends State<Login> {
     final s = widget.session;
     final code = s.authorization['code_info'];
     final delivery = code?['type']?['@type'];
-    final step = switch (s.state) {
+    final android = Platform.isAndroid;
+    final auth = android ? AndroidLogin.forSession(s) : null;
+    final de = Localizations.localeOf(c).languageCode == 'de';
+    if (auth != null) {
+      auth.observe(s.state == 'WaitCode' ? code : null);
+      countdown(auth);
+    }
+    final blocked = busy || (auth?.pending ?? false) || (auth?.limit ?? 0) > 0;
+    final step = switch (changeNumber ? 'WaitPhoneNumber' : s.state) {
       'WaitPhoneNumber' => (
         'setAuthenticationPhoneNumber',
         'phone_number',
@@ -40,7 +68,7 @@ class _Login extends State<Login> {
         'checkAuthenticationCode',
         'code',
         tr(c, 'Anmeldecode', 'Login code'),
-        switch (delivery) {
+        android ? AndroidLogin.delivery(delivery, de) : switch (delivery) {
           'authenticationCodeTypeTelegramMessage' => tr(
             c,
             'Öffne Telegram auf einem bereits angemeldeten Gerät und prüfe den Chat „Telegram“.',
@@ -115,7 +143,63 @@ class _Login extends State<Login> {
     final phone = step.$2 == 'phone_number';
     final secret = ['code', 'password'].contains(step.$2);
     Future<void> submit({bool resend = false}) async {
-      if (busy) return;
+      if (blocked) return;
+      if (auth != null) {
+        final raw = input.text;
+        final normalized = phone ? internationalPhone(raw) : null;
+        if (phone && normalized == null) {
+          final hint = tr(c, 'Mit + und Ländervorwahl eingeben, z. B. +49 ohne die erste 0.', 'Include + and country code, e.g. +49 without the first 0.');
+          setState(() => feedback = hint);
+          return;
+        }
+        if (!resend && raw.trim().isEmpty) return;
+        final current = s.authorization;
+        final value = normalized ?? (step.$2 == 'password' ? raw : raw.trim());
+        final request = <String,dynamic>{
+          '@type': step.$1,
+          step.$2: s.state == 'WaitEmailCode'
+              ? {'@type': 'emailAddressAuthenticationCode', 'code': value}
+              : value,
+          if (phone) 'settings': {
+            '@type': 'phoneNumberAuthenticationSettings',
+            'allow_missed_call': true,
+            'allow_flash_call': false,
+            'allow_sms_retriever_api': false,
+            'authentication_tokens': <String>[],
+          },
+        };
+        s.error = null;
+        s.welcome = true;
+        setState(() {busy = true; feedback = null;});
+        final problem = await auth.request(s.api.invoke, request, de, resend: resend);
+        if (!mounted) return;
+        if (problem == null && identical(current,s.authorization) &&
+            (resend || phone)) {
+          try {
+            final status = await s.api.invoke({'@type':'getAuthorizationState'})
+                .timeout(const Duration(seconds: 6));
+            if (mounted && identical(current,s.authorization) &&
+                status['@type'] == 'authorizationStateWaitCode') {
+              s.update({'@type':'updateAuthorizationState','authorization_state':status});
+            }
+          } catch (_) {
+            // The TDLib update stream can still deliver a delayed response.
+          }
+        }
+        if (!mounted) return;
+        setState(() {
+          busy = false;
+          feedback = problem;
+          if (problem == null) {
+            input.clear();
+            changeNumber = false;
+            if (phone && s.state == 'WaitPhoneNumber') {
+              feedback = de ? 'Zustellung noch nicht bestätigt.' : 'Delivery not confirmed yet.';
+            }
+          }
+        });
+        return;
+      }
       final value = phone
           ? input.text.replaceAll(RegExp(r'[\s()-]'), '')
           : step.$2 == 'password'
@@ -172,10 +256,19 @@ class _Login extends State<Login> {
             ),
             const SizedBox(height: 10),
             Text(step.$4, style: theme.textTheme.bodyLarge),
+            if (auth != null && !changeNumber && s.state == 'WaitCode') ...[
+              if (code?['phone_number'] is String)
+                Text(code['phone_number'] as String),
+              if (!auth.alternative)
+                Text(tr(c, 'Telegram bietet derzeit keine andere Zustellung an.', 'Telegram currently offers no alternative.')),
+            ],
+            if (feedback != null) Text(feedback!),
+            if (auth != null && auth.limit > 0)
+              Text('${tr(c, "Bitte warten", "Please wait")} · ${auth.limit} s'),
             const SizedBox(height: 20),
             TextField(
               controller: input,
-              enabled: !busy,
+              enabled: !blocked,
               keyboardType: step.$5,
               obscureText: secret,
               enableSuggestions: false,
@@ -196,7 +289,7 @@ class _Login extends State<Login> {
             ),
             const SizedBox(height: 14),
             FilledButton(
-              onPressed: busy ? null : () => submit(),
+              onPressed: blocked ? null : () => submit(),
               style: FilledButton.styleFrom(minimumSize: const Size(0, 52)),
               child: busy
                   ? const SizedBox.square(
@@ -205,11 +298,21 @@ class _Login extends State<Login> {
                     )
                   : Text(tr(c, 'Weiter', 'Continue')),
             ),
-            if (s.state == 'WaitCode' && code?['next_type'] != null)
+            if (auth != null && s.state == 'WaitCode' && !changeNumber)
               TextButton(
-                onPressed: busy ? null : () => submit(resend: true),
+                onPressed: blocked ? null : () => setState(() {
+                  input.clear();
+                  feedback = null;
+                  changeNumber = true;
+                }),
+                child: Text(tr(c, 'Nummer korrigieren', 'Correct phone number')),
+              ),
+            if (!changeNumber && s.state == 'WaitCode' && code?['next_type'] != null)
+              TextButton(
+                onPressed: blocked || (auth?.wait ?? 0) > 0 ? null : () => submit(resend: true),
                 child: Text(
-                  tr(c, 'Neuen Code anfordern', 'Request another code'),
+                  auth == null ? tr(c, 'Neuen Code anfordern', 'Request another code')
+                      : '${tr(c, "Neuer Code", "New code")} · ${AndroidLogin.delivery(code['next_type']['@type'], de)}${auth.wait > 0 ? ' · ${auth.wait} s' : ''}',
                 ),
               ),
           ],
