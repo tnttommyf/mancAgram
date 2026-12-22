@@ -1,10 +1,12 @@
 import AVFoundation
+import AudioToolbox
 import Flutter
 import UIKit
 import UserNotifications
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  private var tonePlayer: AVAudioPlayer?
   private var alerts: FlutterMethodChannel?
   override func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
     super.application(application, didRegisterForRemoteNotificationsWithDeviceToken: token)
@@ -66,6 +68,15 @@ import UserNotifications
       }
     alerts = FlutterMethodChannel(name:"com.mancagram.app/alerts", binaryMessenger: registrar.messenger())
     alerts?.setMethodCallHandler { call, result in
+      if call.method == "tone" {
+        if let name = call.arguments as? String, ["chime","pulse"].contains(name),
+           let folder = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask).first {
+          self.tonePlayer = try? AVAudioPlayer(contentsOf: folder.appendingPathComponent("Sounds/\(name).wav"))
+          self.tonePlayer?.play()
+        } else { AudioServicesPlaySystemSound(1007) }
+        result(nil)
+        return
+      }
       guard call.method == "register" else { result(FlutterMethodNotImplemented);return }
       DispatchQueue.main.async { UIApplication.shared.registerForRemoteNotifications();result(nil) }
     }

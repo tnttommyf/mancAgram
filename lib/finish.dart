@@ -194,8 +194,122 @@ class Rim extends CustomPainter {
         ).createShader(rect),
     );
     canvas.restore();
+    // Specular highlights are confined to the bevel, never over the content.
+    for (final top in [true, false]) {
+      final x = rect.width * (top ? .74 : .26);
+      final y = top ? rect.top + 1.6 : rect.bottom - 1.6;
+      final flare = Rect.fromCenter(
+        center: Offset(x, y),
+        width: (rect.width * .36).clamp(9, 115),
+        height: 6,
+      );
+      canvas.save();
+      canvas.translate(x, y);
+      canvas.scale(flare.width / 6, 1);
+      canvas.drawCircle(
+        Offset.zero,
+        3,
+        Paint()
+          ..shader = RadialGradient(
+            colors: [
+              Colors.white,
+              top ? const Color(0xffffd09d) : accent,
+              accent.withValues(alpha: 0),
+            ],
+            stops: const [0, .24, 1],
+          ).createShader(const Rect.fromLTWH(-3, -3, 6, 6)),
+      );
+      canvas.restore();
+    }
   }
 
   @override
   bool shouldRepaint(Rim old) => old.accent != accent || old.radius != radius;
+}
+
+// The same perimeter treatment is used by overlays, chips, actions and sheets.
+class PolishedBorder extends RoundedRectangleBorder {
+  final Color accent;
+  final double radius;
+  final bool soft;
+  PolishedBorder(this.accent, this.radius, this.soft, {super.side})
+    : super(borderRadius: BorderRadius.circular(radius));
+  @override
+  PolishedBorder copyWith({
+    BorderSide? side,
+    BorderRadiusGeometry? borderRadius,
+  }) => PolishedBorder(accent, radius, soft, side: side ?? this.side);
+  @override
+  void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) {
+    if (soft) {
+      super.paint(canvas, rect, textDirection: textDirection);
+      return;
+    }
+    canvas.save();
+    canvas.translate(rect.left, rect.top);
+    Rim(accent, radius).paint(canvas, rect.size);
+    canvas.restore();
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is PolishedBorder &&
+      other.accent == accent &&
+      other.radius == radius &&
+      other.soft == soft &&
+      other.side == side;
+  @override
+  int get hashCode => Object.hash(accent, radius, soft, side);
+}
+
+class DisplayScale extends StatelessWidget {
+  final Preferences prefs;
+  final Widget child;
+  const DisplayScale(this.prefs, this.child, {super.key});
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final target =
+        ((prefs.options['displayScale'] as num?) ?? 100).clamp(80, 150) / 100;
+    // Reserve a usable phone viewport even on compact split screens.
+    final factor = target
+        .clamp(.8, (media.size.width / 320).clamp(1, 1.5))
+        .toDouble();
+    final logical = media.size / factor;
+    final remainder = target / factor;
+    final content = MediaQuery(
+      data: media.copyWith(
+        size: logical,
+        devicePixelRatio: media.devicePixelRatio * factor,
+        padding: media.padding / factor,
+        viewInsets: media.viewInsets / factor,
+        viewPadding: media.viewPadding / factor,
+        systemGestureInsets: media.systemGestureInsets / factor,
+        textScaler: _ScaleText(media.textScaler, remainder),
+      ),
+      child: child,
+    );
+    return SizedBox.expand(
+      child: FittedBox(
+        fit: BoxFit.contain,
+        alignment: Alignment.topLeft,
+        child: SizedBox.fromSize(size: logical, child: content),
+      ),
+    );
+  }
+}
+
+class _ScaleText extends TextScaler {
+  final TextScaler system;
+  final double scaleBy;
+  const _ScaleText(this.system, this.scaleBy);
+  @override
+  double scale(double fontSize) => system.scale(fontSize) * scaleBy;
+  @override
+  double get textScaleFactor => scale(14) / 14;
+  @override
+  bool operator ==(Object other) =>
+      other is _ScaleText && system == other.system && scaleBy == other.scaleBy;
+  @override
+  int get hashCode => Object.hash(system, scaleBy);
 }

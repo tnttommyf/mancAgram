@@ -1,4 +1,5 @@
 import 'finish.dart';
+import 'profile.dart' show Profile;
 
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
@@ -334,6 +335,7 @@ Future<void> followLink(BuildContext c, Session s, String raw) async {
           'www.telegram.me',
         ].contains(uri.host) &&
         !uri.host.endsWith('.t.me')) {
+      if (!await confirm(c, uri.toString())) return;
       if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
         throw const FormatException();
       }
@@ -373,6 +375,15 @@ Future<void> followLink(BuildContext c, Session s, String raw) async {
       }
       final chat = await api.call('searchPublicChat', {'username': name});
       final gid = chat['type']['supergroup_id'];
+      if (gid == null && chat['type']['user_id'] is int && c.mounted) {
+        await Navigator.push(
+          c,
+          MaterialPageRoute(
+            builder: (_) => Profile(s, chat['type']['user_id']),
+          ),
+        );
+        return;
+      }
       if (gid == null) {
         await room(chat);
         return;

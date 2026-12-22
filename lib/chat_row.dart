@@ -61,7 +61,7 @@ class ChatRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         child: Row(
           children: [
-            Avatar(session, chat, pin: pinned),
+            DualAvatar(session, chat),
             const SizedBox(width: 9),
             Expanded(
               child: Column(
@@ -102,6 +102,13 @@ class ChatRow extends StatelessWidget {
                                     ),
                                   ),
                                 ),
+                              ),
+                            if (session.isBlocked(type?['user_id']) ||
+                                chat['block_list']?['@type'] == 'blockListMain')
+                              const Icon(
+                                Icons.block,
+                                color: Colors.red,
+                                size: 15,
                               ),
                             if (muted)
                               Padding(
@@ -150,6 +157,15 @@ class ChatRow extends StatelessWidget {
                       Expanded(
                         child: line(preview, 13, FontWeight.w400, secondary),
                       ),
+                      if (pinned)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 4),
+                          child: Icon(
+                            Icons.push_pin_rounded,
+                            size: 14,
+                            color: secondary,
+                          ),
+                        ),
                       if (mention)
                         Padding(
                           padding: const EdgeInsets.only(left: 4),

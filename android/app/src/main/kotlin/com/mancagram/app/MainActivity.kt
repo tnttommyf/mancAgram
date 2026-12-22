@@ -65,6 +65,15 @@ class MainActivity : AudioServiceFragmentActivity() {
             }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.mancagram.app/alerts")
             .setMethodCallHandler { call, result ->
+                if (call.method == "tone") {
+                    val uri = when (call.arguments) {
+                        "chime", "pulse" -> android.net.Uri.parse("android.resource://$packageName/raw/${call.arguments}")
+                        else -> android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION)
+                    }
+                    runCatching { android.media.RingtoneManager.getRingtone(this, uri)?.play() }
+                    result.success(null)
+                    return@setMethodCallHandler
+                }
                 if (call.method != "listen") { result.notImplemented(); return@setMethodCallHandler }
                 val intent = android.content.Intent(this, MessageService::class.java)
                 try {

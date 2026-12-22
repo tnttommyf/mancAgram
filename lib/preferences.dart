@@ -148,3 +148,67 @@ class Preferences extends ChangeNotifier {
     notifyListeners();
   }
 }
+
+// Only overrides are saved. Unchanged fields follow future global edits.
+const roomKeys = {
+  'wallpaper',
+  'wallpaperShade',
+  'wallpaperTint',
+  'wallpaperStrength',
+  'room',
+  'sent',
+  'received',
+  'font',
+  'bubble',
+  'edge',
+  'opacity',
+  'blur',
+};
+
+extension RoomPreferences on Preferences {
+  Preferences forChat(int id) {
+    final overrides = options['roomOverrides-$id'] as Json? ?? {};
+    return _Override(this, id, overrides);
+  }
+
+  void resetChat(int id) {
+    for (final k in [
+      'privateSkin',
+      'groupSkin',
+      'channelSkin',
+      'botSkin',
+      'roomOverrides',
+      'tone:chat',
+      'sound:chat',
+      'vibrate:chat',
+      'alerts',
+    ]) {
+      options.remove('$k-$id');
+    }
+    changed();
+  }
+}
+
+class _Override extends Preferences {
+  final Preferences parent;
+  final int id;
+  _Override(this.parent, this.id, Json overrides)
+    : super((_) async {}, {
+        'options': <String, dynamic>{...parent.options, ...overrides},
+      });
+  @override
+  void changed() {
+    final data = <String, dynamic>{
+      for (final k in roomKeys)
+        if (options.containsKey(k) && options[k] != parent.options[k])
+          k: options[k],
+    };
+    parent.set('roomOverrides-$id', data);
+    for (final key in roomKeys) {
+      if (!options.containsKey(key) && parent.options.containsKey(key)) {
+        options[key] = parent.options[key];
+      }
+    }
+    notifyListeners();
+  }
+}

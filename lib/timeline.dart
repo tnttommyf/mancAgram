@@ -1,4 +1,6 @@
 import 'documents.dart';
+import 'preferences.dart';
+import 'profile_parts.dart' show followLink;
 
 import 'dart:io';
 import 'dart:typed_data';
@@ -86,7 +88,8 @@ double? emojiSize(Json? data) {
 
 class RichMessage extends StatefulWidget {
   final Json text;
-  const RichMessage(this.text, {super.key});
+  final Session? session;
+  const RichMessage(this.text, {this.session, super.key});
   @override
   State<RichMessage> createState() => _RichMessage();
 }
@@ -168,6 +171,8 @@ class _RichMessage extends State<RichMessage> {
             link = t['url'];
           case 'textEntityTypeUrl':
             link = text.substring(start, start + (e['length'] as int));
+          case 'textEntityTypeMentionName':
+            link = 'tg://user?id=${t['user_id']}';
           case 'textEntityTypeMention':
             link =
                 'https://t.me/${text.substring(start + 1, start + (e['length'] as int))}';
@@ -184,6 +189,32 @@ class _RichMessage extends State<RichMessage> {
             final uri = Uri.tryParse(
               link!.contains('://') ? link : 'https://$link',
             );
+            final s = widget.session;
+            if (uri != null && s != null && uri.userInfo.isEmpty) {
+              final uid = int.tryParse(uri.queryParameters['id'] ?? '');
+              if (uri.scheme == 'tg' &&
+                  uri.host == 'user' &&
+                  uid != null &&
+                  uid > 0) {
+                await Navigator.push(
+                  c,
+                  MaterialPageRoute(builder: (_) => Profile(s, uid)),
+                );
+                return;
+              }
+              if (uri.scheme == 'tg' ||
+                  const {
+                    't.me',
+                    'telegram.me',
+                    'telegram.dog',
+                    'www.t.me',
+                    'www.telegram.me',
+                  }.contains(uri.host) ||
+                  uri.host.endsWith('.t.me')) {
+                await followLink(c, s, uri.toString());
+                return;
+              }
+            }
             if (uri == null ||
                 !['https', 'http'].contains(uri.scheme) ||
                 uri.host.isEmpty) {
@@ -448,6 +479,9 @@ class MediaPart extends StatelessWidget {
   });
   @override
   Widget build(BuildContext c) {
+    if (data['@type'] == 'messageExpiredPhoto') {
+      return Text(tr(c, 'Bild abgelaufen', 'Photo expired'));
+    }
     if (data['is_secret'] == true) return const Icon(Icons.timer);
     if (data['@type'] == 'messagePhoto') {
       return ChatPhotoView(data, session.api, open: onPhoto);
@@ -696,7 +730,12 @@ class MessageRow extends StatelessWidget {
                 maxWidth: MediaQuery.sizeOf(c).width * .76,
               ),
               child: Bubble(
-                session.preferences,
+                m['chat_id'] is int &&
+                        session.preferences.options.containsKey(
+                          "roomOverrides-${m['chat_id']}",
+                        )
+                    ? session.preferences.forChat(m['chat_id'])
+                    : session.preferences,
                 own,
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -769,7 +808,10 @@ class MessageRow extends StatelessWidget {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
-                              clock(c, m['date']),
+                              ((m['edit_date'] ?? 0) > 0
+                                      ? tr(c, 'Bearbeitet · ', 'Edited · ')
+                                      : '') +
+                                  clock(c, m['date']),
                               style: const TextStyle(fontSize: 10),
                             ),
                             if (own) Delivery(m, session.chats[m['chat_id']]),

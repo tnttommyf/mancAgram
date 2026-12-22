@@ -449,6 +449,6 @@ class _EventLog extends State<EventLog> {
   Widget logBody(Json m) {
     final data = m['content'];
     final text = data['text'] ?? data['caption'];
-    return text == null ? Text(summary(m)) : RichMessage(text);
+    return text == null ? Text(summary(m)) : RichMessage(text, session: s);
   }
 }

@@ -15,6 +15,8 @@ import 'history.dart';
 import 'appearance.dart';
 
 class Session extends ChangeNotifier {
+  static void Function(Session)? onSent;
+  static void Function(Session, Json)? onStories;
   static void Function(Session, Json)? onIncoming;
   static void Function(Session)? onReady;
   static final engine = Tdlib.start(logVerbosityLevel: 0);
@@ -26,6 +28,33 @@ class Session extends ChangeNotifier {
   Stream<Json> get updates => client.raw.updates;
   void dispatch(Json request) => client.raw.send(request);
   late final Telegram api;
+  final fullUsers = <int, Json>{};
+  final blocked = <int, bool>{};
+  bool isBlocked(int? uid) => blocked[uid] ?? false;
+  void rememberUser(int uid, Json full) {
+    fullUsers[uid] = full;
+    blocked[uid] = full['block_list']?['@type'] == 'blockListMain';
+    notifyListeners();
+  }
+
+  void rememberBlock(int uid, bool value) {
+    blocked[uid] = value;
+    chats[uid]?['block_list'] = value ? {'@type': 'blockListMain'} : null;
+    notifyListeners();
+  }
+
+  static void Function(Session, int, List<int>)? onRequest;
+  final requestRevision = <int, int>{};
+  void updateRequestCount(int id, Json page) {
+    final chat = chats[id];
+    if (chat == null || page['total_count'] is! int) return;
+    chat['pending_join_requests'] = {
+      'total_count': page['total_count'],
+      'user_ids': [for (final r in page['requests'] ?? []) r['user_id']],
+    };
+    notifyListeners();
+  }
+
   final users = <int, Json>{};
   final storyEvents = ValueNotifier<int>(0);
   String? storyError;
@@ -107,7 +136,7 @@ class Session extends ChangeNotifier {
       'system_language_code': Platform.localeName.split('_').first,
       'system_version': Platform.operatingSystemVersion,
       'device_model': Platform.operatingSystem,
-      'application_version': '0.1.6',
+      'application_version': '0.1.7',
     });
   }
 
@@ -232,6 +261,9 @@ class Session extends ChangeNotifier {
     switch (u.type) {
       case 'updateMessageSendSucceeded':
       case 'updateMessageSendFailed':
+        if (u.type == 'updateMessageSendSucceeded' && initialized) {
+          onSent?.call(this);
+        }
         outbox.update(u);
       case 'updateNewMessage':
         if (initialized && u['message'] is Json) {
@@ -254,7 +286,28 @@ class Session extends ChangeNotifier {
         if (u['chat_list']?['@type'] == 'chatListMain') {
           unread = u['unread_count'];
         }
+      case 'updateChatPendingJoinRequests':
+        if (c != null) {
+          final int id = c['id'];
+          final before = c['pending_join_requests'];
+          final next = u['pending_join_requests'];
+          c['pending_join_requests'] = next;
+          requestRevision[id] = (requestRevision[id] ?? 0) + 1;
+          final previous = (before?['user_ids'] as List? ?? []).toSet();
+          final added = (next?['user_ids'] as List? ?? [])
+              .whereType<int>()
+              .where((v) => !previous.contains(v))
+              .toList();
+          if (initialized &&
+              ((next?['total_count'] ?? 0) > (before?['total_count'] ?? 0) ||
+                  ((next?['total_count'] ?? 0) ==
+                          (before?['total_count'] ?? 0) &&
+                      added.isNotEmpty))) {
+            onRequest?.call(this, id, added);
+          }
+        }
       case 'updateChatActiveStories':
+        if (initialized) onStories?.call(this, u['active_stories']);
         if (u['active_stories']['chat_id'] == me?['id']) {
           storyEvents.value++;
         }
@@ -268,6 +321,17 @@ class Session extends ChangeNotifier {
         basicGroups[u['basic_group']['id']] = u['basic_group'];
       case 'updateSupergroup':
         supergroups[u['supergroup']['id']] = u['supergroup'];
+      case 'updateUserFullInfo':
+        rememberUser(u['user_id'], u['user_full_info']);
+        return;
+      case 'updateChatBlockList':
+        if (c != null) {
+          c['block_list'] = u['block_list'];
+          final uid = c['type']?['user_id'];
+          if (uid is int) {
+            blocked[uid] = u['block_list']?['@type'] == 'blockListMain';
+          }
+        }
       case 'updateUser':
         final info = u['user'] as Json;
         users[info['id']] = info;
@@ -278,7 +342,12 @@ class Session extends ChangeNotifier {
       case 'updateChatOnlineMemberCount':
         online[u['chat_id']] = u['online_member_count'];
       case 'updateNewChat':
-        chats[u['chat']['id']] = Json.from(u['chat']);
+        final chat = Json.from(u['chat']);
+        chats[chat['id']] = chat;
+        final uid = chat['type']?['user_id'];
+        if (uid is int && chat.containsKey('block_list')) {
+          blocked[uid] = chat['block_list']?['@type'] == 'blockListMain';
+        }
       case 'updateScopeNotificationSettings':
         _scopeMutes[u['scope']['@type']] =
             u['notification_settings']['mute_for'] ?? 0;

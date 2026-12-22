@@ -275,7 +275,7 @@ void main() {
       );
       Future<void> gesture(Offset delta) async {
         final press = await t.startGesture(
-          t.getCenter(find.byIcon(Icons.mic_none_rounded)),
+          t.getCenter(find.byIcon(Icons.mic_rounded)),
         );
         await t.pump(const Duration(milliseconds: 650));
         await t.pump();

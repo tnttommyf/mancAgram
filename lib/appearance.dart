@@ -1,4 +1,5 @@
 import 'home_button.dart';
+import 'finish.dart';
 
 import 'package:flutter/foundation.dart' show compute;
 
@@ -80,23 +81,40 @@ extension Design on Preferences {
       color: stroke.withValues(alpha: soft ? .21 : .62),
       width: soft ? .6 : 1.1,
     );
-    final shape = RoundedRectangleBorder(
-      side: line,
-      borderRadius: BorderRadius.circular(24),
+    final shape = PolishedBorder(primary, 24, soft, side: line);
+    final pill = PolishedBorder(primary, 40, soft, side: line);
+    final action = ButtonStyle(
+      shape: WidgetStatePropertyAll(pill),
+      backgroundColor: WidgetStatePropertyAll(
+        neutral.withValues(alpha: soft ? .67 : .85),
+      ),
+      foregroundColor: WidgetStatePropertyAll(primary),
     );
     return ThemeData(
       // The visual reference is iPhone, including route transitions and typography.
       platform: TargetPlatform.iOS,
+      iconButtonTheme: IconButtonThemeData(style: action),
+      outlinedButtonTheme: OutlinedButtonThemeData(style: action),
+      elevatedButtonTheme: ElevatedButtonThemeData(style: action),
+      cardTheme: CardThemeData(
+        shape: shape,
+        color: neutral.withValues(alpha: .87),
+      ),
+      menuTheme: MenuThemeData(
+        style: MenuStyle(
+          shape: WidgetStatePropertyAll(shape),
+          backgroundColor: WidgetStatePropertyAll(
+            neutral.withValues(alpha: .96),
+          ),
+        ),
+      ),
       popupMenuTheme: PopupMenuThemeData(
         shape: shape,
         color: neutral.withValues(alpha: .97),
         elevation: soft ? 3 : 10,
       ),
       filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(
-          shape: const StadiumBorder(),
-          elevation: soft ? 0 : 3,
-        ),
+        style: FilledButton.styleFrom(shape: pill, elevation: soft ? 0 : 3),
       ),
       iconTheme: IconThemeData(
         color: primary,
@@ -113,12 +131,13 @@ extension Design on Preferences {
       scaffoldBackgroundColor: base,
       chipTheme: ChipThemeData(
         side: line,
-        shape: const StadiumBorder(),
+        shape: pill,
         backgroundColor: neutral.withValues(alpha: .77),
         selectedColor: primary.withValues(alpha: .23),
         padding: const EdgeInsets.symmetric(horizontal: 3),
       ),
       searchBarTheme: SearchBarThemeData(
+        shape: WidgetStatePropertyAll(pill),
         side: WidgetStatePropertyAll(line),
         elevation: const WidgetStatePropertyAll(0),
         constraints: const BoxConstraints(minHeight: 43),
@@ -133,9 +152,11 @@ extension Design on Preferences {
         indicatorColor: primary.withValues(alpha: .17),
         elevation: 0,
       ),
-      listTileTheme: const ListTileThemeData(
+      listTileTheme: ListTileThemeData(
+        shape: PolishedBorder(primary, 17, soft, side: line),
+        tileColor: neutral.withValues(alpha: soft ? .34 : .46),
         minVerticalPadding: 5,
-        horizontalTitleGap: 12,
+        horizontalTitleGap: 10,
       ),
       bottomSheetTheme: BottomSheetThemeData(
         shape: shape,

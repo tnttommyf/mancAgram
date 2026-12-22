@@ -1,6 +1,9 @@
+import 'appearance.dart' show tr;
 import 'timeline.dart' show Playback;
 
 import 'dart:io';
+
+import 'package:flutter/services.dart';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -41,12 +44,14 @@ class Portraits extends StatefulWidget {
   final int start;
   final bool edit;
   final int? group;
+  final ValueChanged<int>? onForward;
   const Portraits(
     this.s,
     this.files,
     this.start,
     this.edit,
     this.group, {
+    this.onForward,
     super.key,
   });
   @override
@@ -55,7 +60,8 @@ class Portraits extends StatefulWidget {
 
 class _Portraits extends State<Portraits> {
   late final pages = PageController(initialPage: widget.start);
-  bool zoom = false;
+  bool zoom = false, controls = true;
+  double dy = 0;
   late int current = widget.start;
   final videoZoom = TransformationController();
   @override
@@ -105,67 +111,161 @@ class _Portraits extends State<Portraits> {
     body: Stack(
       children: [
         Positioned.fill(
-          child: PageView.builder(
-            controller: pages,
-            physics: zoom ? const NeverScrollableScrollPhysics() : null,
-            itemCount: widget.files.length,
-            onPageChanged: (index) => setState(() {
-              current = index;
-              zoom = false;
-            }),
-            itemBuilder: (_, i) {
-              void changed(bool v) {
-                if (zoom != v && i == current) setState(() => zoom = v);
-              }
-
-              final file = widget.files[i];
-              if (file['chatVideo'] case final Json video) {
-                if (i != current) return const SizedBox.shrink();
-                return InteractiveViewer(
-                  maxScale: 5,
-                  onInteractionEnd: (d) {
-                    final viewer = videoZoom.value.getMaxScaleOnAxis();
-                    changed(viewer > 1.01);
+          child: GestureDetector(
+            onTap: () => setState(() => controls = !controls),
+            onVerticalDragStart: zoom ? null : (_) => dy = 0,
+            onVerticalDragUpdate: zoom ? null : (d) => dy += d.delta.dy,
+            onVerticalDragEnd: zoom
+                ? null
+                : (_) {
+                    if (dy.abs() > 95) Navigator.pop(context);
                   },
-                  transformationController: videoZoom,
-                  child: Center(
-                    child: Playback(
-                      widget.s,
-                      video['video'],
-                      'video',
-                      details: video,
-                      key: ValueKey(i),
+            child: PageView.builder(
+              controller: pages,
+              physics: zoom ? const NeverScrollableScrollPhysics() : null,
+              itemCount: widget.files.length,
+              onPageChanged: (index) => setState(() {
+                current = index;
+                zoom = false;
+              }),
+              itemBuilder: (_, i) {
+                void changed(bool v) {
+                  if (zoom != v && i == current) setState(() => zoom = v);
+                }
+
+                final file = widget.files[i];
+                if (file['chatVideo'] case final Json video) {
+                  if (i != current) return const SizedBox.shrink();
+                  return InteractiveViewer(
+                    maxScale: 5,
+                    onInteractionEnd: (d) {
+                      final viewer = videoZoom.value.getMaxScaleOnAxis();
+                      changed(viewer > 1.01);
+                    },
+                    transformationController: videoZoom,
+                    child: Center(
+                      child: Playback(
+                        widget.s,
+                        video['video'],
+                        'video',
+                        details: video,
+                        key: ValueKey(i),
+                      ),
                     ),
-                  ),
-                );
-              }
-              return _Zoom(widget.s, file, changed);
-            },
-          ),
-        ),
-        SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Glass(
-                  IconButton(
-                    icon: const Icon(Icons.close),
-                    onPressed: () => Navigator.pop(context),
-                  ),
-                ),
-                if (widget.edit)
-                  Glass(
-                    IconButton(
-                      icon: const Icon(Icons.edit),
-                      onPressed: () => Navigator.pop(context, true),
-                    ),
-                  ),
-              ],
+                  );
+                }
+                return _Zoom(widget.s, file, changed);
+              },
             ),
           ),
         ),
+        if (controls)
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Glass(
+                    IconButton(
+                      icon: const Icon(Icons.close),
+                      onPressed: () => Navigator.pop(context),
+                    ),
+                  ),
+                  if (widget.onForward != null &&
+                      widget.files[current]['chatVideo'] == null)
+                    _PhotoActions(
+                      widget.s,
+                      widget.files[current],
+                      widget.onForward!,
+                      key: ValueKey(current),
+                    ),
+                  if (widget.edit)
+                    Glass(
+                      IconButton(
+                        icon: const Icon(Icons.edit),
+                        onPressed: () => Navigator.pop(context, true),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+class _PhotoActions extends StatefulWidget {
+  final Session s;
+  final Json file;
+  final ValueChanged<int> forward;
+  const _PhotoActions(this.s, this.file, this.forward, {super.key});
+  @override
+  State<_PhotoActions> createState() => _PhotoActionsState();
+}
+
+class _PhotoActionsState extends State<_PhotoActions> {
+  Future<Json> rights() => widget.s.api.call('getMessageProperties', {
+    'chat_id': widget.file['sourceChat'],
+    'message_id': widget.file['sourceMessage'],
+  });
+  late final initial = rights();
+  bool busy = false;
+  Future<void> save() async {
+    if (busy) return;
+    setState(() => busy = true);
+    try {
+      if ((await rights())['can_be_saved'] != true) return;
+      final path = await widget.s.download(widget.file);
+      if ((await rights())['can_be_saved'] != true ||
+          !mounted ||
+          ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
+      await const MethodChannel('com.mancagram.app/document')
+          .invokeMethod('export', {'path': path, 'name': 'photo.jpg'});
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              tr(
+                context,
+                'Bild konnte nicht exportiert werden',
+                'Photo export failed',
+              ),
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<Json>(
+    future: initial,
+    builder: (c, snap) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (snap.data?['can_be_saved'] == true)
+          Glass(
+            IconButton(
+              icon: const Icon(Icons.save_alt),
+              onPressed: busy ? null : save,
+            ),
+          ),
+        if (snap.data?['can_be_forwarded'] == true)
+          Glass(
+            IconButton(
+              icon: const Icon(Icons.forward),
+              onPressed: busy
+                  ? null
+                  : () => widget.forward(widget.file['sourceMessage']),
+            ),
+          ),
       ],
     ),
   );
@@ -224,6 +324,8 @@ class _ZoomState extends State<_Zoom> {
           }
           return Image.file(
             File(v.data!),
+            width: double.infinity,
+            height: double.infinity,
             fit: BoxFit.contain,
             errorBuilder: (_, _, _) =>
                 const Icon(Icons.broken_image, color: Colors.white),

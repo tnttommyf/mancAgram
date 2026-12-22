@@ -273,6 +273,7 @@ extension Personal on Preferences {
       'customDesign',
       'soft',
       'orbs',
+      'displayScale',
       'glassTransparency',
       'header',
       'opacity',
@@ -293,6 +294,7 @@ extension Personal on Preferences {
     options.removeWhere(
       (k, v) =>
           visual.contains(k) ||
+          k.startsWith('roomOverrides-') ||
           RegExp(r'^(private|group|channel|bot)Skin-').hasMatch(k),
     );
     options['skin'] = 'Crystal Glass';
@@ -361,6 +363,7 @@ class SceneArt extends StatelessWidget {
       return Image.asset(
         'assets/scenes/$id-full.jpg',
         fit: BoxFit.cover,
+        alignment: Alignment.topCenter,
         cacheWidth: preview ? 180 : null,
       );
     }

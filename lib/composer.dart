@@ -1,3 +1,5 @@
+import 'mentions.dart';
+
 import 'package:flutter/services.dart';
 
 import 'media_privacy.dart';
@@ -88,7 +90,7 @@ class Composer extends StatefulWidget {
   final TextEditingController input;
   final VoidCallback send;
   final ValueChanged<String>? suggest;
-  final bool busy;
+  final bool busy, editing;
   final int? reply;
   final Json? topic;
   final ValueChanged<Json> sent;
@@ -101,6 +103,7 @@ class Composer extends StatefulWidget {
     this.reply,
     this.sent, {
     this.suggest,
+    this.editing = false,
     this.topic,
     super.key,
   });
@@ -113,6 +116,10 @@ class _Composer extends State<Composer> {
   @override
   void didUpdateWidget(Composer old) {
     super.didUpdateWidget(old);
+    if (widget.editing && !old.editing) {
+      panel = false;
+      focus.requestFocus();
+    }
     if (widget.reply != null && widget.reply != old.reply && start == null) {
       panel = false;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -663,7 +670,15 @@ class _Composer extends State<Composer> {
       return Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (emojis.isNotEmpty && !recording)
+          if (!recording &&
+              widget.input is EntityInput &&
+              const {
+                'chatTypeBasicGroup',
+                'chatTypeSupergroup',
+              }.contains(widget.chat['type']?['@type']) &&
+              widget.chat['type']?['is_channel'] != true)
+            Suggestions(s, id, widget.input as EntityInput),
+          if (emojis.isNotEmpty && !recording && !widget.editing)
             Glass(
               SizedBox(
                 height: 44,
@@ -715,7 +730,9 @@ class _Composer extends State<Composer> {
               children: [
                 Glass(
                   IconButton(
-                    onPressed: recording
+                    onPressed: widget.editing
+                        ? null
+                        : recording
                         ? () => finishMic(false)
                         : () => guard(attach),
                     icon: Icon(
@@ -751,7 +768,7 @@ class _Composer extends State<Composer> {
                                   ),
                                 ),
                         ),
-                        if (!recording)
+                        if (!recording && !widget.editing)
                           IconButton(
                             icon: Icon(
                               panel
@@ -772,7 +789,12 @@ class _Composer extends State<Composer> {
                   ),
                 ),
                 const SizedBox(width: 4),
-                if (active || recording || can('voice_notes'))
+                if (widget.editing)
+                  IconButton.filled(
+                    icon: const Icon(Icons.check),
+                    onPressed: active && !widget.busy ? widget.send : null,
+                  )
+                else if (active || recording || can('voice_notes'))
                   GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onLongPressStart: active ? null : (_) => startMic(),
@@ -815,7 +837,9 @@ class _Composer extends State<Composer> {
                       icon: Icon(
                         recording || active
                             ? Icons.send_rounded
-                            : Icons.mic_none_rounded,
+                            : Icons.mic_rounded,
+                        size: 26,
+                        color: Theme.of(c).colorScheme.onPrimary,
                         semanticLabel: recording || active
                             ? tr(c, 'Senden', 'Send')
                             : tr(
@@ -1033,14 +1057,128 @@ class _Picker extends State<Picker> {
         }
       }
       if (mounted && seq == request) {
-        items = (result[index == 0 ? 'animations' : 'stickers'] as List)
+        final gif = index == 0;
+        var list = (result[gif ? 'animations' : 'stickers'] as List)
             .cast<Json>();
+        if (q.isEmpty && (gif || source == 1)) {
+          list = await library(list, gif, seq);
+          final scores = widget.s.preferences.options['mediaFrequency'] ?? {};
+          final ranked = list.indexed.toList()
+            ..sort((a, b) {
+              final int cmp = (scores[remote(b.$2, gif)] ?? 0).compareTo(
+                scores[remote(a.$2, gif)] ?? 0,
+              );
+              return cmp == 0 ? a.$1.compareTo(b.$1) : cmp;
+            });
+          list = ranked.map((p) => p.$2).toList();
+        }
+        if (mounted && seq == request) items = list;
       }
     } catch (e) {
       if (seq == request) error = e.toString();
     } finally {
       if (mounted && seq == request) setState(() => busy = false);
     }
+  }
+
+  String mediaKey(bool gif) => gif ? 'savedAnimations17' : 'savedStickers17';
+  Json local(bool gif) => Map<String, dynamic>.from(
+    widget.s.preferences.options[mediaKey(gif)] ?? {},
+  );
+  String remote(Json item, bool gif) =>
+      item[gif ? 'animation' : 'sticker']?['remote']?['id'] ?? '';
+  final serverIds = <bool, Set<String>>{};
+  Future<void> favorite(Json item, bool gif) async {
+    final id = remote(item, gif);
+    if (id.isEmpty) return;
+    final db = local(gif);
+    final server = serverIds[gif]?.contains(id) == true;
+    final remove = db.containsKey(id) || server;
+    if (!await confirm(
+          context,
+          remove
+              ? tr(context, 'Favorit entfernen?', 'Remove favorite?')
+              : tr(
+                  context,
+                  'Lokal als Favorit speichern?',
+                  'Save as local favorite?',
+                ),
+        ) ||
+        !mounted) {
+      return;
+    }
+    if (remove) {
+      if (server) {
+        final field = gif ? 'animation' : 'sticker';
+        try {
+          await api.call(
+            gif ? 'removeSavedAnimation' : 'removeFavoriteSticker',
+            {
+              field: {'@type': 'inputFileId', 'id': item[field]['id']},
+            },
+          );
+          serverIds[gif]?.remove(id);
+        } catch (_) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  tr(context, 'Entfernen fehlgeschlagen', 'Removal failed'),
+                ),
+              ),
+            );
+          }
+          return;
+        }
+      }
+      db.remove(id);
+    } else {
+      db[id] = {
+        for (final k in [
+          'duration',
+          'width',
+          'height',
+          'mime_type',
+          'emoji',
+          'format',
+        ])
+          if (item[k] != null) k: item[k],
+      };
+    }
+    widget.s.preferences.set(mediaKey(gif), db);
+    if (mounted) await load();
+  }
+
+  Future<List<Json>> library(List<Json> data, bool gif, int seq) async {
+    final ids = serverIds[gif] = {for (final d in data) remote(d, gif)};
+    final saved = local(gif);
+    final keys = saved.keys.where((id) => !ids.contains(id)).toList();
+    final list = <Json>[];
+    for (int i = 0; i < keys.length && mounted && seq == request; i += 8) {
+      final files = await Future.wait(
+        keys.skip(i).take(8).map((id) async {
+          try {
+            final f = await api
+                .call('getRemoteFile', {
+                  'remote_file_id': id,
+                  'file_type': {
+                    '@type': gif ? 'fileTypeAnimation' : 'fileTypeSticker',
+                  },
+                })
+                .timeout(const Duration(seconds: 5));
+            if (f['id'] is int) {
+              return <String, dynamic>{
+                ...saved[id],
+                (gif ? 'animation' : 'sticker'): f,
+              };
+            }
+          } catch (_) {}
+          return null;
+        }),
+      );
+      list.addAll(files.whereType<Json>());
+    }
+    return [...list, ...data];
   }
 
   Future<void> manage() async {
@@ -1229,30 +1367,44 @@ class _Picker extends State<Picker> {
                     return GestureDetector(
                       behavior: HitTestBehavior.opaque,
                       key: ValueKey('media-${file["id"]}-$i'),
-                      onTap: () => widget.send(
-                        d['query_id'] != null
-                            ? {
-                                'query_id': d['query_id'],
-                                'result_id': d['result_id'],
-                              }
-                            : {
-                                '@type': 'inputMessage$kind',
-                                field: {
-                                  '@type': 'input$kind',
+                      onLongPress: remote(d, gif).isEmpty
+                          ? null
+                          : () => favorite(d, gif),
+                      onTap: () {
+                        final id = remote(d, gif);
+                        if (id.isNotEmpty) {
+                          final pref = widget.s.preferences;
+                          final scores = Map<String, dynamic>.from(
+                            pref.options['mediaFrequency'] ?? {},
+                          );
+                          scores[id] = (scores[id] ?? 0) + 1;
+                          pref.set('mediaFrequency', scores);
+                        }
+                        widget.send(
+                          d['query_id'] != null
+                              ? {
+                                  'query_id': d['query_id'],
+                                  'result_id': d['result_id'],
+                                }
+                              : {
+                                  '@type': 'inputMessage$kind',
                                   field: {
-                                    '@type': 'inputFileId',
-                                    'id': file['id'],
+                                    '@type': 'input$kind',
+                                    field: {
+                                      '@type': 'inputFileId',
+                                      'id': file['id'],
+                                    },
+                                    'width': d['width'],
+                                    'height': d['height'],
+                                    if (gif) ...{
+                                      'duration': d['duration'],
+                                      'added_sticker_file_ids': <int>[],
+                                    },
                                   },
-                                  'width': d['width'],
-                                  'height': d['height'],
-                                  if (gif) ...{
-                                    'duration': d['duration'],
-                                    'added_sticker_file_ids': <int>[],
-                                  },
+                                  if (!gif) 'emoji': d['emoji'],
                                 },
-                                if (!gif) 'emoji': d['emoji'],
-                              },
-                      ),
+                        );
+                      },
                       child: IgnorePointer(
                         child: gif
                             ? MediaPart(widget.s, {

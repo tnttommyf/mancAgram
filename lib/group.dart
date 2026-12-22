@@ -1,3 +1,6 @@
+import 'admins.dart';
+import 'invites.dart';
+import 'requests.dart';
 import 'gallery.dart';
 import 'group_design.dart';
 import 'profile_parts.dart';
@@ -42,7 +45,12 @@ Future<T?> choose<T>(BuildContext c, String title, Map<T, String> items) =>
         ),
       ),
     );
-Future<void> report(BuildContext c, Session s, int id) async {
+Future<void> report(
+  BuildContext c,
+  Session s,
+  int id, {
+  List<int> ids = const [],
+}) async {
   if (!await confirm(c, tr(c, 'An Telegram melden?', 'Report to Telegram?'))) {
     return;
   }
@@ -51,7 +59,7 @@ Future<void> report(BuildContext c, Session s, int id) async {
     final data = await s.api.call('reportChat', {
       'chat_id': id,
       'option_id': option,
-      'message_ids': [],
+      'message_ids': ids,
       'text': text,
     });
     if (!c.mounted) return;
@@ -121,7 +129,26 @@ class _GroupProfile extends State<GroupProfile> {
     refresh();
   }
 
+  int next = 0;
+  bool hasMore = false;
+  Future<void> administrators() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => Admins(s, id, group['is_forum'] == true),
+      ),
+    );
+    if (mounted) await refresh();
+  }
+
   Future<void> refresh() async {
+    final generation = ++revision;
+    if (mounted) {
+      setState(() {
+        busy = true;
+        error = null;
+      });
+    }
     try {
       final kind = gid == null ? 'BasicGroup' : 'Supergroup';
       final args = <String, dynamic>{
@@ -130,50 +157,91 @@ class _GroupProfile extends State<GroupProfile> {
         else
           'basic_group_id': chat['type']['basic_group_id'],
       };
-      group = await api.call('get$kind', args);
+      final details = await Future.wait([
+        api.call('get$kind', args),
+        api.call('get${kind}FullInfo', args),
+      ]).timeout(const Duration(seconds: 15));
+      if (generation != revision) return;
+      group = details.first;
       role = group['status'] ?? {};
-      info = await api.call('get${kind}FullInfo', args);
+      info = details.last;
       if (mounted) {
         setState(() {});
         await load();
       }
     } catch (e) {
-      if (mounted) setState(() => error = e.toString());
+      if (mounted && generation == revision) {
+        setState(() {
+          error = e.toString();
+          busy = false;
+        });
+      }
     }
   }
 
-  Future<void> load() async {
+  Future<void> load({bool append = false}) async {
+    if (append && (!hasMore || busy)) return;
     final seq = ++revision;
     setState(() {
       busy = true;
-      rows = [];
       error = null;
+      if (!append) {
+        rows = [];
+        next = 0;
+        hasMore = false;
+      }
     });
     try {
-      final data = tab == 0
-          ? await api.call('searchChatMembers', {
-              'chat_id': id,
-              'query': query,
-              'limit': 200,
-              if (admins)
-                'filter': {'@type': 'chatMembersFilterAdministrators'},
-            })
-          : await api.call('searchChatMessages', {
-              'chat_id': id,
-              'query': query,
-              'from_message_id': 0,
-              'limit': 100,
-              'offset': 0,
-              'filter': {
-                '@type':
-                    'searchMessagesFilter${['', 'PhotoAndVideo', 'Document', 'Audio', 'VoiceNote', 'Url', 'Animation'][tab]}',
-              },
-            });
-      if (seq == revision) {
-        rows = (data[tab == 0 ? 'members' : 'messages'] as List).cast<Json>();
-      }
+      final member = tab == 0;
+      final paged = member && gid != null && info['can_get_members'] == true;
+      final data =
+          await (paged
+                  ? api.call('getSupergroupMembers', {
+                      'supergroup_id': gid,
+                      'offset': next,
+                      'limit': 100,
+                      'filter': admins
+                          ? {'@type': 'supergroupMembersFilterAdministrators'}
+                          : query.isEmpty
+                          ? {'@type': 'supergroupMembersFilterRecent'}
+                          : {
+                              '@type': 'supergroupMembersFilterSearch',
+                              'query': query,
+                            },
+                    })
+                  : member
+                  ? api.call('searchChatMembers', {
+                      'chat_id': id,
+                      'query': query,
+                      'limit': 200,
+                      if (admins)
+                        'filter': {'@type': 'chatMembersFilterAdministrators'},
+                    })
+                  : api.call('searchChatMessages', {
+                      'chat_id': id,
+                      'query': query,
+                      'from_message_id': next,
+                      'limit': 100,
+                      'offset': 0,
+                      'filter': {
+                        '@type':
+                            'searchMessagesFilter${['', 'PhotoAndVideo', 'Document', 'Audio', 'VoiceNote', 'Url', 'Animation'][tab]}',
+                      },
+                    }))
+              .timeout(const Duration(seconds: 15));
+      if (seq != revision || !mounted) return;
+      final page = (data[member ? 'members' : 'messages'] as List).cast<Json>();
+      final old = next;
+      next = member ? old + page.length : data['next_from_message_id'] ?? 0;
+      hasMore =
+          page.isNotEmpty &&
+          next != old &&
+          (member ? paged && next < (data['total_count'] ?? next) : next != 0);
+      Object? key(Json m) => member ? m['member_id'].toString() : m['id'];
+      final seen = rows.map(key).toSet();
+      rows.addAll(page.where((r) => seen.add(key(r))));
     } catch (e) {
-      if (seq == revision) error = e.toString();
+      if (seq == revision) error = t('Laden fehlgeschlagen', 'Loading failed');
     } finally {
       if (mounted && seq == revision) setState(() => busy = false);
     }
@@ -359,13 +427,12 @@ class _GroupProfile extends State<GroupProfile> {
       },
       if (editable && can('can_promote_members')) ...{
         'admin': t('Adminrechte', 'Admin rights'),
-        if (manager(status)) 'demote': t('Adminrechte entfernen', 'Demote'),
       },
       if (editable && can('can_manage_tags')) 'tag': t('Titel', 'Title'),
     });
     if (cmd == null || !mounted) return;
-    Future<void> update(Json value, {bool admin = false}) => change(
-      admin ? 'can_promote_members' : 'can_restrict_members',
+    Future<void> update(Json value) => change(
+      'can_restrict_members',
       'setChatMemberStatus',
       {'member_id': who, 'status': value},
     );
@@ -381,29 +448,24 @@ class _GroupProfile extends State<GroupProfile> {
           });
         }
       case 'remove':
-      case 'demote':
         if (await confirm(
           context,
-          '${display(s.users[uid])} · ${cmd == 'remove' ? t("Entfernen", "Remove") : t("Degradieren", "Demote")}?',
+          '${display(s.users[uid])} · ${t("Entfernen", "Remove")}?',
         )) {
-          await update({
-            '@type': cmd == 'remove'
-                ? 'chatMemberStatusLeft'
-                : 'chatMemberStatusMember',
-          }, admin: cmd == 'demote');
+          await update({'@type': 'chatMemberStatusLeft'});
         }
       case 'admin':
-        final data = await rights(
-          status['rights'] ??
-              {'@type': 'chatAdministratorRights', 'can_manage_chat': true},
-          admin: true,
+        await Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => AdminEditor(
+              AdminService(s, id),
+              uid,
+              group['is_forum'] == true,
+            ),
+          ),
         );
-        if (data != null) {
-          await update({
-            '@type': 'chatMemberStatusAdministrator',
-            'rights': data,
-          }, admin: true);
-        }
+        if (mounted) await refresh();
       case 'mute':
       case 'rights':
         final Json old = status['permissions'] ?? chat['permissions'];
@@ -445,59 +507,6 @@ class _GroupProfile extends State<GroupProfile> {
       await change('can_invite_users', 'addChatMember', {
         'user_id': uid,
         'forward_limit': 0,
-      });
-    }
-  }
-
-  Future<void> invites(bool requests) async {
-    final result = await api.call(
-      requests ? 'getChatJoinRequests' : 'getChatInviteLinks',
-      {
-        'chat_id': id,
-        'limit': 100,
-        if (!requests) ...{
-          'creator_user_id': s.me!['id'],
-          'offset_invite_link': '',
-          'offset_date': 0,
-        },
-      },
-    );
-    if (!mounted) return;
-    final list = result[requests ? 'requests' : 'invite_links'] as List;
-    final index = await choose<int>(context, '${result["total_count"]}', {
-      if (!requests) -1: t('Neuer Link', 'Create link'),
-      for (int i = 0; i < list.length; i++)
-        i: requests
-            ? display(s.users[list[i]['user_id']])
-            : list[i]['invite_link'],
-    });
-    if (index == null || !mounted) return;
-    if (index == -1) {
-      await change('can_invite_users', 'createChatInviteLink', {
-        'name': 'mancAgram',
-      });
-      if (mounted) await invites(false);
-      return;
-    }
-    final action = await choose(
-      context,
-      requests ? t('Anfrage', 'Request') : list[index]['invite_link'],
-      {
-        true: requests ? t('Annehmen', 'Approve') : t('Kopieren', 'Copy'),
-        false: requests ? t('Ablehnen', 'Decline') : t('Widerrufen', 'Revoke'),
-      },
-    );
-    if (action == null || !mounted) return;
-    if (requests) {
-      await change('can_invite_users', 'processChatJoinRequest', {
-        'user_id': list[index]['user_id'],
-        'approve': action,
-      });
-    } else if (action) {
-      await Clipboard.setData(ClipboardData(text: list[index]['invite_link']));
-    } else if (await confirm(context, t('Link widerrufen?', 'Revoke link?'))) {
-      await change('can_invite_users', 'revokeChatInviteLink', {
-        'invite_link': list[index]['invite_link'],
       });
     }
   }
@@ -613,7 +622,14 @@ class _GroupProfile extends State<GroupProfile> {
                 }.entries)
                   ListTile(
                     title: Text(e.value.$1),
-                    trailing: Text('${e.value.$2}'),
+                    trailing: e.key == 'requests'
+                        ? ListenableBuilder(
+                            listenable: s,
+                            builder: (_, _) => Text(
+                              '${chat["pending_join_requests"]?["total_count"] ?? 0}',
+                            ),
+                          )
+                        : Text('${e.value.$2}'),
                     onTap: () async {
                       if ((image != null ||
                               title.text != chat['title'] ||
@@ -653,17 +669,22 @@ class _GroupProfile extends State<GroupProfile> {
             },
           });
         }
-      case 'members':
       case 'admins':
-        admins = cmd == 'admins';
+        await administrators();
+      case 'members':
+        admins = false;
         query = '';
         tab = 0;
         await load();
       case 'log':
         log();
       case 'links':
+        await Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => InviteManager(s, id)),
+        );
       case 'requests':
-        await invites(cmd == 'requests');
+        await requestsPage(context, s, id);
       case 'permissions':
         final data = await rights(chat['permissions']);
         if (data != null) {
@@ -798,260 +819,287 @@ class _GroupProfile extends State<GroupProfile> {
         ];
         return Scaffold(
           body: SafeArea(
-            child: ListView(
-              padding: const EdgeInsets.all(12),
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Glass(BackButton()),
-                    if (manager(role))
-                      Glass(
-                        IconButton(
-                          icon: const Icon(Icons.edit_outlined),
-                          onPressed: () => run(edit),
-                        ),
-                      ),
-                  ],
-                ),
-                Center(
-                  child: GestureDetector(
-                    onTap: chat['photo'] == null
-                        ? null
-                        : () => gallery(c, s, [
-                            info['photo'] ?? chat['photo'],
-                          ], group: id),
-                    child: MetalRing(Avatar(s, chat, size: 136)),
-                  ),
-                ),
-                Text(
-                  chat['title'],
-                  textAlign: TextAlign.center,
-                  style: Theme.of(c).textTheme.headlineSmall,
-                ),
-                Center(
-                  child: Text(
-                    [
-                      if (count != null) '$count ${labels.first}',
-                      if (online != null) '$online online',
-                    ].join(' · '),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  alignment: WrapAlignment.center,
-                  children: [
-                    IconButton(
-                      tooltip: muted
-                          ? t('Ton ein', 'Unmute')
-                          : t('Stumm', 'Mute'),
-                      icon: Icon(
-                        muted
-                            ? Icons.notifications_off_outlined
-                            : Icons.notifications_outlined,
-                      ),
-                      onPressed: () => run(() async {
-                        final settings = (await api.call('getChat', {
-                          'chat_id': id,
-                        }))['notification_settings'];
-                        await api.call('setChatNotificationSettings', {
-                          'chat_id': id,
-                          'notification_settings': {
-                            ...settings as Json,
-                            'use_default_mute_for': false,
-                            'mute_for': muted ? 0 : 2147483647,
-                          },
-                        });
-                      }),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.search),
-                      onPressed: search,
-                    ),
-                    if (manager(role) && gid != null)
-                      IconButton(
-                        icon: const Icon(Icons.history),
-                        tooltip: 'Log',
-                        onPressed: log,
-                      ),
-                    if (manager(role) && !channel)
-                      IconButton(
-                        icon: const Icon(Icons.person_search),
-                        onPressed: () => messages(),
-                      ),
-                    IconButton(
-                      icon: const Icon(Icons.more_horiz),
-                      onPressed: () => run(more),
-                    ),
-                  ].map((button) => Glass(button)).toList(),
-                ),
-                const SizedBox(height: 8),
-                Glass(
-                  Column(
+            child: NotificationListener<ScrollNotification>(
+              onNotification: (n) {
+                if (n.depth == 0 &&
+                    n.metrics.axis == Axis.vertical &&
+                    n.metrics.extentAfter < 240 &&
+                    hasMore &&
+                    !busy &&
+                    error == null) {
+                  load(append: true);
+                }
+                return false;
+              },
+              child: ListView(
+                padding: const EdgeInsets.all(12),
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      ListTile(
-                        title: Text('ID · $id'),
-                        subtitle: link.isEmpty ? null : LinkedText(s, link),
-                        trailing: IconButton(
-                          icon: const Icon(Icons.copy),
-                          onPressed: () =>
-                              Clipboard.setData(ClipboardData(text: '$id')),
-                        ),
-                      ),
-                      if (description.isNotEmpty)
-                        ListTile(
-                          title: LinkedText(
-                            s,
-                            translated ?? description,
-                            lines: expanded ? null : 3,
-                          ),
-                          subtitle: Row(
-                            children: [
-                              TextButton(
-                                onPressed: () =>
-                                    setState(() => expanded = !expanded),
-                                child: Text(
-                                  expanded
-                                      ? t('Weniger', 'Less')
-                                      : t('Mehr', 'More'),
-                                ),
-                              ),
-                              IconButton(
-                                icon: const Icon(Icons.copy, size: 18),
-                                onPressed: () => copyValue(c, description),
-                              ),
-                            ],
-                          ),
-                          onTap: () => setState(() => expanded = !expanded),
-                          trailing: IconButton(
-                            icon: const Icon(Icons.translate),
-                            onPressed: () => run(() async {
-                              final text = translated != null
-                                  ? null
-                                  : (await api.call('translateText', {
-                                      'text': formatted(description),
-                                      'to_language_code':
-                                          Localizations.localeOf(c)
-                                              .languageCode,
-                                      'tone': '',
-                                    }))['text'];
-                              if (mounted) setState(() => translated = text);
-                            }),
+                      const Glass(BackButton()),
+                      if (manager(role))
+                        Glass(
+                          IconButton(
+                            icon: const Icon(Icons.edit_outlined),
+                            onPressed: () => run(edit),
                           ),
                         ),
                     ],
                   ),
-                  radius: 20,
-                ),
-                const SizedBox(height: 10),
-                Panel([
-                  OptionRow(
-                    t('Medien, Links und Dateien', 'Media, links and files'),
-                    Icons.collections_rounded,
-                    5,
-                    () => section(1),
-                  ),
-                  OptionRow(
-                    t('Angeheftete Nachrichten', 'Pinned messages'),
-                    Icons.push_pin_rounded,
-                    2,
-                    () => search('Pinned'),
-                  ),
-                  OptionRow(
-                    labels.first,
-                    Icons.people_alt_rounded,
-                    1,
-                    () => section(0),
-                    count: count?.toString(),
-                  ),
-                  if (manager(role))
-                    OptionRow(
-                      t('Gruppeneinstellungen', 'Group settings'),
-                      Icons.settings,
-                      3,
-                      () => run(edit),
+                  Center(
+                    child: GestureDetector(
+                      onTap: chat['photo'] == null
+                          ? null
+                          : () => gallery(c, s, [
+                              info['photo'] ?? chat['photo'],
+                            ], group: id),
+                      child: MetalRing(Avatar(s, chat, size: 136)),
                     ),
-                  OptionRow(
-                    t('Administratoren', 'Administrators'),
-                    Icons.shield,
-                    4,
-                    () => section(0, true),
-                    count: info['administrator_count']?.toString(),
                   ),
-                  ListTile(
-                    dense: true,
-                    leading: const Gem(Icons.note_alt_outlined, tone: 2),
-                    title: Text(
-                      s.preferences.options[key] ??
-                          t('Lokale Notiz', 'Local note'),
+                  Text(
+                    chat['title'],
+                    textAlign: TextAlign.center,
+                    style: Theme.of(c).textTheme.headlineSmall,
+                  ),
+                  Center(
+                    child: Text(
+                      [
+                        if (count != null) '$count ${labels.first}',
+                        if (online != null) '$online online',
+                      ].join(' · '),
                     ),
-                    onTap: () async {
-                      final v = await ask(
-                        c,
-                        t('Notiz', 'Note'),
-                        s.preferences.options[key] ?? '',
-                      );
-                      if (v != null) s.preferences.set(key, v);
-                    },
                   ),
-                ]),
-                SingleChildScrollView(
-                  key: tabs,
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    alignment: WrapAlignment.center,
                     children: [
-                      for (int i = 0; i < labels.length; i++)
-                        ChoiceChip(
-                          label: Text(labels[i]),
-                          selected: tab == i,
-                          showCheckmark: false,
-                          onSelected: (_) {
-                            tab = i;
-                            admins = false;
-                            query = '';
+                      IconButton(
+                        tooltip: muted
+                            ? t('Ton ein', 'Unmute')
+                            : t('Stumm', 'Mute'),
+                        icon: Icon(
+                          muted
+                              ? Icons.notifications_off_outlined
+                              : Icons.notifications_outlined,
+                        ),
+                        onPressed: () => run(() async {
+                          final settings = (await api.call('getChat', {
+                            'chat_id': id,
+                          }))['notification_settings'];
+                          await api.call('setChatNotificationSettings', {
+                            'chat_id': id,
+                            'notification_settings': {
+                              ...settings as Json,
+                              'use_default_mute_for': false,
+                              'mute_for': muted ? 0 : 2147483647,
+                            },
+                          });
+                        }),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.search),
+                        onPressed: search,
+                      ),
+                      if (manager(role) && gid != null)
+                        IconButton(
+                          icon: const Icon(Icons.history),
+                          tooltip: 'Log',
+                          onPressed: log,
+                        ),
+                      if (manager(role) && !channel)
+                        IconButton(
+                          icon: const Icon(Icons.person_search),
+                          onPressed: () => messages(),
+                        ),
+                      IconButton(
+                        icon: const Icon(Icons.more_horiz),
+                        onPressed: () => run(more),
+                      ),
+                    ].map((button) => Glass(button)).toList(),
+                  ),
+                  const SizedBox(height: 8),
+                  Glass(
+                    Column(
+                      children: [
+                        ListTile(
+                          title: Text('ID · $id'),
+                          subtitle: link.isEmpty ? null : LinkedText(s, link),
+                          trailing: IconButton(
+                            icon: const Icon(Icons.copy),
+                            onPressed: () =>
+                                Clipboard.setData(ClipboardData(text: '$id')),
+                          ),
+                        ),
+                        if (description.isNotEmpty)
+                          ListTile(
+                            title: LinkedText(
+                              s,
+                              translated ?? description,
+                              lines: expanded ? null : 3,
+                            ),
+                            subtitle: Row(
+                              children: [
+                                TextButton(
+                                  onPressed: () =>
+                                      setState(() => expanded = !expanded),
+                                  child: Text(
+                                    expanded
+                                        ? t('Weniger', 'Less')
+                                        : t('Mehr', 'More'),
+                                  ),
+                                ),
+                                IconButton(
+                                  icon: const Icon(Icons.copy, size: 18),
+                                  onPressed: () => copyValue(c, description),
+                                ),
+                              ],
+                            ),
+                            onTap: () => setState(() => expanded = !expanded),
+                            trailing: IconButton(
+                              icon: const Icon(Icons.translate),
+                              onPressed: () => run(() async {
+                                final text = translated != null
+                                    ? null
+                                    : (await api.call('translateText', {
+                                        'text': formatted(description),
+                                        'to_language_code':
+                                            Localizations.localeOf(c)
+                                                .languageCode,
+                                        'tone': '',
+                                      }))['text'];
+                                if (mounted) setState(() => translated = text);
+                              }),
+                            ),
+                          ),
+                      ],
+                    ),
+                    radius: 20,
+                  ),
+                  const SizedBox(height: 10),
+                  Panel([
+                    OptionRow(
+                      t('Medien, Links und Dateien', 'Media, links and files'),
+                      Icons.collections_rounded,
+                      5,
+                      () => section(1),
+                    ),
+                    OptionRow(
+                      t('Angeheftete Nachrichten', 'Pinned messages'),
+                      Icons.push_pin_rounded,
+                      2,
+                      () => search('Pinned'),
+                    ),
+                    OptionRow(
+                      labels.first,
+                      Icons.people_alt_rounded,
+                      1,
+                      () => section(0),
+                      count: count?.toString(),
+                    ),
+                    if (manager(role))
+                      OptionRow(
+                        t('Gruppeneinstellungen', 'Group settings'),
+                        Icons.settings,
+                        3,
+                        () => run(edit),
+                      ),
+                    OptionRow(
+                      t('Administratoren', 'Administrators'),
+                      Icons.shield,
+                      4,
+                      administrators,
+                      count: info['administrator_count']?.toString(),
+                    ),
+                    ListTile(
+                      dense: true,
+                      leading: const Gem(Icons.note_alt_outlined, tone: 2),
+                      title: Text(
+                        s.preferences.options[key] ??
+                            t('Lokale Notiz', 'Local note'),
+                      ),
+                      onTap: () async {
+                        final v = await ask(
+                          c,
+                          t('Notiz', 'Note'),
+                          s.preferences.options[key] ?? '',
+                        );
+                        if (v != null) s.preferences.set(key, v);
+                      },
+                    ),
+                  ]),
+                  SingleChildScrollView(
+                    key: tabs,
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        for (int i = 0; i < labels.length; i++)
+                          ChoiceChip(
+                            label: Text(labels[i]),
+                            selected: tab == i,
+                            showCheckmark: false,
+                            onSelected: (_) {
+                              tab = i;
+                              admins = false;
+                              query = '';
+                              load();
+                            },
+                          ),
+                      ],
+                    ),
+                  ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: SearchBar(
+                          key: ValueKey('$tab-$admins'),
+                          hintText: admins ? 'Admins' : t('Suche', 'Search'),
+                          onSubmitted: (value) {
+                            query = value;
                             load();
                           },
                         ),
+                      ),
+                      if (can('can_invite_users') && tab == 0)
+                        IconButton(
+                          icon: const Icon(Icons.person_add_alt),
+                          onPressed: () => run(add),
+                        ),
                     ],
                   ),
-                ),
-                Row(
-                  children: [
-                    Expanded(
-                      child: SearchBar(
-                        key: ValueKey('$tab-$admins'),
-                        hintText: admins ? 'Admins' : t('Suche', 'Search'),
-                        onSubmitted: (value) {
-                          query = value;
-                          load();
-                        },
+                  if (busy) const LinearProgressIndicator(),
+                  if (error != null)
+                    TextButton.icon(
+                      icon: const Icon(Icons.refresh),
+                      label: Text(
+                        t(
+                          "Laden fehlgeschlagen · Wiederholen",
+                          "Loading failed · Retry",
+                        ),
                       ),
-                    ),
-                    if (can('can_invite_users') && tab == 0)
-                      IconButton(
-                        icon: const Icon(Icons.person_add_alt),
-                        onPressed: () => run(add),
+                      onPressed: refresh,
+                    )
+                  else if (rows.isEmpty && !busy)
+                    Text(t('Keine sichtbaren Einträge', 'No visible entries')),
+                  for (final row in rows)
+                    if (tab == 0)
+                      memberTile(row)
+                    else
+                      ListTile(
+                        title: Text(summary(row)),
+                        subtitle: Text(day(c, row['date'])),
+                        leading: thumb(row),
+                        onTap: () => showContext(c, s, row),
                       ),
-                  ],
-                ),
-                if (busy) const LinearProgressIndicator(),
-                if (error != null)
-                  Text(error!)
-                else if (rows.isEmpty && !busy)
-                  Text(t('Keine sichtbaren Einträge', 'No visible entries')),
-                for (final row in rows)
-                  if (tab == 0)
-                    memberTile(row)
-                  else
-                    ListTile(
-                      title: Text(summary(row)),
-                      subtitle: Text(day(c, row['date'])),
-                      leading: thumb(row),
-                      onTap: () => showContext(c, s, row),
+                  if (hasMore && !busy)
+                    TextButton(
+                      onPressed: () => load(append: true),
+                      child: Text(t("Mehr", "More")),
                     ),
-              ],
+                ],
+              ),
             ),
           ),
         );

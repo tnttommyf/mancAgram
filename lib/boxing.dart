@@ -1,3 +1,4 @@
+import 'sounds.dart';
 import 'finish.dart';
 import 'home_button.dart';
 
@@ -494,7 +495,7 @@ class _BoxFeed extends State<BoxFeed> {
           id: Random.secure().nextInt(2147483647),
           title: categories[r['category']],
           body: r['title'],
-          notificationDetails: details,
+          notificationDetails: digestDetails(p.options, 'boxing'),
         );
       }
     }

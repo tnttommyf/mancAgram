@@ -31,6 +31,9 @@ Future<void> block(Session session, Json sender, bool value) =>
         'sender_id': sender,
         'block_list': value ? {'@type': 'blockListMain'} : null,
       });
+      if (sender['user_id'] case final int uid) {
+        session.rememberBlock(uid, value);
+      }
     });
 
 class Profile extends StatefulWidget {
@@ -51,7 +54,10 @@ class _Profile extends State<Profile> {
   late Future<List<Json>> details = fetchDetails();
   Future<List<Json>> fetchDetails() => Future.wait([
     api.call('getUser', args),
-    api.call('getUserFullInfo', args),
+    api.call('getUserFullInfo', args).then((info) {
+      widget.session.rememberUser(uid, info);
+      return info;
+    }),
   ]);
   late Future<Json> photos = fetchPhotos();
   Future<Json> fetchPhotos() async {
@@ -327,6 +333,42 @@ class _Profile extends State<Profile> {
         return ListView(
           padding: EdgeInsets.zero,
           children: [
+            if (!own && u['type']?['@type'] != 'userTypeBot')
+              Glass(
+                ListTile(
+                  title: const Text('Stories'),
+                  leading: const Icon(Icons.auto_stories),
+                  onTap: () => Navigator.push(
+                    c,
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          Stories(widget.session, false, poster: uid),
+                    ),
+                  ),
+                ),
+              ),
+            if (!own && widget.session.isBlocked(uid))
+              Glass(
+                ListTile(
+                  leading: const Icon(Icons.block, color: Colors.red),
+                  title: Text(
+                    tr(c, 'Von dir blockiert', 'Blocked by you'),
+                    style: const TextStyle(
+                      color: Colors.red,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  subtitle: Text(tr(c, 'Blockierung aufheben', 'Unblock')),
+                  onTap: () async {
+                    await block(widget.session, user(uid), false);
+                    if (mounted) {
+                      setState(() {
+                        details = fetchDetails();
+                      });
+                    }
+                  },
+                ),
+              ),
             if (own) ...[
               OwnHeader(widget.session, u, info, photos, managePhoto),
               Padding(
@@ -727,34 +769,35 @@ class _Profile extends State<Profile> {
             ),
 
             if (!own) ...[
-              ListTile(
-                leading: const Icon(Icons.block, color: Colors.red),
-                title: Text(tr(c, 'Blockieren', 'Block user')),
-                onTap: () async {
-                  final accepted = await showDialog<bool>(
-                    context: c,
-                    builder: (ctx) => AlertDialog(
-                      title: Text(
-                        tr(ctx, 'Benutzer blockieren?', 'Block user?'),
+              if (!widget.session.isBlocked(uid))
+                ListTile(
+                  leading: const Icon(Icons.block, color: Colors.red),
+                  title: Text(tr(c, 'Blockieren', 'Block user')),
+                  onTap: () async {
+                    final accepted = await showDialog<bool>(
+                      context: c,
+                      builder: (ctx) => AlertDialog(
+                        title: Text(
+                          tr(ctx, 'Benutzer blockieren?', 'Block user?'),
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(ctx),
+                            child: Text(tr(ctx, 'Abbrechen', 'Cancel')),
+                          ),
+                          TextButton(
+                            onPressed: () => Navigator.pop(ctx, true),
+                            child: const Text('OK'),
+                          ),
+                        ],
                       ),
-                      actions: [
-                        TextButton(
-                          onPressed: () => Navigator.pop(ctx),
-                          child: Text(tr(ctx, 'Abbrechen', 'Cancel')),
-                        ),
-                        TextButton(
-                          onPressed: () => Navigator.pop(ctx, true),
-                          child: const Text('OK'),
-                        ),
-                      ],
-                    ),
-                  );
-                  if (accepted == true) {
-                    await block(widget.session, user(uid), true);
-                    if (c.mounted) Navigator.pop(c);
-                  }
-                },
-              ),
+                    );
+                    if (accepted == true) {
+                      await block(widget.session, user(uid), true);
+                      if (c.mounted) Navigator.pop(c);
+                    }
+                  },
+                ),
               FutureBuilder<Json>(
                 future: groups,
                 builder: (c, snap) => ExpansionTile(

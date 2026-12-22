@@ -19,6 +19,7 @@ List<Skin> groupSkins(Session s) => [
 ];
 Skin? assigned(Session s, int id) {
   final name =
+      s.preferences.options['channelSkin-$id'] ??
       s.preferences.options['privateSkin-$id'] ??
       s.preferences.options['groupSkin-$id'];
   if (name == null) {

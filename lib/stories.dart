@@ -1,4 +1,5 @@
 import 'media_privacy.dart';
+import 'gallery.dart' show best;
 import 'home_button.dart';
 
 import 'dart:io';
@@ -55,7 +56,8 @@ void openStories(BuildContext c, Session s, bool add) {
 class Stories extends StatefulWidget {
   final Session session;
   final bool add;
-  const Stories(this.session, this.add, {super.key});
+  final int? poster;
+  const Stories(this.session, this.add, {super.key, this.poster});
   @override
   State<Stories> createState() => _Stories();
 }
@@ -63,7 +65,8 @@ class Stories extends StatefulWidget {
 class _Stories extends State<Stories> {
   late final s = widget.session;
   late final api = s.api;
-  late final int id = s.me!['id'];
+  late final int id = widget.poster ?? s.me!['id'];
+  bool get own => id == s.me!['id'];
   bool busy = false;
   String? error;
   late Future<Json> active = load();
@@ -359,8 +362,7 @@ class _Stories extends State<Stories> {
                     '${t("Zuschauer und Interaktionen", "Viewers and interactions")} · ${result["total_count"]}',
                   ),
                 ),
-                for (final item in result['interactions'])
-                  actor(item['actor_id']),
+                for (final item in result['interactions']) actor(item),
                 if (offset.isNotEmpty)
                   TextButton(
                     onPressed: () => Navigator.pop(c, true),
@@ -377,9 +379,26 @@ class _Stories extends State<Stories> {
     } while (offset.isNotEmpty && mounted);
   }
 
-  Widget actor(Json who) {
+  Widget actor(Json item) {
+    final Json who = item['actor_id'];
     final person = s.sender(who);
-    return ListTile(leading: Avatar(s, person), title: Text(display(person)));
+    final reaction = item['type']?['chosen_reaction_type'];
+    final date = item['interaction_date'];
+    return Glass(
+      ListTile(
+        leading: Avatar(s, person, size: 36),
+        title: Text(display(person)),
+        subtitle: date is int && date > 0
+            ? Text('${day(context, date)} · ${clock(context, date)}')
+            : null,
+        trailing: reaction?['emoji'] is String
+            ? Text(reaction['emoji'], style: const TextStyle(fontSize: 22))
+            : null,
+        onTap: () => showUser(context, s, who),
+      ),
+      radius: 18,
+      blur: 4,
+    );
   }
 
   Future<void> view(int story) async {
@@ -396,43 +415,135 @@ class _Stories extends State<Stories> {
       if (!mounted) {
         return;
       }
-      action = await showModalBottomSheet<String>(
-        context: context,
-        isScrollControlled: true,
-        showDragHandle: true,
-        builder: (c) => SafeArea(
-          child: SizedBox(
-            height: MediaQuery.sizeOf(c).height * .81,
-            child: ListView(
+      final photo = best(content['photo']);
+      final path = photo == null ? null : s.download(photo);
+      final counts = data['interaction_info'];
+      action = await Navigator.push<String>(
+        context,
+        MaterialPageRoute(
+          builder: (c) => Scaffold(
+            backgroundColor: Colors.black,
+            body: Stack(
+              fit: StackFit.expand,
               children: [
-                if (content['photo'] != null)
-                  RemoteImage(
-                    s,
-                    content['photo']['sizes'].last['photo'],
-                    size: MediaQuery.sizeOf(c).width,
-                    fit: BoxFit.contain,
+                if (path != null)
+                  FutureBuilder<String>(
+                    future: path,
+                    builder: (_, file) => file.hasData
+                        ? InteractiveViewer(
+                            child: Image.file(
+                              File(file.data!),
+                              fit: BoxFit.contain,
+                            ),
+                          )
+                        : Center(
+                            child: file.hasError
+                                ? const Icon(
+                                    Icons.broken_image,
+                                    color: Colors.white,
+                                  )
+                                : const CircularProgressIndicator(),
+                          ),
                   )
                 else if (content['video'] != null)
-                  Playback(s, content['video']['video'], 'video'),
-                Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Text(caption),
-                ),
-                for (final entry in {
-                  if (data['can_get_interactions'] == true)
-                    'views': t('Zuschauer', 'Viewers'),
-                  if (data['can_be_edited'] == true)
-                    'edit': t('Text bearbeiten', 'Edit caption'),
-                  if (data['can_set_privacy_settings'] == true)
-                    'privacy': t('Sichtbarkeit ändern', 'Change audience'),
-                  if (data['can_be_deleted'] == true)
-                    'delete': t('Löschen', 'Delete'),
-                }.entries)
-                  ListTile(
-                    title: Text(entry.value),
-                    textColor: entry.key == 'delete' ? Colors.red : null,
-                    onTap: () => Navigator.pop(c, entry.key),
+                  Center(
+                    child: Playback(s, content['video']['video'], 'video'),
                   ),
+                SafeArea(
+                  child: Column(
+                    children: [
+                      Row(
+                        children: [
+                          const Glass(BackButton()),
+                          if (counts != null)
+                            Flexible(
+                              child: Glass(
+                                Padding(
+                                  padding: const EdgeInsets.all(10),
+                                  child: Text(
+                                    '◉ ${counts["view_count"]}   ♥ ${counts["reaction_count"]}',
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const Spacer(),
+                      if (caption.isNotEmpty)
+                        Glass(
+                          Padding(
+                            padding: const EdgeInsets.all(10),
+                            child: Text(
+                              caption,
+                              maxLines: 4,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ),
+                      if (!own)
+                        Glass(
+                          SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Row(
+                              children: [
+                                for (final v in [
+                                  '❤️',
+                                  '🔥',
+                                  '👏',
+                                  '😂',
+                                  '😍',
+                                  '👍',
+                                ])
+                                  TextButton(
+                                    onPressed: () =>
+                                        Navigator.pop(c, 'react:$v'),
+                                    child: Text(
+                                      v,
+                                      style: TextStyle(
+                                        fontSize: 22,
+                                        decoration:
+                                            data['chosen_reaction_type']?['emoji'] ==
+                                                v
+                                            ? TextDecoration.underline
+                                            : null,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            for (final e in {
+                              if (data['can_be_replied'] == true && !own)
+                                'reply': t('Antworten', 'Reply'),
+                              if (data['can_get_interactions'] == true)
+                                'views': t('Zuschauer', 'Viewers'),
+                              if (data['can_be_edited'] == true)
+                                'edit': t('Text bearbeiten', 'Edit caption'),
+                              if (data['can_set_privacy_settings'] == true)
+                                'privacy': t(
+                                  'Sichtbarkeit ändern',
+                                  'Change audience',
+                                ),
+                              if (data['can_be_deleted'] == true)
+                                'delete': t('Löschen', 'Delete'),
+                            }.entries)
+                              Glass(
+                                TextButton(
+                                  onPressed: () => Navigator.pop(c, e.key),
+                                  child: Text(e.value),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ],
             ),
           ),
@@ -444,7 +555,30 @@ class _Stories extends State<Stories> {
     if (!mounted) {
       return;
     }
+    if (action != null && action.startsWith('react:')) {
+      final emoji = action.substring(6);
+      await api.call('setStoryReaction', {
+        ...args,
+        'reaction_type': data['chosen_reaction_type']?['emoji'] == emoji
+            ? null
+            : {'@type': 'reactionTypeEmoji', 'emoji': emoji},
+        'update_recent_reactions': true,
+      });
+      return;
+    }
     switch (action) {
+      case 'reply':
+        final text = await ask(context, t('Antworten', 'Reply'));
+        if (text != null && text.trim().isNotEmpty) {
+          await api.call('sendMessage', {
+            'chat_id': id,
+            'reply_to': {'@type': 'inputMessageReplyToStory', ...args},
+            'input_message_content': {
+              '@type': 'inputMessageText',
+              'text': formatted(text),
+            },
+          });
+        }
       case 'views':
         await viewers(story);
       case 'edit':
@@ -476,7 +610,7 @@ class _Stories extends State<Stories> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: Text(t('Meine Stories', 'My stories')),
+      title: Text(own ? t('Meine Stories', 'My stories') : 'Stories'),
       actions: [
         const HomeButton(),
         IconButton(
@@ -490,11 +624,12 @@ class _Stories extends State<Stories> {
     body: ListView(
       padding: const EdgeInsets.all(14),
       children: [
-        FilledButton.icon(
-          onPressed: busy ? null : () => run(add),
-          icon: const Icon(Icons.add),
-          label: Text(t('Story hinzufügen', 'Add Story')),
-        ),
+        if (own)
+          FilledButton.icon(
+            onPressed: busy ? null : () => run(add),
+            icon: const Icon(Icons.add),
+            label: Text(t('Story hinzufügen', 'Add Story')),
+          ),
         if (busy) const LinearProgressIndicator(),
         if (error != null) Text(error!),
         FutureBuilder<Json>(
@@ -519,7 +654,7 @@ class _Stories extends State<Stories> {
                     ),
                   for (final item in items)
                     ListTile(
-                      leading: Avatar(s, s.me),
+                      leading: Avatar(s, own ? s.me : s.users[id]),
                       title: Text(
                         MaterialLocalizations.of(c).formatTimeOfDay(
                           TimeOfDay.fromDateTime(

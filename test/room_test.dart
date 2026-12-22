@@ -228,7 +228,7 @@ void main() {
             t.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus,
             true,
           );
-          expect(find.byIcon(Icons.mic_none_rounded), findsOneWidget);
+          expect(find.byIcon(Icons.mic_rounded), findsOneWidget);
           expect(chat['draft_message'], isNull);
           expect(
             s.dispatched.lastWhere(

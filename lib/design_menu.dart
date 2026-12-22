@@ -111,6 +111,12 @@ List<DesignLink> designLinks(BuildContext c, Session s) {
       () => show(DesignMenu(s, glassOnly: true)),
     ),
     (
+      'Darstellungsgröße',
+      'Display size',
+      Icons.aspect_ratio,
+      () => show(DisplayOptions(s)),
+    ),
+    (
       'Auf Standarddesign zurücksetzen',
       'Reset to default design',
       Icons.restart_alt,
@@ -201,7 +207,10 @@ class DesignMenu extends StatelessWidget {
                 if (!glassOnly) ...[
                   section(entries.take(4).map(row).toList()),
                   section(entries.skip(4).take(4).map(row).toList()),
-                  section(entries.skip(8).take(5).map(row).toList()),
+                  section([
+                    ...entries.skip(8).take(5).map(row),
+                    row(entries[15]),
+                  ]),
                 ],
                 section([
                   OrbSwitch(p),
@@ -227,6 +236,69 @@ class DesignMenu extends StatelessWidget {
                 if (!glassOnly) section([row(entries.last)]),
               ],
             ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class DisplayOptions extends StatelessWidget {
+  final Session session;
+  const DisplayOptions(this.session, {super.key});
+  @override
+  Widget build(BuildContext context) {
+    final p = session.preferences;
+    return ListenableBuilder(
+      listenable: p,
+      builder: (c, _) {
+        final v = ((p.options['displayScale'] as num?) ?? 100).toDouble().clamp(
+          80,
+          150,
+        );
+        return Scaffold(
+          appBar: AppBar(
+            title: Text(tr(c, 'Darstellungsgröße', 'Display size')),
+            actions: const [HomeButton()],
+          ),
+          body: ListView(
+            padding: const EdgeInsets.all(14),
+            children: [
+              Glass(
+                ListTile(
+                  leading: Avatar(session, session.me),
+                  title: Text(
+                    display(session.me),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  subtitle: Text('$v%'),
+                  trailing: const Icon(Icons.chat_bubble_outline),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Glass(
+                Column(
+                  children: [
+                    Slider(
+                      value: v.toDouble(),
+                      min: 80,
+                      max: 150,
+                      divisions: 14,
+                      label: '${v.round()}%',
+                      onChanged: (x) => p.set('displayScale', x.round()),
+                    ),
+                    TextButton.icon(
+                      icon: const Icon(Icons.restore),
+                      onPressed: () => p.set('displayScale', 100),
+                      label: Text(
+                        tr(c, 'Auf 100 % zurücksetzen', 'Reset to 100%'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
         );
       },

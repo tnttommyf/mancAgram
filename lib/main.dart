@@ -1,3 +1,7 @@
+import 'requests.dart';
+import 'mentions.dart';
+import 'chat_options.dart';
+import 'moderation.dart';
 import 'chat_row.dart';
 import 'gallery.dart' show Portraits, best;
 import 'reply.dart';
@@ -31,7 +35,7 @@ import 'package:flutter/services.dart';
 import 'actions.dart';
 import 'profile.dart';
 import 'privacy.dart';
-import 'lock.dart';
+import 'migration17.dart';
 import 'login.dart';
 import 'search.dart';
 
@@ -49,7 +53,7 @@ Future<void> main() async {
   await initArt();
   await initPlayback();
   await loadBanners();
-  await lock.restore();
+  await clearLegacyGate((key) => Session.vault.delete(key: key));
   await startAlerts();
   await accounts.restore();
   runApp(
@@ -64,7 +68,7 @@ Future<void> main() async {
           key: ObjectKey(s),
           title: 'mancAgram',
           builder: (_, child) =>
-              Finish.from(p, KeyboardDismiss(child: LockGate(child!))),
+              DisplayScale(p, Finish.from(p, KeyboardDismiss(child: child!))),
           debugShowCheckedModeBanner: false,
           locale: lang == null ? null : Locale(lang),
           supportedLocales: const [Locale('en'), Locale('de')],
@@ -482,15 +486,6 @@ class _Home extends State<Home> {
           }
         },
       ),
-      (
-        "App-Sperre · PIN und Biometrie",
-        "App lock · PIN and Face ID",
-        Icons.lock_outline,
-        () => Navigator.push(
-          c,
-          MaterialPageRoute(builder: (_) => const LockSettings()),
-        ),
-      ),
       for (final item in [
         ('Profilbild', 'Profile Picture', photoRule),
         ('Telefonnummer', 'Phone number', 'userPrivacySettingShowPhoneNumber'),
@@ -691,7 +686,15 @@ class _Home extends State<Home> {
     if (result['@type'] == 'chat') {
       open(result);
     } else {
-      await showContext(context, session, result);
+      final chat =
+          session.chats[result['chat_id']] ??
+          await session.api.call('getChat', {'chat_id': result['chat_id']});
+      if (mounted) {
+        await Navigator.push(
+          context,
+          roomRoute(session, chat, highlight: result['id']),
+        );
+      }
     }
   }
 
@@ -1063,11 +1066,43 @@ class _Home extends State<Home> {
                           return ListView.builder(
                             itemCount: snap.data!.length,
                             itemBuilder: (_, i) {
-                              final u = snap.data![i];
-                              return ListTile(
-                                leading: Avatar(session, u),
-                                title: Text(name(u)),
-                                onTap: () => private(u['id']),
+                              final cached = snap.data![i];
+                              final u = session.users[cached['id']] ?? cached;
+                              final label = presence(ctx, u);
+                              return Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 2,
+                                ),
+                                child: Glass(
+                                  ListTile(
+                                    leading: Avatar(session, u),
+                                    title: Text(name(u)),
+                                    subtitle: label.isEmpty
+                                        ? null
+                                        : Text(
+                                            label,
+                                            style: TextStyle(
+                                              color:
+                                                  u['status']?['@type'] ==
+                                                      'userStatusOnline'
+                                                  ? Theme.of(ctx)
+                                                        .colorScheme
+                                                        .primary
+                                                  : null,
+                                            ),
+                                          ),
+                                    trailing: session.isBlocked(u['id'])
+                                        ? const Icon(
+                                            Icons.block,
+                                            color: Colors.red,
+                                          )
+                                        : null,
+                                    onTap: () => private(u['id']),
+                                  ),
+                                  radius: 20,
+                                  blur: 4,
+                                ),
                               );
                             },
                           );
@@ -1107,53 +1142,56 @@ class Room extends StatelessWidget {
     this.highlight,
   });
   @override
-  Widget build(BuildContext context) => GroupSurface(
-    session,
-    chat['id'],
-    Scaffold(
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          BackdropScene(
-            session.preferences,
-            assigned(session, chat['id']) ?? session.preferences.skin,
-            area: PaperArea.chat,
-          ),
-          _Conversation(
-            session,
-            chat,
-            language: language,
-            highlight: highlight,
-          ),
-          Positioned(
-            top: MediaQuery.paddingOf(context).top + 5,
-            left: 7,
-            child: Glass(
-              IconButton(
-                tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-                icon: ListenableBuilder(
-                  listenable: session,
-                  builder: (_, _) {
-                    final unread = session.chats.values
-                        .where(
-                          (v) =>
-                              v['id'] != chat['id'] &&
-                              v['unread_count'] is int &&
-                              v['unread_count'] > 0,
-                        )
-                        .length;
-                    return Badge.count(
-                      count: unread,
-                      isLabelVisible: unread > 0,
-                      child: const Icon(Icons.arrow_back_ios_new, size: 19),
-                    );
-                  },
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: session.preferences,
+    builder: (context, _) => GroupSurface(
+      session,
+      chat['id'],
+      Scaffold(
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            BackdropScene(
+              session.preferences.forChat(chat['id']),
+              assigned(session, chat['id']) ?? session.preferences.skin,
+              area: PaperArea.chat,
+            ),
+            _Conversation(
+              session,
+              chat,
+              language: language,
+              highlight: highlight,
+            ),
+            Positioned(
+              top: MediaQuery.paddingOf(context).top + 5,
+              left: 7,
+              child: Glass(
+                IconButton(
+                  tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                  icon: ListenableBuilder(
+                    listenable: session,
+                    builder: (_, _) {
+                      final unread = session.chats.values
+                          .where(
+                            (v) =>
+                                v['id'] != chat['id'] &&
+                                v['unread_count'] is int &&
+                                v['unread_count'] > 0,
+                          )
+                          .length;
+                      return Badge.count(
+                        count: unread,
+                        isLabelVisible: unread > 0,
+                        child: const Icon(Icons.arrow_back_ios_new, size: 19),
+                      );
+                    },
+                  ),
+                  onPressed: () => Navigator.maybePop(context),
                 ),
-                onPressed: () => Navigator.maybePop(context),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     ),
   );
@@ -1216,7 +1254,6 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
         locating ||
         initialJump ||
         !widget.session.ready ||
-        lock.locked ||
         (WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed) !=
             AppLifecycleState.resumed ||
         ModalRoute.of(context)?.isCurrent != true ||
@@ -1334,7 +1371,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
     if (translations[m['id']] != null) return Text(translations[m['id']]!);
     final text = data['text'] ?? data['caption'];
     if (text is Json && (text['text'] ?? '').isNotEmpty) {
-      return RichMessage(text);
+      return RichMessage(text, session: widget.session);
     }
     if ([
       'messagePhoto',
@@ -1460,14 +1497,21 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
       };
       if (file == null) continue;
       if (m == selected) start = files.length;
-      files.add(file);
+      files.add({...file, 'sourceChat': m['chat_id'], 'sourceMessage': key});
     }
     if (start == null) return;
     final index = start;
     Navigator.push(
       context,
       MaterialPageRoute<bool>(
-        builder: (_) => Portraits(widget.session, files, index, false, null),
+        builder: (_) => Portraits(
+          widget.session,
+          files,
+          index,
+          false,
+          null,
+          onForward: (mid) => forward([mid]),
+        ),
       ),
     );
   }
@@ -1495,7 +1539,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
         builder: (_) => Search(widget.session, chat: id, startFilter: filter),
       ),
     );
-    if (hit != null && mounted) await showContext(context, widget.session, hit);
+    if (hit != null && mounted) findOriginal(hit['id']);
   }
 
   Widget header(BuildContext c) {
@@ -1505,6 +1549,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
     final online = s.online[id];
     final muted = (chat['notification_settings']?['mute_for'] ?? 0) > 0;
     final sub = [
+      if (s.isBlocked(uid)) tr(c, '⛔ Von dir blockiert', '⛔ Blocked by you'),
       if (uid != null) presence(c, s.sender(user(uid))),
       if ((members ?? 0) > 0) '$members ${tr(c, "Mitglieder", "members")}',
       if ((online ?? 0) > 0) '$online online',
@@ -1516,6 +1561,16 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
     Widget action(Widget child) =>
         lux ? Glass(child, radius: 24, metal: true) : child;
     final controls = <Widget>[
+      action(
+        IconButton(
+          visualDensity: VisualDensity.compact,
+          icon: const Icon(Icons.more_vert),
+          onPressed: () => Navigator.push(
+            c,
+            MaterialPageRoute(builder: (_) => ChatOptions(s, chat, admin)),
+          ),
+        ),
+      ),
       action(
         IconButton(
           visualDensity: VisualDensity.compact,
@@ -1554,8 +1609,8 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
             onPressed: busy ? null : changeProtection,
             icon: Icon(
               chat['has_protected_content'] == true
-                  ? Icons.lock
-                  : Icons.lock_open,
+                  ? Icons.shield
+                  : Icons.shield_outlined,
             ),
           ),
         ),
@@ -1684,7 +1739,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                       RemoteImage(s, photo, size: 32),
                     Expanded(
                       child: TextButton.icon(
-                        onPressed: () => showContext(c, s, pinned!),
+                        onPressed: () => findOriginal(pinned!['id']),
                         icon: const Icon(Icons.push_pin, size: 15),
                         label: Text(
                           '${tr(c, "Angeheftet", "Pinned")} · ${summary(pinned)}',
@@ -1722,7 +1777,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
-                            onPressed: () => showContext(c, s, pinned!),
+                            onPressed: () => findOriginal(pinned!['id']),
                             onLongPress: () => search('Pinned'),
                           ),
                         ),
@@ -1779,7 +1834,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
   final picked = <int>{};
   final translations = <int, String>{};
   final transcripts = <int>{};
-  bool admin = false;
+  bool admin = false, approveRequests = false;
   int replyGeneration = 0;
   Future<void> startReply(Json m) async {
     final generation = ++replyGeneration;
@@ -1816,11 +1871,12 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
   void saveDraft() {
     timer?.cancel();
     timer = null;
+    if (editing != null) return;
     widget.session.outbox.write(widget.chat, input.text);
   }
 
   void settleText(String expected, String replacement) {
-    if (!mounted) return;
+    if (!mounted || editing != null) return;
     if (input.text == expected) {
       input.value = TextEditingValue(
         text: replacement,
@@ -1846,6 +1902,8 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
         'member_id': user(widget.session.me!['id']),
       });
       if (mounted) {
+        approveRequests = allowed(member['status'], 'can_invite_users');
+        if (approveRequests) unawaited(syncRequests(widget.session, id));
         setState(
           () => admin = [
             'chatMemberStatusAdministrator',
@@ -1912,7 +1970,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
     picked.clear();
   }
 
-  Future<void> menu(Json m) async {
+  Future<void> menu(Json m, Offset anchor) async {
     final mid = m['id'];
     final args = {'chat_id': id, 'message_id': mid};
     final props = await api.call('getMessageProperties', args);
@@ -1931,7 +1989,10 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
         'translate': translations.containsKey(mid)
             ? tr(context, 'Original anzeigen', 'Show original')
             : tr(context, 'Mit Telegram übersetzen', 'Translate via Telegram'),
-      if (text && props['can_be_edited'] == true)
+      if (text &&
+          m['is_outgoing'] == true &&
+          props['can_be_edited'] == true &&
+          editing == null)
         'edit': tr(context, 'Bearbeiten', 'Edit'),
       if (props['can_be_pinned'] == true) 'pin': tr(context, 'Anheften', 'Pin'),
       if (props['can_be_forwarded'] == true) ...{
@@ -1939,63 +2000,18 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
         if (props['can_be_copied'] == true)
           'asCopy': tr(context, 'Als Kopie', 'Forward as Copy'),
         'save': tr(context, 'Speichern', 'Save'),
-        'select': tr(context, 'Auswählen', 'Select'),
       },
+      if (props['can_be_forwarded'] == true ||
+          props['can_be_deleted_for_all_users'] == true)
+        'select': tr(context, 'Auswählen', 'Select'),
+      if (widget.chat['can_be_reported'] == true && m['is_outgoing'] == false)
+        'report': tr(context, 'Melden', 'Report'),
       if (props['can_be_deleted_only_for_self'] == true)
         'delete': tr(context, 'Für mich löschen', 'Delete for me'),
       if (props['can_be_deleted_for_all_users'] == true)
         'revoke': tr(context, 'Für alle löschen', 'Delete for everyone'),
     };
-    final action = await showModalBottomSheet<String>(
-      context: context,
-      backgroundColor: Theme.of(context).colorScheme.surface
-          .withValues(alpha: .96),
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (c) => SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(c).height * .74,
-            maxWidth: 440,
-          ),
-          child: ListView(
-            shrinkWrap: true,
-            children: [
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    for (final emoji in [
-                      '🤣',
-                      '❤️',
-                      '👍',
-                      '🔥',
-                      '💋',
-                      '👀',
-                      '👎',
-                      '+',
-                    ])
-                      IconButton(
-                        onPressed: () => Navigator.pop(c, 'r$emoji'),
-                        icon: Text(emoji, style: const TextStyle(fontSize: 21)),
-                      ),
-                  ],
-                ),
-              ),
-              for (final e in choices.entries)
-                ListTile(
-                  dense: true,
-                  textColor: ['delete', 'revoke'].contains(e.key)
-                      ? Colors.red
-                      : null,
-                  title: Text(e.value),
-                  onTap: () => Navigator.pop(c, e.key),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
+    final action = await actionMenu(context, anchor, choices);
     if (action == null || !mounted) return;
     switch (action) {
       case 'viewers':
@@ -2019,20 +2035,18 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
           translations[mid] = r['text'];
         }
       case 'edit':
-        final newText = await ask(context, choices[action]!, body(m));
-        if (newText != null && newText.isNotEmpty && newText != body(m)) {
-          await api.call('editMessageText', {
-            ...args,
-            'input_message_content': {
-              '@type': 'inputMessageText',
-              'text': {
-                '@type': 'formattedText',
-                'text': newText,
-                'entities': [],
-              },
-            },
-          });
-        }
+        saveDraft();
+        beforeEdit = input.value;
+        savedEntities = List.of(input.entities);
+        editing = mid;
+        final old = body(m);
+        input.load(
+          TextEditingValue(
+            text: old,
+            selection: TextSelection.collapsed(offset: old.length),
+          ),
+          (m['content']['text']['entities'] as List? ?? []).cast<Json>(),
+        );
       case 'pin':
         await api.call('pinChatMessage', args);
       case 'select':
@@ -2041,8 +2055,11 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
       case 'asCopy':
       case 'save':
         await forward([mid], copy: action == 'asCopy', save: action == 'save');
-      case 'delete':
+      case 'report':
+        await report(context, widget.session, id, ids: [mid]);
       case 'revoke':
+        await removeMessages(context, widget.session, widget.chat, [m]);
+      case 'delete':
         if (await confirm(context, '${choices[action]}?')) {
           await api.call('deleteMessages', {
             'chat_id': id,
@@ -2097,7 +2114,17 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
   }
 
   final messages = <int, Json>{};
-  final input = TextEditingController();
+  final input = EntityInput();
+  int? editing;
+  TextEditingValue? beforeEdit;
+  List<Json> savedEntities = [];
+  void stopEdit() {
+    if (editing == null) return;
+    input.load(beforeEdit!, savedEntities);
+    beforeEdit = null;
+    editing = null;
+  }
+
   late final int id = widget.chat['id'];
   late final api = widget.session.api;
   late final StreamSubscription<Json> sub;
@@ -2153,6 +2180,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
     input.addListener(() {
       if (input.text == lastInput) return;
       lastInput = input.text;
+      if (editing != null) return;
       timer?.cancel();
       timer = Timer(const Duration(milliseconds: 600), saveDraft);
     });
@@ -2185,6 +2213,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
             transcripts.remove(mid);
             buffered.remove(mid);
             messages.remove(mid);
+            if (editing == mid) stopEdit();
             if (reply == mid) {
               reply = null;
               replyGeneration++;
@@ -2196,6 +2225,8 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
         case 'updateMessageInteractionInfo':
           messages[u['message_id']]?['interaction_info'] =
               u['interaction_info'];
+        case 'updateMessageEdited':
+          messages[u['message_id']]?['edit_date'] = u['edit_date'];
         case 'updateMessageContent':
           translations.remove(u['message_id']);
           attempted.remove(u['message_id']);
@@ -2407,11 +2438,34 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
     final text = input.text;
     if (text.trim().isEmpty) return;
     timer?.cancel();
+    if (editing case final int mid) {
+      final edited = await api.call('editMessageText', {
+        'chat_id': id,
+        'message_id': mid,
+        'input_message_content': {
+          '@type': 'inputMessageText',
+          'text': {
+            '@type': 'formattedText',
+            'text': text,
+            'entities': input.entities,
+          },
+        },
+      });
+      if (!mounted || editing != mid) return;
+      if (edited['id'] == mid &&
+          edited['content'] is Json &&
+          !removed.contains(mid)) {
+        messages[mid] = edited;
+      }
+      stopEdit();
+      return;
+    }
     final m = await widget.session.outbox.submit(
       widget.chat,
       text,
       suggestion ?? text,
       reply,
+      entities: suggestion == null ? input.entities : [],
       topic: messages[reply]?['topic_id'],
     );
     if (!mounted || m == null) return;
@@ -2440,6 +2494,21 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
               title: Text('${picked.length}'),
               actions: [
                 IconButton(
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: () => run(() async {
+                    final selection = [
+                      for (final mid in picked)
+                        if (messages[mid] != null) messages[mid]!,
+                    ];
+                    await removeMessages(
+                      context,
+                      widget.session,
+                      widget.chat,
+                      selection,
+                    );
+                  }),
+                ),
+                IconButton(
                   onPressed: () => run(() => forward(picked.toList())),
                   icon: const Icon(Icons.forward),
                 ),
@@ -2458,6 +2527,46 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
               ListenableBuilder(
                 listenable: widget.session,
                 builder: (c, _) => header(c),
+              ),
+            if (approveRequests && picked.isEmpty)
+              ListenableBuilder(
+                listenable: widget.session,
+                builder: (c, _) {
+                  final count =
+                      widget
+                          .session
+                          .chats[id]?['pending_join_requests']?['total_count'] ??
+                      0;
+                  if (count == 0) return const SizedBox.shrink();
+                  return Glass(
+                    InkWell(
+                      onTap: () => requestsPage(c, widget.session, id),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 7,
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.person_add_alt_1, size: 17),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                '$count ${tr(c, "offene Beitrittsanfragen", "pending join requests")}',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                            const Icon(Icons.chevron_right, size: 17),
+                          ],
+                        ),
+                      ),
+                    ),
+                    radius: 18,
+                  );
+                },
               ),
             if (busy && keys.isEmpty) const LinearProgressIndicator(),
             if (failedLoad)
@@ -2560,7 +2669,8 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                                           m['id'],
                                           () => GlobalKey(),
                                         ),
-                                  onLongPress: () => run(() => menu(m)),
+                                  onLongPressStart: (d) =>
+                                      run(() => menu(m, d.globalPosition)),
                                   onDoubleTap: picked.isEmpty
                                       ? () => run(
                                           () => react(
@@ -2678,7 +2788,19 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                 ),
               ),
             ),
-            if (messages[reply] case final original?)
+            if (editing != null)
+              Glass(
+                ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.edit),
+                  title: Text(tr(c, 'Bearbeiten', 'Edit')),
+                  trailing: IconButton(
+                    icon: const Icon(Icons.close),
+                    onPressed: busy ? null : () => setState(stopEdit),
+                  ),
+                ),
+              )
+            else if (messages[reply] case final original?)
               ReplyPreview(
                 widget.session,
                 original,
@@ -2712,6 +2834,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                   }
                 },
                 suggest: send,
+                editing: editing != null,
                 topic: messages[reply]?['topic_id'],
               ),
           ],

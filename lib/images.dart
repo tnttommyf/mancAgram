@@ -94,7 +94,10 @@ Future<Json?> sendPhotos(
   int? reply,
   Json? topic,
 }) async {
-  final files = await ImagePicker().pickMultiImage(requestFullMetadata: false);
+  final files = [
+    ...await ImagePicker().pickMultiImage(requestFullMetadata: false),
+  ];
+  final sizes = {for (final f in files) f: await f.length()};
   if (files.isEmpty || !context.mounted) return null;
   bool album = files.length > 1 && files.length <= 10;
   bool original = false, spoiler = false;
@@ -115,15 +118,34 @@ Future<Json?> sendPhotos(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              Text(
+                '${files.length} · ${(files.fold<int>(0, (n, f) => n + sizes[f]!) / 1048576).toStringAsFixed(2)} MB',
+              ),
               SizedBox(
-                height: 150,
+                height: 124,
                 child: ListView(
                   scrollDirection: Axis.horizontal,
                   children: [
                     for (final f in files)
                       Padding(
                         padding: const EdgeInsets.all(4),
-                        child: Image.file(File(f.path), cacheHeight: 320),
+                        child: Stack(
+                          children: [
+                            Image.file(File(f.path), cacheHeight: 320),
+                            if (files.length > 1)
+                              Positioned(
+                                top: 0,
+                                right: 0,
+                                child: IconButton(
+                                  icon: const Icon(Icons.remove_circle),
+                                  onPressed: () => update(() {
+                                    files.remove(f);
+                                    if (files.length == 1) album = false;
+                                  }),
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
                   ],
                 ),
@@ -155,7 +177,10 @@ Future<Json?> sendPhotos(
                 SwitchListTile(
                   title: const Text('Spoiler'),
                   value: spoiler,
-                  onChanged: (v) => update(() => spoiler = v),
+                  onChanged: (v) => update(() {
+                    spoiler = v;
+                    if (v) ttl = 0;
+                  }),
                 ),
               if (files.length > 1 && files.length <= 10)
                 SwitchListTile(
@@ -166,7 +191,13 @@ Future<Json?> sendPhotos(
               if (!original &&
                   files.length == 1 &&
                   chat['type']['@type'] == 'chatTypePrivate')
-                DropDownTimer(ttl, (v) => update(() => ttl = v)),
+                DropDownTimer(
+                  ttl,
+                  (v) => update(() {
+                    ttl = v;
+                    if (v != 0) spoiler = false;
+                  }),
+                ),
               FilledButton.icon(
                 icon: const Icon(Icons.send),
                 label: Text(tr(c, 'Senden', 'Send')),
@@ -259,7 +290,7 @@ class DropDownTimer extends StatelessWidget {
     value: ttl,
     onChanged: (v) => update(v!),
     items: [
-      for (final n in [0, -1, 3, 5, 15])
+      for (final n in [0, -1, 3, 5, 15, 30])
         DropdownMenuItem(
           value: n,
           child: Text(

@@ -74,6 +74,7 @@ class TextOutbox {
     String outgoing,
     int? reply, {
     Json? topic,
+    List<Json> entities = const [],
   }) async {
     final int id = chat['id'];
     if (original.trim().isEmpty || !sending.add(id)) return null;
@@ -89,7 +90,11 @@ class TextOutbox {
         'input_message_content': {
           'clear_draft': true,
           '@type': 'inputMessageText',
-          'text': {'@type': 'formattedText', 'text': outgoing, 'entities': []},
+          'text': {
+            '@type': 'formattedText',
+            'text': outgoing,
+            'entities': entities,
+          },
         },
       });
       final mid = m['id'];

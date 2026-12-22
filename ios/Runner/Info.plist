@@ -9,8 +9,6 @@
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
     <key>NSMicrophoneUsageDescription</key>
     <string>Record a voice message when you tap the microphone.</string>
-	<key>NSFaceIDUsageDescription</key>
-	<string>Unlock mancAgram with Face ID.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Select your banner or chat background.</string>
 	<key>CFBundleDisplayName</key>

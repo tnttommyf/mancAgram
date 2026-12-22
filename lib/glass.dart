@@ -54,13 +54,13 @@ class Glass extends StatelessWidget {
           colors: soft
               ? [tint(Colors.white.withValues(alpha: .12)), bg]
               : [
-                  tint(Colors.white.withValues(alpha: edge ? .22 : .08)),
+                  tint(Colors.white.withValues(alpha: edge ? .42 : .08)),
                   tint(Colors.white.withValues(alpha: metal ? .16 : .05)),
                   bg,
                   tint(Colors.black.withValues(alpha: .06)),
-                  tint(accent.withValues(alpha: edge ? .15 : .04)),
+                  tint(accent.withValues(alpha: edge ? .38 : .04)),
                 ],
-          stops: soft ? null : const [0, .15, .47, .86, 1],
+          stops: soft ? null : const [0, .18, .45, .81, 1],
         ),
       ),
       child: child,
@@ -176,6 +176,36 @@ String presence(BuildContext c, Json? u) {
     'userStatusLastMonth' => tr(c, 'Diesen Monat online', 'Within a month'),
     _ => '',
   };
+}
+
+class DualAvatar extends StatelessWidget {
+  final Session session;
+  final Json chat;
+  const DualAvatar(this.session, this.chat, {super.key});
+  @override
+  Widget build(BuildContext context) {
+    final uid = chat['type']?['user_id'];
+    final info = session.fullUsers[uid];
+    final main = info?['personal_photo'] ?? info?['photo'];
+    final public = info?['public_photo'];
+    final small = firstObject(public?['sizes'])?['photo'];
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Avatar(session, chat),
+        if (main != null &&
+            main['id'] != public?['id'] &&
+            small != null &&
+            chat['photo']?['small'] != null &&
+            small['id'] != chat['photo']['small']['id'])
+          Positioned(
+            right: -2,
+            bottom: -2,
+            child: Lens(ClipOval(child: RemoteImage(session, small, size: 21))),
+          ),
+      ],
+    );
+  }
 }
 
 class Avatar extends StatelessWidget {

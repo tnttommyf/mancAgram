@@ -1,6 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'appearance.dart';
+import 'glass.dart';
+import 'mentions.dart';
+import 'designs.dart';
+import 'timeline.dart' show summary;
+import 'history.dart';
+import 'main.dart' show roomRoute;
+
 import 'session.dart';
 import 'telegram.dart';
 
@@ -58,7 +65,29 @@ class _Search extends State<Search> {
   String? error;
   String text = '', offset = '';
   int cursor = 0, total = 0;
-  bool loading = false;
+  final scroll = ScrollController();
+  bool loading = false, advanced = false;
+  int selected = 0;
+  bool get more => global ? offset.isNotEmpty : cursor != 0;
+  Future<void> move(int delta) async {
+    final next = selected + delta;
+    if (next >= results.length && more) await search(append: true);
+    if (!mounted || next < 0 || next >= results.length) return;
+    setState(() => selected = next);
+    if (scroll.hasClients) {
+      await scroll.animateTo(
+        ((chats.length + next) * extent)
+            .clamp(0, scroll.position.maxScrollExtent)
+            .toDouble(),
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+      );
+    }
+  }
+
+  double get extent => 68 * MediaQuery.textScalerOf(context).scale(14) / 14 + 8;
+  int? author;
+
   @override
   void initState() {
     super.initState();
@@ -67,6 +96,7 @@ class _Search extends State<Search> {
 
   @override
   void dispose() {
+    scroll.dispose();
     input.dispose();
     sender.dispose();
     super.dispose();
@@ -82,6 +112,9 @@ class _Search extends State<Search> {
         offset = '';
         cursor = 0;
         total = 0;
+        selected = 0;
+        author = null;
+        if (scroll.hasClients) scroll.jumpTo(0);
         results.clear();
         chats.clear();
       }
@@ -103,10 +136,41 @@ class _Search extends State<Search> {
           );
         }
       }
-      final uid = int.tryParse(sender.text.trim());
-      if (!global && sender.text.isNotEmpty && uid == null) {
-        throw FormatException('Telegram ID');
+      if (!append && !global && sender.text.trim().isNotEmpty) {
+        final key = sender.text.trim().replaceFirst(RegExp('^@'), '');
+        author = int.tryParse(key);
+        if (author == null) {
+          final list = await matchingMembers(widget.session, widget.chat!, key);
+          if (!mounted) return;
+          if (list.isEmpty) {
+            throw StateError(
+              tr(context, 'Kein Mitglied gefunden', 'Member not found'),
+            );
+          }
+          author = list.length == 1
+              ? list.first['id']
+              : await showModalBottomSheet<int>(
+                  context: context,
+                  builder: (c) => ListView(
+                    shrinkWrap: true,
+                    children: [
+                      for (final u in list)
+                        ListTile(
+                          leading: Avatar(widget.session, u),
+                          title: Text(display(u)),
+                          subtitle: Text(username(u) ?? ''),
+                          onTap: () => Navigator.pop(c, u['id']),
+                        ),
+                    ],
+                  ),
+                );
+          if (author == null) {
+            if (mounted) setState(() => loading = false);
+            return;
+          }
+        }
       }
+      final uid = author;
       final page = await api.call(
         global ? 'searchMessages' : 'searchChatMessages',
         {
@@ -125,9 +189,12 @@ class _Search extends State<Search> {
         },
       );
       total = page['total_count'];
+      final known = results.map((m) => (m['chat_id'], m['id'])).toSet();
       results.addAll(
         (page['messages'] as List).cast<Json>().where(
-          (m) => global || m['chat_id'] == widget.chat,
+          (m) =>
+              (global || m['chat_id'] == widget.chat) &&
+              known.add((m['chat_id'], m['id'])),
         ),
       );
       cursor = page['next_from_message_id'] ?? 0;
@@ -166,125 +233,315 @@ class _Search extends State<Search> {
   }
 
   @override
-  Widget build(BuildContext c) => Scaffold(
-    appBar: AppBar(
-      title: Text(
-        global
-            ? tr(c, 'Globale Suche', 'Global search')
-            : tr(c, 'Chat durchsuchen', 'Search chat'),
-      ),
-      actions: [
-        if (!global)
-          IconButton(icon: const Icon(Icons.calendar_today), onPressed: byDate),
-      ],
-    ),
-    body: SafeArea(
-      child: Column(
+  Widget build(BuildContext c) {
+    final s = widget.session;
+    final filters = <String?, String>{
+      null: tr(c, 'Alle', 'All'),
+      'PhotoAndVideo': tr(c, 'Medien', 'Media'),
+      'Document': tr(c, 'Dateien', 'Files'),
+      'Url': 'Links',
+      if (!global) ...{
+        'Pinned': tr(c, 'Angeheftet', 'Pinned'),
+        'Mention': tr(c, 'Erwähnungen', 'Mentions'),
+        'VoiceNote': tr(c, 'Sprache', 'Voice'),
+        'Animation': 'GIF',
+      },
+    };
+    return Scaffold(
+      body: Stack(
+        fit: StackFit.expand,
         children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            child: TextField(
-              controller: input,
-              textInputAction: TextInputAction.search,
-              onSubmitted: (_) => search(),
-              decoration: InputDecoration(
-                labelText: tr(c, 'Suchbegriff', 'Query'),
-                suffixIcon: IconButton(
-                  icon: const Icon(Icons.search),
-                  onPressed: loading ? null : () => search(),
-                ),
-              ),
-            ),
-          ),
-          if (!global)
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: TextField(
-                controller: sender,
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(
-                  labelText: tr(
-                    c,
-                    'Absender-ID (optional)',
-                    'Sender ID (optional)',
+          SceneBackground(s.preferences),
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      const BackButton(),
+                      Expanded(
+                        child: Text(
+                          global
+                              ? tr(c, 'Globale Suche', 'Global search')
+                              : tr(c, 'Chat durchsuchen', 'Search chat'),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      if (!global)
+                        IconButton(
+                          icon: const Icon(Icons.calendar_today, size: 19),
+                          onPressed: byDate,
+                        ),
+                    ],
                   ),
-                ),
-                onSubmitted: (_) => search(),
-              ),
-            ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (final f in <String?, String>{
-                  null: tr(c, 'Alle', 'All'),
-                  'PhotoAndVideo': tr(c, 'Medien', 'Media'),
-                  'Document': tr(c, 'Dateien', 'Files'),
-                  'Url': 'Links',
-                  if (!global) ...{
-                    'Pinned': tr(c, 'Angeheftet', 'Pinned'),
-                    'Mention': tr(c, 'Erwähnungen', 'Mentions'),
-                    'VoiceNote': tr(c, 'Sprache', 'Voice'),
-                    'Animation': 'GIF',
-                  },
-                }.entries)
-                  ChoiceChip(
-                    label: Text(f.value),
-                    selected: filter == f.key,
-                    onSelected: loading
-                        ? null
-                        : (_) {
-                            filter = f.key;
-                            search();
-                          },
-                  ),
-              ],
-            ),
-          ),
-          if (loading) const LinearProgressIndicator(),
-          if (error != null) Text(error!),
-          Text('${tr(c, "Nachrichten", "Messages")} · $total'),
-          Expanded(
-            child: ListView.builder(
-              itemCount: chats.length + results.length,
-              itemBuilder: (_, i) {
-                if (i < chats.length) {
-                  return ListTile(
-                    title: Text(chats[i]['title']),
-                    leading: const Icon(Icons.forum_outlined),
-                    onTap: () => Navigator.pop(c, chats[i]),
-                  );
-                }
-                final m = results[i - chats.length];
-                return ListTile(
-                  title: Text.rich(
-                    TextSpan(
-                      children: highlight(
-                        messageText(m),
-                        text,
-                        Theme.of(c).colorScheme,
+                  Glass(
+                    TextField(
+                      controller: input,
+                      textInputAction: TextInputAction.search,
+                      onSubmitted: (_) => search(),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        hintText: tr(
+                          c,
+                          'Nachrichten suchen …',
+                          'Search messages …',
+                        ),
+                        prefixIcon: IconButton(
+                          icon: const Icon(Icons.search),
+                          onPressed: loading ? null : () => search(),
+                        ),
+                        suffixIcon: global
+                            ? null
+                            : IconButton(
+                                icon: Icon(
+                                  Icons.tune,
+                                  color: advanced || sender.text.isNotEmpty
+                                      ? Theme.of(c).colorScheme.primary
+                                      : null,
+                                ),
+                                onPressed: () =>
+                                    setState(() => advanced = !advanced),
+                              ),
                       ),
                     ),
-                    maxLines: 4,
-                    overflow: TextOverflow.ellipsis,
                   ),
-                  subtitle: Text(
-                    '${widget.session.chats[m['chat_id']]?['title'] ?? ''} · ${DateTime.fromMillisecondsSinceEpoch(m['date'] * 1000)}',
+                  if (advanced)
+                    Glass(
+                      TextField(
+                        controller: sender,
+                        decoration: InputDecoration(
+                          isDense: true,
+                          hintText: tr(
+                            c,
+                            'Name, @Username oder ID',
+                            'Name, @username or ID',
+                          ),
+                          suffixIcon: IconButton(
+                            icon: const Icon(Icons.clear),
+                            onPressed: () {
+                              sender.clear();
+                              search();
+                            },
+                          ),
+                        ),
+                        onSubmitted: (_) => search(),
+                      ),
+                    ),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        for (final f in filters.entries)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 4),
+                            child: ChoiceChip(
+                              showCheckmark: false,
+                              visualDensity: VisualDensity.compact,
+                              label: Text(
+                                f.value,
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                              selected: filter == f.key,
+                              onSelected: loading
+                                  ? null
+                                  : (_) {
+                                      filter = f.key;
+                                      search();
+                                    },
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
-                  onTap: () => Navigator.pop(c, m),
-                );
-              },
+                  if (loading) const LinearProgressIndicator(),
+                  if (error != null)
+                    TextButton(
+                      onPressed: () => search(),
+                      child: Text(error!, maxLines: 2),
+                    ),
+                  Expanded(
+                    child: ListenableBuilder(
+                      listenable: s,
+                      builder: (_, _) => ListView.builder(
+                        controller: scroll,
+                        itemExtent: extent,
+                        itemCount: chats.length + results.length,
+                        itemBuilder: (c, i) {
+                          if (i < chats.length) {
+                            return Glass(
+                              ListTile(
+                                title: Text(chats[i]['title']),
+                                leading: Avatar(s, chats[i]),
+                                onTap: () => Navigator.pop(c, chats[i]),
+                              ),
+                            );
+                          }
+                          final m = results[i - chats.length];
+                          final who = m['sender_id'];
+                          final person = who is Json ? s.sender(who) : null;
+                          final chat = s.chats[m['chat_id']];
+                          final label = display(person).isEmpty
+                              ? display(chat)
+                              : display(person);
+                          final content = m['content'];
+                          final icon = switch (content?['@type']) {
+                            'messagePhoto' => Icons.photo,
+                            'messageVideo' ||
+                            'messageVideoNote' => Icons.videocam,
+                            'messageVoiceNote' => Icons.mic,
+                            'messageDocument' => Icons.description,
+                            _ => Icons.chat_bubble_outline,
+                          };
+                          final value = summary(m);
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 3),
+                            child: Glass(
+                              InkWell(
+                                onTap: () => Navigator.pop(c, m),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Avatar(s, person ?? chat, size: 36),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Column(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.center,
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Row(
+                                              children: [
+                                                Expanded(
+                                                  child: Text(
+                                                    label,
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: const TextStyle(
+                                                      fontWeight:
+                                                          FontWeight.bold,
+                                                    ),
+                                                  ),
+                                                ),
+                                                if (m['date'] is int)
+                                                  Flexible(
+                                                    child: FittedBox(
+                                                      fit: BoxFit.scaleDown,
+                                                      child: Text(
+                                                        '${day(c, m['date'])} · ${clock(c, m['date'])}',
+                                                        style: const TextStyle(
+                                                          fontSize: 11,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                              ],
+                                            ),
+                                            Row(
+                                              children: [
+                                                Icon(icon, size: 15),
+                                                const SizedBox(width: 5),
+                                                Expanded(
+                                                  child: Text.rich(
+                                                    TextSpan(
+                                                      children: highlight(
+                                                        value.isEmpty ||
+                                                                value == '…'
+                                                            ? tr(
+                                                                c,
+                                                                'Nachricht',
+                                                                'Message',
+                                                              )
+                                                            : value,
+                                                        text,
+                                                        Theme.of(c).colorScheme,
+                                                      ),
+                                                    ),
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: const TextStyle(
+                                                      fontSize: 13,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      if (m['is_pinned'] == true ||
+                                          filter == 'Pinned')
+                                        const Icon(Icons.push_pin, size: 17),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              radius: 22,
+                              blur: 4,
+                              metal: i - chats.length == selected,
+                              opacity: i - chats.length == selected ? 1 : .8,
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      IconButton(
+                        onPressed: selected > 0 && !loading
+                            ? () => move(-1)
+                            : null,
+                        icon: const Icon(Icons.keyboard_arrow_up),
+                      ),
+                      Flexible(
+                        child: Glass(
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 8,
+                            ),
+                            child: Text(
+                              '${results.isEmpty ? 0 : selected + 1} / $total',
+                            ),
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        onPressed:
+                            (selected + 1 < results.length || more) && !loading
+                            ? () => move(1)
+                            : null,
+                        icon: const Icon(Icons.keyboard_arrow_down),
+                      ),
+                      if (more)
+                        TextButton(
+                          onPressed: loading
+                              ? null
+                              : () => search(append: true),
+                          child: Text(tr(c, 'Mehr', 'More')),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
-          if (!loading && (global ? offset.isNotEmpty : cursor != 0))
-            TextButton(
-              onPressed: () => search(append: true),
-              child: Text(tr(c, 'Mehr', 'More')),
-            ),
         ],
       ),
-    ),
-  );
+    );
+  }
 }
 
 Future<void> showContext(
@@ -292,55 +549,25 @@ Future<void> showContext(
   Session session,
   Json hit,
 ) async {
-  final page = session.api.call('getChatHistory', {
-    'chat_id': hit['chat_id'],
-    'from_message_id': hit['id'],
-    'offset': -3,
-    'limit': 9,
-  });
-  await showModalBottomSheet(
-    context: context,
-    showDragHandle: true,
-    isScrollControlled: true,
-    builder: (c) => SafeArea(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(c).height * .8,
+  try {
+    final chat =
+        session.chats[hit['chat_id']] ??
+        await session.api.call('getChat', {'chat_id': hit['chat_id']});
+    if (context.mounted) {
+      await Navigator.push(
+        context,
+        roomRoute(session, chat, highlight: hit['id']),
+      );
+    }
+  } catch (_) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            tr(context, 'Nachricht nicht verfügbar', 'Message unavailable'),
+          ),
         ),
-        child: FutureBuilder<Json>(
-          future: page,
-          builder: (c, s) {
-            if (s.hasError) return Text(s.error.toString());
-            if (!s.hasData) return const LinearProgressIndicator();
-            final rows = (s.data!['messages'] as List)
-                .cast<Json>()
-                .reversed
-                .toList();
-            if (!rows.any((m) => m['id'] == hit['id'])) {
-              return Text(
-                tr(c, 'Nachricht nicht verfügbar', 'Message unavailable'),
-              );
-            }
-            return ListView(
-              shrinkWrap: true,
-              children: [
-                for (final m in rows)
-                  ListTile(
-                    selected: m['id'] == hit['id'],
-                    selectedTileColor: Theme.of(c)
-                        .colorScheme
-                        .secondaryContainer,
-                    title: Text(messageText(m)),
-                    subtitle: Text(
-                      DateTime.fromMillisecondsSinceEpoch(m['date'] * 1000)
-                          .toString(),
-                    ),
-                  ),
-              ],
-            );
-          },
-        ),
-      ),
-    ),
-  );
+      );
+    }
+  }
 }

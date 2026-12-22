@@ -112,10 +112,11 @@ class BackdropScene extends StatelessWidget {
 class PaperPicker extends StatelessWidget {
   final Session s;
   final PaperArea area;
-  const PaperPicker(this.s, this.area, {super.key});
+  final int? chatId;
+  const PaperPicker(this.s, this.area, {super.key, this.chatId});
   @override
   Widget build(BuildContext c) {
-    final p = s.preferences;
+    final p = chatId == null ? s.preferences : s.preferences.forChat(chatId!);
     final k = area.option;
     final room = area == PaperArea.chat;
     Widget slider(String option, String label, int fallback) {

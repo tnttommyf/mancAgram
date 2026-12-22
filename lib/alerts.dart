@@ -1,3 +1,7 @@
+import 'requests.dart';
+import 'sounds.dart';
+export 'sounds.dart' show bridge;
+
 import 'dart:typed_data';
 import 'dart:async';
 import 'dart:io';
@@ -12,7 +16,6 @@ import 'boxing.dart' show notifications, initAlerts, permitAlerts, messageTap;
 import 'group.dart' show manager;
 import 'home_button.dart';
 import 'main.dart' show accounts, roomRoute;
-import 'lock.dart';
 import 'glass.dart';
 import 'session.dart';
 import 'telegram.dart';
@@ -21,7 +24,7 @@ import 'timeline.dart' show summary;
 final alertKeys = Expando<GlobalKey<NavigatorState>>();
 GlobalKey<NavigatorState> alertNav(Session s) =>
     alertKeys[s] ??= GlobalKey<NavigatorState>();
-const bridge = MethodChannel('com.mancagram.app/alerts');
+
 final connection = ValueNotifier('local');
 final deviceReceivers = <Session, String>{};
 String? pendingTap;
@@ -60,6 +63,31 @@ Future<bool> isAlarm(Session s, Json chat, Json message) async {
   }
 }
 
+bool mentioned(Json m, Json me) {
+  final d = m['content'];
+  final part = d?['text'] ?? d?['caption'];
+  if (part is! Json || part['text'] is! String) return false;
+  final String text = part['text'];
+  for (final entity in part['entities'] ?? []) {
+    final kind = entity['type'];
+    if (kind?['@type'] == 'textEntityTypeMentionName' &&
+        kind['user_id'] == me['id']) {
+      return true;
+    }
+    if (kind?['@type'] == 'textEntityTypeMention') {
+      final a = entity['offset'], n = entity['length'];
+      if (a is! int || n is! int || a < 0 || n < 2 || a + n > text.length) {
+        continue;
+      }
+      final token = text.substring(a, a + n).toLowerCase();
+      for (final name in me['usernames']?['active_usernames'] ?? []) {
+        if ('@$name'.toLowerCase() == token) return true;
+      }
+    }
+  }
+  return false;
+}
+
 Future<void> receive(Session s, Json m) async {
   try {
     final int id = m['chat_id'], mid = m['id'];
@@ -80,13 +108,21 @@ Future<void> receive(Session s, Json m) async {
     final opts = s.preferences.options;
     final type = kind(chat);
     final admin = await isAlarm(s, chat, m);
+    final mention = !admin && type == 'groups' && mentioned(m, s.me!);
+    if (mention && opts['mentions'] == false) return;
+    final category = admin
+        ? 'adminAlarm'
+        : mention
+        ? 'mentions'
+        : type;
     final foreground =
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     final local = opts['alerts-$id'];
     final settings = chat['notification_settings'];
     Json? scope;
     if (!admin &&
-        ((local ?? opts[type]) == false ||
+        (local == false ||
+            (!mention && local == null && opts[type] == false) ||
             foreground && opts['inApp'] == false)) {
       return;
     }
@@ -107,20 +143,30 @@ Future<void> receive(Session s, Json m) async {
     dynamic value(String key) => settings?['use_default_$key'] == true
         ? (scope?[key])
         : (settings?[key]);
-    if (!admin && (value('mute_for') ?? 0) > 0) return;
+    if (mention && settings?['disable_mention_notifications'] == true) return;
+    if (!admin && !mention && (value('mute_for') ?? 0) > 0) return;
     final silent =
         !admin &&
         (m['disable_notification'] == true ||
             value('sound_id')?.toString() == '0');
-    final audio = admin || (!silent && opts['sound'] != false);
-    final vibrate = admin || (!silent && opts['vibrate'] != false);
-    final tone = admin
-        ? opts['alarmTone'] ?? 'pulse'
-        : opts['chatTone'] ?? 'default';
+    final audio =
+        !silent &&
+        (!foreground || opts['receiveSound'] != false) &&
+        (opts['sound:chat-$id'] ??
+            opts['sound:$category'] ??
+            (admin || opts['sound'] != false));
+    final vibrate =
+        !silent &&
+        (opts['vibrate:chat-$id'] ??
+            opts['vibrate:$category'] ??
+            (admin || opts['vibrate'] != false));
+    final tone =
+        opts['tone:chat-$id'] ??
+        opts['tone:$category'] ??
+        (admin ? opts['alarmTone'] ?? 'pulse' : opts['chatTone'] ?? 'default');
     final pattern = admin || opts['doubleBuzz'] == true;
     final badge = opts['badge'] != false;
     final preview =
-        !lock.enabled &&
         opts['preview'] == true &&
         value('show_preview') == true &&
         chat['type']?['@type'] != 'chatTypeSecret' &&
@@ -134,8 +180,12 @@ Future<void> receive(Session s, Json m) async {
       return;
     }
     String body = de ? 'Neue Nachricht' : 'New message';
-    if (preview) {
-      body = summary(m);
+    final identity =
+        opts['showNames'] != false &&
+        chat['type']?['@type'] != 'chatTypeSecret' &&
+        m['self_destruct_type'] == null;
+    if (identity) {
+      if (preview) body = summary(m);
       if (type == 'groups' && m['sender_id'] is Json) {
         final Json who = m['sender_id'];
         final userId = who['user_id'];
@@ -164,7 +214,7 @@ Future<void> receive(Session s, Json m) async {
         accounts.sessions[s.slot] != s) {
       return;
     }
-    final visible = preview && !lock.enabled && opts['preview'] == true;
+    final visible = identity && opts['showNames'] != false;
     await notifications.show(
       id: 1000 + Object.hash(uid, id, mid).abs() % 2000000000,
       title: visible
@@ -172,11 +222,13 @@ Future<void> receive(Session s, Json m) async {
           : admin
           ? 'mancAgram · @Admin'
           : 'mancAgram',
-      body: visible ? body : (de ? 'Neue Nachricht' : 'New message'),
+      body: visible && (!preview || opts['preview'] == true)
+          ? body
+          : (de ? 'Neue Nachricht' : 'New message'),
       payload: '${s.slot}:$uid:$id:$mid',
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
-          'msg-$admin-$audio-$tone-$vibrate-$pattern-$badge',
+          'msg-$category-$audio-$tone-$vibrate-$pattern-$badge',
           admin ? 'Admin' : 'Chats',
           importance: Importance.high,
           priority: Priority.high,
@@ -228,6 +280,12 @@ Future<void> openAlert() async {
     await WidgetsBinding.instance.endOfFrame;
     final nav = alertNav(s).currentState;
     if (nav == null || accounts.current != s) return;
+    if (parts[3] == 0) {
+      unawaited(
+        nav.push(MaterialPageRoute(builder: (_) => Requests(s, parts[2], ''))),
+      );
+      return;
+    }
     unawaited(nav.push(roomRoute(s, chat, highlight: parts[3])));
   } catch (_) {}
 }
@@ -282,6 +340,81 @@ Future<void> activateAlerts(Session s, {bool retry = false}) async {
 
 Future<void> startAlerts() async {
   Session.onIncoming = receive;
+  Session.onRequest = (s, id, ids) async {
+    try {
+      final uid = s.me?['id'], o = s.preferences.options;
+      if (o['joinAlerts'] == false || !await canApprove(s, id)) return;
+      final page = await pendingPage(s, id, limit: 20);
+      final current = (page['requests'] as List).cast<Json>();
+      if (current.isEmpty) return;
+      final matches = ids.isEmpty
+          ? current.take(1)
+          : current.where((r) => ids.contains(r['user_id']));
+      for (final request in matches) {
+        final who = request['user_id'];
+        final u = s.users[who] ?? await s.api.call('getUser', {'user_id': who});
+        await initAlerts();
+        if (accounts.sessions[s.slot] != s ||
+            uid != s.me?['id'] ||
+            !s.initialized) {
+          return;
+        }
+        final de = (o['lang'] ?? Platform.localeName).toString().startsWith(
+          'de',
+        );
+        final name = o['showNames'] == false ? '' : display(u);
+        await notifications.show(
+          id: Object.hash(uid, id, who).abs() % 2000000000,
+          title: o['showNames'] == false ? 'mancAgram' : s.chats[id]?['title'],
+          body: [
+            if (name.isNotEmpty) name,
+            de ? 'Beitrittsanfrage' : 'Join request',
+          ].join(' · '),
+          payload: '${s.slot}:$uid:$id:0',
+          notificationDetails: digestDetails(o, 'join'),
+        );
+      }
+    } catch (_) {}
+  };
+  Session.onSent = (s) {
+    if (accounts.current == s &&
+        s.preferences.options['sendSound'] == true &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+      unawaited(previewSound('chime'));
+    }
+  };
+  Session.onStories = (s, active) async {
+    final o = s.preferences.options;
+    if (o['storyAlerts'] != true || !s.initialized) return;
+    final id = active['chat_id'];
+    if (id == s.me!['id'] || s.chats[id] == null || s.chatMuted(s.chats[id]!)) {
+      return;
+    }
+    final stories = active['stories'] as List? ?? [];
+    if (stories.isEmpty) return;
+    final latest = stories.last['story_id'] ?? stories.last['id'];
+    if (latest is! int) return;
+    final key = 'storyLast-$id';
+    final last = o[key];
+    if (last == latest) return;
+    s.preferences.set(key, latest);
+    if (last == null ||
+        last > latest ||
+        latest <= (active['max_read_story_id'] ?? 0)) {
+      return;
+    }
+    try {
+      await initAlerts();
+      if (accounts.sessions[s.slot] == s && s.initialized) {
+        await notifications.show(
+          id: Object.hash(s.slot, id, latest).abs() % 2000000000,
+          title: o['showNames'] == false ? 'mancAgram' : s.chats[id]!['title'],
+          body: 'Story',
+          notificationDetails: digestDetails(o, 'stories'),
+        );
+      }
+    } catch (_) {}
+  };
   Session.onReady = (s) {
     unawaited(activateAlerts(s));
     unawaited(openAlert());
@@ -453,7 +586,31 @@ class AlertSettings extends StatelessWidget {
                     'Vibration is controlled by iOS.',
                   ),
                 ),
+              toggle('showNames', 'Absendernamen', 'Sender names'),
               toggle('preview', 'Vorschau', 'Preview', initial: false),
+              toggle('joinAlerts', 'Beitrittsanfragen', 'Join requests'),
+              toggle('mentions', '@Erwähnungen', '@Mentions'),
+              toggle('sendSound', 'Sendeton', 'Sent sound', initial: false),
+              toggle(
+                'receiveSound',
+                'Empfangston in der App',
+                'In-app received sound',
+              ),
+              toggle('storyAlerts', 'Stories', 'Stories', initial: false),
+              for (final entry in {
+                'private': t('Privat', 'Private'),
+                'groups': t('Gruppen', 'Groups'),
+                'channels': t('Kanäle', 'Channels'),
+                'mentions': t('Erwähnungen', 'Mentions'),
+                'adminAlarm': t('Admin', 'Admin'),
+                'stories': 'Stories',
+                'boxing': 'Boxing News',
+              }.entries)
+                SoundOptions(
+                  p,
+                  entry.key,
+                  '${entry.value} · ${t("Töne", "Sounds")}',
+                ),
               toggle('badge', 'Nachrichtenzähler', 'Badge'),
               toggle(
                 'inApp',
