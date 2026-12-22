@@ -60,6 +60,12 @@ void main() {
       'first_name': 'Test',
       'type': {'@type': 'userTypeRegular'},
     };
+    s.chats[5]!.addAll({
+      'type': {'@type': 'chatTypeSupergroup', 'is_channel': false},
+      'unread_mention_count': 1,
+      'notification_settings': {'mute_for': 100},
+    });
+    s.chats[5]!['last_message']['sender_id'] = user(1);
     s.chats[1]!.addAll({
       'type': {'@type': 'chatTypePrivate', 'user_id': 1},
       'permissions': {'can_send_basic_messages': true},

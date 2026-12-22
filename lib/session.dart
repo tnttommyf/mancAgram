@@ -208,6 +208,24 @@ class Session extends ChangeNotifier {
     }
   }
 
+  final _scopeMutes = <String, int>{};
+  bool chatMuted(Json chat) {
+    final settings = chat['notification_settings'];
+    if (settings?['use_default_mute_for'] != true) {
+      return (settings?['mute_for'] ?? 0) > 0;
+    }
+    final type = chat['type'];
+    final scope = type?['is_channel'] == true
+        ? 'ChannelChats'
+        : const [
+            'chatTypeBasicGroup',
+            'chatTypeSupergroup',
+          ].contains(type?['@type'])
+        ? 'GroupChats'
+        : 'PrivateChats';
+    return (_scopeMutes['notificationSettingsScope$scope'] ?? 0) > 0;
+  }
+
   final readRevision = <int, int>{};
   void update(Json u) {
     final c = chats[u['chat_id']];
@@ -261,6 +279,13 @@ class Session extends ChangeNotifier {
         online[u['chat_id']] = u['online_member_count'];
       case 'updateNewChat':
         chats[u['chat']['id']] = Json.from(u['chat']);
+      case 'updateScopeNotificationSettings':
+        _scopeMutes[u['scope']['@type']] =
+            u['notification_settings']['mute_for'] ?? 0;
+      case 'updateChatEmojiStatus':
+        if (c != null) c['emoji_status'] = u['emoji_status'];
+      case 'updateChatUnreadMentionCount':
+      case 'updateMessageMentionRead':
       case 'updateChatLastMessage':
       case 'updateChatDraftMessage':
       case 'updateChatReadInbox':
@@ -276,6 +301,7 @@ class Session extends ChangeNotifier {
           }
           if (u.type == 'updateChatPhoto') c['photo'] = u['photo'];
           for (final k in [
+            'unread_mention_count',
             'last_read_outbox_message_id',
             'notification_settings',
             'last_read_inbox_message_id',

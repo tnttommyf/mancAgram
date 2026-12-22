@@ -1,3 +1,4 @@
+import 'chat_row.dart';
 import 'gallery.dart' show Portraits, best;
 import 'reply.dart';
 
@@ -923,97 +924,13 @@ class _Home extends State<Home> {
                             child: Glass(
                               Material(
                                 type: MaterialType.transparency,
-                                child: ListTile(
-                                  dense: true,
-                                  contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 11,
-                                    vertical: 2,
-                                  ),
-                                  textColor: fg,
-                                  leading: Avatar(session, chat, pin: pinned),
-                                  title: Row(
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          chat['title'],
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ),
-                                      if ((chat['last_message']?['date'] ?? 0) >
-                                          0)
-                                        ConstrainedBox(
-                                          constraints: BoxConstraints(
-                                            maxWidth:
-                                                MediaQuery.sizeOf(context)
-                                                    .width *
-                                                .30,
-                                          ),
-                                          child: FittedBox(
-                                            fit: BoxFit.scaleDown,
-                                            child: Container(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                    horizontal: 5,
-                                                    vertical: 2,
-                                                  ),
-                                              decoration: BoxDecoration(
-                                                color: bg.withValues(
-                                                  alpha: .77,
-                                                ),
-                                                borderRadius:
-                                                    BorderRadius.circular(12),
-                                              ),
-                                              child: Row(
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                                  if (chat['last_message']?['is_outgoing'] ==
-                                                      true)
-                                                    Delivery(
-                                                      chat['last_message'],
-                                                      chat,
-                                                    ),
-                                                  Text(
-                                                    lastStamp(
-                                                      context,
-                                                      chat['last_message']?['date'],
-                                                    ),
-                                                    style: TextStyle(
-                                                      color: fg,
-                                                      fontSize: 12,
-                                                      fontWeight:
-                                                          FontWeight.w600,
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                  subtitle: Row(
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          body(chat['last_message']),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ),
-                                      if (chat['unread_count'] > 0)
-                                        Badge(
-                                          label: Text(
-                                            '${chat['unread_count']}',
-                                          ),
-                                        )
-                                      else if (chat['is_marked_as_unread'] ==
-                                          true)
-                                        const Badge(),
-                                    ],
-                                  ),
-                                  onTap: () => open(chat),
-                                  onLongPress: () => options(chat),
+                                child: ChatRow(
+                                  session,
+                                  chat,
+                                  fg,
+                                  pinned,
+                                  () => open(chat),
+                                  () => options(chat),
                                 ),
                               ),
                               radius: 19,
