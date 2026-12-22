@@ -1,3 +1,5 @@
+import 'alerts.dart';
+import 'papers.dart';
 import 'readers.dart';
 import 'welcome.dart';
 import 'home_button.dart';
@@ -42,6 +44,7 @@ Future<void> main() async {
   await initPlayback();
   await loadBanners();
   await lock.restore();
+  await startAlerts();
   await accounts.restore();
   runApp(
     ListenableBuilder(
@@ -51,6 +54,7 @@ Future<void> main() async {
         final p = s.preferences;
         final lang = p.options['lang'];
         return MaterialApp(
+          navigatorKey: alertNav(s),
           key: ObjectKey(s),
           title: 'mancAgram',
           builder: (_, child) => Finish.from(p, LockGate(child!)),
@@ -563,6 +567,45 @@ class _Home extends State<Home> {
           MaterialPageRoute(builder: (_) => GroupDesigns(session)),
         ),
       ),
+      (
+        'Benachrichtigungen & Töne',
+        'Notifications & Sounds',
+        Icons.notifications_active_outlined,
+        () => Navigator.push(
+          c,
+          MaterialPageRoute(builder: (_) => AlertSettings(session)),
+        ),
+      ),
+      (
+        'Private Chatdesigns',
+        'Private chat designs',
+        Icons.person_outline,
+        () => Navigator.push(
+          c,
+          MaterialPageRoute(
+            builder: (_) => GroupDesigns(session, personal: true),
+          ),
+        ),
+      ),
+      (
+        'Chat-Kopfzeile',
+        'Chat header',
+        Icons.view_agenda,
+        () => Navigator.push(
+          c,
+          MaterialPageRoute(builder: (_) => HeadPicker(session)),
+        ),
+      ),
+      for (final room in [true, false])
+        (
+          room ? 'Chat-Hintergrund' : 'Hintergrund der Chatliste',
+          room ? 'Chat background' : 'Chat list background',
+          Icons.wallpaper,
+          () => Navigator.push(
+            c,
+            MaterialPageRoute(builder: (_) => PaperPicker(session, room)),
+          ),
+        ),
       ('Darstellung', 'Appearance', Icons.palette, appearance),
       (
         'Sprache',
@@ -733,8 +776,8 @@ class _Home extends State<Home> {
                             },
                       ),
                       child:
-                          skin.full &&
-                              prefs.image(prefs.options["listArt"]) == null
+                          (skin.art?.startsWith('f') ?? false) ||
+                              paper(prefs, 'listArt') != null
                           ? null
                           : ColoredBox(
                               color: Color(skin.background),
@@ -785,17 +828,22 @@ class _Home extends State<Home> {
                   horizontal: 14,
                   vertical: 6,
                 ),
-                child: SearchBar(
-                  leading: const Icon(Icons.search),
-                  hintText: tr(c, 'Globale Suche', 'Global search'),
-                  onSubmitted: (_) => globalSearch(),
-                  trailing: [
-                    IconButton(
-                      icon: const Icon(Icons.travel_explore),
-                      onPressed: globalSearch,
+                child: Glass(
+                  SearchBar(
+                    backgroundColor: const WidgetStatePropertyAll(
+                      Colors.transparent,
                     ),
-                  ],
-                  onChanged: (v) => setState(() => query = v),
+                    leading: const Icon(Icons.search),
+                    hintText: tr(c, 'Globale Suche', 'Global search'),
+                    onSubmitted: (_) => globalSearch(),
+                    trailing: [
+                      IconButton(
+                        icon: const Icon(Icons.travel_explore),
+                        onPressed: globalSearch,
+                      ),
+                    ],
+                    onChanged: (v) => setState(() => query = v),
+                  ),
                 ),
               ),
             ],
@@ -893,20 +941,56 @@ class _Home extends State<Home> {
                                           overflow: TextOverflow.ellipsis,
                                         ),
                                       ),
-                                      if (chat['last_message']?['is_outgoing'] ==
-                                          true)
-                                        Delivery(chat['last_message'], chat),
-                                      Text(
-                                        lastStamp(
-                                          context,
-                                          chat['last_message']?['date'],
+                                      if ((chat['last_message']?['date'] ?? 0) >
+                                          0)
+                                        ConstrainedBox(
+                                          constraints: BoxConstraints(
+                                            maxWidth:
+                                                MediaQuery.sizeOf(context)
+                                                    .width *
+                                                .30,
+                                          ),
+                                          child: FittedBox(
+                                            fit: BoxFit.scaleDown,
+                                            child: Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 5,
+                                                    vertical: 2,
+                                                  ),
+                                              decoration: BoxDecoration(
+                                                color: bg.withValues(
+                                                  alpha: .77,
+                                                ),
+                                                borderRadius:
+                                                    BorderRadius.circular(12),
+                                              ),
+                                              child: Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  if (chat['last_message']?['is_outgoing'] ==
+                                                      true)
+                                                    Delivery(
+                                                      chat['last_message'],
+                                                      chat,
+                                                    ),
+                                                  Text(
+                                                    lastStamp(
+                                                      context,
+                                                      chat['last_message']?['date'],
+                                                    ),
+                                                    style: TextStyle(
+                                                      color: fg,
+                                                      fontSize: 12,
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
                                         ),
-                                        style: TextStyle(
-                                          color: fg,
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w500,
-                                        ),
-                                      ),
                                     ],
                                   ),
                                   subtitle: Row(
@@ -936,7 +1020,11 @@ class _Home extends State<Home> {
                               radius: 19,
                               blur: 0,
                               color: bg,
-                              opacity: skin.art == null ? .91 : .86,
+                              opacity:
+                                  skin.art == null &&
+                                      paper(prefs, 'listArt') == null
+                                  ? .95
+                                  : .73,
                             ),
                           );
                         },
@@ -1092,6 +1180,11 @@ class Room extends StatelessWidget {
       body: Stack(
         fit: StackFit.expand,
         children: [
+          BackdropScene(
+            session.preferences,
+            assigned(session, chat['id']) ?? session.preferences.skin,
+            room: true,
+          ),
           _Conversation(session, chat, language: language),
           Positioned(
             top: MediaQuery.paddingOf(context).top + 5,
@@ -1325,174 +1418,216 @@ class _Room extends State<_Conversation> {
       if ((online ?? 0) > 0) '$online online',
     ].join(' · ');
     final photo = firstObject(pinned?['content']?['photo']?['sizes'])?['photo'];
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(7, 4, 7, 3),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              const SizedBox(width: 48),
-              const SizedBox(width: 5),
-              Expanded(
-                child: GestureDetector(
-                  onTap: openProfile,
-                  child: Glass(
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: 8,
-                        horizontal: 7,
-                      ),
-                      child: Column(
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  chat['title'],
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 15,
+    final mode = s.preferences.options['header'];
+    final compact = mode == 'Compact', lux = mode == 'Luxury 3D';
+    Widget action(Widget child) =>
+        lux ? Glass(child, radius: 24, metal: true) : child;
+    return Finish(
+      soft: !lux && Finish.matte(c),
+      transparency:
+          ((s.preferences.options["glassTransparency"] as num?) ?? 45) / 100,
+      bubbles: Finish.orbs(c),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(7, 4, 7, 3),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                const SizedBox(width: 48),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: GestureDetector(
+                    onTap: openProfile,
+                    child: Glass(
+                      Padding(
+                        padding: EdgeInsets.symmetric(
+                          vertical: compact ? 4 : 8,
+                          horizontal: 7,
+                        ),
+                        child: Column(
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    chat['title'],
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 15,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              if (muted)
-                                const Icon(Icons.volume_off_outlined, size: 15),
-                            ],
-                          ),
-                          if (sub.isNotEmpty)
-                            Text(
-                              sub,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 11),
+                                if (muted)
+                                  const Icon(
+                                    Icons.volume_off_outlined,
+                                    size: 15,
+                                  ),
+                              ],
                             ),
-                        ],
+                            if (sub.isNotEmpty)
+                              Text(
+                                sub,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 11),
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ),
+                const SizedBox(width: 5),
+                GestureDetector(
+                  onTap: openProfile,
+                  child: Avatar(s, chat, size: compact ? 34 : 44),
+                ),
+              ],
+            ),
+            if (!compact && pinned != null)
+              Glass(
+                Row(
+                  children: [
+                    if (photo != null &&
+                        pinned!['content']['has_spoiler'] != true &&
+                        pinned!['content']['is_secret'] != true)
+                      RemoteImage(s, photo, size: 32),
+                    Expanded(
+                      child: TextButton.icon(
+                        onPressed: () => showContext(c, s, pinned!),
+                        icon: const Icon(Icons.push_pin, size: 15),
+                        label: Text(
+                          '${tr(c, "Angeheftet", "Pinned")} · ${summary(pinned)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.list),
+                      onPressed: () => search('Pinned'),
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(width: 5),
-              GestureDetector(
-                onTap: openProfile,
-                child: Avatar(s, chat, size: 44),
-              ),
-            ],
-          ),
-          if (pinned != null)
+            const SizedBox(height: 3),
             Glass(
-              Row(
-                children: [
-                  if (photo != null &&
-                      pinned!['content']['has_spoiler'] != true &&
-                      pinned!['content']['is_secret'] != true)
-                    RemoteImage(s, photo, size: 32),
-                  Expanded(
-                    child: TextButton.icon(
-                      onPressed: () => showContext(c, s, pinned!),
-                      icon: const Icon(Icons.push_pin, size: 15),
-                      label: Text(
-                        '${tr(c, "Angeheftet", "Pinned")} · ${summary(pinned)}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.list),
-                    onPressed: () => search('Pinned'),
-                  ),
-                ],
-              ),
-            ),
-          const SizedBox(height: 3),
-          Glass(
-            SizedBox(
-              height: 38,
-              child: Row(
-                children: [
-                  Expanded(
-                    child: TextButton(
-                      onPressed: () => changeLanguage(
-                        target == null
-                            ? (Localizations.localeOf(c).languageCode == 'de'
-                                  ? 'de'
-                                  : 'en')
-                            : null,
-                      ),
-                      child: Text(
-                        target == null
-                            ? tr(c, 'Übersetzen', 'Translate to English')
-                            : tr(c, 'Original', 'Show Original'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ),
-                  PopupMenuButton<String>(
-                    icon: const Icon(Icons.translate, size: 17),
-                    itemBuilder: (_) => [
-                      for (final code in [
-                        'de',
-                        'en',
-                        'fr',
-                        'it',
-                        'es',
-                        'tr',
-                        'ar',
-                      ])
-                        PopupMenuItem(
-                          value: code,
-                          child: Text(code.toUpperCase()),
+              SizedBox(
+                height: compact
+                    ? 34
+                    : lux
+                    ? 46
+                    : 38,
+                child: Row(
+                  children: [
+                    if (compact && pinned != null)
+                      Flexible(
+                        child: TextButton.icon(
+                          icon: const Icon(Icons.push_pin, size: 14),
+                          label: Text(
+                            summary(pinned),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          onPressed: () => showContext(c, s, pinned!),
+                          onLongPress: () => search('Pinned'),
                         ),
-                    ],
-                    onSelected: changeLanguage,
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.search),
-                    onPressed: () => search(),
-                  ),
-                  if (admin && chat['type']['supergroup_id'] != null)
-                    IconButton(
-                      tooltip: 'Log',
-                      icon: const Icon(Icons.history),
-                      onPressed: () => Navigator.push(
-                        c,
-                        MaterialPageRoute(builder: (_) => EventLog(s, id)),
                       ),
-                    ),
-                  if (admin && chat['type']['is_channel'] != true)
-                    IconButton(
-                      tooltip: tr(
-                        c,
-                        'Benutzernachrichten',
-                        'View User Messages',
-                      ),
-                      icon: const Icon(Icons.person_search),
-                      onPressed: () => Navigator.push(
-                        c,
-                        MaterialPageRoute(
-                          builder: (_) => MemberSearch(api, id),
+                    Expanded(
+                      child: TextButton(
+                        onPressed: () => changeLanguage(
+                          target == null
+                              ? (Localizations.localeOf(c).languageCode == 'de'
+                                    ? 'de'
+                                    : 'en')
+                              : null,
+                        ),
+                        child: Text(
+                          target == null
+                              ? tr(c, 'Übersetzen', 'Translate to English')
+                              : tr(c, 'Original', 'Show Original'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                     ),
-                  if (uid != null)
-                    IconButton(
-                      onPressed: busy ? null : changeProtection,
-                      icon: Icon(
-                        chat['has_protected_content'] == true
-                            ? Icons.lock
-                            : Icons.lock_open,
+                    PopupMenuButton<String>(
+                      icon: const Icon(Icons.translate, size: 17),
+                      itemBuilder: (_) => [
+                        for (final code in [
+                          'de',
+                          'en',
+                          'fr',
+                          'it',
+                          'es',
+                          'tr',
+                          'ar',
+                        ])
+                          PopupMenuItem(
+                            value: code,
+                            child: Text(code.toUpperCase()),
+                          ),
+                      ],
+                      onSelected: changeLanguage,
+                    ),
+                    action(
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        icon: const Icon(Icons.search),
+                        onPressed: () => search(),
                       ),
                     ),
-                ],
+                    if (admin && chat['type']['supergroup_id'] != null)
+                      action(
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
+                          tooltip: 'Log',
+                          icon: const Icon(Icons.history),
+                          onPressed: () => Navigator.push(
+                            c,
+                            MaterialPageRoute(builder: (_) => EventLog(s, id)),
+                          ),
+                        ),
+                      ),
+                    if (admin && chat['type']['is_channel'] != true)
+                      action(
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
+                          tooltip: tr(
+                            c,
+                            'Benutzernachrichten',
+                            'View User Messages',
+                          ),
+                          icon: const Icon(Icons.person_search),
+                          onPressed: () => Navigator.push(
+                            c,
+                            MaterialPageRoute(
+                              builder: (_) => MemberSearch(api, id),
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (uid != null)
+                      action(
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
+                          onPressed: busy ? null : changeProtection,
+                          icon: Icon(
+                            chat['has_protected_content'] == true
+                                ? Icons.lock
+                                : Icons.lock_open,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -1541,25 +1676,25 @@ class _Room extends State<_Conversation> {
   bool admin = false;
   int? reply;
   Timer? timer;
+  String lastInput = '';
   void saveDraft() {
-    if (!widget.session.ready) return;
-    widget.session.dispatch({
-      '@type': 'setChatDraftMessage',
-      'chat_id': id,
-      'draft_message': input.text.isEmpty
-          ? null
-          : {
-              '@type': 'draftMessage',
-              'content': {
-                '@type': 'draftMessageContentText',
-                'text': {
-                  '@type': 'formattedText',
-                  'text': input.text,
-                  'entities': [],
-                },
-              },
-            },
-    });
+    timer?.cancel();
+    timer = null;
+    widget.session.outbox.write(widget.chat, input.text);
+  }
+
+  void settleText(String expected, String replacement) {
+    if (!mounted) return;
+    if (input.text == expected) {
+      input.value = TextEditingValue(
+        text: replacement,
+        selection: TextSelection.collapsed(offset: replacement.length),
+      );
+      if (replacement.isEmpty) {
+        widget.session.outbox.cleared[id] = expected;
+      }
+    }
+    saveDraft();
   }
 
   Future<void> checkAdmin() async {
@@ -1862,13 +1997,12 @@ class _Room extends State<_Conversation> {
     }
     checkAdmin();
     meta();
-    final draft = widget.chat['draft_message'];
-    final content = draft is Json ? draft['content'] : null;
-    final text = content is Json ? content['text'] : null;
-    if (text is Json && text['text'] is String) {
-      input.text = text['text'];
-    }
+    final box = widget.session.outbox;
+    box.editors[id] = settleText;
+    input.text = lastInput = box.draft(widget.session.chats[id] ?? widget.chat);
     input.addListener(() {
+      if (input.text == lastInput) return;
+      lastInput = input.text;
       timer?.cancel();
       timer = Timer(const Duration(milliseconds: 600), saveDraft);
     });
@@ -2034,6 +2168,9 @@ class _Room extends State<_Conversation> {
   void dispose() {
     timer?.cancel();
     if (timer != null && widget.session.ready) saveDraft();
+    if (widget.session.outbox.editors[id] == settleText) {
+      widget.session.outbox.editors.remove(id);
+    }
     historyScroll.dispose();
     sub.cancel();
     input.dispose();
@@ -2041,36 +2178,26 @@ class _Room extends State<_Conversation> {
     super.dispose();
   }
 
-  void send() => run(() async {
+  void send([String? suggestion]) => run(() async {
     final text = input.text;
     if (text.trim().isEmpty) return;
-    final m = await api.call('sendMessage', {
-      'chat_id': id,
-      if (reply != null)
-        'reply_to': {
-          '@type': 'inputMessageReplyToMessage',
-          'message_id': reply,
-        },
-      'input_message_content': {
-        'clear_draft': true,
-        '@type': 'inputMessageText',
-        'text': {'@type': 'formattedText', 'text': text, 'entities': []},
-      },
-    });
-    if (!mounted) return;
+    timer?.cancel();
+    final m = await widget.session.outbox.submit(
+      widget.chat,
+      text,
+      suggestion ?? text,
+      reply,
+    );
+    if (!mounted || m == null) return;
     if (!removed.contains(m['id'])) messages[m['id']] = m;
     reply = null;
-    if (input.text == text) input.clear();
   });
   @override
   Widget build(BuildContext c) {
-    final prefs = widget.session.preferences;
-    final styled = assigned(widget.session, widget.chat["id"]) != null;
-    final wallpaper = styled ? null : prefs.image(prefs.options['wallpaper']);
     final snapshot = Map<int, Json>.of(messages);
     final keys = snapshot.keys.toList()..sort((a, b) => b.compareTo(a));
     return Scaffold(
-      backgroundColor: styled ? null : prefs.color('room'),
+      backgroundColor: Colors.transparent,
       appBar: picked.isNotEmpty
           ? AppBar(
               leadingWidth: 112,
@@ -2120,11 +2247,7 @@ class _Room extends State<_Conversation> {
               ),
             Expanded(
               child: DecoratedBox(
-                decoration: BoxDecoration(
-                  image: wallpaper == null
-                      ? null
-                      : DecorationImage(image: wallpaper, fit: BoxFit.cover),
-                ),
+                decoration: const BoxDecoration(),
                 child: NotificationListener<ScrollStartNotification>(
                   onNotification: (n) {
                     if (n.dragDetails != null) {
@@ -2187,7 +2310,11 @@ class _Room extends State<_Conversation> {
                                 ? () => run(
                                     () => react(
                                       m,
-                                      prefs.options['reaction'] ?? '👍',
+                                      widget
+                                              .session
+                                              .preferences
+                                              .options['reaction'] ??
+                                          '👍',
                                     ),
                                   )
                                 : null,
@@ -2284,7 +2411,7 @@ class _Room extends State<_Conversation> {
                     reply = null;
                   });
                 }
-              }),
+              }, suggest: send),
           ],
         ),
       ),

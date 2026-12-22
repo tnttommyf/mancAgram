@@ -40,7 +40,7 @@ final _keywords = () {
 }();
 List<String> suggestions(String text) {
   final word = RegExp(
-    r'[a-zäöüß]+$',
+    r'^[a-zäöüß]+$',
     caseSensitive: false,
   ).firstMatch(text)?.group(0)?.toLowerCase();
   if (word == null || word.length < 2) return [];
@@ -69,12 +69,8 @@ List<String> suggestions(String text) {
   };
   return {
     for (final e in pairs.entries)
-      if (e.key.split(' ').any((v) => v.startsWith(word)))
-        ...e.value.split(' '),
+      if (e.key.split(' ').any((v) => v == word)) ...e.value.split(' '),
     ...?_keywords[word],
-    if (word.length > 2)
-      for (final k in _keywords.keys.where((v) => v.startsWith(word)).take(8))
-        ..._keywords[k]!,
   }.take(8).toList();
 }
 
@@ -89,6 +85,7 @@ class Composer extends StatefulWidget {
   final Json chat;
   final TextEditingController input;
   final VoidCallback send;
+  final ValueChanged<String>? suggest;
   final bool busy;
   final int? reply;
   final ValueChanged<Json> sent;
@@ -100,6 +97,7 @@ class Composer extends StatefulWidget {
     this.busy,
     this.reply,
     this.sent, {
+    this.suggest,
     super.key,
   });
   @override
@@ -621,10 +619,14 @@ class _Composer extends State<Composer> {
   Widget build(BuildContext c) => ValueListenableBuilder(
     valueListenable: widget.input,
     builder: (c, v, _) {
-      final word = v.selection.isValid
-          ? v.text.substring(0, v.selection.start)
-          : v.text;
-      final emojis = suggestions(word.trimRight());
+      final word = v.text;
+      final emojis =
+          (!v.selection.isValid ||
+                  (v.selection.isCollapsed &&
+                      v.selection.start == word.length)) &&
+              v.composing.isCollapsed
+          ? suggestions(word)
+          : <String>[];
       final recording = start != null;
       final active = v.text.trim().isNotEmpty;
       final height = MediaQuery.sizeOf(c).height;
@@ -642,7 +644,12 @@ class _Composer extends State<Composer> {
                       TextButton(
                         onPressed: () {
                           final current = widget.input.text;
-                          if (current != v.text) {
+                          if (widget.busy || working || current != v.text) {
+                            return;
+                          }
+                          if (widget.suggest != null) {
+                            widget.suggest!(e);
+                            focus.requestFocus();
                             return;
                           }
                           if (RegExp(r'^[a-zA-ZäöüÄÖÜß]+$')
@@ -758,7 +765,12 @@ class _Composer extends State<Composer> {
                           : recording
                           ? () => finishMic(true)
                           : active
-                          ? widget.send
+                          ? () {
+                              widget.send();
+                              if (!panel) {
+                                focus.requestFocus();
+                              }
+                            }
                           : () => ScaffoldMessenger.of(c).showSnackBar(
                               SnackBar(
                                 content: Text(

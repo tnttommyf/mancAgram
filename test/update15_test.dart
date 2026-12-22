@@ -165,11 +165,15 @@ void main() {
     for (final text in ['Augen', 'Deine Augen']) {
       await t.enterText(find.byType(TextField), text);
       await t.pump();
-      await t.tap(find.text('👀'));
+      if (text == 'Augen') {
+        await t.tap(find.text('👀'));
+      } else {
+        expect(find.text('👀'), findsNothing);
+      }
       await t.pump();
       expect(sent.length, 1);
       expect(sent.single['input_message_content']['text']['text'], '👀');
-      expect(input.text, text == 'Augen' ? '' : 'Deine Augen👀');
+      expect(input.text, text == 'Augen' ? '' : 'Deine Augen');
     }
   });
   testWidgets(

@@ -5,6 +5,19 @@ import UserNotifications
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  private var alerts: FlutterMethodChannel?
+  override func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
+    super.application(application, didRegisterForRemoteNotificationsWithDeviceToken: token)
+    alerts?.invokeMethod("token", arguments: token.map { String(format: "%02x", $0) }.joined())
+  }
+  override func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+    super.application(application, didFailToRegisterForRemoteNotificationsWithError: error)
+    alerts?.invokeMethod("unavailable", arguments: nil)
+  }
+  override func application(_ application: UIApplication, didReceiveRemoteNotification payload: [AnyHashable:Any], fetchCompletionHandler completion: @escaping (UIBackgroundFetchResult) -> Void) {
+    guard let bridge = alerts, let data = try? JSONSerialization.data(withJSONObject: payload), let json = String(data:data,encoding:.utf8) else { completion(.noData); return }
+    bridge.invokeMethod("push", arguments: json) { response in completion((response as? Bool) == true ? .newData : .noData) }
+  }
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -16,6 +29,11 @@ import UserNotifications
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     guard let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "LocalArtwork") else { return }
+    alerts = FlutterMethodChannel(name:"com.mancagram.app/alerts", binaryMessenger: registrar.messenger())
+    alerts?.setMethodCallHandler { call, result in
+      guard call.method == "register" else { result(FlutterMethodNotImplemented);return }
+      DispatchQueue.main.async { UIApplication.shared.registerForRemoteNotifications();result(nil) }
+    }
     FlutterMethodChannel(name: "com.mancagram.app/media", binaryMessenger: registrar.messenger())
       .setMethodCallHandler { call, result in
         guard call.method == "remux", let path = call.arguments as? String else {

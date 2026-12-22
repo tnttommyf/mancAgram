@@ -1,3 +1,6 @@
+import 'dart:ui' show ImageFilter;
+
+import 'papers.dart';
 import 'home_button.dart';
 import 'style_picker.dart';
 import 'glass.dart';
@@ -339,11 +342,76 @@ class SceneArt extends StatelessWidget {
     final ImageProvider src = id.startsWith('f')
         ? AssetImage('assets/scenes/$id-$path.webp')
         : AssetImage('assets/scenes/$id-$path.${top ? "png" : "jpg"}');
-    return Image(
-      image: ResizeImage.resizeIfNeeded(preview ? 360 : null, null, src),
-      fit: skin.full && !top ? BoxFit.fill : BoxFit.fitWidth,
-      alignment: top ? Alignment.topCenter : Alignment.bottomCenter,
-      errorBuilder: (_, _, _) => const SizedBox.shrink(),
+    Widget layer(
+      ImageProvider image,
+      BoxFit fit,
+      Alignment align, {
+      bool blur = false,
+    }) {
+      final child = Image(
+        image: ResizeImage.resizeIfNeeded(
+          blur
+              ? 192
+              : preview
+              ? 360
+              : null,
+          null,
+          image,
+        ),
+        fit: fit,
+        alignment: align,
+        errorBuilder: (_, _, _) => const SizedBox.shrink(),
+      );
+      return blur
+          ? ImageFiltered(
+              imageFilter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
+              child: child,
+            )
+          : child;
+    }
+
+    if (top) return layer(src, BoxFit.fitWidth, Alignment.topCenter);
+    final split = id.startsWith('f') && !skin.full;
+    final topSrc = AssetImage('assets/scenes/$id-top.webp');
+    return ClipRect(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          layer(
+            split ? topSrc : src,
+            BoxFit.cover,
+            Alignment.center,
+            blur: true,
+          ),
+          if (split) ...[
+            ShaderMask(
+              blendMode: BlendMode.dstIn,
+              shaderCallback: (r) => const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Colors.white, Colors.white, Colors.transparent],
+                stops: [0, .14, .26],
+              ).createShader(r),
+              child: layer(topSrc, BoxFit.fitWidth, Alignment.topCenter),
+            ),
+            ShaderMask(
+              blendMode: BlendMode.dstIn,
+              shaderCallback: (r) => const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Colors.transparent, Colors.white],
+                stops: [.52, .94],
+              ).createShader(r),
+              child: layer(src, BoxFit.cover, Alignment.center, blur: true),
+            ),
+          ],
+          layer(
+            src,
+            skin.full ? BoxFit.contain : BoxFit.fitWidth,
+            skin.full ? Alignment.topCenter : Alignment.bottomCenter,
+          ),
+        ],
+      ),
     );
   }
 }
@@ -352,45 +420,7 @@ class SceneBackground extends StatelessWidget {
   final Preferences prefs;
   const SceneBackground(this.prefs, {super.key});
   @override
-  Widget build(BuildContext c) {
-    final skin = prefs.skin;
-    final theme = Theme.of(c);
-    final custom = prefs.image(prefs.options['listArt']);
-    final bg = prefs.color('list') ?? theme.scaffoldBackgroundColor;
-    return IgnorePointer(
-      child: RepaintBoundary(
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    bg,
-                    Color.alphaBlend(
-                      Color(skin.accent).withValues(alpha: .115),
-                      bg,
-                    ),
-                    bg,
-                  ],
-                ),
-              ),
-            ),
-            if (custom != null)
-              Image(
-                image: ResizeImage.resizeIfNeeded(1080, null, custom),
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => const SizedBox.shrink(),
-              )
-            else if (skin.art != null)
-              SceneArt(skin, prefs),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext c) => BackdropScene(prefs, prefs.skin);
 }
 
 class DesignPicker extends StatelessWidget {
@@ -450,7 +480,7 @@ class DesignPicker extends StatelessWidget {
                     children: [
                       if (skin.art != null && !locked) ...[
                         SceneArt(skin, p, preview: true),
-                        if (!skin.full)
+                        if (!skin.full && !skin.art!.startsWith("f"))
                           SceneArt(skin, p, top: true, preview: true),
                       ] else
                         DecoratedBox(
@@ -624,10 +654,74 @@ class DesignPicker extends StatelessWidget {
                           ),
                         ),
                       ),
+                      TextButton.icon(
+                        icon: const Icon(Icons.person_outline),
+                        label: Text(
+                          tr(c, 'Private Chatdesigns', 'Private chat designs'),
+                        ),
+                        onPressed: () => Navigator.push(
+                          c,
+                          MaterialPageRoute(
+                            builder: (_) =>
+                                GroupDesigns(session, personal: true),
+                          ),
+                        ),
+                      ),
+                      for (final room in [false, true])
+                        TextButton.icon(
+                          icon: Icon(room ? Icons.wallpaper : Icons.view_list),
+                          label: Text(
+                            room
+                                ? tr(c, 'Chat-Hintergrund', 'Chat background')
+                                : tr(
+                                    c,
+                                    'Hintergrund der Chatliste',
+                                    'Chat list background',
+                                  ),
+                          ),
+                          onPressed: () => Navigator.push(
+                            c,
+                            MaterialPageRoute(
+                              builder: (_) => PaperPicker(session, room),
+                            ),
+                          ),
+                        ),
+                      TextButton.icon(
+                        icon: const Icon(Icons.view_agenda),
+                        label: Text(tr(c, 'Chat-Kopfzeile', 'Chat header')),
+                        onPressed: () => Navigator.push(
+                          c,
+                          MaterialPageRoute(
+                            builder: (_) => HeadPicker(session),
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                 ),
                 OrbSwitch(p),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: Row(
+                    children: [
+                      Text(tr(c, 'Glastransparenz', 'Glass transparency')),
+                      Expanded(
+                        child: Slider(
+                          min: 0,
+                          max: 100,
+                          divisions: 100,
+                          value:
+                              (p.options['glassTransparency'] as num?)
+                                  ?.toDouble() ??
+                              45,
+                          onChanged: (v) =>
+                              p.set('glassTransparency', v.round()),
+                        ),
+                      ),
+                      Text('${p.options['glassTransparency'] ?? 45}%'),
+                    ],
+                  ),
+                ),
               ],
               Expanded(
                 child: TabBarView(

@@ -79,7 +79,10 @@ void main() {
                 'is_channel': channel,
               }
             : {'@type': 'chatTypePrivate', 'user_id': id},
-        'permissions': {'can_send_basic_messages': !channel},
+        'permissions': {
+          'can_send_basic_messages': !channel,
+          'can_send_voice_notes': !channel,
+        },
         'unread_count': 1,
         'last_message': message(10, 'Last'),
       };
@@ -217,6 +220,23 @@ void main() {
           await t.tap(find.byIcon(Icons.send_rounded));
           await t.pumpAndSettle();
           expect(find.text('Outgoing', findRichText: true), findsOneWidget);
+          expect(
+            t.widget<TextField>(find.byType(TextField)).controller!.text,
+            isEmpty,
+          );
+          expect(
+            t.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus,
+            true,
+          );
+          expect(find.byIcon(Icons.mic_none_rounded), findsOneWidget);
+          expect(chat['draft_message'], isNull);
+          expect(
+            s.dispatched.lastWhere(
+              (v) => v['@type'] == 'setChatDraftMessage',
+            )['draft_message'],
+            isNull,
+          );
+
           expect(
             requests.singleWhere((r) => r['@type'] == 'sendMessage')['chat_id'],
             id,

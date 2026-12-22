@@ -14,6 +14,17 @@ import kotlin.concurrent.thread
 class MainActivity : AudioServiceFragmentActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.mancagram.app/alerts")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "listen") { result.notImplemented(); return@setMethodCallHandler }
+                val intent = android.content.Intent(this, MessageService::class.java)
+                try {
+                    if (call.arguments == true) {
+                        androidx.core.content.ContextCompat.startForegroundService(this, intent)
+                    } else { stopService(intent) }
+                    result.success(true)
+                } catch (_: Exception) { result.error("service", "Unavailable", null) }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.mancagram.app/media")
             .setMethodCallHandler { call, result ->
                 if (call.method != "remux") {

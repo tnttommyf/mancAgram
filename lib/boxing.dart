@@ -250,8 +250,12 @@ const details = NotificationDetails(
   ),
   iOS: DarwinNotificationDetails(),
 );
-Future<void> initAlerts() async {
+void Function(NotificationResponse)? messageTap;
+Future<void>? _initialized;
+Future<void> initAlerts() => _initialized ??= initializePlugin();
+Future<void> initializePlugin() async {
   await notifications.initialize(
+    onDidReceiveNotificationResponse: (r) => messageTap?.call(r),
     settings: const InitializationSettings(
       android: AndroidInitializationSettings('@mipmap/ic_launcher'),
       iOS: DarwinInitializationSettings(
@@ -270,7 +274,7 @@ Future<bool> permitAlerts() async {
             .resolvePlatformSpecificImplementation<
               IOSFlutterLocalNotificationsPlugin
             >()
-            ?.requestPermissions(alert: true, sound: true) ??
+            ?.requestPermissions(alert: true, sound: true, badge: true) ??
         false;
   }
   return await notifications

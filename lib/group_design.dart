@@ -18,7 +18,9 @@ List<Skin> groupSkins(Session s) => [
   ...specialSkins.where((skin) => !skin.local),
 ];
 Skin? assigned(Session s, int id) {
-  final name = s.preferences.options['groupSkin-$id'];
+  final name =
+      s.preferences.options['privateSkin-$id'] ??
+      s.preferences.options['groupSkin-$id'];
   if (name == null) {
     return null;
   }
@@ -87,7 +89,8 @@ class GroupSurface extends StatelessWidget {
             ColoredBox(color: theme.scaffoldBackgroundColor),
             if (skin.art != null) ...[
               SceneArt(skin, s.preferences),
-              if (!skin.full) SceneArt(skin, s.preferences, top: true),
+              if (!skin.full && !skin.art!.startsWith('f'))
+                SceneArt(skin, s.preferences, top: true),
               ColoredBox(
                 color: theme.scaffoldBackgroundColor.withValues(alpha: .59),
               ),
@@ -102,17 +105,30 @@ class GroupSurface extends StatelessWidget {
 
 class GroupDesigns extends StatefulWidget {
   final Session s;
-  const GroupDesigns(this.s, {super.key});
+  final bool personal;
+  const GroupDesigns(this.s, {super.key, this.personal = false});
   @override
   State<GroupDesigns> createState() => _GroupDesigns();
 }
 
 class _GroupDesigns extends State<GroupDesigns> {
   Session get s => widget.s;
+  bool isPersonal(Json chat) =>
+      ['chatTypePrivate', 'chatTypeSecret'].contains(chat['type']?['@type']) &&
+      chat['type']?['user_id'] != s.me?['id'];
   Json? target;
   Future<void> put(Json chat, Skin? skin) async {
     try {
-      await assign(s, chat, skin);
+      if (widget.personal) {
+        if (!isPersonal(chat) || s.me == null || skin?.local == true) {
+          throw StateError('Private chat required');
+        }
+        s.preferences.set('privateSkin-${chat['id']}', skin?.name);
+        await s.preferences.pending;
+        if (s.preferences.failed) throw StateError('Storage');
+      } else {
+        await assign(s, chat, skin);
+      }
       if (mounted) {
         setState(() => target = null);
         ScaffoldMessenger.of(context).showSnackBar(
@@ -159,37 +175,51 @@ class _GroupDesigns extends State<GroupDesigns> {
                   padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
                   children: [
                     Text(
-                      tr(
-                        c,
-                        'Welcher Gruppe möchtest du dieses Design zuordnen?',
-                        'Which group should use this design?',
-                      ),
+                      widget.personal
+                          ? tr(
+                              c,
+                              'Welcher private Chat?',
+                              'Which private chat?',
+                            )
+                          : tr(
+                              c,
+                              'Welcher Gruppe möchtest du dieses Design zuordnen?',
+                              'Which group should use this design?',
+                            ),
                       style: Theme.of(c).textTheme.titleMedium,
                     ),
-                    for (final own in [true, false]) ...[
-                      ListTile(
-                        title: Text(
-                          own
-                              ? tr(
-                                  c,
-                                  'Meine Gruppen · Inhaber',
-                                  'My Groups · Owner',
-                                )
-                              : tr(
-                                  c,
-                                  'Meine Admin-Gruppen · Administrator',
-                                  'My Admin Groups · Administrator',
-                                ),
-                        ),
-                        trailing: Text('${managed(s, own).length}'),
-                      ),
-                      for (final (chat, _) in managed(s, own))
+                    if (widget.personal) ...[
+                      for (final chat in s.chats.values.where(isPersonal))
                         ListTile(
                           leading: Avatar(s, chat),
                           title: Text(chat['title']),
                           onTap: () => Navigator.pop(c, chat),
                         ),
-                    ],
+                    ] else
+                      for (final own in [true, false]) ...[
+                        ListTile(
+                          title: Text(
+                            own
+                                ? tr(
+                                    c,
+                                    'Meine Gruppen · Inhaber',
+                                    'My Groups · Owner',
+                                  )
+                                : tr(
+                                    c,
+                                    'Meine Admin-Gruppen · Administrator',
+                                    'My Admin Groups · Administrator',
+                                  ),
+                          ),
+                          trailing: Text('${managed(s, own).length}'),
+                        ),
+                        for (final (chat, _) in managed(s, own))
+                          ListTile(
+                            leading: Avatar(s, chat),
+                            title: Text(chat['title']),
+                            onTap: () => Navigator.pop(c, chat),
+                          ),
+                      ],
                   ],
                 ),
               ),
@@ -205,18 +235,26 @@ class _GroupDesigns extends State<GroupDesigns> {
   Widget build(BuildContext c) => ListenableBuilder(
     listenable: Listenable.merge([s, s.preferences]),
     builder: (c, _) {
-      final styled = s.chats.values.where((v) => assigned(s, v['id']) != null);
+      final styled = s.chats.values.where(
+        (v) => widget.personal == isPersonal(v) && assigned(s, v['id']) != null,
+      );
       return Scaffold(
         appBar: AppBar(
           actions: const [HomeButton()],
-          title: Text(tr(c, 'Gruppendesigns', 'Group designs')),
+          title: Text(
+            widget.personal
+                ? tr(c, 'Private Chatdesigns', 'Private chat designs')
+                : tr(c, 'Gruppendesigns', 'Group designs'),
+          ),
         ),
         body: SafeArea(
           child: ListView(
             padding: const EdgeInsets.all(14),
             children: [
               Text(
-                tr(c, 'Meine gestalteten Gruppen', 'My styled groups'),
+                widget.personal
+                    ? tr(c, 'Meine privaten Chats', 'My private chats')
+                    : tr(c, 'Meine gestalteten Gruppen', 'My styled groups'),
                 style: Theme.of(c).textTheme.titleMedium,
               ),
               if (styled.isEmpty)

@@ -33,6 +33,8 @@ class StylePicker extends StatelessWidget {
                   padding: const EdgeInsets.only(top: 14),
                   child: Finish(
                     soft: soft,
+                    transparency:
+                        ((p.options['glassTransparency'] as num?) ?? 45) / 100,
                     bubbles: p.options['orbs'] != false,
                     child: GestureDetector(
                       onTap: () => p.set('soft', soft),
@@ -58,7 +60,9 @@ class StylePicker extends StatelessWidget {
                                 fit: StackFit.expand,
                                 children: [
                                   SceneBackground(p),
-                                  if (p.skin.art != null && !p.skin.full)
+                                  if (p.skin.art != null &&
+                                      !p.skin.full &&
+                                      !p.skin.art!.startsWith('f'))
                                     SceneArt(
                                       p.skin,
                                       p,

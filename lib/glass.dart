@@ -29,8 +29,10 @@ class Glass extends StatelessWidget {
   });
   @override
   Widget build(BuildContext c) {
+    final transparency =
+        c.dependOnInheritedWidgetOfExactType<Finish>()?.transparency ?? .45;
     final bg = (color ?? Theme.of(c).colorScheme.surface).withValues(
-      alpha: opacity,
+      alpha: (opacity * (1.12 - transparency * .88)).clamp(.17, 1.0),
     );
     final soft = Finish.matte(c);
     final accent = Theme.of(c).colorScheme.primary;
@@ -49,7 +51,7 @@ class Glass extends StatelessWidget {
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: soft
-              ? [tint(Colors.white.withValues(alpha: .055)), bg]
+              ? [tint(Colors.white.withValues(alpha: .12)), bg]
               : [
                   tint(Colors.white.withValues(alpha: edge ? .22 : .08)),
                   tint(Colors.white.withValues(alpha: metal ? .16 : .05)),
@@ -68,9 +70,9 @@ class Glass extends StatelessWidget {
         boxShadow: edge
             ? [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: soft ? .08 : .18),
+                  color: Colors.black.withValues(alpha: soft ? .10 : .33),
                   offset: const Offset(0, 3),
-                  blurRadius: soft ? 6 : 9,
+                  blurRadius: soft ? 6 : 12,
                 ),
               ]
             : null,

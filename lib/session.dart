@@ -1,3 +1,5 @@
+import 'outbox.dart';
+
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -13,8 +15,11 @@ import 'history.dart';
 import 'appearance.dart';
 
 class Session extends ChangeNotifier {
+  static void Function(Session, Json)? onIncoming;
+  static void Function(Session)? onReady;
   static final engine = Tdlib.start(logVerbosityLevel: 0);
   static const vault = FlutterSecureStorage();
+  late final outbox = TextOutbox(this);
   final int slot;
   Session(this.slot) : assert(slot >= 0 && slot < 6);
   late final TdClient client;
@@ -40,6 +45,7 @@ class Session extends ChangeNotifier {
     );
     preferences.addListener(notifyListeners);
     me = account;
+    onReady?.call(this);
     for (final u in users.values) {
       History(preferences).observe(u, DateTime.now());
     }
@@ -202,6 +208,14 @@ class Session extends ChangeNotifier {
   void update(Json u) {
     final c = chats[u['chat_id']];
     switch (u.type) {
+      case 'updateMessageSendSucceeded':
+      case 'updateMessageSendFailed':
+        outbox.update(u);
+      case 'updateNewMessage':
+        if (initialized && u['message'] is Json) {
+          onIncoming?.call(this, u['message']);
+        }
+        return;
       case 'updateAuthorizationState':
         authorization = u['authorization_state'];
         state = (u['authorization_state']['@type'] as String).replaceFirst(

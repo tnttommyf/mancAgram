@@ -135,7 +135,8 @@ void main() {
       'love': '❤️',
       'movie': '🍿',
     }.entries) {
-      expect(suggestions('a ${e.key}'), contains(e.value));
+      expect(suggestions('a ${e.key}'), isEmpty);
+      expect(suggestions(e.key), contains(e.value));
     }
     expect(suggestions('film '), isEmpty);
   });

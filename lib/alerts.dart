@@ -1,0 +1,522 @@
+import 'dart:typed_data';
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart';
+
+import 'appearance.dart';
+import 'boxing.dart' show notifications, initAlerts, permitAlerts, messageTap;
+import 'group.dart' show manager;
+import 'home_button.dart';
+import 'main.dart' show accounts, Room;
+import 'lock.dart';
+import 'glass.dart';
+import 'session.dart';
+import 'telegram.dart';
+import 'search.dart' show showContext;
+import 'timeline.dart' show summary;
+
+final alertKeys = Expando<GlobalKey<NavigatorState>>();
+GlobalKey<NavigatorState> alertNav(Session s) =>
+    alertKeys[s] ??= GlobalKey<NavigatorState>();
+const bridge = MethodChannel('com.mancagram.app/alerts');
+final connection = ValueNotifier('local');
+final deviceReceivers = <Session, String>{};
+String? pendingTap;
+String? appleToken;
+Future<bool>? permission;
+final seen = <(int, int, int)>{};
+final adminWord = RegExp(
+  r'(^|[^\p{L}\p{N}_@])@admin(?![\p{L}\p{N}_])',
+  caseSensitive: false,
+  unicode: true,
+);
+String kind(Json chat) => switch (chat['type']?['@type']) {
+  'chatTypePrivate' || 'chatTypeSecret' => 'private',
+  'chatTypeSupergroup' when chat['type']['is_channel'] == true => 'channels',
+  _ => 'groups',
+};
+Future<bool> isAlarm(Session s, Json chat, Json message) async {
+  final data = message['content'];
+  final text = data?['text']?['text'] ?? data?['caption']?['text'];
+  if (s.preferences.options['adminAlarm'] == false ||
+      kind(chat) != 'groups' ||
+      text is! String ||
+      !adminWord.hasMatch(text) ||
+      s.me == null) {
+    return false;
+  }
+  try {
+    final who = s.me!['id'];
+    final member = await s.api.call('getChatMember', {
+      'chat_id': chat['id'],
+      'member_id': user(who),
+    });
+    return s.me?['id'] == who && manager(member['status']);
+  } catch (_) {
+    return false;
+  }
+}
+
+Future<void> receive(Session s, Json m) async {
+  try {
+    final int id = m['chat_id'], mid = m['id'];
+    if (!s.initialized ||
+        m['is_outgoing'] == true ||
+        m['sending_state'] != null ||
+        m['scheduling_state'] != null ||
+        m['is_from_offline'] == true && m['date'] == null) {
+      return;
+    }
+    final uid = s.me!['id'];
+    final chat = s.chats[id] ?? await s.api.call('getChat', {'chat_id': id});
+    if ((chat['last_read_inbox_message_id'] ?? 0) >= mid ||
+        !seen.add((uid, id, mid))) {
+      return;
+    }
+    if (seen.length > 1000) seen.remove(seen.first);
+    final opts = s.preferences.options;
+    final type = kind(chat);
+    final admin = await isAlarm(s, chat, m);
+    final foreground =
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    final local = opts['alerts-$id'];
+    final settings = chat['notification_settings'];
+    Json? scope;
+    if (!admin &&
+        ((local ?? opts[type]) == false ||
+            foreground && opts['inApp'] == false)) {
+      return;
+    }
+    if (settings?['use_default_mute_for'] == true ||
+        settings?['use_default_show_preview'] == true ||
+        settings?['use_default_sound'] == true) {
+      final category = {
+        'groups': 'GroupChats',
+        'channels': 'ChannelChats',
+        'private': 'PrivateChats',
+      }[type];
+      try {
+        scope = await s.api.call('getScopeNotificationSettings', {
+          'scope': {'@type': 'notificationSettingsScope$category'},
+        });
+      } catch (_) {}
+    }
+    dynamic value(String key) => settings?['use_default_$key'] == true
+        ? (scope?[key])
+        : (settings?[key]);
+    if (!admin && (value('mute_for') ?? 0) > 0) return;
+    final silent =
+        !admin &&
+        (m['disable_notification'] == true ||
+            value('sound_id')?.toString() == '0');
+    final audio = admin || (!silent && opts['sound'] != false);
+    final vibrate = admin || (!silent && opts['vibrate'] != false);
+    final tone = admin
+        ? opts['alarmTone'] ?? 'pulse'
+        : opts['chatTone'] ?? 'default';
+    final pattern = admin || opts['doubleBuzz'] == true;
+    final badge = opts['badge'] != false;
+    final preview =
+        !lock.enabled &&
+        opts['preview'] == true &&
+        value('show_preview') == true &&
+        chat['type']?['@type'] != 'chatTypeSecret' &&
+        m['self_destruct_type'] == null;
+    final de = (opts['lang'] ?? Platform.localeName).toString().startsWith(
+      'de',
+    );
+    if (!s.initialized ||
+        s.me?['id'] != uid ||
+        accounts.sessions[s.slot] != s) {
+      return;
+    }
+    await initAlerts();
+    await notifications.show(
+      id: 1000 + Object.hash(uid, id, mid).abs() % 2000000000,
+      title: admin
+          ? 'mancAgram · @Admin'
+          : preview
+          ? chat['title']
+          : 'mancAgram',
+      body: preview ? summary(m) : (de ? 'Neue Nachricht' : 'New message'),
+      payload: '${s.slot}:$uid:$id:$mid',
+      notificationDetails: NotificationDetails(
+        android: AndroidNotificationDetails(
+          'msg-$admin-$audio-$tone-$vibrate-$pattern-$badge',
+          admin ? 'Admin' : 'Chats',
+          importance: Importance.high,
+          priority: Priority.high,
+          playSound: audio,
+          sound: audio && tone != 'default'
+              ? RawResourceAndroidNotificationSound(tone)
+              : null,
+          enableVibration: vibrate,
+          vibrationPattern: vibrate && pattern
+              ? Int64List.fromList([0, 240, 100, 300])
+              : null,
+          channelShowBadge: badge,
+          number: badge ? s.unread : null,
+          visibility: preview
+              ? NotificationVisibility.public
+              : NotificationVisibility.private,
+        ),
+        iOS: DarwinNotificationDetails(
+          presentAlert: true,
+          presentList: true,
+          presentBanner: true,
+          presentSound: audio,
+          sound: audio && tone != 'default' ? '$tone.wav' : null,
+          presentBadge: badge,
+          badgeNumber: badge ? s.unread : 0,
+          threadIdentifier: '${s.slot}:$id',
+        ),
+      ),
+    );
+  } catch (_) {
+    connection.value = 'error';
+  }
+}
+
+Future<void> openAlert() async {
+  final parts = pendingTap
+      ?.split(':')
+      .map(int.tryParse)
+      .whereType<int>()
+      .toList();
+  if (parts == null || parts.length != 4) return;
+  final s = accounts.sessions[parts[0]];
+  if (s == null || !s.initialized) return;
+  pendingTap = null;
+  if (s.me?['id'] != parts[1]) return;
+  try {
+    final chat =
+        s.chats[parts[2]] ?? await s.api.call('getChat', {'chat_id': parts[2]});
+    final hit = await s.api.call('getMessage', {
+      'chat_id': parts[2],
+      'message_id': parts[3],
+    });
+    if (accounts.sessions[s.slot] != s) return;
+    if (accounts.active != s.slot) await accounts.select(s.slot);
+    await WidgetsBinding.instance.endOfFrame;
+    final nav = alertNav(s).currentState;
+    if (nav == null || accounts.current != s) return;
+    unawaited(nav.push(MaterialPageRoute<void>(builder: (_) => Room(s, chat))));
+    await WidgetsBinding.instance.endOfFrame;
+    if (nav.mounted && accounts.current == s) {
+      await showContext(nav.overlay!.context, s, hit);
+    }
+  } catch (_) {}
+}
+
+Future<void> registerApple(String token) async {
+  final ready = accounts.sessions.values.where((v) => v.initialized).toList();
+  for (final s in ready) {
+    try {
+      final receiver = await s.api.call('registerDevice', {
+        'device_token': {
+          '@type': 'deviceTokenApplePush',
+          'device_token': token,
+          'is_app_sandbox': const bool.fromEnvironment('APNS_SANDBOX'),
+        },
+        'other_user_ids': [
+          for (final other in ready)
+            if (s != other) other.me!['id'],
+        ],
+      });
+      deviceReceivers[s] = receiver['id'].toString();
+      connection.value = 'registered';
+    } catch (_) {
+      connection.value = 'error';
+    }
+  }
+}
+
+Future<void> activateAlerts(Session s, {bool retry = false}) async {
+  try {
+    if (retry) permission = null;
+    if (!await (permission ??= permitAlerts())) {
+      connection.value = 'denied';
+      return;
+    }
+    if (Platform.isIOS) {
+      if (appleToken != null) {
+        await registerApple(appleToken!);
+      } else {
+        await bridge.invokeMethod('register');
+      }
+    } else if (Platform.isAndroid &&
+        s.preferences.options['backgroundListen'] == true) {
+      await bridge.invokeMethod('listen', true);
+      connection.value = 'service';
+    } else if (connection.value != 'service') {
+      connection.value = 'local';
+    }
+  } catch (_) {
+    connection.value = 'error';
+  }
+}
+
+Future<void> startAlerts() async {
+  Session.onIncoming = receive;
+  Session.onReady = (s) {
+    unawaited(activateAlerts(s));
+    unawaited(openAlert());
+  };
+  messageTap = (r) {
+    pendingTap = r.payload;
+    unawaited(openAlert());
+  };
+  bridge.setMethodCallHandler((call) async {
+    if (call.method == 'token') {
+      appleToken = call.arguments;
+      await registerApple(appleToken!);
+    }
+    if (call.method == 'unavailable') connection.value = 'local';
+    if (call.method == 'push') {
+      final data = {'payload': call.arguments};
+      for (final s in accounts.sessions.values.where((v) => v.initialized)) {
+        try {
+          final target = await s.api.call('getPushReceiverId', data);
+          if (target['id']?.toString() != deviceReceivers[s]) continue;
+          await s.api.call('processPushNotification', data);
+          return true;
+        } catch (_) {}
+      }
+    }
+    return false;
+  });
+  try {
+    await initAlerts();
+    pendingTap = (await notifications.getNotificationAppLaunchDetails())
+        ?.notificationResponse
+        ?.payload;
+    if (Platform.isIOS) {
+      final folder = Directory('${(await getLibraryDirectory()).path}/Sounds');
+      await folder.create(recursive: true);
+      for (final tone in ['chime', 'pulse']) {
+        final bytes = await rootBundle.load('assets/tones/$tone.wav');
+        await File('${folder.path}/$tone.wav').writeAsBytes(
+          bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
+        );
+      }
+    }
+  } catch (_) {
+    connection.value = 'error';
+  }
+}
+
+class AlertSettings extends StatelessWidget {
+  final Session s;
+  const AlertSettings(this.s, {super.key});
+  @override
+  Widget build(BuildContext c) {
+    final p = s.preferences;
+    final o = p.options;
+    String t(String de, String en) => tr(c, de, en);
+    Widget toggle(String k, String de, String en, {bool initial = true}) =>
+        SwitchListTile(
+          title: Text(t(de, en)),
+          value: o[k] ?? initial,
+          onChanged: (v) => p.set(k, v),
+        );
+    Widget tone(bool admin) {
+      final key = admin ? 'alarmTone' : 'chatTone';
+      return ListTile(
+        title: Text(t('Ton', 'Sound')),
+        trailing: DropdownButton<String>(
+          value: o[key] ?? (admin ? 'pulse' : 'default'),
+          items: [
+            for (final v in ['default', 'chime', 'pulse'])
+              DropdownMenuItem(
+                value: v,
+                child: Text(
+                  v == 'default'
+                      ? t('System', 'System')
+                      : v == 'chime'
+                      ? 'Chime'
+                      : 'Pulse',
+                ),
+              ),
+          ],
+          onChanged: (v) => p.set(key, v),
+        ),
+      );
+    }
+
+    return ListenableBuilder(
+      listenable: Listenable.merge([p, s, connection]),
+      builder: (c, _) => Scaffold(
+        appBar: AppBar(
+          actions: const [HomeButton()],
+          title: Text(t('Benachrichtigungen & Töne', 'Notifications & Sounds')),
+        ),
+        body: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.all(12),
+            children: [
+              Glass(
+                ListTile(
+                  leading: const Icon(Icons.notifications_active_outlined),
+                  title: Text(switch (connection.value) {
+                    'denied' => t(
+                      'Systemfreigabe fehlt',
+                      'System permission denied',
+                    ),
+                    'registered' => t(
+                      'APNs-Token bei Telegram registriert',
+                      'APNs token registered with Telegram',
+                    ),
+                    'service' => t(
+                      'Android-Empfangsdienst angefordert',
+                      'Android listener requested',
+                    ),
+                    'error' => t(
+                      'Benachrichtigungsfehler',
+                      'Notification error',
+                    ),
+                    _ => t(
+                      'Lokaler Empfang · Push unbestätigt',
+                      'Local delivery · remote push unverified',
+                    ),
+                  }),
+                  trailing: IconButton(
+                    icon: const Icon(Icons.refresh),
+                    onPressed: () => activateAlerts(s, retry: true),
+                  ),
+                ),
+              ),
+              if (Platform.isAndroid)
+                SwitchListTile(
+                  title: Text(
+                    t('Empfang im Hintergrund', 'Background reception'),
+                  ),
+                  subtitle: Text(
+                    t(
+                      'Sichtbarer Dienst für die laufende App. Erhöhter Akkuverbrauch möglich.',
+                      'Visible service while running. May use more battery.',
+                    ),
+                  ),
+                  value: o['backgroundListen'] == true,
+                  onChanged: (v) async {
+                    p.set('backgroundListen', v);
+                    if (v) {
+                      await activateAlerts(s, retry: true);
+                    } else if (!accounts.sessions.values.any(
+                      (v) => v.preferences.options['backgroundListen'] == true,
+                    )) {
+                      await bridge.invokeMethod('listen', false);
+                      connection.value = 'local';
+                    }
+                  },
+                ),
+              toggle('private', 'Private Nachrichten', 'Private messages'),
+              toggle('groups', 'Gruppen', 'Groups'),
+              toggle('channels', 'Kanäle', 'Channels'),
+              toggle('sound', 'Ton', 'Sound'),
+              tone(false),
+              if (Platform.isAndroid) ...[
+                toggle('vibrate', 'Vibration', 'Vibration'),
+                toggle(
+                  'doubleBuzz',
+                  'Doppelimpuls',
+                  'Double pulse',
+                  initial: false,
+                ),
+              ] else
+                Text(
+                  t(
+                    'Vibration wird von iOS gesteuert.',
+                    'Vibration is controlled by iOS.',
+                  ),
+                ),
+              toggle('preview', 'Vorschau', 'Preview', initial: false),
+              toggle('badge', 'Nachrichtenzähler', 'Badge'),
+              toggle(
+                'inApp',
+                'In-App-Benachrichtigungen',
+                'In-app notifications',
+              ),
+              Glass(
+                Column(
+                  children: [
+                    toggle('adminAlarm', 'Admin-Alarm', 'Admin alarm'),
+                    tone(true),
+                    Padding(
+                      padding: const EdgeInsets.all(10),
+                      child: Text(
+                        t(
+                          'Auch bei stummen Gruppen, wenn Telegram die Nachricht zustellt.',
+                          'Includes muted groups when Telegram delivers the message.',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              ListTile(
+                title: Text(t('Einzelne Chats', 'Individual chats')),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(
+                  c,
+                  MaterialPageRoute(
+                    builder: (_) => Scaffold(
+                      appBar: AppBar(
+                        title: Text(t('Chats', 'Chats')),
+                        actions: const [HomeButton()],
+                      ),
+                      body: ListenableBuilder(
+                        listenable: p,
+                        builder: (c, _) {
+                          final chats = s.chats.values.toList();
+                          return ListView.builder(
+                            itemCount: chats.length,
+                            itemBuilder: (c, i) {
+                              final chat = chats[i];
+                              final k = 'alerts-${chat['id']}';
+                              return ListTile(
+                                leading: Avatar(s, chat),
+                                title: Text(chat['title']),
+                                trailing: DropdownButton<String>(
+                                  value: o[k]?.toString() ?? 'auto',
+                                  items: [
+                                    for (final item in [
+                                      'auto',
+                                      'true',
+                                      'false',
+                                    ])
+                                      DropdownMenuItem(
+                                        value: item,
+                                        child: Text(
+                                          item == 'auto'
+                                              ? 'Auto'
+                                              : item == 'true'
+                                              ? t('An', 'On')
+                                              : t('Aus', 'Off'),
+                                        ),
+                                      ),
+                                  ],
+                                  onChanged: (v) => p.set(
+                                    k,
+                                    v == 'auto' ? null : v == 'true',
+                                  ),
+                                ),
+                              );
+                            },
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
