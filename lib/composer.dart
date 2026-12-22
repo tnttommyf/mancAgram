@@ -644,13 +644,8 @@ class _Composer extends State<Composer> {
                       }
                     },
                     child: IconButton.filled(
-                      tooltip: recording || active
-                          ? tr(c, 'Senden', 'Send')
-                          : tr(
-                              c,
-                              'Zum Aufnehmen gedrückt halten',
-                              'Hold to record',
-                            ),
+                      // A Tooltip would claim the long press before the microphone.
+                      tooltip: active ? tr(c, 'Senden', 'Send') : null,
                       onPressed: working || widget.busy || ending
                           ? null
                           : recording
@@ -672,6 +667,13 @@ class _Composer extends State<Composer> {
                         recording || active
                             ? Icons.send_rounded
                             : Icons.mic_none_rounded,
+                        semanticLabel: recording || active
+                            ? tr(c, 'Senden', 'Send')
+                            : tr(
+                                c,
+                                'Zum Aufnehmen gedrückt halten',
+                                'Hold to record',
+                              ),
                       ),
                     ),
                   ),
@@ -1064,6 +1066,7 @@ class _Picker extends State<Picker> {
                   scrollCacheExtent: const ScrollCacheExtent.pixels(0),
                   gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: index == 0 ? 3 : 5,
+                    mainAxisExtent: index == 0 ? 96 : 68,
                     mainAxisSpacing: 3,
                     crossAxisSpacing: 3,
                   ),
