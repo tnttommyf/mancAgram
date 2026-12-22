@@ -1,3 +1,4 @@
+import 'papers.dart';
 import 'home_button.dart';
 import 'finish.dart';
 
@@ -322,10 +323,10 @@ class BubbleSettings extends StatelessWidget {
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(20),
                   color: p.color('room') ?? Theme.of(c).scaffoldBackgroundColor,
-                  image: p.image(o['wallpaper']) == null
+                  image: paper(p, PaperArea.chat.option) == null
                       ? null
                       : DecorationImage(
-                          image: p.image(o['wallpaper'])!,
+                          image: paper(p, PaperArea.chat.option)!,
                           fit: BoxFit.cover,
                         ),
                 ),

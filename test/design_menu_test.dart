@@ -1,0 +1,164 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:mancagram/main.dart' as app;
+import 'package:mancagram/session.dart';
+import 'package:mancagram/design_menu.dart';
+import 'package:mancagram/designs.dart';
+import 'package:mancagram/group_design.dart';
+import 'package:mancagram/appearance.dart';
+import 'package:mancagram/papers.dart';
+import 'package:mancagram/preferences.dart';
+import 'package:mancagram/skins.dart';
+
+void main() {
+  testWidgets(
+    'Single Designs route and bilingual search lead to the same controls',
+    (t) async {
+      final s = Session(0)
+        ..state = 'Ready'
+        ..me = {'id': 7};
+      app.accounts.sessions[0] = s;
+      addTearDown(app.accounts.sessions.clear);
+      t.view.physicalSize = const Size(375, 1700);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(
+        MaterialApp(
+          theme: s.preferences.theme(Brightness.light),
+          home: const app.Home(),
+        ),
+      );
+      await t.pumpAndSettle();
+      await t.tap(find.text('Settings'));
+      await t.pumpAndSettle();
+      expect(find.text('Designs'), findsOneWidget);
+      expect(find.text('Notifications & Sounds'), findsOneWidget);
+      expect(find.text('Group designs'), findsNothing);
+      expect(find.text('Chat appearance'), findsNothing);
+      await t.tap(find.text('Designs'));
+      await t.pumpAndSettle();
+      expect(find.byType(DesignMenu), findsOneWidget);
+      final links = designLinks(t.element(find.byType(DesignMenu)), s);
+      for (final link in links) {
+        expect(find.text(link.$2), findsOneWidget);
+      }
+      await t.tap(find.text('Chat backgrounds'));
+      await t.pumpAndSettle();
+      expect(
+        t.widget<PaperPicker>(find.byType(PaperPicker)).area,
+        PaperArea.chat,
+      );
+      await t.tap(find.text('Winter Crystal'));
+      await t.pumpAndSettle();
+      expect(s.preferences.options['wallpaper'], 'Winter_Crystal');
+      expect(s.preferences.options['listArt'], isNull);
+      await t.pageBack();
+      await t.pumpAndSettle();
+      await t.pageBack();
+      await t.pumpAndSettle();
+      for (final link in links) {
+        await t.enterText(find.byType(EditableText), link.$1);
+        await t.pumpAndSettle();
+        expect(find.text(link.$2), findsWidgets, reason: link.$1);
+      }
+      await t.enterText(find.byType(EditableText), 'Hintergrund der Chatliste');
+      await t.pumpAndSettle();
+      await t.tap(find.text('Chat list background'));
+      await t.pumpAndSettle();
+      expect(
+        t.widget<PaperPicker>(find.byType(PaperPicker)).area,
+        PaperArea.list,
+      );
+      await t.tap(find.text('Silver Leaves'));
+      await t.pumpAndSettle();
+      expect(s.preferences.options['listArt'], 'Silver_Leaves');
+      expect(s.preferences.options['wallpaper'], 'Winter_Crystal');
+    },
+  );
+  testWidgets(
+    'List and message artwork stay separate across saved themes and account reload',
+    (t) async {
+      String data = '';
+      final s = Session(0)
+        ..preferences = Preferences((json) async {
+          data = json;
+        }, {});
+      final p = s.preferences;
+      p.options.addAll({
+        'skin': 'Crystal Glass',
+        'listArt': 'Silver_Leaves',
+        'privateSkin-5': 'Ocean Dreams',
+        'groupSkin-7': 'Black Rose',
+        'wallpaper': 'Winter_Crystal',
+        'wallpaperShade': 33,
+        'listArtShade': 8,
+        'bubble': 'Classic',
+      });
+      p.restoreDesign({
+        'name': 'Saved',
+        'skin': 'Crystal Glass',
+        'listArt': 'Silver_Leaves',
+        'wallpaper': 'Soft_Hearts',
+      });
+      await p.pending;
+      s.preferences = Preferences((_) async {}, jsonDecode(data));
+      final r = s.preferences;
+      expect(r.options['wallpaper'], 'Winter_Crystal');
+      expect(r.options['bubble'], 'Classic');
+      expect(r.options['listArtShade'], 8);
+      expect(r.options['wallpaperShade'], 33);
+      for (final id in [5, 7, 9]) {
+        final skin = assigned(s, id) ?? r.skin;
+        expect(
+          skin.name,
+          {5: 'Ocean Dreams', 7: 'Black Rose', 9: 'Crystal Glass'}[id],
+        );
+        for (final explicit in [true, false]) {
+          r.set('wallpaper', explicit ? 'Winter_Crystal' : null);
+          await t.pumpWidget(
+            MaterialApp(
+              home: Row(
+                children: [
+                  Expanded(child: SceneBackground(r)),
+                  Expanded(child: BackdropScene(r, skin, area: PaperArea.chat)),
+                ],
+              ),
+            ),
+          );
+          await t.pumpAndSettle();
+          List<String> assets(PaperArea area) => t
+              .widgetList<Image>(
+                find.descendant(
+                  of: find.byWidgetPredicate(
+                    (w) => w is BackdropScene && w.area == area,
+                  ),
+                  matching: find.byType(Image),
+                ),
+              )
+              .map(
+                (i) => i.image is ResizeImage
+                    ? (i.image as ResizeImage).imageProvider
+                    : i.image,
+              )
+              .whereType<AssetImage>()
+              .map((asset) => asset.assetName)
+              .toList();
+          expect(assets(PaperArea.list), ['assets/papers/Silver_Leaves.jpg']);
+          if (explicit) {
+            expect(assets(PaperArea.chat), [
+              'assets/papers/Winter_Crystal.jpg',
+            ]);
+          } else {
+            expect(
+              t.widget<SceneArt>(find.byType(SceneArt).first).skin.name,
+              skin.name,
+            );
+          }
+          expect(find.byType(SceneArt), explicit ? findsNothing : findsWidgets);
+        }
+      }
+    },
+  );
+}

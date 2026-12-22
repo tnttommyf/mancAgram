@@ -1,0 +1,235 @@
+import 'package:material_ui/material_ui.dart';
+
+import 'appearance.dart';
+import 'designs.dart';
+import 'glass.dart';
+import 'group_design.dart';
+import 'home_button.dart';
+import 'main.dart' show confirm;
+import 'own.dart' show pickPalette;
+import 'papers.dart';
+import 'session.dart';
+import 'style_picker.dart';
+
+typedef DesignLink = (String, String, IconData, VoidCallback);
+
+// Both the settings search and the grouped menu use these same destinations.
+List<DesignLink> designLinks(BuildContext c, Session s) {
+  final p = s.preferences;
+  void show(Widget page) =>
+      Navigator.push(c, MaterialPageRoute(builder: (_) => page));
+  void gallery(int tab) => show(DesignPicker(p, s.slot, start: tab));
+  return [
+    (
+      'Standard Designs',
+      'Standard Designs',
+      Icons.water_drop_outlined,
+      () => gallery(0),
+    ),
+    (
+      'Special Designs',
+      'Special Designs',
+      Icons.auto_awesome,
+      () => gallery(1),
+    ),
+    (
+      'Meine Designs',
+      'My Designs',
+      Icons.collections_outlined,
+      () => gallery(2),
+    ),
+    (
+      'Oberflächenstil',
+      'Interface Style',
+      Icons.layers,
+      () => show(StylePicker(s)),
+    ),
+    (
+      'Gruppendesigns',
+      'Group designs',
+      Icons.groups,
+      () => show(GroupDesigns(s)),
+    ),
+    (
+      'Private Chatdesigns',
+      'Private chat designs',
+      Icons.person_outline,
+      () => show(GroupDesigns(s, personal: true)),
+    ),
+    (
+      'Chat-Hintergründe',
+      'Chat backgrounds',
+      Icons.wallpaper,
+      () => show(PaperPicker(s, PaperArea.chat)),
+    ),
+    (
+      'Hintergrund der Chatliste',
+      'Chat list background',
+      Icons.view_list,
+      () => show(PaperPicker(s, PaperArea.list)),
+    ),
+    (
+      'Sprechblasen',
+      'Chat Bubble Style',
+      Icons.chat_bubble_outline,
+      () => show(BubbleSettings(p)),
+    ),
+    (
+      'Chat-Kopfzeile',
+      'Chat header',
+      Icons.view_agenda,
+      () => show(HeadPicker(s)),
+    ),
+    (
+      'Chat-Darstellung',
+      'Chat appearance',
+      Icons.format_line_spacing,
+      () => show(DensitySettings(p)),
+    ),
+    (
+      'Profilfarben',
+      'Profile Colors',
+      Icons.account_circle_outlined,
+      () => pickPalette(c, s),
+    ),
+    (
+      'Banner-Einstellungen, Farben & Schrift',
+      'Banner settings, colors & font',
+      Icons.palette,
+      () => show(Appearance(p, s.slot)),
+    ),
+    (
+      '3D-Seifenblasen',
+      'Glass Bubble Avatars',
+      Icons.bubble_chart,
+      () => show(StylePicker(s)),
+    ),
+    (
+      'Glastransparenz',
+      'Glass transparency',
+      Icons.opacity,
+      () => show(DesignMenu(s, glassOnly: true)),
+    ),
+    (
+      'Auf Standarddesign zurücksetzen',
+      'Reset to default design',
+      Icons.restart_alt,
+      () async {
+        if (await confirm(
+          c,
+          tr(
+            c,
+            'Crystal Glass aktivieren und alle lokalen Chatdesign-Zuordnungen dieses Kontos zurücksetzen? Gespeicherte Designs bleiben erhalten.',
+            'Restore Crystal Glass and reset all chat assignments for this account? Saved designs are kept.',
+          ),
+        )) {
+          p.restoreCrystal();
+        }
+      },
+    ),
+  ];
+}
+
+String designTerms(DesignLink e) => switch (e.$1) {
+  'Oberflächenstil' => 'Luxury 3D Soft Glass',
+  'Chat-Hintergründe' => 'Chat-Hintergrund Chat wallpaper',
+  'Chat-Darstellung' => 'Nachrichtendichte Message density',
+  'Banner-Einstellungen, Farben & Schrift' => 'Darstellung Appearance Hell Dunkel System Light Dark Mode Schriftgröße Akzent Accent Automatische Farben',
+  'Sprechblasen' => 'Chat Bubble Colors Nachrichtenblasen',
+  _ => '',
+};
+
+class DesignMenu extends StatelessWidget {
+  final Session session;
+  final bool glassOnly;
+  const DesignMenu(this.session, {super.key, this.glassOnly = false});
+  @override
+  Widget build(BuildContext context) {
+    final p = session.preferences;
+    return ListenableBuilder(
+      listenable: p,
+      builder: (c, _) {
+        final entries = designLinks(c, session);
+        final value = (p.options['glassTransparency'] as num?)?.round() ?? 45;
+        Widget row(DesignLink e) => ListTile(
+          leading: Icon(e.$3, color: Theme.of(c).colorScheme.primary),
+          title: Text(tr(c, e.$1, e.$2)),
+          subtitle: switch (e.$1) {
+            'Oberflächenstil' => Text(
+              p.options['soft'] == true ? 'Soft Glass' : 'Luxury 3D',
+            ),
+            'Chat-Hintergründe' => Text(
+              tr(c, 'Nur hinter den Nachrichten', 'Only behind messages'),
+            ),
+            'Hintergrund der Chatliste' => Text(
+              tr(c, 'Nur in der Übersicht', 'Only in the list'),
+            ),
+            _ => null,
+          },
+          trailing: const Icon(Icons.chevron_right),
+          onTap: e.$4,
+        );
+        Widget section(List<Widget> children) => Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Glass(
+            Column(
+              children: [
+                for (final item in children) ...[
+                  if (item != children.first)
+                    const Divider(height: 1, indent: 16, endIndent: 16),
+                  item,
+                ],
+              ],
+            ),
+            radius: 21,
+            blur: 5,
+          ),
+        );
+        return Scaffold(
+          appBar: AppBar(
+            title: Text(
+              glassOnly
+                  ? tr(c, 'Glastransparenz', 'Glass transparency')
+                  : 'Designs',
+            ),
+            actions: const [HomeButton()],
+          ),
+          body: SafeArea(
+            child: ListView(
+              padding: const EdgeInsets.all(12),
+              children: [
+                if (!glassOnly) ...[
+                  section(entries.take(4).map(row).toList()),
+                  section(entries.skip(4).take(4).map(row).toList()),
+                  section(entries.skip(8).take(5).map(row).toList()),
+                ],
+                section([
+                  OrbSwitch(p),
+                  Column(
+                    children: [
+                      ListTile(
+                        dense: true,
+                        title: Text(
+                          tr(c, 'Glastransparenz', 'Glass transparency'),
+                        ),
+                        trailing: Text('$value%'),
+                      ),
+                      Slider(
+                        min: 0,
+                        max: 100,
+                        divisions: 100,
+                        value: value.toDouble().clamp(0, 100),
+                        onChanged: (v) => p.set('glassTransparency', v.round()),
+                      ),
+                    ],
+                  ),
+                ]),
+                if (!glassOnly) section([row(entries.last)]),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}

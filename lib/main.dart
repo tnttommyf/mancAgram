@@ -8,7 +8,7 @@ import 'papers.dart';
 import 'readers.dart';
 import 'welcome.dart';
 import 'home_button.dart';
-import 'style_picker.dart';
+import 'design_menu.dart';
 import 'finish.dart';
 import 'group_design.dart';
 import 'voice.dart';
@@ -588,25 +588,7 @@ class _Home extends State<Home> {
         Icons.auto_awesome,
         () => Navigator.push(
           c,
-          MaterialPageRoute(builder: (_) => DesignPicker(prefs, session.slot)),
-        ),
-      ),
-      (
-        'Oberflächenstil',
-        'Interface Style',
-        Icons.layers,
-        () => Navigator.push(
-          c,
-          MaterialPageRoute(builder: (_) => StylePicker(session)),
-        ),
-      ),
-      (
-        'Gruppendesigns',
-        'Group designs',
-        Icons.groups,
-        () => Navigator.push(
-          c,
-          MaterialPageRoute(builder: (_) => GroupDesigns(session)),
+          MaterialPageRoute(builder: (_) => DesignMenu(session)),
         ),
       ),
       (
@@ -618,46 +600,7 @@ class _Home extends State<Home> {
           MaterialPageRoute(builder: (_) => AlertSettings(session)),
         ),
       ),
-      (
-        'Private Chatdesigns',
-        'Private chat designs',
-        Icons.person_outline,
-        () => Navigator.push(
-          c,
-          MaterialPageRoute(
-            builder: (_) => GroupDesigns(session, personal: true),
-          ),
-        ),
-      ),
-      (
-        'Chat-Kopfzeile',
-        'Chat header',
-        Icons.view_agenda,
-        () => Navigator.push(
-          c,
-          MaterialPageRoute(builder: (_) => HeadPicker(session)),
-        ),
-      ),
-      for (final room in [true, false])
-        (
-          room ? 'Chat-Hintergrund' : 'Hintergrund der Chatliste',
-          room ? 'Chat background' : 'Chat list background',
-          Icons.wallpaper,
-          () => Navigator.push(
-            c,
-            MaterialPageRoute(builder: (_) => PaperPicker(session, room)),
-          ),
-        ),
-      (
-        'Chat-Darstellung',
-        'Chat appearance',
-        Icons.format_line_spacing,
-        () => Navigator.push(
-          c,
-          MaterialPageRoute(builder: (_) => DensitySettings(prefs)),
-        ),
-      ),
-      ('Darstellung', 'Appearance', Icons.palette, appearance),
+      if (settingsQuery.trim().isNotEmpty) ...designLinks(c, session),
       (
         'Sprache',
         'Language',
@@ -703,7 +646,9 @@ class _Home extends State<Home> {
             padding: const EdgeInsets.symmetric(horizontal: 12),
             children: [
               for (final e in entries)
-                if ('${e.$1} ${e.$2}'.toLowerCase().contains(settingsQuery))
+                if ('${e.$1} ${e.$2} ${designTerms(e)}'.toLowerCase().contains(
+                  settingsQuery.trim(),
+                ))
                   Padding(
                     padding: const EdgeInsets.only(bottom: 4),
                     child: Glass(
@@ -1255,7 +1200,7 @@ class Room extends StatelessWidget {
           BackdropScene(
             session.preferences,
             assigned(session, chat['id']) ?? session.preferences.skin,
-            room: true,
+            area: PaperArea.chat,
           ),
           _Conversation(
             session,

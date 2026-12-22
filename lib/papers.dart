@@ -24,20 +24,30 @@ ImageProvider? paper(Preferences p, String key) {
   return p.image(v);
 }
 
+enum PaperArea {
+  list('listArt'),
+  chat('wallpaper');
+
+  const PaperArea(this.option);
+  final String option;
+}
+
 class BackdropScene extends StatelessWidget {
   final Preferences p;
   final Skin skin;
-  final bool room, preview;
+  final PaperArea area;
+  final bool preview;
   const BackdropScene(
     this.p,
     this.skin, {
     super.key,
-    this.room = false,
+    required this.area,
     this.preview = false,
   });
   @override
   Widget build(BuildContext c) {
-    final key = room ? 'wallpaper' : 'listArt';
+    final key = area.option;
+    final room = area == PaperArea.chat;
     final src = paper(p, key);
     final dark = Theme.of(c).brightness == Brightness.dark;
     final base =
@@ -101,12 +111,13 @@ class BackdropScene extends StatelessWidget {
 
 class PaperPicker extends StatelessWidget {
   final Session s;
-  final bool room;
-  const PaperPicker(this.s, this.room, {super.key});
+  final PaperArea area;
+  const PaperPicker(this.s, this.area, {super.key});
   @override
   Widget build(BuildContext c) {
     final p = s.preferences;
-    final k = room ? 'wallpaper' : 'listArt';
+    final k = area.option;
+    final room = area == PaperArea.chat;
     Widget slider(String option, String label, int fallback) {
       final v = (p.options[option] as num?)?.toDouble() ?? fallback.toDouble();
       return Row(
@@ -141,6 +152,20 @@ class PaperPicker extends StatelessWidget {
           child: ListView(
             padding: const EdgeInsets.all(14),
             children: [
+              Text(
+                room
+                    ? tr(
+                        c,
+                        'Nur in geöffneten Chats hinter den Nachrichten. Das Chatdesign bleibt erhalten.',
+                        'Only behind messages in open chats. The chat design stays unchanged.',
+                      )
+                    : tr(
+                        c,
+                        'Nur in der Chatübersicht. Geöffnete Chats bleiben unverändert.',
+                        'Only in the chat list. Open chats stay unchanged.',
+                      ),
+              ),
+              const SizedBox(height: 10),
               ClipRRect(
                 borderRadius: BorderRadius.circular(20),
                 child: SizedBox(
@@ -148,7 +173,7 @@ class PaperPicker extends StatelessWidget {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      BackdropScene(p, p.skin, room: room, preview: true),
+                      BackdropScene(p, p.skin, area: area, preview: true),
                       Center(
                         child: Glass(
                           Padding(
@@ -302,7 +327,7 @@ class HeadPicker extends StatelessWidget {
                             child: BackdropScene(
                               p,
                               p.skin,
-                              room: true,
+                              area: PaperArea.chat,
                               preview: true,
                             ),
                           ),

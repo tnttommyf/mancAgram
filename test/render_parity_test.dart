@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mancagram/appearance.dart';
+import 'package:mancagram/design_menu.dart';
 import 'package:mancagram/finish.dart';
 import 'package:mancagram/main.dart' as app;
 import 'package:mancagram/skins.dart';
@@ -152,6 +153,7 @@ void main() {
         for (final screen in <Widget>[
           Scaffold(body: Login(Session(1)..state = 'WaitPhoneNumber')),
           Appearance(p, s.slot),
+          DesignMenu(s),
           StylePicker(s),
           Profile(s, 1),
           app.Room(s, s.chats[1]!),

@@ -2,11 +2,8 @@ import 'dart:ui' show ImageFilter;
 
 import 'papers.dart';
 import 'home_button.dart';
-import 'style_picker.dart';
 import 'glass.dart';
 import 'finish.dart';
-import 'group_design.dart';
-import 'main.dart' show accounts;
 
 import 'dart:io';
 import 'dart:math' as math;
@@ -265,8 +262,6 @@ const savedKeys = [
   'derived',
   'accent',
   'list',
-  'room',
-  'wallpaper',
   'font',
   'mode',
 ];
@@ -289,6 +284,8 @@ extension Personal on Preferences {
       'listArtShade',
       'listArtTint',
       'listArtStrength',
+      'room',
+      'wallpaper',
       'wallpaperShade',
       'wallpaperTint',
       'wallpaperStrength',
@@ -457,7 +454,8 @@ class SceneBackground extends StatelessWidget {
   final Preferences prefs;
   const SceneBackground(this.prefs, {super.key});
   @override
-  Widget build(BuildContext c) => BackdropScene(prefs, prefs.skin);
+  Widget build(BuildContext c) =>
+      BackdropScene(prefs, prefs.skin, area: PaperArea.list);
 }
 
 class DesignPicker extends StatelessWidget {
@@ -663,125 +661,6 @@ class DesignPicker extends StatelessWidget {
         body: SafeArea(
           child: Column(
             children: [
-              TextButton.icon(
-                icon: const Icon(Icons.restart_alt),
-                label: Text(
-                  tr(
-                    c,
-                    'Auf Standarddesign zurücksetzen',
-                    'Reset to default design',
-                  ),
-                ),
-                onPressed: () async {
-                  if (await confirm(
-                    c,
-                    tr(
-                      c,
-                      'Crystal Glass aktivieren und alle lokalen Chatdesign-Zuordnungen dieses Kontos zurücksetzen? Gespeicherte Designs bleiben erhalten.',
-                      'Restore Crystal Glass and reset all chat assignments for this account? Saved designs are kept.',
-                    ),
-                  )) {
-                    p.restoreCrystal();
-                  }
-                },
-              ),
-              if (accounts.sessions[slot] case final session?) ...[
-                SizedBox(
-                  height: 44,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    children: [
-                      TextButton.icon(
-                        icon: const Icon(Icons.layers),
-                        label: Text(
-                          tr(c, 'Oberflächenstil', 'Interface Style'),
-                        ),
-                        onPressed: () => Navigator.push(
-                          c,
-                          MaterialPageRoute(
-                            builder: (_) => StylePicker(session),
-                          ),
-                        ),
-                      ),
-                      TextButton.icon(
-                        icon: const Icon(Icons.groups_outlined),
-                        label: Text(tr(c, 'Gruppendesigns', 'Group designs')),
-                        onPressed: () => Navigator.push(
-                          c,
-                          MaterialPageRoute(
-                            builder: (_) => GroupDesigns(session),
-                          ),
-                        ),
-                      ),
-                      TextButton.icon(
-                        icon: const Icon(Icons.person_outline),
-                        label: Text(
-                          tr(c, 'Private Chatdesigns', 'Private chat designs'),
-                        ),
-                        onPressed: () => Navigator.push(
-                          c,
-                          MaterialPageRoute(
-                            builder: (_) =>
-                                GroupDesigns(session, personal: true),
-                          ),
-                        ),
-                      ),
-                      for (final room in [false, true])
-                        TextButton.icon(
-                          icon: Icon(room ? Icons.wallpaper : Icons.view_list),
-                          label: Text(
-                            room
-                                ? tr(c, 'Chat-Hintergrund', 'Chat background')
-                                : tr(
-                                    c,
-                                    'Hintergrund der Chatliste',
-                                    'Chat list background',
-                                  ),
-                          ),
-                          onPressed: () => Navigator.push(
-                            c,
-                            MaterialPageRoute(
-                              builder: (_) => PaperPicker(session, room),
-                            ),
-                          ),
-                        ),
-                      TextButton.icon(
-                        icon: const Icon(Icons.view_agenda),
-                        label: Text(tr(c, 'Chat-Kopfzeile', 'Chat header')),
-                        onPressed: () => Navigator.push(
-                          c,
-                          MaterialPageRoute(
-                            builder: (_) => HeadPicker(session),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                OrbSwitch(p),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  child: Row(
-                    children: [
-                      Text(tr(c, 'Glastransparenz', 'Glass transparency')),
-                      Expanded(
-                        child: Slider(
-                          min: 0,
-                          max: 100,
-                          divisions: 100,
-                          value:
-                              (p.options['glassTransparency'] as num?)
-                                  ?.toDouble() ??
-                              45,
-                          onChanged: (v) =>
-                              p.set('glassTransparency', v.round()),
-                        ),
-                      ),
-                      Text('${p.options['glassTransparency'] ?? 45}%'),
-                    ],
-                  ),
-                ),
-              ],
               Expanded(
                 child: TabBarView(
                   children: [
@@ -800,8 +679,8 @@ class DesignPicker extends StatelessWidget {
                         Text(
                           tr(
                             c,
-                            'Wähle ein gespeichertes Design, passe es unter Darstellung an und speichere die Kombination mit dem Stift.',
-                            'Select a design, adjust it in Appearance and use the pencil to save the combination.',
+                            'Wähle ein gespeichertes Design, passe es unter Designs an und speichere die Kombination mit dem Stift.',
+                            'Select a design, adjust it in Designs and use the pencil to save the combination.',
                           ),
                         ),
                         ListTile(

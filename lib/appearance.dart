@@ -4,9 +4,6 @@ import 'package:flutter/foundation.dart' show compute;
 
 import 'designs.dart';
 import 'skins.dart';
-import 'own.dart' show pickPalette;
-import 'main.dart' show accounts;
-import 'glass.dart';
 
 import 'dart:convert';
 import 'dart:io';
@@ -247,64 +244,14 @@ class Appearance extends StatelessWidget {
     listenable: prefs,
     builder: (c, _) {
       final o = prefs.options;
-      final session = accounts.sessions[slot];
-      void designs(int start) => Navigator.push(
-        c,
-        MaterialPageRoute(
-          builder: (_) => DesignPicker(prefs, slot, start: start),
-        ),
-      );
       return Scaffold(
         appBar: AppBar(
           actions: const [HomeButton()],
-          title: Text(tr(c, 'Darstellung', 'Appearance')),
+          title: Text(tr(c, 'Banner & Farben', 'Banner & colors')),
         ),
         body: ListView(
           padding: const EdgeInsets.all(14),
           children: [
-            Glass(
-              Column(
-                children: [
-                  ListTile(
-                    leading: const Icon(Icons.palette_outlined),
-                    title: const Text('Designs'),
-                    subtitle: Text(o['customDesign'] ?? prefs.skin.name),
-                    onTap: () => designs(prefs.skin.art == null ? 0 : 1),
-                  ),
-                  for (final item in [
-                    (0, 'Standard Designs', Icons.water_drop_outlined),
-                    (1, 'Special Designs', Icons.auto_awesome),
-                    (
-                      2,
-                      tr(c, 'Meine Designs', 'My Designs'),
-                      Icons.collections_outlined,
-                    ),
-                  ])
-                    ListTile(
-                      dense: true,
-                      leading: Icon(item.$3),
-                      title: Text(item.$2),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => designs(item.$1),
-                    ),
-                ],
-              ),
-            ),
-            if (session != null)
-              ListTile(
-                leading: const Icon(Icons.account_circle_outlined),
-                title: Text(tr(c, 'Profilfarben', 'Profile Colors')),
-                onTap: () => pickPalette(c, session),
-              ),
-            ListTile(
-              leading: const Icon(Icons.chat_bubble_outline),
-              title: Text(tr(c, 'Sprechblasen', 'Chat Bubble Style')),
-              subtitle: Text(o['bubble'] ?? 'Standard'),
-              onTap: () => Navigator.push(
-                c,
-                MaterialPageRoute(builder: (_) => BubbleSettings(prefs)),
-              ),
-            ),
             SegmentedButton<String>(
               segments: [
                 for (final m in ThemeMode.values)
@@ -373,7 +320,7 @@ class Appearance extends StatelessWidget {
             for (final entry in {
               'accent': tr(c, 'Akzent', 'Accent'),
               'list': tr(c, 'Chatübersicht', 'Chat list'),
-              'room': tr(c, 'Chat-Hintergrund', 'Chat background'),
+              'room': tr(c, 'Grundfarbe im Chat', 'Chat base color'),
               'sent': tr(c, 'Gesendet', 'Sent'),
               'received': tr(c, 'Empfangen', 'Received'),
               'font': tr(c, 'Schriftfarbe', 'Text color'),
@@ -449,15 +396,6 @@ class Appearance extends StatelessWidget {
                   ? (o['size'] as num).clamp(12, 28).toDouble()
                   : 16,
               onChanged: (v) => prefs.set('size', v.round()),
-            ),
-            ListTile(
-              title: Text(tr(c, 'Chat-Hintergrundbild', 'Chat wallpaper')),
-              leading: const Icon(Icons.wallpaper),
-              onTap: () => gallery(c, 'wallpaper'),
-              trailing: IconButton(
-                icon: const Icon(Icons.clear),
-                onPressed: () => prefs.set('wallpaper', null),
-              ),
             ),
           ],
         ),

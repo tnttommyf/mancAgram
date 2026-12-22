@@ -60,7 +60,11 @@ void main() {
         ..api = Telegram((r) async => {});
       final p = s.preferences;
       for (final room in [true, false]) {
-        await t.pumpWidget(MaterialApp(home: PaperPicker(s, room)));
+        await t.pumpWidget(
+          MaterialApp(
+            home: PaperPicker(s, room ? PaperArea.chat : PaperArea.list),
+          ),
+        );
         await t.pumpAndSettle();
         final name = room ? 'Winter Crystal' : 'Silver Leaves';
         await t.scrollUntilVisible(find.text(name), 110);
