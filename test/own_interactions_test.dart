@@ -55,7 +55,7 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.text('Save'));
       await t.pumpAndSettle();
-      expect(s.preferences.options['profilePalette'], 'Metallic Blue');
+      expect(s.preferences.options['profilePalette'], isNull);
       expect(t.takeException(), isNull);
     });
   }

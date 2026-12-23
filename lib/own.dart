@@ -1,3 +1,4 @@
+import 'profile_share.dart';
 import 'gallery.dart';
 import 'stories.dart';
 import 'finish.dart';
@@ -33,8 +34,8 @@ BoxDecoration finish(String name) => BoxDecoration(
   ),
 );
 Future<void> pickPalette(BuildContext c, Session s) async {
-  var name =
-      s.preferences.options['profilePalette'] as String? ?? palettes.keys.first;
+  final service = ProfileShare(s);
+  var name = s.preferences.options['profilePalette'] as String? ?? '';
   final selected = await showModalBottomSheet<String>(
     context: c,
     showDragHandle: true,
@@ -49,7 +50,7 @@ Future<void> pickPalette(BuildContext c, Session s) async {
                 borderRadius: BorderRadius.circular(26),
                 child: Container(
                   width: double.infinity,
-                  decoration: finish(name),
+                  decoration: name.isEmpty ? null : finish(name),
                   padding: const EdgeInsets.all(14),
                   child: Column(
                     children: [
@@ -67,7 +68,19 @@ Future<void> pickPalette(BuildContext c, Session s) async {
                   ),
                 ),
               ),
-              Text(tr(c, 'Nur auf diesem Gerät', 'Only on this device')),
+              Text(
+                connected
+                    ? tr(
+                        c,
+                        'Für andere Nutzer sichtbar',
+                        'Visible to other users',
+                      )
+                    : tr(
+                        c,
+                        'Nur auf diesem Gerät · Blitz offline',
+                        'Only on this device · Blitz offline',
+                      ),
+              ),
               Expanded(
                 child: ListView(
                   children: [
@@ -92,7 +105,7 @@ Future<void> pickPalette(BuildContext c, Session s) async {
                 spacing: 8,
                 children: [
                   TextButton(
-                    onPressed: () => change(() => name = palettes.keys.first),
+                    onPressed: () => change(() => name = ''),
                     child: Text(tr(c, 'Zurücksetzen', 'Reset to Default')),
                   ),
                   FilledButton(
@@ -108,7 +121,33 @@ Future<void> pickPalette(BuildContext c, Session s) async {
     ),
   );
   if (selected != null) {
-    s.preferences.set('profilePalette', selected);
+    if (!service.valid) return;
+    final value = selected.isEmpty ? null : selected;
+    if (connected) {
+      if (!c.mounted || !await profileAccess(c, service)) return;
+      try {
+        await service.request(service.viewer, {'palette': value});
+      } catch (_) {
+        if (c.mounted) {
+          ScaffoldMessenger.of(c).showSnackBar(
+            SnackBar(
+              content: Text(
+                tr(
+                  c,
+                  'Profilfarbe nicht gespeichert',
+                  'Profile color not saved',
+                ),
+              ),
+            ),
+          );
+        }
+        return;
+      }
+    }
+    if (service.valid) {
+      if (connected) service.prefs.options['sharedColor'] = true;
+      service.prefs.set('profilePalette', value);
+    }
   }
 }
 

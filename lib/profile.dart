@@ -1,3 +1,4 @@
+import 'profile_share.dart';
 import 'public21.dart';
 import 'popover.dart';
 import 'profile_content.dart';
@@ -255,7 +256,39 @@ class _Profile extends State<Profile> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: prefs,
+    builder: (c, _) => FutureBuilder<Json>(
+      future: remote,
+      builder: (c, snapshot) {
+        final own = uid == widget.session.me?['id'];
+        final color = own
+            ? prefs.options['profilePalette']
+            : snapshot.data?['palette'];
+        return profileSurface(prefs, color as String?, Builder(builder: page));
+      },
+    ),
+  );
+  late final share = ProfileShare(widget.session);
+  late Future<Json>? remote = share.allowed ? loadLook() : null;
+  Future<Json> loadLook() async {
+    final prior = prefs.options['profilePalette'];
+    final result = await share.request(uid);
+    if (mounted &&
+        share.valid &&
+        uid == share.viewer &&
+        prefs.options['profilePalette'] == prior &&
+        (prior == null || prefs.options['sharedColor'] == true) &&
+        prior != result['palette'] &&
+        (result['palette'] == null ||
+            palettes.containsKey(result['palette']))) {
+      prefs.options['sharedColor'] = true;
+      prefs.set('profilePalette', result['palette']);
+    }
+    return result;
+  }
+
+  Widget page(BuildContext context) => Scaffold(
     appBar: AppBar(
       backgroundColor: Colors.transparent,
       leading: const Center(child: Glass(BackButton())),
@@ -302,6 +335,24 @@ class _Profile extends State<Profile> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (connected && !share.allowed)
+                      Glass(
+                        TextButton(
+                          onPressed: () async {
+                            if (await profileAccess(c, share) && mounted)
+                              setState(() {
+                                remote = loadLook();
+                              });
+                          },
+                          child: Text(
+                            tr(
+                              c,
+                              'Profilgestaltung verbinden',
+                              'Connect profile styling',
+                            ),
+                          ),
+                        ),
+                      ),
                     if (!own && widget.session.isBlocked(uid))
                       Glass(
                         ListTile(
@@ -407,8 +458,12 @@ class _Profile extends State<Profile> {
                               OptionRow(
                                 tr(
                                   c,
-                                  'Profilfarben · lokal',
-                                  'Profile Colors · local',
+                                  connected
+                                      ? 'Profilfarben'
+                                      : 'Profilfarben · lokal',
+                                  connected
+                                      ? 'Profile Colors'
+                                      : 'Profile Colors · local',
                                 ),
                                 Icons.palette,
                                 5,

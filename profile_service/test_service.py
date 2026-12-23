@@ -1,0 +1,29 @@
+import os, time, unittest, secrets, json, hmac, tempfile
+from urllib.parse import urlencode
+from unittest.mock import patch
+from service import handle
+
+def proof(uid, age=0):
+    fields = dict(auth_date=int(time.time())-age, user=json.dumps(dict(id=uid)))
+    message = '\n'.join(f'{k}={v}' for k,v in sorted(fields.items()))
+    key = hmac.digest(b'WebAppData',os.environ['PROFILE_BOT_TOKEN'].encode(),'sha256')
+    return urlencode(dict(fields,hash=hmac.digest(key,message.encode(),'sha256').hex()))
+
+class Profiles(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        env = patch.dict(os.environ,PROFILE_DB=folder.name+'/db',PROFILE_BOT_TOKEN=secrets.token_hex())
+        env.start()
+        self.addCleanup(env.stop)
+
+    def test_colors(self):
+        a,b = proof(11),proof(22)
+        handle(dict(init=a,target=11,patch=dict(palette='Deep Purple')))
+        self.assertEqual(handle(dict(init=b,target=11))['palette'],'Deep Purple')
+        self.assertIsNone(handle(dict(init=b,target=22))['palette'])
+        for bad in (b,proof(11,300),a+'x',a+'&user=11'):
+            with self.assertRaises(ValueError):
+                handle(dict(init=bad,target=11,patch=dict(palette=None)))
+        handle(dict(init=a,target=11,patch=dict(palette=None)))
+        self.assertIsNone(handle(dict(init=b,target=11))['palette'])
