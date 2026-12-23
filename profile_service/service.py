@@ -1,4 +1,7 @@
 """WSGI entry point. Run only behind TLS and rate limits on a private disk."""
+import base64
+import io
+from PIL import Image
 import hashlib
 import hmac
 import json
@@ -30,6 +33,22 @@ def account(proof):
     return uid
 
 
+def image(data):
+    if data is None:
+        return None
+    raw = base64.b64decode(data, validate=True)
+    if len(raw) > 800000:
+        raise ValueError()
+    with Image.open(io.BytesIO(raw), formats=['JPEG']) as pic:
+        if pic.size != (1200, 400):
+            raise ValueError()
+        clean = io.BytesIO()
+        clean_pic = pic.convert('RGB')
+        clean_pic.info.clear()
+        clean_pic.save(clean, format='JPEG', quality=92)
+        return clean.getvalue()
+
+
 def handle(body):
     viewer = account(body['init'])
     target = body['target']
@@ -39,13 +58,18 @@ def handle(body):
     if patch is not None and (target != viewer or not isinstance(patch, dict)):
         raise ValueError()
     with closing(sqlite3.connect(os.environ['PROFILE_DB'])) as db, db:
-        db.execute('CREATE TABLE IF NOT EXISTS profiles(uid INTEGER PRIMARY KEY, palette TEXT)')
+        db.execute('CREATE TABLE IF NOT EXISTS profiles(uid INTEGER PRIMARY KEY, palette TEXT, banner BLOB)')
         if patch is not None:
-            if set(patch) != {'palette'} or patch['palette'] not in COLORS:
+            if set(patch) == {'palette'} and patch['palette'] in COLORS:
+                db.execute('INSERT INTO profiles(uid,palette) VALUES(?,?) ON CONFLICT(uid) DO UPDATE SET palette=excluded.palette', (viewer,patch['palette']))
+            elif set(patch) == {'banner'}:
+                db.execute('INSERT INTO profiles(uid,banner) VALUES(?,?) ON CONFLICT(uid) DO UPDATE SET banner=excluded.banner', (viewer,image(patch['banner'])))
+            else:
                 raise ValueError()
-            db.execute('INSERT INTO profiles(uid,palette) VALUES(?,?) ON CONFLICT(uid) DO UPDATE SET palette=excluded.palette', (viewer,patch['palette']))
-        row = db.execute('SELECT palette FROM profiles WHERE uid=?', (target,)).fetchone()
-        return dict(viewer=viewer, target=target, palette=row[0] if row else None)
+            db.execute('DELETE FROM profiles WHERE uid=? AND palette IS NULL AND banner IS NULL', (viewer,))
+        row = db.execute('SELECT palette,banner FROM profiles WHERE uid=?', (target,)).fetchone()
+        return dict(viewer=viewer, target=target, palette=row[0] if row else None,
+                    banner=base64.b64encode(row[1]).decode() if row and row[1] else None)
 
 
 def application(env, respond):

@@ -1,0 +1,341 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:flutter/foundation.dart' show compute;
+import 'package:image/image.dart' as img;
+import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:image_picker/image_picker.dart';
+
+import 'appearance.dart';
+import 'glass.dart';
+import 'profile_share.dart';
+import 'session.dart';
+import 'telegram.dart';
+
+Future<File> _file(int id) async => File(
+  '${(await getApplicationSupportDirectory()).path}/profile-banner-$id.jpg',
+);
+Future<Uint8List?> localBanner(int id) async {
+  if (id <= 0) return null;
+  final f = await _file(id);
+  return await f.exists() ? f.readAsBytes() : null;
+}
+
+Future<void> saveBanner(ProfileShare service, Uint8List? bytes) async {
+  if (!service.valid) throw StateError('account');
+  final file = await _file(service.viewer);
+  if (connected) {
+    await service.request(service.viewer, {
+      'banner': bytes == null ? null : base64Encode(bytes),
+    });
+  }
+  if (bytes == null) {
+    if (await file.exists()) await file.delete();
+  } else {
+    final pending = File('${file.path}.tmp');
+    await pending.writeAsBytes(bytes, flush: true);
+    await pending.rename(file.path);
+  }
+  if (service.valid) {
+    service.prefs.set(
+      'profileBannerRevision',
+      DateTime.now().microsecondsSinceEpoch,
+    );
+  }
+}
+
+class ProfileBanner extends StatefulWidget {
+  final int id;
+  final bool own;
+  final Json? look;
+  const ProfileBanner(this.id, this.own, this.look, {super.key});
+  @override
+  State<ProfileBanner> createState() => _Banner();
+}
+
+class _Banner extends State<ProfileBanner> {
+  late final Future<Uint8List?>? local = widget.own
+      ? localBanner(widget.id)
+      : null;
+  @override
+  Widget build(BuildContext context) => FutureBuilder<Uint8List?>(
+    future: local,
+    builder: (c, s) {
+      final encoded = widget.look?['banner'];
+      final data = widget.look != null
+          ? (encoded is String ? base64Decode(encoded) : null)
+          : s.data;
+      if (data == null) return const SizedBox.shrink();
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(20),
+          child: AspectRatio(
+            aspectRatio: 3,
+            child: Image.memory(
+              data,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => const SizedBox.shrink(),
+            ),
+          ),
+        ),
+      );
+    },
+  );
+}
+
+Rect cropArea(double w, double h, double zoom, double x, double y) {
+  final width = (w < 3 * h ? w : 3 * h) / zoom;
+  return Rect.fromLTWH((w - width) * x, (h - width / 3) * y, width, width / 3);
+}
+
+Uint8List encodeBanner(Uint8List rgba) => img.encodeJpg(
+  img.Image.fromBytes(
+    width: 1200,
+    height: 400,
+    bytes: rgba.buffer,
+    bytesOffset: rgba.offsetInBytes,
+    numChannels: 4,
+  ),
+  quality: 92,
+);
+
+class _Crop extends CustomPainter {
+  final ui.Image image;
+  final Rect crop;
+  _Crop(this.image, this.crop);
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRect(Offset.zero & size, Paint()..color = Colors.black);
+    canvas.drawImageRect(
+      image,
+      crop,
+      Offset.zero & size,
+      Paint()..filterQuality = FilterQuality.high,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_Crop old) => image != old.image || crop != old.crop;
+  Future<Uint8List> render() async {
+    final recorder = ui.PictureRecorder();
+    paint(Canvas(recorder), const Size(1200, 400));
+    final picture = recorder.endRecording();
+    final frame = await picture.toImage(1200, 400);
+    picture.dispose();
+    final data = await frame.toByteData();
+    frame.dispose();
+    return compute(encodeBanner, data!.buffer.asUint8List());
+  }
+}
+
+class BannerEditor extends StatefulWidget {
+  final Session session;
+  const BannerEditor(this.session, {super.key});
+  @override
+  State<BannerEditor> createState() => _Editor();
+}
+
+class _Editor extends State<BannerEditor> {
+  late final share = ProfileShare(widget.session);
+  ui.Image? image;
+  double zoom = 1, x = .5, y = .5;
+  bool busy = true, failed = false, exists = false;
+  Uint8List? current;
+  @override
+  void initState() {
+    super.initState();
+    run(load);
+  }
+
+  Future<void> load() async {
+    final data = share.allowed
+        ? (await share.request(share.viewer))['banner']
+        : null;
+    current = share.allowed
+        ? (data == null ? null : base64Decode(data))
+        : await localBanner(share.viewer);
+    exists = current != null;
+  }
+
+  Future<void> run(Future<void> Function() task) async {
+    setState(() {
+      busy = true;
+      failed = false;
+    });
+    try {
+      await task();
+    } catch (_) {
+      failed = true;
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> pick() async {
+    final item = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 2560,
+      maxHeight: 2560,
+      requestFullMetadata: false,
+    );
+    if (item == null || !mounted) return;
+    final codec = await ui.instantiateImageCodec(await item.readAsBytes());
+    try {
+      final frame = await codec.getNextFrame();
+      if (!mounted) {
+        frame.image.dispose();
+        return;
+      }
+      image?.dispose();
+      image = frame.image;
+      zoom = 1;
+      x = y = .5;
+    } finally {
+      codec.dispose();
+    }
+  }
+
+  Future<void> submit(_Crop? painter) async {
+    if (connected && !await profileAccess(context, share)) return;
+    if (!mounted) return;
+    final data = await painter?.render();
+    if (data != null && data.length > 800000) throw StateError('size');
+    await saveBanner(share, data);
+    if (mounted) Navigator.pop(context);
+  }
+
+  @override
+  void dispose() {
+    image?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext c) {
+    final i = image;
+    final painter = i == null
+        ? null
+        : _Crop(
+            i,
+            cropArea(i.width.toDouble(), i.height.toDouble(), zoom, x, y),
+          );
+    Widget action(String label, IconData icon, Future<void> Function() fn) =>
+        Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Glass(
+            TextButton.icon(
+              onPressed: busy ? null : () => run(fn),
+              icon: Icon(icon),
+              label: Text(label),
+            ),
+          ),
+        );
+    return Scaffold(
+      appBar: AppBar(title: Text(tr(c, 'Profilbanner', 'Profile banner'))),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(14),
+          children: [
+            if (painter != null || current != null)
+              ClipRRect(
+                borderRadius: BorderRadius.circular(20),
+                child: AspectRatio(
+                  aspectRatio: 3,
+                  child: painter == null
+                      ? Image.memory(current!, fit: BoxFit.cover)
+                      : CustomPaint(painter: painter),
+                ),
+              ),
+            if (painter != null || current != null)
+              Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Avatar(widget.session, widget.session.me, size: 110),
+                ),
+              ),
+            Text(
+              connected
+                  ? tr(
+                      c,
+                      'Für andere verbundene Nutzer sichtbar',
+                      'Visible to other connected users',
+                    )
+                  : tr(
+                      c,
+                      'Nur auf diesem Gerät · Blitz offline',
+                      'Only on this device · Blitz offline',
+                    ),
+              textAlign: TextAlign.center,
+            ),
+            if (busy) const LinearProgressIndicator(),
+            if (failed)
+              Text(
+                tr(
+                  c,
+                  'Banner konnte nicht verarbeitet werden. Bitte erneut versuchen.',
+                  'Unable to process banner. Please retry.',
+                ),
+              ),
+            if (connected && !share.allowed)
+              action(
+                tr(c, 'Profilgestaltung verbinden', 'Connect profile styling'),
+                Icons.cloud_outlined,
+                () async {
+                  if (await profileAccess(c, share)) await load();
+                },
+              ),
+            action(
+              tr(c, 'Bild auswählen', 'Choose picture'),
+              Icons.photo_library_outlined,
+              pick,
+            ),
+            if (painter != null) ...[
+              Slider(
+                value: zoom,
+                min: 1,
+                max: 4,
+                label: 'Zoom',
+                onChanged: busy ? null : (v) => setState(() => zoom = v),
+              ),
+              for (final horizontal in [true, false])
+                Row(
+                  children: [
+                    Icon(horizontal ? Icons.swap_horiz : Icons.swap_vert),
+                    Expanded(
+                      child: Slider(
+                        value: horizontal ? x : y,
+                        onChanged: busy
+                            ? null
+                            : (v) => setState(() {
+                                if (horizontal) {
+                                  x = v;
+                                } else {
+                                  y = v;
+                                }
+                              }),
+                      ),
+                    ),
+                  ],
+                ),
+              action(
+                tr(c, 'Speichern', 'Save'),
+                Icons.check,
+                () => submit(painter),
+              ),
+            ],
+            if (exists)
+              action(
+                tr(c, 'Banner entfernen', 'Remove banner'),
+                Icons.delete_outline,
+                () => submit(null),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}

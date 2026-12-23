@@ -1,3 +1,4 @@
+import 'profile_banner.dart';
 import 'design_draft.dart';
 import 'public21.dart';
 import 'material_settings.dart';
@@ -145,6 +146,12 @@ List<DesignLink> designLinks(BuildContext c, Session s) {
       () => show(PublicGroups(s)),
     ),
     (
+      'Profilbanner',
+      'Profile banner',
+      Icons.panorama_outlined,
+      () => show(BannerEditor(s)),
+    ),
+    (
       'Auf Standarddesign zurücksetzen',
       'Reset to default design',
       Icons.restart_alt,
@@ -244,7 +251,7 @@ class DesignMenu extends StatelessWidget {
               children: [
                 if (!glassOnly && sectionId == 0)
                   section([
-                    for (final i in [0, 4, 5, 6, 8, 2])
+                    for (final i in [0, 4, 5, 6, 8, 2, entries.length - 2])
                       if (i == 0 || i == 2)
                         row((
                           i == 0 ? 'App-Designs' : 'Farben & Effekte',

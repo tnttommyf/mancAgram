@@ -1,4 +1,5 @@
 import 'profile_share.dart';
+import 'profile_banner.dart';
 import 'public21.dart';
 import 'popover.dart';
 import 'profile_content.dart';
@@ -265,7 +266,11 @@ class _Profile extends State<Profile> {
         final color = own
             ? prefs.options['profilePalette']
             : snapshot.data?['palette'];
-        return profileSurface(prefs, color as String?, Builder(builder: page));
+        return profileSurface(
+          prefs,
+          color as String?,
+          Builder(builder: (c) => page(c, snapshot.data)),
+        );
       },
     ),
   );
@@ -288,7 +293,7 @@ class _Profile extends State<Profile> {
     return result;
   }
 
-  Widget page(BuildContext context) => Scaffold(
+  Widget page(BuildContext context, Json? look) => Scaffold(
     appBar: AppBar(
       backgroundColor: Colors.transparent,
       leading: const Center(child: Glass(BackButton())),
@@ -339,10 +344,11 @@ class _Profile extends State<Profile> {
                       Glass(
                         TextButton(
                           onPressed: () async {
-                            if (await profileAccess(c, share) && mounted)
+                            if (await profileAccess(c, share) && mounted) {
                               setState(() {
                                 remote = loadLook();
                               });
+                            }
                           },
                           child: Text(
                             tr(
@@ -377,6 +383,15 @@ class _Profile extends State<Profile> {
                           },
                         ),
                       ),
+                    ProfileBanner(
+                      uid,
+                      own,
+                      look,
+                      key: ValueKey((
+                        uid,
+                        prefs.options['profileBannerRevision'],
+                      )),
+                    ),
                     if (own) ...[
                       OwnHeader(widget.session, u, info, photos, managePhoto),
                       Padding(
