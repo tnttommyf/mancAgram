@@ -248,11 +248,10 @@ Future<void> chatDropdown(
                       : null,
                   onTap: () async {
                     try {
-                      if (personal || channel) {
-                        p.set(
-                          personal ? 'privateSkin-$id' : 'channelSkin-$id',
-                          skin.name,
-                        );
+                      if (personal) {
+                        p.setPrivateDesign(id, skin.name);
+                      } else if (channel) {
+                        p.set('channelSkin-$id', skin.name);
                       } else {
                         await assign(s, chat, skin);
                       }

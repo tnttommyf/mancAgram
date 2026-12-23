@@ -155,17 +155,45 @@ class BackdropScene extends StatelessWidget {
   }
 }
 
-class PaperPicker extends StatelessWidget {
+class PaperPicker extends StatefulWidget {
   final Session s;
   final PaperArea area;
   final int? chatId;
   const PaperPicker(this.s, this.area, {super.key, this.chatId});
   @override
+  State<PaperPicker> createState() => _PaperPickerState();
+}
+
+class _PaperPickerState extends State<PaperPicker> {
+  Session get s => widget.s;
+  int? get chatId => widget.chatId;
+  PaperArea get area => widget.area;
+  late final initial = chatId == null
+      ? <String, dynamic>{}
+      : s.preferences.overridesFor(chatId!);
+  late Map<String, dynamic> custom = initial;
+  int selected = 0;
+  late final p = chatId == null
+      ? s.preferences
+      : s.preferences.forChat(chatId!);
+  @override
   Widget build(BuildContext c) {
-    final p = chatId == null ? s.preferences : s.preferences.forChat(chatId!);
+    initial;
     final k = area.option;
     final room = area == PaperArea.chat;
-    final skin = chatId == null ? p.skin : assigned(s, chatId!) ?? p.skin;
+    Skin currentSkin() =>
+        chatId == null ? p.skin : assigned(s, chatId!) ?? p.skin;
+    Map<String, dynamic> snapshot() => s.preferences.overridesFor(chatId!);
+    final private =
+        chatId != null && s.chats[chatId]?['type']?['user_id'] != null;
+    void automatic() {
+      if (chatId == null || !room) {
+        p.set(k, null);
+        return;
+      }
+      p.replaceRoomFields(paperKeys, {'wallpaper': null}, followApp: private);
+    }
+
     bool luxury = luxuryPapers.contains(p.options[k]);
     String t(String de, String en) => tr(c, de, en);
     return ListenableBuilder(
@@ -220,60 +248,103 @@ class PaperPicker extends StatelessWidget {
                         'Save for everyone on this device or select chats. Long press to assign directly.',
                       ),
                     ),
-                  if (room && chatId != null) ...[
-                    ListTile(
-                      leading: const Icon(Icons.auto_awesome),
-                      title: Text(
-                        t(
-                          'Sprechblasen dem Design anpassen',
-                          'Match bubbles to design',
-                        ),
-                      ),
-                      onTap: () {
-                        for (final k in bubbleKeys) {
-                          p.set(k, null);
-                        }
-                      },
+                  if (room && chatId != null)
+                    Column(
+                      children: [
+                        for (final item in [
+                          (
+                            1,
+                            Icons.auto_awesome,
+                            t(
+                              'Sprechblasen dem Design anpassen',
+                              'Match bubbles to design',
+                            ),
+                          ),
+                          (
+                            2,
+                            Icons.chat_bubble_outline,
+                            t(
+                              'Sprechblasen individuell einstellen',
+                              'Customize bubbles',
+                            ),
+                          ),
+                          (
+                            0,
+                            Icons.restore,
+                            t(
+                              'Bisherige Sprechblasen beibehalten',
+                              'Keep current bubbles',
+                            ),
+                          ),
+                        ])
+                          Semantics(
+                            selected: selected == item.$1,
+                            inMutuallyExclusiveGroup: true,
+                            child: ListTile(
+                              key: ValueKey('bubble-choice-${item.$1}'),
+                              leading: MetalIcon(item.$2),
+                              title: Text(item.$3),
+                              trailing: Icon(
+                                selected == item.$1
+                                    ? Icons.radio_button_checked
+                                    : Icons.radio_button_unchecked,
+                                color: Theme.of(c).colorScheme.primary,
+                              ),
+                              onTap: () async {
+                                if (selected == 2) custom = snapshot();
+                                selected = item.$1;
+                                p.replaceRoomFields(
+                                  bubbleKeys,
+                                  switch (selected) {
+                                    1 => {for (final k in bubbleKeys) k: null},
+                                    2 => custom,
+                                    _ => initial,
+                                  },
+                                );
+                                if (selected == 2) {
+                                  final theme = Theme.of(c);
+                                  await Navigator.push(
+                                    c,
+                                    MaterialPageRoute(
+                                      builder: (ctx) => Theme(
+                                        data: theme,
+                                        child: Scaffold(
+                                          body: BubbleSettings(
+                                            p,
+                                            skin: currentSkin(),
+                                            nested: true,
+                                          ),
+                                          bottomNavigationBar: SafeArea(
+                                            child: Glass(
+                                              TextButton.icon(
+                                                onPressed: () =>
+                                                    Navigator.pop(ctx),
+                                                icon: const Icon(Icons.check),
+                                                label: Text(
+                                                  tr(
+                                                    ctx,
+                                                    'Zur Vorschau',
+                                                    'Back to preview',
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                }
+                              },
+                            ),
+                          ),
+                      ],
                     ),
-                    ListTile(
-                      leading: const Icon(Icons.chat_bubble_outline),
-                      title: Text(
-                        t(
-                          'Sprechblasen individuell einstellen',
-                          'Customize bubbles',
-                        ),
-                      ),
-                      onTap: () => Navigator.push(
-                        c,
-                        MaterialPageRoute(
-                          builder: (_) => BubbleSettings(p, skin: skin),
-                        ),
-                      ),
-                    ),
-                    ListTile(
-                      leading: const Icon(Icons.restore),
-                      title: Text(
-                        t(
-                          'Bisherige Sprechblasen beibehalten',
-                          'Keep current bubbles',
-                        ),
-                      ),
-                      onTap: () {
-                        final editor = c
-                            .findAncestorStateOfType<DesignEditor>();
-                        if (editor == null) return;
-                        final old = editor.real.preferences.forChat(chatId!);
-                        for (final k in bubbleKeys) {
-                          p.set(k, old.options[k]);
-                        }
-                      },
-                    ),
-                  ],
                   if (c.findAncestorStateOfType<DesignEditor>() == null)
                     MaterialSample(
                       p,
                       area: area,
-                      skin: skin,
+                      skin: currentSkin(),
                       session: room ? null : s,
                     ),
                   const SizedBox(height: 8),
@@ -325,7 +396,7 @@ class PaperPicker extends StatelessWidget {
                     trailing: p.options[k] == null
                         ? const Icon(Icons.check)
                         : null,
-                    onTap: () => p.set(k, null),
+                    onTap: automatic,
                   ),
                   if (room)
                     ExpansionTile(
@@ -340,7 +411,8 @@ class PaperPicker extends StatelessWidget {
                       children: [
                         ColorPicker(
                           pickerColor:
-                              p.color('room') ?? Color(skin.background),
+                              p.color('room') ??
+                              Color(currentSkin().background),
                           enableAlpha: false,
                           hexInputBar: true,
                           onColorChanged: (v) {

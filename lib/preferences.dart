@@ -234,9 +234,54 @@ const roomKeys = {
 };
 
 extension RoomPreferences on Preferences {
-  Preferences forChat(int id) {
-    final overrides = options['roomOverrides-$id'] as Json? ?? {};
-    return _Override(this, id, overrides);
+  Json overridesFor(int id) {
+    final raw = options['roomOverrides-$id'];
+    return <String, dynamic>{
+      if (raw is Json)
+        for (final k in roomKeys)
+          if (raw.containsKey(k)) k: raw[k],
+    };
+  }
+
+  Preferences forChat(int id) => _Override(this, id, overridesFor(id));
+
+  // An explicit null in old records meant "automatic". A missing key inherits
+  // the global background and must not cancel an intentional private assignment.
+  bool followsApp(int id) {
+    final raw = options['roomOverrides-$id'];
+    return raw is Json &&
+        (raw['followApp'] is bool
+            ? raw['followApp'] as bool
+            : (raw.containsKey('wallpaper') && raw['wallpaper'] == null));
+  }
+
+  void setPrivateDesign(int id, String? name) {
+    final raw = options['roomOverrides-$id'];
+    options['roomOverrides-$id'] = <String, dynamic>{
+      if (raw is Json) ...raw,
+      'followApp': false,
+    };
+    set('privateSkin-$id', name);
+  }
+
+  void replaceRoomFields(
+    Set<String> keys,
+    Json values, {
+    bool followApp = false,
+  }) {
+    final p = this;
+    if (p is! _Override) return;
+    for (final key in keys) {
+      if (values.containsKey(key)) {
+        p.explicit.add(key);
+        options[key] = values[key];
+      } else {
+        p.explicit.remove(key);
+        options.remove(key);
+      }
+    }
+    if (followApp) p.follow = true;
+    changed();
   }
 
   void resetChat(int id) {
@@ -261,6 +306,7 @@ class _Override extends Preferences {
   final Preferences parent;
   final int id;
   final Set<String> explicit;
+  bool? follow;
   _Override(this.parent, this.id, Json overrides)
     : explicit = overrides.keys.toSet(),
       super((_) async {}, {
@@ -275,7 +321,12 @@ class _Override extends Preferences {
   @override
   void changed() {
     explicit.retainWhere(options.containsKey);
+    final old = parent.options['roomOverrides-$id'];
     final data = <String, dynamic>{
+      if (old is Json)
+        for (final e in old.entries)
+          if (!roomKeys.contains(e.key)) e.key: e.value,
+      if (follow != null) 'followApp': follow,
       for (final k in roomKeys)
         if (options.containsKey(k) &&
             (explicit.contains(k) || options[k] != parent.options[k]))

@@ -27,7 +27,7 @@ Skin? assigned(Session s, int id) {
       : t['is_channel'] == true
       ? o['channelSkin-$id']
       : t['user_id'] != null
-      ? o['privateSkin-$id']
+      ? (s.preferences.followsApp(id) ? null : o['privateSkin-$id'])
       : o['groupSkin-$id'];
   if (name == null) {
     return null;
@@ -81,19 +81,10 @@ class GroupSurface extends StatelessWidget {
       if (skin == null) {
         return child;
       }
-      final local = Preferences((_) async {}, {
-        'options': <String, dynamic>{
-          'skin': skin.name,
-          'auto': false,
-          for (final e in s.preferences.options.entries)
-            if (e.key == 'accent' ||
-                e.key.startsWith('rim') ||
-                e.key == 'soft' ||
-                e.key == 'glassTransparency')
-              e.key: e.value,
-        },
-      });
-      final theme = local.theme(Theme.of(c).brightness);
+      final theme = s.preferences.theme(
+        Theme.of(c).brightness,
+        previewSkin: skin,
+      );
       return Theme(
         data: theme.copyWith(scaffoldBackgroundColor: Colors.transparent),
         child: Stack(
@@ -136,7 +127,7 @@ class _GroupDesigns extends State<GroupDesigns> {
         if (!isPersonal(chat) || s.me == null || skin?.local == true) {
           throw StateError('Private chat required');
         }
-        s.preferences.set('privateSkin-${chat['id']}', skin?.name);
+        s.preferences.setPrivateDesign(chat['id'], skin?.name);
         await s.preferences.pending;
         if (s.preferences.failed) throw StateError('Storage');
       } else {

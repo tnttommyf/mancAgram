@@ -441,7 +441,8 @@ class Bubble extends StatelessWidget {
 class BubbleSettings extends StatelessWidget {
   final Preferences p;
   final Skin? skin;
-  const BubbleSettings(this.p, {super.key, this.skin});
+  final bool nested;
+  const BubbleSettings(this.p, {super.key, this.skin, this.nested = false});
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: p,
@@ -450,7 +451,7 @@ class BubbleSettings extends StatelessWidget {
       final glass = o['bubble'] == 'Liquid Glass';
       return Scaffold(
         appBar: AppBar(
-          actions: const [HomeButton()],
+          actions: nested ? null : const [HomeButton()],
           title: Text(tr(c, 'Sprechblasen', 'Chat Bubble Style')),
         ),
         body: SafeArea(
@@ -524,7 +525,7 @@ class BubbleSettings extends StatelessWidget {
                     for (final pair in [
                       ('sent', tr(c, 'Gesendet', 'Sent')),
                       ('received', tr(c, 'Empfangen', 'Received')),
-                      ('room', tr(c, 'Hintergrund', 'Background')),
+                      if (!nested) ('room', tr(c, 'Hintergrund', 'Background')),
                       ('font', tr(c, 'Schrift', 'Text')),
                     ])
                       ExpansionTile(
@@ -568,7 +569,7 @@ class BubbleSettings extends StatelessWidget {
                           'sent',
                           'received',
                           'font',
-                          'room',
+                          if (!nested) 'room',
                           'sentOpacity',
                           'receivedOpacity',
                           'opacity',

@@ -14,7 +14,8 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 import 'appearance.dart';
-import 'boxing.dart' show notifications, permitAlerts, sortedNews, PressPhoto;
+import 'boxing.dart' show notifications, permitAlerts, sortedNews;
+import 'news_images.dart';
 import 'session.dart';
 import 'sounds.dart';
 import 'glass.dart';
@@ -168,7 +169,7 @@ List<Json> press(String source, String xml, bool crime) {
     } else if (RegExp('transfer|wechsel|signing|verpflicht').hasMatch(text)) {
       cat = 4;
     }
-    final photo = licensedPhoto(n, url);
+    final photo = feedPhoto(n, url);
     rows.add({
       'image': ?photo,
       'title': title,
@@ -629,8 +630,14 @@ class _Article extends State<Article> {
           final p = widget.s.preferences;
           final saved = List<Json>.from(p.options[key] ?? []);
           final marked = saved.any((v) => v['url'] == r['url']);
-          final photo = r['image'];
           final lead = widget.lead;
+          final image = MagazinePhoto(
+            r['url'],
+            r['image'],
+            _photos,
+            lead: lead,
+            crime: widget.crime,
+          );
           void open() {
             widget.mark();
             launchUrl(
@@ -653,22 +660,12 @@ class _Article extends State<Article> {
                   ),
                 ),
                 const SizedBox(height: 6),
-                if (lead && photo is String)
-                  PressPhoto(photo, double.infinity, 184, key: ValueKey(photo)),
+                if (lead) image,
                 InkWell(
                   onTap: open,
                   child: Row(
                     children: [
-                      if (!lead && photo is String)
-                        Padding(
-                          padding: const EdgeInsetsDirectional.only(end: 8),
-                          child: PressPhoto(
-                            photo,
-                            84,
-                            78,
-                            key: ValueKey(photo),
-                          ),
-                        ),
+                      if (!lead) image,
                       Expanded(
                         child: Text(
                           lines.first,
@@ -757,29 +754,7 @@ class _Article extends State<Article> {
   );
 }
 
-// A media enclosure by itself is not a licence to republish.
-String? licensedPhoto(XmlElement item, Uri source) {
-  for (final node in item.descendants.whereType<XmlElement>()) {
-    if (!{'thumbnail', 'content', 'enclosure'}.contains(node.name.local)) {
-      continue;
-    }
-    final image = Uri.tryParse(node.getAttribute('url') ?? '');
-    if (image == null ||
-        image.scheme != 'https' ||
-        image.host != source.host ||
-        image.port != 443 ||
-        image.userInfo.isNotEmpty) {
-      continue;
-    }
-    final license =
-        node.getAttribute('license') ?? node.getAttribute('licence');
-    if (license == 'https://creativecommons.org/publicdomain/zero/1.0/') {
-      return image.toString();
-    }
-  }
-  return null;
-}
-
+final _photos = PreviewCache(publicFeed);
 bool newsAllowed(Json options, String key, int category) =>
     options['${key}Alerts'] == true &&
     options['${key}Category$category'] != false;
