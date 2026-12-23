@@ -12,8 +12,16 @@ class GifSearch extends StatefulWidget {
   final Session s;
   final int chat;
   final Future<void> Function(Json) send;
+  final void Function(bool) close;
   final String initial;
-  const GifSearch(this.s, this.chat, this.send, {this.initial = '', super.key});
+  const GifSearch(
+    this.s,
+    this.chat,
+    this.send, {
+    required this.close,
+    this.initial = '',
+    super.key,
+  });
   @override
   State<GifSearch> createState() => _Search();
 }
@@ -137,7 +145,7 @@ class _Search extends State<GifSearch> {
       });
       if (mounted) {
         FocusScope.of(context).unfocus();
-        Navigator.pop(context, true);
+        widget.close(true);
       }
     } catch (_) {
       if (mounted) {
@@ -158,8 +166,10 @@ class _Search extends State<GifSearch> {
   }
 
   @override
-  Widget build(BuildContext c) => Scaffold(
-    body: SafeArea(
+  Widget build(BuildContext c) => Glass(
+    SafeArea(
+      top: false,
+      bottom: false,
       child: Column(
         children: [
           Padding(
@@ -193,7 +203,7 @@ class _Search extends State<GifSearch> {
                 Glass(
                   IconButton(
                     icon: const Icon(Icons.close),
-                    onPressed: () => Navigator.pop(c, false),
+                    onPressed: () => widget.close(false),
                   ),
                 ),
               ],

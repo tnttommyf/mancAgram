@@ -46,10 +46,10 @@ void main() {
               'type': {'user_id': 8},
             },
             'searchUserByPhoneNumber' => {'id': 9, 'first_name': 'Number'},
-            'createPrivateChat' => {
+            'createNewSecretChat' => {
               'id': 8,
               'title': 'Direct',
-              'type': {'@type': 'chatTypePrivate', 'user_id': 8},
+              'type': {'@type': 'chatTypeSecret', 'user_id': 8},
               'permissions': {'can_send_basic_messages': true},
             },
             'getChatHistory' => {'messages': []},
@@ -65,7 +65,7 @@ void main() {
           ),
         );
         await t.pumpAndSettle();
-        await t.tap(find.byKey(const ValueKey('new-chat')));
+        await t.tap(find.byKey(const ValueKey('new-chat')));await t.pumpAndSettle();await t.tap(find.text('New secret chat'));
         await t.pumpAndSettle();
         expect(find.text('Example'), findsOneWidget);
         await t.enterText(find.byType(TextField), 'Examp');
@@ -83,7 +83,7 @@ void main() {
         await t.pumpAndSettle();
         expect(find.byType(app.Room), findsOneWidget);
         expect(
-          log.singleWhere((r) => r['@type'] == 'createPrivateChat')['user_id'],
+          log.singleWhere((r) => r['@type'] == 'createNewSecretChat')['user_id'],
           8,
         );
         await t.pumpWidget(const SizedBox.shrink());

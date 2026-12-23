@@ -1,0 +1,231 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:emoji_picker_flutter/locales/emoji_set_de.dart';
+import 'package:emoji_picker_flutter/locales/emoji_set_en.dart';
+
+import 'appearance.dart';
+import 'glass.dart';
+import 'preferences.dart';
+import 'telegram.dart';
+
+const defaultQuick = ['🤣', '❤️', '👍', '🔥', '💋', '👀', '👎'];
+List<String> quick(Preferences p) =>
+    List<String>.from(p.options['quick21'] ?? defaultQuick);
+List<String> frequent(Preferences p) => [
+  for (final row in (p.options['emoji21'] as List? ?? []))
+    row['emoji'] as String,
+];
+void countSentEmoji(Preferences p, Json message) {
+  final d = message['content'];
+  if (d == null) return;
+  final text = d['text'] is Json
+      ? d['text']['text']
+      : d['caption'] is Json
+      ? d['caption']['text']
+      : d['emoji'];
+  if (text is! String) return;
+  final entries = <String, Json>{
+    for (final row in (p.options['emoji21'] as List? ?? [])) row['emoji']: row,
+  };
+  int seq = p.options['emojiSeq'] ?? 0;
+  final start = seq;
+  for (final e in text.characters) {
+    if (!RegExp(
+      // ignore: valid_regexps
+      r'\p{Extended_Pictographic}|\p{Emoji_Presentation}|[0-9#*]\uFE0F?\u20E3',
+      unicode: true,
+    ).hasMatch(e)) {
+      continue;
+    }
+    entries[e] = {'emoji': e, 'n': (entries[e]?['n'] ?? 0) + 1, 'seq': ++seq};
+  }
+  if (seq == start) return;
+  final rows = entries.values.toList()
+    ..sort(
+      (a, b) => a['n'] == b['n']
+          ? b['seq'].compareTo(a['seq'])
+          : b['n'].compareTo(a['n']),
+    );
+  p.options['emojiSeq'] = seq;
+  p.set('emoji21', rows.take(30).toList());
+}
+
+class EmojiLibrary extends StatefulWidget {
+  final Preferences p;
+  final ValueChanged<String> pick;
+  const EmojiLibrary(this.p, this.pick, {super.key});
+  @override
+  State<EmojiLibrary> createState() => _EmojiLibrary();
+}
+
+class _EmojiLibrary extends State<EmojiLibrary> {
+  int tab = 0;
+  bool search = false;
+  String q = '';
+  @override
+  Widget build(BuildContext c) {
+    final groups = Localizations.localeOf(c).languageCode == 'de'
+        ? emojiSetGerman
+        : emojiSetEnglish;
+    final entries = q.isNotEmpty
+        ? {
+            for (final g in [...emojiSetGerman, ...emojiSetEnglish])
+              for (final e in g.emoji)
+                if (e.emoji == q ||
+                    e.keywords.any((k) => k.toLowerCase().contains(q)))
+                  e.emoji,
+          }.toList()
+        : tab < 0
+        ? frequent(widget.p)
+        : [for (final e in groups[tab].emoji) e.emoji];
+    return Column(
+      children: [
+        SizedBox(
+          height: 40,
+          child: search
+              ? TextField(
+                  autofocus: true,
+                  onChanged: (v) => setState(() => q = v.trim().toLowerCase()),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    hintText: tr(c, 'Emoji suchen', 'Search emoji'),
+                    suffixIcon: IconButton(
+                      icon: const Icon(Icons.close),
+                      onPressed: () => setState(() {
+                        q = '';
+                        search = false;
+                      }),
+                    ),
+                  ),
+                )
+              : ListView(
+                  scrollDirection: Axis.horizontal,
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.search),
+                      onPressed: () => setState(() => search = true),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.history),
+                      onPressed: () => setState(() => tab = -1),
+                    ),
+                    for (int i = 0; i < groups.length; i++)
+                      TextButton(
+                        onPressed: () => setState(() => tab = i),
+                        child: Text(groups[i].emoji.first.emoji),
+                      ),
+                  ],
+                ),
+        ),
+        Expanded(
+          child: entries.isEmpty
+              ? Center(child: Text(tr(c, 'Keine Einträge', 'No entries')))
+              : GridView.builder(
+                  key: ValueKey('$tab-$q'),
+                  padding: EdgeInsets.zero,
+                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                    maxCrossAxisExtent: 51,
+                    mainAxisExtent: 44,
+                  ),
+                  itemCount: entries.length,
+                  itemBuilder: (_, i) => InkWell(
+                    onTap: () => widget.pick(entries[i]),
+                    child: Center(
+                      child: Text(
+                        entries[i],
+                        style: const TextStyle(fontSize: 24),
+                      ),
+                    ),
+                  ),
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+class QuickSettings extends StatefulWidget {
+  final Preferences p;
+  const QuickSettings(this.p, {super.key});
+  @override
+  State<QuickSettings> createState() => _Quick();
+}
+
+class _Quick extends State<QuickSettings> {
+  bool doubleTap = false;
+  @override
+  Widget build(BuildContext c) {
+    final p = widget.p, list = quick(p);
+    void save() => setState(() => p.set('quick21', list));
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(tr(c, 'Schnellreaktionen', 'Quick reactions')),
+      ),
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            children: [
+              Glass(
+                Column(
+                  children: [
+                    SwitchListTile(
+                      value: doubleTap,
+                      onChanged: (v) => setState(() => doubleTap = v),
+                      title: Text(
+                        '${tr(c, "Doppeltippen", "Double tap")}  ${p.options['reaction'] ?? '👍'}',
+                      ),
+                      subtitle: Text(
+                        '${list.length}/12 · ${tr(c, "Ziehen zum Sortieren", "Drag to reorder")}',
+                      ),
+                    ),
+                    SizedBox(
+                      height: 56,
+                      child: ReorderableListView(
+                        scrollDirection: Axis.horizontal,
+                        buildDefaultDragHandles: false,
+                        onReorderItem: (a, b) {
+                          list.insert(b, list.removeAt(a));
+                          save();
+                        },
+                        children: [
+                          for (final (i, e) in list.indexed)
+                            ReorderableDelayedDragStartListener(
+                              key: ValueKey(e),
+                              index: i,
+                              child: IconButton(
+                                onPressed: () {
+                                  list.removeAt(i);
+                                  save();
+                                },
+                                icon: Text(
+                                  e,
+                                  style: const TextStyle(fontSize: 25),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: EmojiLibrary(p, (e) {
+                  if (doubleTap) {
+                    setState(() {
+                      p.set('reaction', e);
+                      doubleTap = false;
+                    });
+                    return;
+                  }
+                  if (!list.remove(e) && list.length < 12) list.add(e);
+                  save();
+                }),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

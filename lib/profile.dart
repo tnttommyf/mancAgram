@@ -1,3 +1,4 @@
+import 'public21.dart';
 import 'gallery.dart';
 import 'finish.dart';
 import 'home_button.dart';
@@ -12,7 +13,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'glass.dart';
 import 'timeline.dart';
 import 'group.dart' show report;
-import 'main.dart' show ask;
+import 'main.dart' show ask, roomRoute;
 import 'privacy.dart';
 import 'search.dart';
 
@@ -503,6 +504,19 @@ class _Profile extends State<Profile> {
                         () => showHistory(u),
                       ),
                     ]),
+                    if (dashboardAllowed(widget.session))
+                      Glass(
+                        ListTile(
+                          leading: const Icon(Icons.insights),
+                          title: const Text('Owner Dashboard'),
+                          onTap: () => Navigator.push(
+                            c,
+                            MaterialPageRoute(
+                              builder: (_) => OwnerPanel(widget.session),
+                            ),
+                          ),
+                        ),
+                      ),
                     ManagedGroups(widget.session),
                   ],
                 ),
@@ -640,6 +654,38 @@ class _Profile extends State<Profile> {
                 child: Glass(
                   Column(
                     children: [
+                      if (uid != widget.session.me?['id'])
+                        Glass(
+                          ListTile(
+                            leading: const MetalIcon(Icons.send),
+                            title: Text(
+                              tr(c, 'Nachricht schreiben', 'Write message'),
+                            ),
+                            onTap: () => widget.session.guard(() async {
+                              final chat = await widget.session.api.call(
+                                'createPrivateChat',
+                                {'user_id': uid, 'force': false},
+                              );
+                              if (c.mounted && chat['id'] is int) {
+                                Navigator.push(
+                                  c,
+                                  roomRoute(
+                                    widget.session,
+                                    widget.session.chats[chat['id']] ?? chat,
+                                  ),
+                                );
+                              }
+                            }),
+                          ),
+                        ),
+                      ListTile(
+                        title: SelectableText('ID · $uid'),
+                        trailing: IconButton(
+                          icon: const Icon(Icons.copy),
+                          onPressed: () =>
+                              Clipboard.setData(ClipboardData(text: '$uid')),
+                        ),
+                      ),
                       if (handle != null || own)
                         ListTile(
                           title: handle != null
@@ -663,18 +709,6 @@ class _Profile extends State<Profile> {
                             ],
                           ),
                         ),
-                      if ((u['phone_number'] ?? '').isNotEmpty)
-                        ListTile(
-                          title: SelectableText('+${u['phone_number']}'),
-                        ),
-                      ListTile(
-                        title: SelectableText('ID · $uid'),
-                        trailing: IconButton(
-                          icon: const Icon(Icons.copy),
-                          onPressed: () =>
-                              Clipboard.setData(ClipboardData(text: '$uid')),
-                        ),
-                      ),
                       ListTile(
                         leading: const Icon(Icons.collections_outlined),
                         title: Text(tr(c, 'Gemeinsame Medien', 'Shared media')),
@@ -727,11 +761,72 @@ class _Profile extends State<Profile> {
                 ),
               ),
             if (!own)
-              FilledButton.icon(
-                icon: const Icon(Icons.history),
-                label: const Text('User History'),
-                onPressed: () => showHistory(u),
-              ),
+              for (final g in widget.session.observed[uid] ?? <int>{})
+                if (widget.session.privileged(g) &&
+                    NameLog(prefs).get(g, uid).isNotEmpty)
+                  Glass(
+                    ListTile(
+                      leading: const Icon(Icons.history),
+                      title: const Text('User History'),
+                      subtitle: Text(display(widget.session.chats[g])),
+                      onTap: () => widget.session.guard(() async {
+                        if (!await verifyRole(
+                          widget.session,
+                          g,
+                          creator: false,
+                        )) {
+                          throw StateError('Admin required');
+                        }
+                        if (!c.mounted) return;
+                        await showModalBottomSheet(
+                          context: c,
+                          builder: (ctx) => ListenableBuilder(
+                            listenable: widget.session,
+                            builder: (c, _) {
+                              final entries = NameLog(prefs).get(g, uid);
+                              if (!widget.session.privileged(g) ||
+                                  entries.isEmpty) {
+                                return const SizedBox.shrink();
+                              }
+                              return SafeArea(
+                                child: ListView(
+                                  shrinkWrap: true,
+                                  children: [
+                                    ListTile(
+                                      title: Text(
+                                        '${entries.length - 1} ${tr(c, "Änderungen", "changes")}',
+                                      ),
+                                      subtitle: Text(
+                                        tr(
+                                          c,
+                                          'Lokal beobachtet · maximal 90 Tage',
+                                          'Observed locally · up to 90 days',
+                                        ),
+                                      ),
+                                    ),
+                                    for (final row in entries.reversed)
+                                      Glass(
+                                        ListTile(
+                                          title: Text(row['label']),
+                                          subtitle: Text(
+                                            '${row == entries.first ? tr(c, "Beginn · ", "Start · ") : ""}${DateTime.fromMillisecondsSinceEpoch(row["at"]).toString().substring(0, 16)}',
+                                          ),
+                                          trailing: row == entries.last
+                                              ? Text(
+                                                  tr(c, 'Aktuell', 'Current'),
+                                                )
+                                              : null,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
+                        );
+                      }),
+                    ),
+                  ),
             ListTile(
               leading: const Icon(Icons.note_alt_outlined),
               title: Text(tr(c, 'Lokale Notizen', 'Local notes')),

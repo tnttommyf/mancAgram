@@ -34,7 +34,7 @@ class Glass extends StatelessWidget {
   @override
   Widget build(BuildContext c) {
     final finish = c.dependOnInheritedWidgetOfExactType<Finish>();
-    final trim = finish?.trim ?? defaultTrim;
+    final trim = bubble ? defaultTrim : finish?.trim ?? defaultTrim;
     final edge = this.edge && trim.enabled;
     final alpha = bubble
         ? opacity
@@ -305,6 +305,20 @@ class Avatar extends StatelessWidget {
                   ),
           ),
         ),
+        if (session.activeStories.containsKey(data?['id']))
+          Positioned.fill(
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    width: 2.4,
+                    color: Theme.of(c).colorScheme.primary,
+                  ),
+                ),
+              ),
+            ),
+          ),
         if (pin)
           Positioned(
             right: -2,

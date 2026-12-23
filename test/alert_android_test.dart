@@ -90,7 +90,7 @@ void main() {
       );
     }
     s.chats[4]!['notification_settings']={'use_default_sound':true,'sound_id':'0'};
-    s.preferences.options['tone:chat-4']='velvet';
+    s.preferences.options.addAll({'tone:private':'velvet','tone:chat-4':'bell','sound:chat-4':false});
     await receive(s,msg(4,11,'sound'));
     expect(sent.last.arguments['payload'],'0:8:4:11');
     final details=sent.last.arguments['platformSpecifics'];

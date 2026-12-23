@@ -18,7 +18,17 @@ import UserNotifications
   private var alerts: FlutterMethodChannel?
   override func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
     super.application(application, didRegisterForRemoteNotificationsWithDeviceToken: token)
-    alerts?.invokeMethod("token", arguments: token.map { String(format: "%02x", $0) }.joined())
+    // Sideloading can change the provisioning environment after compilation.
+    var mode = ""
+    if let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+       let data = try? Data(contentsOf: url),
+       let start = data.range(of: Data("<plist".utf8)),
+       let end = data.range(of: Data("</plist>".utf8), in: start.lowerBound..<data.endIndex),
+       let profile = try? PropertyListSerialization.propertyList(from: data.subdata(in: start.lowerBound..<end.upperBound), options: [], format: nil) as? [String: Any],
+       let rights = profile["Entitlements"] as? [String: Any] {
+      mode = rights["aps-environment"] as? String ?? ""
+    }
+    alerts?.invokeMethod("token", arguments: ["mode": mode, "token": token.map { String(format: "%02x", $0) }.joined()])
   }
   override func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
     super.application(application, didFailToRegisterForRemoteNotificationsWithError: error)

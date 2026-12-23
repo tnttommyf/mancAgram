@@ -27,6 +27,7 @@ final connection = ValueNotifier('local');
 final deviceReceivers = <Session, String>{};
 String? pendingTap;
 String? appleToken;
+bool sandboxPush = const bool.fromEnvironment('APNS_SANDBOX');
 Future<bool>? permission;
 final seen = <(int, int, int)>{};
 final adminWord = RegExp(
@@ -196,7 +197,7 @@ Future<void> receive(Session s, Json m) async {
         : type;
     final foreground =
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
-    final local = opts['alerts-$id'];
+    final local = type == 'private' ? null : opts['alerts-$id'];
     final settings = chat['notification_settings'];
     Json? scope;
     if (!admin &&
@@ -290,7 +291,12 @@ Future<void> receive(Session s, Json m) async {
           : (de ? 'Neue Nachricht' : 'New message'),
       payload: '${s.slot}:$uid:$id:$mid',
       notificationDetails: messageDetails(
-        opts,
+        type == 'private'
+            ? ({...opts}
+                ..remove('tone:chat-$id')
+                ..remove('sound:chat-$id')
+                ..remove('vibrate:chat-$id'))
+            : opts,
         category: category,
         id: id,
         slot: s.slot,
@@ -380,17 +386,27 @@ Future<void> registerApple(String token) async {
   final ready = accounts.sessions.values.where((v) => v.initialized).toList();
   for (final s in ready) {
     try {
+      final uid = s.me?['id'];
       final receiver = await s.api.call('registerDevice', {
         'device_token': {
           '@type': 'deviceTokenApplePush',
           'device_token': token,
-          'is_app_sandbox': const bool.fromEnvironment('APNS_SANDBOX'),
+          'is_app_sandbox': sandboxPush,
         },
         'other_user_ids': [
           for (final other in ready)
             if (s != other) other.me!['id'],
         ],
       });
+      if (!s.initialized ||
+          s.me?['id'] != uid ||
+          accounts.sessions[s.slot] != s) {
+        continue;
+      }
+      final receiverId = int.tryParse(receiver['id'].toString());
+      if (receiverId == null || receiverId == 0) {
+        throw StateError('Missing push receiver');
+      }
       deviceReceivers[s] = receiver['id'].toString();
       connection.value = 'registered';
     } catch (_) {
@@ -511,7 +527,15 @@ Future<void> startAlerts() async {
   };
   bridge.setMethodCallHandler((call) async {
     if (call.method == 'token') {
-      appleToken = call.arguments;
+      final a = call.arguments;
+      if (a is Map && ['development', 'production'].contains(a['mode'])) {
+        sandboxPush = a['mode'] == 'development';
+      }
+      appleToken = a is Map ? a['token'] : a;
+      if (appleToken == null || appleToken!.isEmpty) {
+        connection.value = 'error';
+        return null;
+      }
       await registerApple(appleToken!);
     }
     if (call.method == 'unavailable') connection.value = 'local';
@@ -651,6 +675,21 @@ class AlertSettings extends StatelessWidget {
                     }
                   },
                 ),
+              Glass(
+                SwitchListTile(
+                  title: Text(
+                    t('mancAgram-Gruppen-Stories', 'mancAgram group stories'),
+                  ),
+                  subtitle: Text(
+                    t(
+                      'Lokale Benachrichtigungseinstellung · Blitz nicht verbunden',
+                      'Local notification preference · Blitz disconnected',
+                    ),
+                  ),
+                  value: o['publicStoryAlerts'] == true,
+                  onChanged: (v) => p.set('publicStoryAlerts', v),
+                ),
+              ),
               toggle('private', 'Private Nachrichten', 'Private messages'),
               toggle('groups', 'Gruppen', 'Groups'),
               toggle('channels', 'Kanäle', 'Channels'),

@@ -10,8 +10,9 @@ import 'group.dart' show allowed, manager;
 Future<String?> actionMenu(
   BuildContext c,
   Offset anchor,
-  Map<String, String> labels,
-) {
+  Map<String, String> labels, [
+  List<String> reactions = const ['🤣', '❤️', '👍', '🔥', '💋', '👀', '👎'],
+]) {
   const symbols = {
     'viewers': Icons.visibility,
     'reply': Icons.reply,
@@ -66,16 +67,7 @@ Future<String?> actionMenu(
                               fit: BoxFit.scaleDown,
                               child: Row(
                                 children: [
-                                  for (final v in [
-                                    '🤣',
-                                    '❤️',
-                                    '👍',
-                                    '🔥',
-                                    '💋',
-                                    '👀',
-                                    '👎',
-                                    '+',
-                                  ])
+                                  for (final v in [...reactions, '+'])
                                     InkWell(
                                       onTap: () => Navigator.pop(ctx, 'r$v'),
                                       child: Padding(

@@ -1,3 +1,4 @@
+import 'public21.dart';
 import 'material_settings.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -130,6 +131,7 @@ List<DesignLink> designLinks(BuildContext c, Session s) {
       Icons.opacity,
       () => show(MaterialSettings(s)),
     ),
+    ('Gruppen', 'Groups', Icons.groups_2, () => show(PublicGroups(s))),
     (
       'Auf Standarddesign zurücksetzen',
       'Reset to default design',

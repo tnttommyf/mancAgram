@@ -558,8 +558,17 @@ class _BoxFeed extends State<BoxFeed> {
     final picture = imageUrl(row['source'], row['image']),
         logo = imageUrl(row['source'], row['logo']);
     final category = row['category'];
-    void open() =>
-        launchUrl(Uri.parse(row['url']), mode: LaunchMode.externalApplication);
+    final settings = widget.s.preferences;
+    final read = List<String>.from(settings.options['boxRead'] ?? []);
+    void open() {
+      if (!read.contains(row['url'])) {
+        setState(
+          () => settings.set('boxRead', [row['url'], ...read.take(299)]),
+        );
+      }
+      launchUrl(Uri.parse(row['url']), mode: LaunchMode.externalApplication);
+    }
+
     final match = [2, 3].contains(category)
         ? RegExp(
             r"^([A-Z][\w'-]+(?: [A-Z][\w'-]+){1,2}) (vs\.?|defeats|stops|beats) ([A-Z][\w'-]+(?: [A-Z][\w'-]+){1,2})(?:$| by (KO|TKO|UD|SD|MD))",
@@ -640,7 +649,9 @@ class _BoxFeed extends State<BoxFeed> {
                             style: TextStyle(
                               fontSize: hero ? 21 : 15,
                               height: 1.2,
-                              fontWeight: FontWeight.w700,
+                              fontWeight: read.contains(row['url'])
+                                  ? FontWeight.w400
+                                  : FontWeight.w700,
                             ),
                           ),
                         ),

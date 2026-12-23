@@ -1,3 +1,4 @@
+import 'spotify21.dart';
 import 'mentions.dart';
 
 import 'package:flutter/services.dart';
@@ -14,7 +15,9 @@ import 'voice.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:record/record.dart';
-import 'package:emoji_picker_flutter/emoji_picker_flutter.dart' as ep;
+
+import 'emoji_library.dart';
+
 import 'package:emoji_picker_flutter/locales/emoji_set_de.dart';
 import 'package:emoji_picker_flutter/locales/emoji_set_en.dart';
 import 'package:file_selector/file_selector.dart';
@@ -118,14 +121,17 @@ class _Composer extends State<Composer> {
     super.didUpdateWidget(old);
     if (old.chat["id"] != widget.chat["id"] || old.session != widget.session) {
       panel = false;
+      gifQuery = null;
       large = false;
     }
     if (widget.editing && !old.editing) {
       panel = false;
+      gifQuery = null;
       focus.requestFocus();
     }
     if (widget.reply != null && widget.reply != old.reply && start == null) {
       panel = false;
+      gifQuery = null;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && widget.reply != null) {
           focus.requestFocus();
@@ -138,6 +144,7 @@ class _Composer extends State<Composer> {
   AudioRecorder? recorder;
   AudioRecorder get mic => recorder ??= AudioRecorder();
   DateTime? start;
+  String? gifQuery;
   bool panel = false, large = false, working = false;
   Session get s => widget.session;
   int get id => widget.chat['id'];
@@ -181,19 +188,14 @@ class _Composer extends State<Composer> {
     if (mounted) {
       setState(() {
         panel = false;
+        gifQuery = null;
         large = false;
       });
     }
   }
 
   Future<void> gifSearch([String initial = '']) async {
-    final result = await Navigator.push<bool>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => GifSearch(s, id, sendItem, initial: initial),
-      ),
-    );
-    if (mounted && result == true) hidePanel();
+    setState(() => gifQuery = initial);
   }
 
   Future<void> sendItem(Json data) async {
@@ -286,6 +288,7 @@ class _Composer extends State<Composer> {
       });
       setState(() {
         panel = false;
+        gifQuery = null;
       });
     } catch (_) {
       resetMic();
@@ -520,21 +523,8 @@ class _Composer extends State<Composer> {
     }
     switch (selected) {
       case 'spotify':
-        final link = await ask(
-          c,
-          tr(c, 'Spotify-Songlink', 'Spotify track URL'),
-        );
-        if (link == null) return;
-        final uri = Uri.tryParse(link);
-        if (uri == null ||
-            uri.scheme != 'https' ||
-            uri.host != 'open.spotify.com' ||
-            !RegExp(r'^/(intl-[a-z]+/)?track/[a-zA-Z0-9]+$')
-                .hasMatch(uri.path)) {
-          throw FormatException('Spotify');
-        }
-        widget.input.text =
-            ' ${widget.input.text}https://open.spotify.com${uri.path}'.trim();
+        final chosen = await chooseTrack(c, s, id);
+        if (chosen != null && mounted) await sendItem(chosen);
       case 'file':
         final f = await openFile();
         if (f == null || !c.mounted) return;
@@ -709,8 +699,7 @@ class _Composer extends State<Composer> {
                                       focusNode: focus,
                                       minLines: 1,
                                       maxLines: 4,
-                                      onTap: () =>
-                                          setState(() => panel = false),
+                                      onTap: () => hidePanel(),
                                       decoration: InputDecoration(
                                         hintText: tr(c, 'Nachricht', 'Message'),
                                         filled: false,
@@ -738,7 +727,10 @@ class _Composer extends State<Composer> {
                                   } else {
                                     FocusScope.of(c).unfocus();
                                   }
-                                  setState(() => panel = !panel);
+                                  setState(() {
+                                    panel = !panel;
+                                    gifQuery = null;
+                                  });
                                 },
                               ),
                           ],
@@ -796,7 +788,7 @@ class _Composer extends State<Composer> {
                                 ? Icons.send_rounded
                                 : Icons.mic_rounded,
                             size: 26,
-                            color: Theme.of(c).colorScheme.onPrimary,
+                            color: Theme.of(c).colorScheme.primary,
                             semanticLabel: recording || active
                                 ? tr(c, 'Senden', 'Send')
                                 : tr(
@@ -814,30 +806,51 @@ class _Composer extends State<Composer> {
                 duration: const Duration(milliseconds: 180),
                 child: panel
                     ? SizedBox(
-                        height: (height * (large ? 0.48 : .31))
-                            .clamp(150, 420)
-                            .toDouble(),
-                        child: Picker(
-                          s,
-                          id,
-                          can('other_messages'),
-                          insert,
-                          (d) => guard(() async {
-                            await sendItem(d);
-                            if (d['@type'] == 'inputMessageAnimation') {
-                              hidePanel();
-                            }
-                          }),
-                          () {
-                            if (large) {
-                              hidePanel();
-                            } else {
-                              setState(() => large = true);
-                            }
-                          },
-                          large,
-                          search: gifSearch,
-                        ),
+                        height:
+                            (gifQuery != null
+                                    ? (height -
+                                              MediaQuery.viewInsetsOf(c)
+                                                  .bottom) *
+                                          .41
+                                    : height * (large ? 0.48 : .31))
+                                .clamp(150, 420)
+                                .toDouble(),
+                        child: gifQuery != null
+                            ? GifSearch(
+                                s,
+                                id,
+                                sendItem,
+                                initial: gifQuery!,
+                                close: (sent) {
+                                  FocusScope.of(c).unfocus();
+                                  if (sent) {
+                                    hidePanel();
+                                  } else {
+                                    setState(() => gifQuery = null);
+                                  }
+                                },
+                              )
+                            : Picker(
+                                s,
+                                id,
+                                can('other_messages'),
+                                insert,
+                                (d) => guard(() async {
+                                  await sendItem(d);
+                                  if (d['@type'] == 'inputMessageAnimation') {
+                                    hidePanel();
+                                  }
+                                }),
+                                () {
+                                  if (large) {
+                                    hidePanel();
+                                  } else {
+                                    setState(() => large = true);
+                                  }
+                                },
+                                large,
+                                search: gifSearch,
+                              ),
                       )
                     : const SizedBox.shrink(),
               ),
@@ -1506,20 +1519,7 @@ class _Picker extends State<Picker> {
                 ),
         ),
       ] else
-        Expanded(
-          child: LayoutBuilder(
-            builder: (c, b) => ep.EmojiPicker(
-              onEmojiSelected: (_, e) => widget.insert(e.emoji),
-              config: ep.Config(
-                height: b.maxHeight,
-                locale: Localizations.localeOf(c),
-                emojiSet: (l) =>
-                    l.languageCode == 'de' ? emojiSetGerman : emojiSetEnglish,
-                checkPlatformCompatibility: false,
-              ),
-            ),
-          ),
-        ),
+        Expanded(child: EmojiLibrary(widget.s.preferences, widget.insert)),
       Glass(
         Row(
           mainAxisSize: MainAxisSize.min,

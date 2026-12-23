@@ -541,7 +541,7 @@ class MediaPart extends StatelessWidget {
                 key: ValueKey(data['document']['document']['id']),
               );
       case 'messageSticker':
-        return StickerTile(session, data['sticker']);
+        return StickerTile(session, data['sticker'], size: 140);
       case 'messageVoiceNote':
         return VoiceNote(session, data['voice_note']);
       case 'messageAudio':
@@ -789,19 +789,16 @@ class MessageRow extends StatelessWidget {
     final show = !own && showSender && who != null;
     final scale = emojiSize(m["content"]);
     final admin = session.administrators[m['chat_id']]?[who?['user_id']];
-    final tag =
-        [
-              if (admin != null) ...[
-                admin['is_owner'] == true ? tr(c, 'Inhaber', 'Owner') : 'Admin',
-                admin['custom_title'],
-              ],
-              m['sender_tag'],
-              m['author_signature'],
-            ]
-            .whereType<String>()
-            .where((s) => s.isNotEmpty && s != label)
-            .toSet()
-            .join(' · ');
+    final custom = (admin?['custom_title'] as String? ?? '').trim();
+    final tag = custom.isNotEmpty
+        ? custom
+        : admin != null
+        ? (admin['is_owner'] == true ? tr(c, 'Inhaber', 'Owner') : 'Admin')
+        : [m['sender_tag'], m['author_signature']]
+                  .whereType<String>()
+                  .where((s) => s.isNotEmpty && s != label)
+                  .firstOrNull ??
+              '';
     return Padding(
       padding: EdgeInsets.symmetric(
         vertical: switch (session.preferences.options['density']) {
@@ -844,23 +841,44 @@ class MessageRow extends StatelessWidget {
                     if (show)
                       GestureDetector(
                         onTap: () => showUser(c, session, who),
-                        child: Text(
-                          [
-                            if (label.isNotEmpty) label else '…',
-                            if (sender?['type']?['@type'] == 'userTypeBot')
-                              'Bot',
-                            if (tag != '' && tag != label) tag,
-                          ].join(' · '),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: senderColor(
-                              c,
-                              who['user_id'] ?? who['chat_id'] ?? 0,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              flex: 3,
+                              child: Text(
+                                '${label.isNotEmpty ? label : '…'}${sender?['type']?['@type'] == 'userTypeBot' ? ' · Bot' : ''}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: senderColor(
+                                    c,
+                                    who['user_id'] ?? who['chat_id'] ?? 0,
+                                  ),
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
                             ),
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                          ),
+                            if (tag.isNotEmpty && tag != label)
+                              Flexible(
+                                flex: 2,
+                                child: Padding(
+                                  padding: const EdgeInsets.only(left: 9),
+                                  child: Text(
+                                    tag,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: admin == null
+                                          ? FontWeight.w400
+                                          : FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
                         ),
                       ),
                     if (m['reply_to']?['@type'] == 'messageReplyToMessage')

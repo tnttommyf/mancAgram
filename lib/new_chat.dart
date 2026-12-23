@@ -1,14 +1,48 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'appearance.dart';
+import 'popover.dart';
+import 'main.dart' show ask;
 import 'glass.dart';
 import 'history.dart';
 import 'session.dart';
 import 'telegram.dart';
 
+Future<Json?> createMenu(BuildContext c, Session s) async {
+  String t(String de, String en) => tr(c, de, en);
+  final k = await popover(c, [
+    ('g', Icons.group_add, t('Neue Gruppe', 'New group')),
+    ('c', Icons.campaign, t('Neuer Kanal', 'New channel')),
+    ('s', Icons.lock_outline, t('Neuer geheimer Chat', 'New secret chat')),
+    ('a', Icons.person_add, t('Neuer Kontakt', 'New contact')),
+  ]);
+  if (k == null || !c.mounted) return null;
+  if (k == 's' || k == 'a') {
+    return Navigator.push<Json>(
+      c,
+      MaterialPageRoute(builder: (_) => NewChat(s, contact: k == 'a')),
+    );
+  }
+  final title = await ask(c, t('Name', 'Name'));
+  if (title == null || title.trim().isEmpty) return null;
+  Json? result;
+  await s.guard(() async {
+    result = await s.api.call('createNewSupergroupChat', {
+      'title': title.trim(),
+      'is_forum': false,
+      'is_channel': k == 'c',
+      'description': '',
+      'message_auto_delete_time': 0,
+      'for_import': false,
+    });
+  });
+  return result;
+}
+
 class NewChat extends StatefulWidget {
   final Session session;
-  const NewChat(this.session, {super.key});
+  final bool contact;
+  const NewChat(this.session, {super.key, this.contact = false});
   @override
   State<NewChat> createState() => _NewChat();
 }
@@ -107,11 +141,33 @@ class _NewChat extends State<NewChat> {
     if (opening) return;
     setState(() => opening = true);
     try {
-      final chat = await api.call('createPrivateChat', {
-        'user_id': id,
-        'force': false,
-      });
-      if (chat['id'] is! int) throw const FormatException();
+      if (widget.contact) {
+        final name = await ask(
+          context,
+          t('Kontaktname', 'Contact name'),
+          display(users[id]),
+        );
+        if (name != null && name.trim().isNotEmpty) {
+          await api.call('addContact', {
+            'user_id': id,
+            'contact': {
+              '@type': 'importedContact',
+              'phone_number': '',
+              'first_name': name.trim(),
+              'last_name': '',
+            },
+            'share_phone_number': false,
+          });
+          if (mounted) Navigator.pop(context);
+        } else if (mounted) {
+          setState(() => opening = false);
+        }
+        return;
+      }
+      final chat = await api.call('createNewSecretChat', {'user_id': id});
+      if (chat['id'] is! int || chat['type']?['@type'] != 'chatTypeSecret') {
+        throw const FormatException();
+      }
       if (mounted) Navigator.pop(context, s.chats[chat['id']] ?? chat);
     } catch (_) {
       if (mounted) {
@@ -126,7 +182,7 @@ class _NewChat extends State<NewChat> {
   @override
   Widget build(BuildContext context) {
     final q = query.toLowerCase().trim().replaceFirst(RegExp('^@'), '');
-    final phone = q.replaceAll(RegExp(r'[\s()+-]'), '');
+
     final matches =
         users.values
             .where(
@@ -135,9 +191,7 @@ class _NewChat extends State<NewChat> {
                   (u['id'] == found ||
                       display(u).toLowerCase().contains(q) ||
                       ((u['usernames']?['active_usernames'] as List?) ?? [])
-                          .any((a) => a.toString().toLowerCase().contains(q)) ||
-                      phone.isNotEmpty &&
-                          (u['phone_number'] ?? '').contains(phone)),
+                          .any((a) => a.toString().toLowerCase().contains(q))),
             )
             .toList()
           ..sort(
@@ -148,7 +202,13 @@ class _NewChat extends State<NewChat> {
                 : display(a).compareTo(display(b)),
           );
     return Scaffold(
-      appBar: AppBar(title: Text(t('Neuer Chat', 'New chat'))),
+      appBar: AppBar(
+        title: Text(
+          widget.contact
+              ? t('Neuer Kontakt', 'New contact')
+              : t('Neuer geheimer Chat', 'New secret chat'),
+        ),
+      ),
       body: SafeArea(
         child: Column(
           children: [

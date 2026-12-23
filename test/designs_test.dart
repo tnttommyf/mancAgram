@@ -12,47 +12,47 @@ import 'package:mancagram/designs.dart';
 import 'package:image/image.dart' as img;
 
 void main() {
-  test(
-    'Only public decorations, valid images and no bundled personal theme',
-    () {
-      final files = Directory('assets/scenes').listSync().whereType<File>();
-      expect(files.length, 64);
-      for (final skin in specialSkins) {
-        if (skin.portrait) {
-          final art = img.decodeImage(
-            File(
-              'assets/scenes/${skin.art}-full.${skin.cover20 ? 'webp' : 'jpg'}',
-            ).readAsBytesSync(),
-          )!;
-          expect(art.width, greaterThanOrEqualTo(941));
-          expect(art.height, greaterThanOrEqualTo(1536));
+  test('Only public decorations, valid images and no bundled personal theme', () {
+    final files = Directory('assets/scenes').listSync().whereType<File>();
+    expect(files.length, 84);
+    for (final skin in specialSkins) {
+      if (skin.portrait) {
+        final art = img.decodeImage(
+          File(
+            'assets/scenes/${skin.art}-full.${skin.cover20 && skin.originalHeight == null ? 'webp' : 'jpg'}',
+          ).readAsBytesSync(),
+        )!;
+        expect(
+          art.width,
+          greaterThanOrEqualTo(skin.originalHeight != null ? 832 : 941),
+        );
+        expect(art.height, greaterThanOrEqualTo(1536));
+        continue;
+      }
+      for (final part
+          in skin.full
+              ? ["full.webp"]
+              : skin.art!.startsWith('f')
+              ? ['top.webp', 'base.webp']
+              : ['top.png', 'base.jpg']) {
+        final file = File('assets/scenes/${skin.art}-$part');
+        if (skin.local) {
+          expect(file.existsSync(), false);
           continue;
         }
-        for (final part
-            in skin.full
-                ? ["full.webp"]
-                : skin.art!.startsWith('f')
-                ? ['top.webp', 'base.webp']
-                : ['top.png', 'base.jpg']) {
-          final file = File('assets/scenes/${skin.art}-$part');
-          if (skin.local) {
-            expect(file.existsSync(), false);
-            continue;
-          }
-          final image = img.decodeImage(file.readAsBytesSync())!;
-          expect(
-            image.width,
-            skin.full
-                ? (skin.art == 'f16' ? 800 : 799)
-                : part.endsWith('webp')
-                ? (part.startsWith('top') ? 490 : 795)
-                : 941,
-          );
-          expect(image.height, skin.full ? 1420 : lessThan(500));
-        }
+        final image = img.decodeImage(file.readAsBytesSync())!;
+        expect(
+          image.width,
+          skin.full
+              ? (skin.art == 'f16' ? 800 : 799)
+              : part.endsWith('webp')
+              ? (part.startsWith('top') ? 490 : 795)
+              : 941,
+        );
+        expect(image.height, skin.full ? 1420 : lessThan(500));
       }
-    },
-  );
+    }
+  });
   test('Local theme combination survives restart, leaves folders and bubbles alone', () async {
     String saved = '';
     final p = Preferences((json) async {
@@ -60,7 +60,7 @@ void main() {
     }, {});
     expect(p.skin.name, 'Royal Glass');
     expect(standardSkins.length, 10);
-    expect(specialSkins.length, 46);
+    expect(specialSkins.length, 66);
     p.add('Custom')
       ..toggleMember(8)
       ..pins.add(8);

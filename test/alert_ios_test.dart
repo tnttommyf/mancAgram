@@ -10,6 +10,21 @@ import 'room_test.dart' show TestSession;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('Only a confirmed TDLib receiver enables APNs registration status', () async {
+ final s=TestSession()..me={'id':1}..state='Ready';
+ app.accounts.sessions[0]=s;
+ addTearDown((){app.accounts.sessions.clear();deviceReceivers.clear();sandboxPush=false;connection.value='local';});
+ final calls=<Json>[];
+ s.api=Telegram((r)async{calls.add(r);return calls.length==1?{'@type':'ok'}:{'@type':'pushReceiverId','id':'12'};});
+ sandboxPush=true;await registerApple('test');
+ expect(connection.value,'error');
+ expect(deviceReceivers,isEmpty);
+ expect(calls.single['device_token']['is_app_sandbox'],true);
+ sandboxPush=false;await registerApple('test');
+ expect(calls.last['device_token']['is_app_sandbox'],false);
+ expect(connection.value,'registered');
+ expect(deviceReceivers[s],'12');
+ });
   test('IOS TDLib messages produce private and owner alerts, obey suppression and deduplicate', () async {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     addTearDown(() {
@@ -90,7 +105,7 @@ void main() {
       );
     }
     s.chats[4]!['notification_settings']={'use_default_sound':true,'sound_id':'0'};
-    s.preferences.options['tone:chat-4']='velvet';
+    s.preferences.options.addAll({'tone:private':'velvet','tone:chat-4':'bell','sound:chat-4':false});
     await receive(s,msg(4,11,'sound'));
     expect(sent.last.arguments['payload'],'0:8:4:11');
     final details=sent.last.arguments['platformSpecifics'];

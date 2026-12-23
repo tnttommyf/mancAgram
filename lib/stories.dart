@@ -88,6 +88,7 @@ class _Stories extends State<Stories> {
   }
 
   void refresh() {
+    if (s.storySource != null && s.storySource != id) return;
     setState(() {
       active = load();
       revision++;
@@ -270,13 +271,19 @@ class _Stories extends State<Stories> {
     if (caption == null || !mounted) {
       return;
     }
-    final settings = await privacy();
-    if (settings == null || !mounted) {
+    final settings = own
+        ? await privacy()
+        : <String, dynamic>{
+            '@type': 'storyPrivacySettingsEveryone',
+            'except_user_ids': <int>[],
+          };
+    if (settings == null) {
       return;
     }
-    if (!await approve(settings, true)) {
+    if (!mounted) {
       return;
     }
+    if (!await approve(settings, true) || !mounted) return;
     if (!video) {
       final clean = await cleanImage(await file.readAsBytes(), true);
       final jpg = await compute(storyPhoto, clean.bytes);
@@ -325,6 +332,12 @@ class _Stories extends State<Stories> {
   }
 
   Future<bool> approve(Json settings, bool publish) {
+    if (!own) {
+      return confirm(
+        context,
+        '${s.chats[id]?["title"] ?? "Telegram"} · ${t("Telegram-Story für 24 Stunden im Namen dieses Chats veröffentlichen?", "Post a Telegram story on behalf of this chat for 24 hours?")}',
+      );
+    }
     final count = settings['user_ids']?.length;
     final who = count == null
         ? t('Öffentlich ohne Ausnahmen', 'Public without exceptions')
@@ -685,7 +698,10 @@ class _Stories extends State<Stories> {
                       ),
                     for (final item in items)
                       ListTile(
-                        leading: Avatar(s, own ? s.me : s.users[id]),
+                        leading: Avatar(
+                          s,
+                          own ? s.me : (s.users[id] ?? s.chats[id]),
+                        ),
                         title: Text(
                           MaterialLocalizations.of(c).formatTimeOfDay(
                             TimeOfDay.fromDateTime(

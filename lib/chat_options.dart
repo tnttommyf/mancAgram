@@ -63,6 +63,11 @@ Future<void> chatDropdown(
       t('Auf Standard zurücksetzen', 'Reset to defaults'),
     ),
   };
+  if (personal || chat['type']['@type'] == 'chatTypeSecret') {
+    options.removeWhere(
+      (k, _) => !{'translate', 'paper', 'bubble'}.contains(k),
+    );
+  }
   final chosen = await showDialog<String>(
     context: c,
     barrierColor: Colors.black26,

@@ -1,3 +1,4 @@
+import 'emoji_library.dart';
 import 'outbox.dart';
 
 import 'dart:convert';
@@ -55,7 +56,49 @@ class Session extends ChangeNotifier {
     notifyListeners();
   }
 
+  bool privileged(int group) {
+    final t = chats[group]?['type'];
+    if (t == null || t['is_channel'] == true) return false;
+    final role =
+        (supergroups[t['supergroup_id']] ??
+        basicGroups[t['basic_group_id']])?['status'];
+    return {
+      'chatMemberStatusAdministrator',
+      'chatMemberStatusCreator',
+    }.contains(role?['@type']);
+  }
+
+  final observed = <int, Set<int>>{};
+  void notePeople(int group, Iterable people) {
+    if (!initialized || !privileged(group)) return;
+    final h = NameLog(preferences);
+    bool changed = false;
+    for (final uid in people.whereType<int>().toSet()) {
+      (observed[uid] ??= <int>{}).add(group);
+      final u = users[uid];
+      if (u != null && h.capture(group, u, flush: false)) changed = true;
+    }
+    if (changed) preferences.changed();
+  }
+
+  Future<void> activePages() async {
+    try {
+      for (int i = 0; i < 100 && initialized; i++) {
+        final before = activeStories.length;
+        final r = await api.call('loadActiveStories', {
+          'story_list': {'@type': 'storyListMain'},
+        });
+        if (r['@type'] != 'ok' || activeStories.length == before) break;
+      }
+    } catch (_) {
+      /* TDLib returns 404 at end of list. */
+    }
+  }
+
   final users = <int, Json>{};
+  final activeStories = <int, Json>{};
+  int arrival = 0;
+  int? storySource;
   final storyEvents = ValueNotifier<int>(0);
   String? storyError;
   final basicGroups = <int, Json>{}, supergroups = <int, Json>{};
@@ -79,8 +122,12 @@ class Session extends ChangeNotifier {
     preferences.addListener(notifyListeners);
     me = account;
     onReady?.call(this);
-    for (final u in users.values) {
-      History(preferences).observe(u, DateTime.now());
+    activePages();
+    History(preferences).observe(account, DateTime.now());
+    final log = NameLog(preferences);
+    log.prune();
+    for (final item in log.keys) {
+      (observed[item.$2] ??= <int>{}).add(item.$1);
     }
     if (preferences.banner != null && preferences.color('derived') == null) {
       await preferences.derive();
@@ -136,7 +183,7 @@ class Session extends ChangeNotifier {
       'system_language_code': Platform.localeName.split('_').first,
       'system_version': Platform.operatingSystemVersion,
       'device_model': Platform.operatingSystem,
-      'application_version': '0.1.8',
+      'application_version': '0.2.1',
     });
   }
 
@@ -262,6 +309,7 @@ class Session extends ChangeNotifier {
       case 'updateMessageSendSucceeded':
       case 'updateMessageSendFailed':
         if (u.type == 'updateMessageSendSucceeded' && initialized) {
+          if (u['message'] is Json) countSentEmoji(preferences, u['message']);
           onSent?.call(this);
         }
         outbox.update(u);
@@ -302,7 +350,20 @@ class Session extends ChangeNotifier {
         return;
       case 'updateNewMessage':
         if (initialized && u['message'] is Json) {
-          onIncoming?.call(this, u['message']);
+          final Json message = u['message'];
+          if (message['chat_id'] is int) {
+            notePeople(message['chat_id'], [message['sender_id']?['user_id']]);
+          }
+          final row = chats[message['chat_id']];
+          if (row != null &&
+              message['scheduling_state'] == null &&
+              message['date'] is int &&
+              message['date'] >= (row['last_message']?['date'] ?? 0)) {
+            row['last_message'] = message;
+            row['_arrival'] = ++arrival;
+            notifyListeners();
+          }
+          onIncoming?.call(this, message);
         }
         return;
       case 'updateAuthorizationState':
@@ -343,12 +404,18 @@ class Session extends ChangeNotifier {
         }
       case 'updateChatActiveStories':
         if (initialized) onStories?.call(this, u['active_stories']);
-        if (u['active_stories']['chat_id'] == me?['id']) {
-          storyEvents.value++;
+        final a = u['active_stories'];
+        if ((a['stories'] as List? ?? []).isEmpty) {
+          activeStories.remove(a['chat_id']);
+        } else {
+          activeStories[a['chat_id']] = a;
         }
+        storySource = a["chat_id"];
+        storyEvents.value++;
       case 'updateStoryPostSucceeded':
       case 'updateStoryPostFailed':
         if (u['story']['poster_chat_id'] == me?['id']) {
+          storySource = me?['id'];
           storyError = u['error']?['message'] ?? u['error_type']?['@type'];
           storyEvents.value++;
         }
@@ -370,7 +437,14 @@ class Session extends ChangeNotifier {
       case 'updateUser':
         final info = u['user'] as Json;
         users[info['id']] = info;
-        if (initialized) History(preferences).observe(info, DateTime.now());
+        if (initialized) {
+          if (info['id'] == me?['id']) {
+            History(preferences).observe(info, DateTime.now());
+          }
+          for (final g in observed[info['id']] ?? <int>{}) {
+            if (privileged(g)) NameLog(preferences).capture(g, info);
+          }
+        }
         if (me?['id'] == info['id']) me = info;
       case 'updateUserStatus':
         users[u['user_id']]?['status'] = u['status'];

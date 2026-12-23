@@ -50,12 +50,17 @@ void main() {
       expect(find.text('Entry 3'), findsNothing);
       final rowY = tester.getCenter(find.text('All · 3')).dy;
       expect(tester.getCenter(find.text('Private · 1')).dy, rowY);
+      await tester.longPress(find.text('Private · 1'));
+      await tester.pumpAndSettle();
+      expect(find.text('Mark all as read'), findsOneWidget);
+      await tester.tapAt(const Offset(2, 2));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Private · 1'));
       await tester.pumpAndSettle();
       expect(find.text('Entry 2'), findsNothing);
       await tester.drag(
         find.byType(ReorderableListView).first,
-        const Offset(-600, 0),
+        const Offset(-1200, 0),
       );
       await tester.pumpAndSettle();
       expect(tester.getCenter(find.text('Archived · 3')).dy, rowY);

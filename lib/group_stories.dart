@@ -38,6 +38,7 @@ abstract interface class GroupStoryService {
   );
   Future<void> delete(String id);
   Future<void> viewed(String id);
+  Future<void> subscribe(int group, bool enabled);
   Future<void> react(String id, String? emoji);
   Future<List<GroupViewer>> viewers(String id, {String? cursor});
 }
@@ -50,11 +51,13 @@ class GroupStoryPanel extends StatelessWidget {
   Widget build(BuildContext c) => Glass(
     ListTile(
       leading: Avatar(s, s.chats[chat], size: 34),
-      title: Text(tr(c, 'Story hinzufügen', 'Add story')),
+      title: Text(
+        tr(c, 'mancAgram · Story hinzufügen', 'mancAgram · Add story'),
+      ),
       subtitle: Text(
         tr(
           c,
-          'Öffentliche Gruppen-Stories sind noch nicht verfügbar.',
+          'Blitz nicht verbunden · Öffentliche Gruppen-Stories sind noch nicht verfügbar.',
           'Public group stories are not available yet.',
         ),
       ),

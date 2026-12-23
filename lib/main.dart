@@ -1,3 +1,8 @@
+import 'lang21.dart';
+import 'emoji_library.dart';
+import 'popover.dart';
+import 'news21.dart';
+
 import 'new_chat.dart';
 import 'requests.dart';
 import 'mentions.dart';
@@ -72,8 +77,8 @@ Future<void> main() async {
           builder: (_, child) =>
               DisplayScale(p, Finish.from(p, KeyboardDismiss(child: child!))),
           debugShowCheckedModeBanner: false,
-          locale: lang == null ? null : Locale(lang),
-          supportedLocales: const [Locale('en'), Locale('de')],
+          locale: lang == null ? null : appLocale(lang),
+          supportedLocales: languages.keys.map(appLocale).toList(),
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
           theme: p.theme(Brightness.light),
           darkTheme: p.theme(Brightness.dark),
@@ -269,12 +274,20 @@ class _Home extends State<Home> {
 
   @override
   void dispose() {
+    hold?.cancel();
     homeSignal.removeListener(returnHome);
     super.dispose();
   }
 
   String query = '', settingsQuery = '';
-  bool boxing = false;
+  String? centre;
+  bool get boxing => centre != null;
+  set boxing(bool v) => centre = v ? 'boxing' : null;
+  String? moving;
+  Offset? pointer;
+  Timer? hold;
+  bool pressed = false;
+  bool dragged = false;
   Folder? selected;
   Folder get folder => selected ?? prefs.folders.first;
   void openDesigns() => Navigator.push(
@@ -360,109 +373,169 @@ class _Home extends State<Home> {
       );
     },
   );
-  void options(Json chat) => showModalBottomSheet(
-    context: context,
-    showDragHandle: true,
-    builder: (c) => ListenableBuilder(
-      listenable: session,
-      builder: (c, _) {
-        final unread =
-            (chat["unread_count"] ?? 0) > 0 ||
-            chat["is_marked_as_unread"] == true;
-        final int id = chat['id'];
-        final pins = folder.pins;
-        final i = pins.indexOf(id);
-        final archive = folder.key == 'archive';
-        return SafeArea(
-          child: ListView(
-            shrinkWrap: true,
-            children: [
-              ListTile(
-                title: Text(
-                  chat['title'],
-                  style: Theme.of(c).textTheme.titleLarge,
-                ),
-              ),
-              ListTile(
-                leading: const Icon(Icons.push_pin),
-                title: Text(
-                  i < 0 ? tr(c, 'Anheften', 'Pin') : tr(c, 'Lösen', 'Unpin'),
-                ),
-                subtitle: Text('${pins.length} / 20'),
-                enabled: i >= 0 || pins.length < 20,
-                onTap: () {
-                  folder.togglePin(id);
-                  prefs.changed();
-                },
-              ),
-              for (final d in [-1, 1])
-                if (i >= 0 && i + d >= 0 && i + d < pins.length)
-                  ListTile(
-                    leading: Icon(
-                      d < 0 ? Icons.arrow_upward : Icons.arrow_downward,
+  Future<void> options(Json chat) async {
+    final int id = chat['id'];
+    final f = folder, pins = f.pins;
+    final i = pins.indexOf(id);
+    final archive = f.key == 'archive', muted = session.chatMuted(chat);
+    final unread =
+        (chat['unread_count'] ?? 0) > 0 || chat['is_marked_as_unread'] == true;
+    String t(String d, String e) => tr(context, d, e);
+    final action = await popover(context, [
+      (
+        'pin',
+        Icons.push_pin_outlined,
+        '${i < 0 ? t("Anheften", "Pin") : t("Lösen", "Unpin")} · ${pins.length}/20',
+      ),
+      if (i > 0) ('up', Icons.arrow_upward, t('Nach oben', 'Move up')),
+      if (i >= 0 && i < pins.length - 1)
+        ('down', Icons.arrow_downward, t('Nach unten', 'Move down')),
+      (
+        'archive',
+        Icons.archive_outlined,
+        archive
+            ? t('Aus Archiv holen', 'Unarchive')
+            : t('Archivieren', 'Archive'),
+      ),
+      (
+        'read',
+        Icons.mark_chat_read_outlined,
+        unread
+            ? t('Als gelesen markieren', 'Mark as read')
+            : t('Als ungelesen markieren', 'Mark as unread'),
+      ),
+      (
+        'folders',
+        Icons.folder_open,
+        t('Zu Ordnern hinzufügen', 'Add to folders'),
+      ),
+      (
+        'mute',
+        muted ? Icons.volume_up : Icons.volume_off,
+        muted ? t('Ton aktivieren', 'Unmute') : t('Stummschalten', 'Mute'),
+      ),
+    ], at: rowPoint);
+    if (!mounted) return;
+    switch (action) {
+      case 'pin':
+        if (f.togglePin(id)) {
+          prefs.changed();
+        } else {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(const SnackBar(content: Text('20 / 20')));
+        }
+      case 'up':
+      case 'down':
+        pins.removeAt(i);
+        pins.insert(i + (action == 'up' ? -1 : 1), id);
+        prefs.changed();
+      case 'archive':
+        session.guard(() async {
+          await session.api.call('addChatToList', {
+            'chat_id': id,
+            'chat_list': {
+              '@type': archive ? 'chatListMain' : 'chatListArchive',
+            },
+          });
+        });
+      case 'read':
+        session.guard(() => session.mark(chat, unread));
+      case 'mute':
+        session.guard(() async {
+          final fresh = await session.api.call('getChat', {'chat_id': id});
+          final settings = fresh['notification_settings'];
+          if (settings is! Json) throw StateError('Telegram · settings');
+          await session.api.call('setChatNotificationSettings', {
+            'chat_id': id,
+            'notification_settings': {
+              ...settings,
+              'use_default_mute_for': false,
+              'mute_for': muted ? 0 : 2147483647,
+            },
+          });
+        });
+      case 'folders':
+        await showDialog<void>(
+          context: context,
+          builder: (c) => Center(
+            child: Material(
+              type: MaterialType.transparency,
+              child: SizedBox(
+                width: 290,
+                child: Glass(
+                  ListenableBuilder(
+                    listenable: prefs,
+                    builder: (c, _) => ListView(
+                      shrinkWrap: true,
+                      children: [
+                        for (final item
+                            in prefs.folders
+                                .skip(1)
+                                .take(prefs.folders.length - 2))
+                          CheckboxListTile(
+                            value: item.members.contains(id),
+                            title: Text(item.title),
+                            onChanged: (_) {
+                              item.toggleMember(id);
+                              prefs.changed();
+                            },
+                          ),
+                        TextButton(
+                          onPressed: () => Navigator.pop(c),
+                          child: Text(t('Fertig', 'Done')),
+                        ),
+                      ],
                     ),
-                    title: Text(
-                      d < 0
-                          ? tr(c, 'Nach oben', 'Move up')
-                          : tr(c, 'Nach unten', 'Move down'),
-                    ),
-                    onTap: () {
-                      pins.removeAt(i);
-                      pins.insert(i + d, id);
-                      prefs.changed();
-                    },
                   ),
-              ListTile(
-                leading: const Icon(Icons.archive_outlined),
-                title: Text(
-                  archive
-                      ? tr(c, 'Aus Archiv holen', 'Unarchive')
-                      : tr(c, 'Archivieren', 'Archive'),
                 ),
-                onTap: () {
-                  Navigator.pop(c);
-                  session.guard(() async {
-                    await session.api.call('addChatToList', {
-                      'chat_id': id,
-                      'chat_list': {
-                        '@type': archive ? 'chatListMain' : 'chatListArchive',
-                      },
-                    });
-                  });
-                },
               ),
-              ListTile(
-                leading: Icon(
-                  unread
-                      ? Icons.mark_chat_read_outlined
-                      : Icons.mark_chat_unread_outlined,
-                ),
-                title: Text(
-                  unread
-                      ? tr(c, 'Als gelesen markieren', 'Mark as read')
-                      : tr(c, 'Als ungelesen markieren', 'Mark as unread'),
-                ),
-                onTap: () {
-                  Navigator.pop(c);
-                  session.guard(() => session.mark(chat, unread));
-                },
-              ),
-              for (final f
-                  in prefs.folders.skip(1).take(prefs.folders.length - 2))
-                CheckboxListTile(
-                  value: f.members.contains(id),
-                  title: Text(f.title),
-                  onChanged: (_) {
-                    f.toggleMember(id);
-                    prefs.changed();
-                  },
-                ),
-            ],
+            ),
           ),
         );
-      },
-    ),
-  );
+    }
+  }
+
+  Offset? rowPoint;
+  Future<void> folderMenu(String key, List<Json> chats, Offset? at) async {
+    final result = await popover(context, [
+      if (prefs.strip.contains(key))
+        ('move', Icons.swap_horiz, tr(context, 'Verschieben', 'Move')),
+      (
+        'read',
+        Icons.done_all,
+        tr(context, 'Alle als gelesen markieren', 'Mark all as read'),
+      ),
+    ], at: at);
+    if (!mounted) return;
+    if (result == 'move') {
+      setState(() => moving = key);
+      return;
+    }
+    if (result != 'read') return;
+    if ({'boxing', 'football', 'crime'}.contains(key)) {
+      final name = key == 'boxing' ? 'box' : key;
+      prefs.set(
+        '${name}Read',
+        List<String>.from(prefs.options['${name}Seen'] ?? []),
+      );
+      return;
+    }
+    await session.guard(() async {
+      int failures = 0;
+      for (final chat in chats) {
+        if ((chat['unread_count'] ?? 0) > 0 ||
+            chat['is_marked_as_unread'] == true) {
+          try {
+            await session.mark(chat, true);
+          } catch (_) {
+            failures++;
+          }
+        }
+      }
+      if (failures > 0) throw StateError('Telegram · $failures');
+    });
+  }
+
   Widget settings(BuildContext c) {
     final entries = <(String, String, IconData, VoidCallback)>[
       (
@@ -552,16 +625,10 @@ class _Home extends State<Home> {
         'Schnellreaktion',
         'Quick reaction',
         Icons.add_reaction,
-        () async {
-          final value = await ask(
-            c,
-            tr(c, 'Doppeltippen', 'Double tap'),
-            prefs.options['reaction'] ?? '👍',
-          );
-          if (value != null && value.characters.length == 1) {
-            prefs.set('reaction', value);
-          }
-        },
+        () => Navigator.push(
+          c,
+          MaterialPageRoute(builder: (_) => QuickSettings(prefs)),
+        ),
       ),
       (
         'Boxing',
@@ -598,23 +665,24 @@ class _Home extends State<Home> {
         () => showModalBottomSheet(
           context: c,
           builder: (ctx) => SafeArea(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
+            child: ListView(
+              shrinkWrap: true,
               children: [
-                for (final v in ['System', 'Deutsch', 'English'])
-                  ListTile(
-                    title: Text(v),
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      prefs.set(
-                        'lang',
-                        v == 'System'
-                            ? null
-                            : v == 'Deutsch'
-                            ? 'de'
-                            : 'en',
-                      );
-                    },
+                for (final entry in {'system': 'System', ...languages}.entries)
+                  Glass(
+                    ListTile(
+                      title: Text(entry.value),
+                      trailing: (prefs.options['lang'] ?? 'system') == entry.key
+                          ? const Icon(Icons.check)
+                          : null,
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        prefs.set(
+                          'lang',
+                          entry.key == 'system' ? null : entry.key,
+                        );
+                      },
+                    ),
                   ),
               ],
             ),
@@ -763,9 +831,7 @@ class _Home extends State<Home> {
                               MediaQuery.sizeOf(c).height * .29,
                               math.max(
                                 MediaQuery.sizeOf(c).height * .2,
-                                MediaQuery.sizeOf(c).width *
-                                    skin.motifHeight! /
-                                    941,
+                                MediaQuery.sizeOf(c).width * skin.headerRatio,
                               ),
                             )
                           : skin.luxuryArt
@@ -829,10 +895,7 @@ class _Home extends State<Home> {
                         icon: const MetalIcon(Icons.edit_square, size: 20),
                         tooltip: tr(c, 'Neuer Chat', 'New chat'),
                         onPressed: () async {
-                          final selected = await Navigator.push<Json>(
-                            context,
-                            MaterialPageRoute(builder: (_) => NewChat(session)),
-                          );
+                          final selected = await createMenu(context, session);
                           if (mounted && selected != null) open(selected);
                         },
                       ),
@@ -869,6 +932,8 @@ class _Home extends State<Home> {
                       Colors.transparent,
                     ),
                     leading: const Icon(Icons.search),
+                    onTapOutside: (_) =>
+                        FocusManager.instance.primaryFocus?.unfocus(),
                     hintText: tr(c, 'Globale Suche', 'Global search'),
                     onSubmitted: (_) => globalSearch(),
                     trailing: [
@@ -888,7 +953,12 @@ class _Home extends State<Home> {
                 scrollDirection: Axis.horizontal,
                 buildDefaultDragHandles: false,
                 padding: const EdgeInsets.symmetric(horizontal: 6),
-                header: Center(child: chip(prefs.folders.first)),
+                header: Center(
+                  child: GestureDetector(
+                    onLongPress: () => folderMenu('all', main, null),
+                    child: chip(prefs.folders.first),
+                  ),
+                ),
                 autoScrollerVelocityScalar: 28,
                 footer: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -897,10 +967,16 @@ class _Home extends State<Home> {
                       label: Text(tr(c, '+ Neu', '+ New')),
                       onPressed: () => editFolder(),
                     ),
-                    chip(prefs.folders.last),
+                    GestureDetector(
+                      onLongPress: () => folderMenu('archive', archived, null),
+                      child: chip(prefs.folders.last),
+                    ),
                   ],
                 ),
-                onReorderItem: prefs.moveStrip,
+                onReorderItem: (a, b) {
+                  prefs.moveStrip(a, b);
+                  setState(() => moving = null);
+                },
                 proxyDecorator: (child, i, animation) => ScaleTransition(
                   scale: animation.drive(Tween(begin: 1.0, end: 1.08)),
                   child: Material(
@@ -910,28 +986,92 @@ class _Home extends State<Home> {
                 ),
                 children: [
                   for (final (i, key) in order.indexed)
-                    ReorderableDelayedDragStartListener(
+                    Listener(
                       key: ValueKey(key),
-                      index: i,
-                      child: Center(
-                        child: switch (key) {
-                          'saved' => ActionChip(
-                            label: Text(tr(c, 'Gespeichert', 'Saved')),
-                            onPressed: saved,
-                          ),
-                          'boxing' => Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 4),
-                            child: ChoiceChip(
-                              avatar: const Text('🥊'),
-                              label: const Text('Boxing'),
-                              selected: boxing,
-                              showCheckmark: false,
-                              onSelected: (_) => setState(() => boxing = true),
-                            ),
-                          ),
-                          _ => chip(
-                            prefs.folders.firstWhere((f) => f.key == key),
-                          ),
+                      onPointerDown: (e) {
+                        pointer = e.position;
+                        hold?.cancel();
+                        pressed = false;
+                        hold = Timer(const Duration(milliseconds: 480), () {
+                          pressed = true;
+                        });
+                        dragged = false;
+                      },
+                      onPointerMove: (e) {
+                        if (pointer != null &&
+                            (e.position - pointer!).distance > 10) {
+                          dragged = true;
+                        }
+                      },
+                      onPointerCancel: (_) => hold?.cancel(),
+                      onPointerUp: (e) {
+                        hold?.cancel();
+                        if (!dragged && pressed) {
+                          final entries = key == 'saved'
+                              ? main
+                                    .where((m) => m['id'] == session.me?['id'])
+                                    .toList()
+                              : lists.entries
+                                        .where((v) => v.key.key == key)
+                                        .firstOrNull
+                                        ?.value ??
+                                    <Json>[];
+                          folderMenu(key, entries, pointer);
+                        }
+                      },
+                      child: Builder(
+                        builder: (_) {
+                          final item = Center(
+                            child: switch (key) {
+                              'saved' => ActionChip(
+                                label: Text(tr(c, 'Gespeichert', 'Saved')),
+                                onPressed: saved,
+                              ),
+                              'boxing' || 'football' || 'crime' => Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 3,
+                                ),
+                                child: ChoiceChip(
+                                  label: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        key == 'boxing'
+                                            ? '🥊'
+                                            : key == 'football'
+                                            ? '⚽'
+                                            : '🔎',
+                                      ),
+                                      const SizedBox(width: 5),
+                                      Text(
+                                        key == 'boxing'
+                                            ? 'Boxing'
+                                            : key == 'football'
+                                            ? 'Football'
+                                            : 'True Crime',
+                                      ),
+                                    ],
+                                  ),
+                                  selected: centre == key,
+                                  showCheckmark: false,
+                                  onSelected: (_) =>
+                                      setState(() => centre = key),
+                                ),
+                              ),
+                              _ => chip(
+                                prefs.folders.firstWhere((f) => f.key == key),
+                              ),
+                            },
+                          );
+                          return moving == key
+                              ? ReorderableDragStartListener(
+                                  index: i,
+                                  child: Glass(item),
+                                )
+                              : ReorderableDelayedDragStartListener(
+                                  index: i,
+                                  child: item,
+                                );
                         },
                       ),
                     ),
@@ -940,56 +1080,63 @@ class _Home extends State<Home> {
             ),
             Expanded(
               child: boxing
-                  ? BoxFeed(session)
+                  ? centre == 'boxing'
+                        ? BoxFeed(session)
+                        : NewsCentre(session, centre!, key: ValueKey(centre))
                   : Material(
                       color: Colors.transparent,
-                      child: ListView.builder(
-                        key: PageStorageKey(
-                          'overview-${session.slot}-${folder.key}',
-                        ),
-                        padding: EdgeInsets.fromLTRB(
-                          9,
-                          3,
-                          9,
-                          artwork ? MediaQuery.sizeOf(c).width * .21 : 10,
-                        ),
-                        itemCount: chats.length,
-                        itemBuilder: (context, i) {
-                          final chat = chats[i];
-                          final pinned = folder.pins.contains(chat['id']);
-                          return Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 2.5),
-                            child: Glass(
-                              Material(
-                                type: MaterialType.transparency,
-                                child: ChatRow(
-                                  session,
-                                  chat,
-                                  fg,
-                                  pinned,
-                                  () => open(chat),
-                                  () => options(chat),
-                                  openReaction: () => Navigator.push(
-                                    context,
-                                    roomRoute(session, chat, reaction: true),
-                                  ),
-                                  openMention: () => Navigator.push(
-                                    context,
-                                    roomRoute(session, chat, mention: true),
+                      child: Listener(
+                        onPointerDown: (e) => rowPoint = e.position,
+                        child: ListView.builder(
+                          key: PageStorageKey(
+                            'overview-${session.slot}-${folder.key}',
+                          ),
+                          padding: EdgeInsets.fromLTRB(
+                            9,
+                            3,
+                            9,
+                            artwork ? MediaQuery.sizeOf(c).width * .21 : 10,
+                          ),
+                          itemCount: chats.length,
+                          itemBuilder: (context, i) {
+                            final chat = chats[i];
+                            final pinned = folder.pins.contains(chat['id']);
+                            return Padding(
+                              padding: const EdgeInsets.symmetric(
+                                vertical: 2.5,
+                              ),
+                              child: Glass(
+                                Material(
+                                  type: MaterialType.transparency,
+                                  child: ChatRow(
+                                    session,
+                                    chat,
+                                    fg,
+                                    pinned,
+                                    () => open(chat),
+                                    () => options(chat),
+                                    openReaction: () => Navigator.push(
+                                      context,
+                                      roomRoute(session, chat, reaction: true),
+                                    ),
+                                    openMention: () => Navigator.push(
+                                      context,
+                                      roomRoute(session, chat, mention: true),
+                                    ),
                                   ),
                                 ),
+                                radius: 19,
+                                blur: 0,
+                                color: bg,
+                                opacity:
+                                    skin.art == null &&
+                                        paper(prefs, 'listArt') == null
+                                    ? .95
+                                    : .73,
                               ),
-                              radius: 19,
-                              blur: 0,
-                              color: bg,
-                              opacity:
-                                  skin.art == null &&
-                                      paper(prefs, 'listArt') == null
-                                  ? .95
-                                  : .73,
-                            ),
-                          );
-                        },
+                            );
+                          },
+                        ),
                       ),
                     ),
             ),
@@ -1820,15 +1967,17 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                           horizontal: 7,
                         ),
                         child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Avatar(s, chat, size: compact ? 30 : 36),
                             const SizedBox(width: 7),
-                            Expanded(
+                            Flexible(
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Row(
+                                    mainAxisSize: MainAxisSize.min,
                                     children: [
                                       Flexible(
                                         child: Text(
@@ -2068,9 +2217,12 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
   Future<void> react(Json m, String emoji) async {
     final chosen = reactions(m).where((r) => r['is_chosen'] == true);
     final remove = chosen.any((r) => r['type']['emoji'] == emoji);
-    if (!remove && chosen.length >= 2) {
+    final available = widget.session.chats[id]?['available_reactions'];
+    if (!remove &&
+        available?['@type'] == 'chatAvailableReactionsSome' &&
+        !(available['reactions'] as List).any((x) => x['emoji'] == emoji)) {
       throw StateError(
-        tr(context, 'Maximal zwei Reaktionen', 'Maximum two reactions'),
+        tr(context, 'Reaktion nicht erlaubt', 'Reaction unavailable'),
       );
     }
     await api.call(remove ? 'removeMessageReaction' : 'addMessageReaction', {
@@ -2164,7 +2316,19 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
       if (props['can_be_deleted_for_all_users'] == true)
         'revoke': tr(context, 'Für alle löschen', 'Delete for everyone'),
     };
-    final action = await actionMenu(context, anchor, choices);
+    final action = await actionMenu(
+      context,
+      anchor,
+      choices,
+      quick(widget.session.preferences).where((emoji) {
+        final allowed = widget.session.chats[id]?['available_reactions'];
+        return allowed?['@type'] != 'chatAvailableReactionsSome' ||
+            (allowed['reactions'] as List).any((x) => x['emoji'] == emoji) ||
+            reactions(m).any(
+              (x) => x['is_chosen'] == true && x['type']?['emoji'] == emoji,
+            );
+      }).toList(),
+    );
     if (action == null || !mounted) return;
     switch (action) {
       case 'viewers':
@@ -2238,7 +2402,17 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
         }
       default:
         final emoji = action == 'r+'
-            ? await ask(context, 'Emoji')
+            ? await showModalBottomSheet<String>(
+                context: context,
+                builder: (ctx) => SafeArea(
+                  child: Glass(
+                    EmojiLibrary(
+                      widget.session.preferences,
+                      (e) => Navigator.pop(ctx, e),
+                    ),
+                  ),
+                ),
+              )
             : action.substring(1);
         if (emoji != null && emoji.isNotEmpty) await react(m, emoji);
     }
@@ -2731,7 +2905,12 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
               if (widget.fromAlert) 'only_local': false,
             })
             .timeout(const Duration(seconds: 15));
-        return result['messages'] as List;
+        final list = result['messages'] as List;
+        widget.session.notePeople(
+          id,
+          list.map((m) => m['sender_id']?['user_id']),
+        );
+        return list;
       }
 
       var rows = await page(cursor);

@@ -373,14 +373,19 @@ class SceneArt extends StatelessWidget {
       return LayoutBuilder(
         builder: (c, b) {
           final w = b.maxWidth, h = b.maxHeight;
-          final path = 'assets/scenes/$id-full.webp';
+          final natural = skin.originalHeight?.toDouble() ?? 1672.0;
+          final width = skin.originalHeight == null ? 941.0 : 832.0;
+          final mark = width * skin.headerRatio;
+          final base = skin.originalHeight == null ? 1012.0 : natural * .59;
+          final path =
+              'assets/scenes/$id-full.${skin.originalHeight == null ? 'webp' : 'jpg'}';
           // Keep both illustrations at one uniform scale. Only the open field
           // between them adapts to taller viewports. Wide views show all pixels.
-          final scale = math.min(w / 941, h / 1672);
-          final top = scale * skin.motifHeight!;
-          final bottom = scale * 660;
+          final scale = math.min(w / width, h / natural);
+          final top = scale * mark;
+          final bottom = scale * (natural - base);
           Widget strip(double y, double height, double a, double z) {
-            final full = height * 1672 / (z - a);
+            final full = height * natural / (z - a);
             return Positioned(
               top: y,
               left: 0,
@@ -392,11 +397,11 @@ class SceneArt extends StatelessWidget {
                   minHeight: full,
                   maxHeight: full,
                   child: Transform.translate(
-                    offset: Offset(0, -a * full / 1672),
+                    offset: Offset(0, -a * full / natural),
                     child: Image.asset(
                       path,
                       fit: BoxFit.fill,
-                      width: 941 * scale,
+                      width: width * scale,
                       height: full,
                       cacheWidth: preview ? 400 : null,
                     ),
@@ -406,7 +411,53 @@ class SceneArt extends StatelessWidget {
             );
           }
 
-          if (w / 941 >= h / 1672) {
+          if (w / width >= h / natural) {
+            if (skin.originalHeight != null) {
+              // Only extend the outer margins. Keep the centre at its native aspect.
+              final full = width * scale;
+              final pad = (w - full) / 2;
+              const edge = .055;
+              Widget piece(
+                double left,
+                double right,
+                double begin,
+                double end,
+              ) {
+                final scaleX = (right - left) / (end - begin);
+                return Positioned(
+                  left: left,
+                  top: 0,
+                  bottom: 0,
+                  width: right - left,
+                  child: ClipRect(
+                    child: OverflowBox(
+                      alignment: Alignment.centerLeft,
+                      minWidth: scaleX,
+                      maxWidth: scaleX,
+                      child: Transform.translate(
+                        offset: Offset(-begin * scaleX, 0),
+                        child: Image.asset(
+                          path,
+                          width: scaleX,
+                          height: h,
+                          fit: BoxFit.fill,
+                          cacheWidth: preview ? 400 : null,
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              }
+
+              final margin = pad + full * edge;
+              return Stack(
+                children: [
+                  piece(0, margin + .5, 0, edge),
+                  piece(w - margin - .5, w, 1 - edge, 1),
+                  piece(margin, w - margin, edge, 1 - edge),
+                ],
+              );
+            }
             return Image.asset(
               path,
               fit: BoxFit.contain,
@@ -417,14 +468,9 @@ class SceneArt extends StatelessWidget {
           return Stack(
             fit: StackFit.expand,
             children: [
-              strip(
-                top - .5,
-                h - top - bottom + 1,
-                skin.motifHeight!.toDouble(),
-                1012,
-              ),
-              strip(0, top, 0, skin.motifHeight!.toDouble()),
-              strip(h - bottom, bottom, 1012, 1672),
+              strip(top - .5, h - top - bottom + 1, mark, base),
+              strip(0, top, 0, mark),
+              strip(h - bottom, bottom, base, natural),
             ],
           );
         },
@@ -749,7 +795,9 @@ class DesignPicker extends StatelessWidget {
               Expanded(
                 child: Center(
                   child: AspectRatio(
-                    aspectRatio: 941 / 1672,
+                    aspectRatio: skin.originalHeight == null
+                        ? 941 / 1672
+                        : 832 / skin.originalHeight!,
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(16),
                       child: Stack(

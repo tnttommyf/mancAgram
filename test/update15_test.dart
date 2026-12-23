@@ -66,12 +66,12 @@ void main() {
         raw = json;
       }, {});
       final item = p.add('Music')..pins.add(5);
-      p.moveStrip(3, 0);
+      p.moveStrip(5, 0);
       p.moveStrip(3, 1);
       p.moveStrip(2, 3);
       await p.pending;
       final restored = Preferences((_) async {}, jsonDecode(raw));
-      expect(restored.strip, [item.key, 'boxing', 'saved', 'private']);
+      expect(restored.strip, [item.key, 'boxing', 'saved', 'private','football','crime']);
       expect(restored.folders[2].pins, [5]);
       expect(restored.folders.first.key, 'all');
       expect(restored.folders.last.key, 'archive');
@@ -81,7 +81,7 @@ void main() {
     'Both finishes apply to every group theme without changing the general skin',
     (t) async {
       final s = TestSession();
-      expect(groupSkins(s).length, 55);
+      expect(groupSkins(s).length, 75);
       final p = s.preferences;
       p.options['skin'] = 'Lisa';
       expect(p.skin.local, false);

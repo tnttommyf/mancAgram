@@ -53,11 +53,14 @@ class Folder {
       if (chat != null) result.add(chat);
     }
     final rest = index.values.toList()
-      ..sort(
-        (a, b) => ((b['last_message']?['date'] ?? 0) as int).compareTo(
+      ..sort((a, b) {
+        final d = ((b['last_message']?['date'] ?? 0) as int).compareTo(
           a['last_message']?['date'] ?? 0,
-        ),
-      );
+        );
+        return d != 0
+            ? d
+            : ((b['_arrival'] ?? 0) as int).compareTo(a['_arrival'] ?? 0);
+      });
     return [...result, ...rest];
   }
 }
@@ -131,9 +134,23 @@ class Preferences extends ChangeNotifier {
       'private',
       'saved',
       'boxing',
+      'football',
+      'crime',
       ...folders.skip(2).take(folders.length - 3).map((f) => f.key),
     };
     final saved = options['strip'];
+    if (saved is List &&
+        saved.contains('boxing') &&
+        !saved.contains('football') &&
+        !saved.contains('crime')) {
+      final migrated = List.of(saved)
+        ..insertAll(saved.indexOf('boxing') + 1, ['football', 'crime']);
+      return [
+        for (final key in migrated.whereType<String>())
+          if (keys.remove(key)) key,
+        ...keys,
+      ];
+    }
     return [
       if (saved is List)
         for (final key in saved.whereType<String>())

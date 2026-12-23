@@ -10,6 +10,33 @@ class Skin {
       art == "f12" ||
       art?.startsWith("f") == true &&
           (int.tryParse(art!.substring(1)) ?? 0) >= 17;
+  int? get originalHeight => switch (art) {
+    'f42' => 1807,
+    'f43' => 1806,
+    'f44' => 1806,
+    'f45' => 1806,
+    'f46' => 1806,
+    'f47' => 1808,
+    'f48' => 1806,
+    'f49' => 1807,
+    'f50' => 1807,
+    'f51' => 1807,
+    'f52' => 1804,
+    'f53' => 1804,
+    'f54' => 1803,
+    'f55' => 1803,
+    'f56' => 1803,
+    'f57' => 1803,
+    'f58' => 1803,
+    'f59' => 1803,
+    'f60' => 1803,
+    'f61' => 1803,
+    _ => null,
+  };
+  bool get pale => const {'f55', 'f56', 'f57', 'f61'}.contains(art);
+  double get headerRatio => originalHeight == null
+      ? (motifHeight ?? 0) / 941
+      : originalHeight! * .21 / 832;
   // Source pixels up to the lower edge of the top illustration (941 x 1672).
   int? get motifHeight => switch (art) {
     'f35' => 450,
@@ -21,7 +48,7 @@ class Skin {
     'f41' => 460,
     _ => null,
   };
-  bool get cover20 => motifHeight != null;
+  bool get cover20 => motifHeight != null || originalHeight != null;
   bool get full => portrait;
   bool get luxuryArt => const {'f32', 'f33', 'f34'}.contains(art);
   const Skin(
@@ -36,6 +63,12 @@ class Skin {
   bool get local => art == '05';
   Color tone(int value, Brightness brightness, {bool base = false}) {
     final raw = Color(value);
+    if (pale && brightness == Brightness.light) return raw;
+    if (pale) {
+      return base
+          ? Color.lerp(raw, Colors.black, .84)!
+          : Color.lerp(raw, Colors.white, .67)!;
+    }
     if (brightness == Brightness.dark) {
       return raw;
     }
@@ -536,6 +569,186 @@ const specialSkins = [
     0xff649ffb,
     0xffe0eaff,
     'f41',
+  ),
+  Skin(
+    'Muscle Car',
+    0xff070f1c,
+    0xff112c48,
+    0xffffa756,
+    0xff84cafa,
+    0xffcbd6e5,
+    'f42',
+  ),
+  Skin(
+    'Bushcraft',
+    0xff09150f,
+    0xff243820,
+    0xffffd680,
+    0xff92c071,
+    0xffcbd6e5,
+    'f43',
+  ),
+  Skin(
+    'Dinosaur World',
+    0xff081d19,
+    0xff153d36,
+    0xfffbb565,
+    0xff82c896,
+    0xffcbd6e5,
+    'f44',
+  ),
+  Skin(
+    'African Safari',
+    0xff251508,
+    0xff48311d,
+    0xffffc56c,
+    0xffffe2a6,
+    0xffcbd6e5,
+    'f45',
+  ),
+  Skin(
+    'Dark Detective',
+    0xff09131b,
+    0xff142d40,
+    0xffafdaec,
+    0xffeab668,
+    0xffcbd6e5,
+    'f46',
+  ),
+  Skin(
+    'Pirate Kingdom',
+    0xff08161c,
+    0xff183342,
+    0xfff6bc61,
+    0xffe99e43,
+    0xffcbd6e5,
+    'f47',
+  ),
+  Skin(
+    'Teddy Dreams',
+    0xff0b122c,
+    0xff182947,
+    0xfff9ce98,
+    0xffa7d4ff,
+    0xffcbd6e5,
+    'f48',
+  ),
+  Skin(
+    'Steam Railway',
+    0xff0c1926,
+    0xff1d3043,
+    0xffffb364,
+    0xffd09559,
+    0xffcbd6e5,
+    'f49',
+  ),
+  Skin(
+    'Northern Lights',
+    0xff051126,
+    0xff152849,
+    0xff72efd1,
+    0xff918bff,
+    0xffcbd6e5,
+    'f50',
+  ),
+  Skin(
+    'Orchid Diamond Luxury',
+    0xff2c0d23,
+    0xff52233b,
+    0xffffbbd7,
+    0xffe19aa6,
+    0xffcbd6e5,
+    'f51',
+  ),
+  Skin(
+    'Sweet Piggy',
+    0xff321632,
+    0xff532640,
+    0xffffc1ce,
+    0xfffcbeb4,
+    0xffcbd6e5,
+    'f52',
+  ),
+  Skin(
+    'Lucky New Year',
+    0xff07152f,
+    0xff19315d,
+    0xffffd99a,
+    0xffff9199,
+    0xffcbd6e5,
+    'f53',
+  ),
+  Skin(
+    'Gentleman’s Luxury',
+    0xff061020,
+    0xff10253a,
+    0xffd6ecff,
+    0xffb9cdde,
+    0xffcbd6e5,
+    'f54',
+  ),
+  Skin(
+    'White Orchid Luxury',
+    0xfffff8f1,
+    0xfffff3e7,
+    0xff754715,
+    0xffb68a5b,
+    0xffcbd6e5,
+    'f55',
+  ),
+  Skin(
+    'White Marble Luxury',
+    0xfff3f6fb,
+    0xffe5ebf4,
+    0xff204267,
+    0xff7896ad,
+    0xffcbd6e5,
+    'f56',
+  ),
+  Skin(
+    'Citrus Splash',
+    0xfffffbeb,
+    0xfffff1da,
+    0xff983509,
+    0xffcd7104,
+    0xffcbd6e5,
+    'f57',
+  ),
+  Skin(
+    'Whisky & Poker Luxury',
+    0xff180c08,
+    0xff382016,
+    0xffffbd67,
+    0xfff19142,
+    0xffcbd6e5,
+    'f58',
+  ),
+  Skin(
+    'Amethyst Luxury',
+    0xff170826,
+    0xff36174c,
+    0xffe4b7ff,
+    0xffc17fef,
+    0xffcbd6e5,
+    'f59',
+  ),
+  Skin(
+    'Emerald Explorer',
+    0xff031b14,
+    0xff0b3a31,
+    0xffffd881,
+    0xff42d497,
+    0xffcbd6e5,
+    'f60',
+  ),
+  Skin(
+    'Pampas Luxury',
+    0xfffff6ed,
+    0xfff5e7db,
+    0xff6d4023,
+    0xffb98153,
+    0xffcbd6e5,
+    'f61',
   ),
 ];
 

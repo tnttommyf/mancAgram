@@ -1,3 +1,4 @@
+import 'lang21.dart';
 import 'material_settings.dart';
 import 'home_button.dart';
 import 'finish.dart';
@@ -16,8 +17,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'preferences.dart';
 
-String tr(BuildContext c, String de, String en) =>
-    Localizations.localeOf(c).languageCode == 'de' ? de : en;
+String tr(BuildContext c, String de, String en) => localized(c, de, en);
 final banners = <String, String>{};
 Future<void> loadBanners() async {
   final files = (await AssetManifest.loadFromAssetBundle(rootBundle))
@@ -62,6 +62,9 @@ extension Design on Preferences {
     Skin? previewSkin,
   }) {
     final design = previewSkin ?? skin;
+    if (design.pale && options['mode'] != 'dark') {
+      brightness = Brightness.light;
+    }
     final dark = brightness == Brightness.dark;
     final base = design.tone(design.background, brightness, base: true);
     final neutral = design.tone(design.surface, brightness, base: true);
@@ -92,7 +95,7 @@ extension Design on Preferences {
             color: trim.color ?? stroke.withValues(alpha: soft ? .21 : .62),
             width: trim.width,
           );
-    final highlight = design.cover20 ? Color(design.accent) : null;
+    final highlight = primary;
     final shape = PolishedBorder(
       stroke,
       24,
@@ -119,7 +122,7 @@ extension Design on Preferences {
       foregroundColor: WidgetStatePropertyAll(primary),
     );
     return ThemeData(
-      extensions: [if (highlight != null) CoverLight(highlight)],
+      extensions: [CoverLight(highlight)],
       splashFactory: NoSplash.splashFactory,
       splashColor: Colors.transparent,
       highlightColor: Colors.transparent,
@@ -178,11 +181,10 @@ extension Design on Preferences {
         side: line,
         shape: pill,
         backgroundColor: neutral.withValues(alpha: alpha(.77)),
-        selectedColor: soft || design.cover20
-            ? Color.alphaBlend(primary.withValues(alpha: .31), neutral)
-            : dark
-            ? Color.lerp(const Color(0xff663607), stroke, .14)!
-            : Color.lerp(const Color(0xffffdc9c), stroke, .12)!,
+        selectedColor: Color.alphaBlend(
+          primary.withValues(alpha: .31),
+          neutral,
+        ),
         labelPadding: const EdgeInsets.symmetric(horizontal: 5),
         labelStyle: TextStyle(
           fontFamily: 'Roboto',
@@ -201,12 +203,10 @@ extension Design on Preferences {
           neutral.withValues(alpha: alpha(.82)),
         ),
       ),
-      badgeTheme: design.cover20
-          ? BadgeThemeData(
-              backgroundColor: primary,
-              textColor: readable(primary, null),
-            )
-          : null,
+      badgeTheme: BadgeThemeData(
+        backgroundColor: primary,
+        textColor: readable(primary, null),
+      ),
       navigationBarTheme: NavigationBarThemeData(
         height: 64,
         labelTextStyle: const WidgetStatePropertyAll(

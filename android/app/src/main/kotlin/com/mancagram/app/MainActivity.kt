@@ -83,7 +83,7 @@ class MainActivity : AudioServiceFragmentActivity() {
                             else if (video) android.provider.MediaStore.Video.Thumbnails.getThumbnail(contentResolver,id,android.provider.MediaStore.Video.Thumbnails.MINI_KIND,null)
                             else android.provider.MediaStore.Images.Thumbnails.getThumbnail(contentResolver,id,android.provider.MediaStore.Images.Thumbnails.MINI_KIND,null)
                             java.io.ByteArrayOutputStream().use { out ->
-                                requireNotNull(bitmap).compress(android.graphics.Bitmap.CompressFormat.JPEG,87,out)
+                                try { requireNotNull(bitmap).compress(android.graphics.Bitmap.CompressFormat.JPEG,87,out) } finally { bitmap?.recycle() }
                                 out.toByteArray()
                             }
                         } else if(video && call.method=="movie") {
@@ -92,7 +92,20 @@ class MainActivity : AudioServiceFragmentActivity() {
                                 requireNotNull(contentResolver.openInputStream(uri)).use { input -> temp.outputStream().use { input.copyTo(it) } }
                                 temp.absolutePath
                             } catch(e: Exception){ temp.delete(); throw e }
-                        } else contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        } else contentResolver.openInputStream(uri)?.use { input ->
+                            // MethodChannel also allocates a serialized copy. Bound peak heap use even for unknown lengths.
+                            val limit = minOf(48L shl 20, Runtime.getRuntime().maxMemory() / 8)
+                            val buffer = ByteArray(65536)
+                            java.io.ByteArrayOutputStream().use { out ->
+                                while (true) {
+                                    val n = input.read(buffer)
+                                    if (n < 0) break
+                                    require(out.size() + n <= limit) { "Image exceeds available memory budget" }
+                                    out.write(buffer,0,n)
+                                }
+                                out.toByteArray()
+                            }
+                        }
                     }
                 }
             }

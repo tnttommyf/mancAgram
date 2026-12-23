@@ -31,3 +31,60 @@ class History {
     storage.changed();
   }
 }
+
+// Only store the display label, never a Telegram contact object.
+class NameLog {
+  final Preferences p;
+  NameLog(this.p);
+  static const keep = Duration(days: 90);
+  Iterable<(int, int)> get keys sync* {
+    for (final k in p.options.keys) {
+      final m = RegExp(r'^names21:(-?\d+):(\d+)$').firstMatch(k);
+      if (m != null) yield (int.parse(m[1]!), int.parse(m[2]!));
+    }
+  }
+
+  List<Json> get(int group, int uid, {DateTime? now}) {
+    final cutoff = (now ?? DateTime.now())
+        .subtract(keep)
+        .millisecondsSinceEpoch;
+    return List<Json>.from(p.options['names21:$group:$uid'] ?? [])
+        .where((v) => v['at'] >= cutoff)
+        .toList();
+  }
+
+  void prune() {
+    bool changed = false;
+    for (final (g, u) in keys.toList()) {
+      final k = 'names21:$g:$u';
+      final rows = get(g, u);
+      if (rows.length == p.options[k].length) continue;
+      changed = true;
+      if (rows.isEmpty) {
+        p.options.remove(k);
+      } else {
+        p.options[k] = rows;
+      }
+    }
+    if (changed) p.changed();
+  }
+
+  bool capture(int group, Json u, {DateTime? now, bool flush = true}) {
+    final handle = username(u);
+    final label = [
+      u['first_name'],
+      u['last_name'],
+      if (handle != null) '@$handle',
+    ].whereType<String>().where((s) => s.trim().isNotEmpty).join(' ');
+    if (label.isEmpty || u['id'] is! int) return false;
+    final rows = get(group, u['id'], now: now);
+    if (rows.lastOrNull?['label'] == label) return false;
+    rows.add({
+      'label': label,
+      'at': (now ?? DateTime.now()).millisecondsSinceEpoch,
+    });
+    p.options['names21:$group:${u['id']}'] = rows;
+    if (flush) p.changed();
+    return true;
+  }
+}

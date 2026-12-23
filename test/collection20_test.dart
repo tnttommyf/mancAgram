@@ -8,7 +8,7 @@ import 'package:mancagram/preferences.dart';
 import 'package:mancagram/skins.dart';
 
 void main() {
-  final covers = specialSkins.where((s) => s.cover20);
+  final covers = specialSkins.where((s) => s.motifHeight != null);
   test(
     'Seven distinct full covers preserve local overrides and existing wolf',
     () {

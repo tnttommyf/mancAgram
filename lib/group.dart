@@ -1,4 +1,5 @@
 import 'group_stories.dart';
+import 'stories.dart';
 import 'admins.dart';
 import 'invites.dart';
 import 'requests.dart';
@@ -240,6 +241,7 @@ class _GroupProfile extends State<GroupProfile> {
           (member ? paged && next < (data['total_count'] ?? next) : next != 0);
       Object? key(Json m) => member ? m['member_id'].toString() : m['id'];
       final seen = rows.map(key).toSet();
+      if (member) s.notePeople(id, page.map((m) => m['member_id']?['user_id']));
       rows.addAll(page.where((r) => seen.add(key(r))));
     } catch (e) {
       if (seq == revision) error = t('Laden fehlgeschlagen', 'Loading failed');
@@ -1038,6 +1040,31 @@ class _GroupProfile extends State<GroupProfile> {
                       () => section(0),
                       count: count?.toString(),
                     ),
+                    if (gid != null)
+                      Glass(
+                        ListTile(
+                          leading: const Icon(Icons.auto_stories),
+                          title: const Text('Telegram Stories'),
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => Stories(s, false, poster: id),
+                            ),
+                          ),
+                          trailing: can("can_post_stories")
+                              ? IconButton(
+                                  icon: const Icon(Icons.add),
+                                  onPressed: () => Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) =>
+                                          Stories(s, true, poster: id),
+                                    ),
+                                  ),
+                                )
+                              : null,
+                        ),
+                      ),
                     if (!channel && can("can_post_stories"))
                       GroupStoryPanel(s, id),
                     if (manager(role))

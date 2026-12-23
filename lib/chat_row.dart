@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'appearance.dart';
 import 'glass.dart';
-import 'finish.dart';
+import 'stories.dart';
 import 'own.dart' show StatusSticker;
 import 'session.dart';
 import 'telegram.dart';
@@ -66,7 +66,18 @@ class ChatRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         child: Row(
           children: [
-            DualAvatar(session, chat),
+            GestureDetector(
+              onTap: session.activeStories.containsKey(chat['id'])
+                  ? () => Navigator.push(
+                      c,
+                      MaterialPageRoute(
+                        builder: (_) =>
+                            Stories(session, false, poster: chat['id']),
+                      ),
+                    )
+                  : null,
+              child: DualAvatar(session, chat),
+            ),
             const SizedBox(width: 9),
             Expanded(
               child: Column(
@@ -175,13 +186,6 @@ class ChatRow extends StatelessWidget {
                         Padding(
                           padding: const EdgeInsets.only(left: 4),
                           child: Badge(
-                            backgroundColor: muted
-                                ? const Color(0xff596676)
-                                : null,
-                            textColor: muted
-                                ? Colors.white
-                                : Theme.of(c).badgeTheme.textColor ??
-                                      Colors.white,
                             label: Text(
                               unread > 999 ? '999+' : '$unread',
                               style: const TextStyle(
@@ -239,7 +243,7 @@ class MentionButton extends StatelessWidget {
         ? tr(context, 'Reaktionen', 'Reactions')
         : tr(context, 'Erwähnung', 'Mention');
     final theme = Theme.of(context).colorScheme;
-    final cover = Theme.of(context).extension<CoverLight>() != null;
+
     final inRoom = count != null;
     final side = inRoom && !compact ? 44.0 : 32.0;
     final body = Glass(
@@ -249,12 +253,12 @@ class MentionButton extends StatelessWidget {
           child: Icon(
             heart ? Icons.favorite_rounded : Icons.alternate_email_rounded,
             size: inRoom && !compact ? 25 : 20,
-            color: theme.onPrimary,
+            color: readable(theme.surface, theme.primary),
             shadows: const [],
           ),
         ),
       ),
-      color: theme.primary,
+      color: theme.surface,
       opacity: 1,
       blur: 0,
       radius: side / 2,
@@ -269,10 +273,8 @@ class MentionButton extends StatelessWidget {
         child: inRoom
             ? Badge.count(
                 count: count!,
-                backgroundColor: cover ? theme.outline : theme.error,
-                textColor: cover
-                    ? readable(theme.outline, null)
-                    : theme.onError,
+                backgroundColor: theme.primary,
+                textColor: readable(theme.primary, null),
                 child: body,
               )
             : body,

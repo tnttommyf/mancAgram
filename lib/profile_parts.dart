@@ -184,6 +184,7 @@ class LinkedText extends StatelessWidget {
   final String text;
   final List entities;
   final int? lines;
+  final TextAlign alignment;
   final TextStyle? style;
   const LinkedText(
     this.s,
@@ -192,6 +193,7 @@ class LinkedText extends StatelessWidget {
     this.entities = const [],
     this.style,
     this.lines,
+    this.alignment = TextAlign.start,
   });
   @override
   Widget build(BuildContext c) {
@@ -253,6 +255,7 @@ class LinkedText extends StatelessWidget {
       child: RichText(
         key: key,
         maxLines: lines,
+        textAlign: alignment,
         textScaler: MediaQuery.textScalerOf(c),
         overflow: lines == null ? TextOverflow.visible : TextOverflow.ellipsis,
         text: TextSpan(
