@@ -418,9 +418,7 @@ class ManagedGroups extends StatelessWidget {
     builder: (c, _) => Panel([
       for (final own in [true, false])
         OptionRow(
-          own
-              ? tr(c, 'Meine Gruppen', 'My Groups')
-              : tr(c, 'Meine Admin-Gruppen', 'My Admin Groups'),
+          label(c, own),
           own ? Icons.workspace_premium : Icons.shield,
           own ? 2 : 1,
           () => section(c, own),
@@ -428,49 +426,161 @@ class ManagedGroups extends StatelessWidget {
         ),
     ]),
   );
-  void section(BuildContext c, bool own) {
+
+  String label(BuildContext c, bool own) => own
+      ? tr(c, 'Meine Gruppen', 'My Groups')
+      : tr(c, 'Meine Admin-Gruppen', 'My Admin Groups');
+
+  Future<void> section(BuildContext c, bool own) async {
     final role = own ? tr(c, 'Inhaber', 'Owner') : 'Admin';
-    showModalBottomSheet(
+    final chat = await showModalBottomSheet<Json>(
       context: c,
-      showDragHandle: true,
-      builder: (c) => SafeArea(
-        child: ListenableBuilder(
-          listenable: s,
-          builder: (c, _) => ListView(
-            shrinkWrap: true,
-            children: [
-              Center(
-                child: Text(role, style: Theme.of(c).textTheme.titleMedium),
+      showDragHandle: false,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheet) {
+        final colors = Theme.of(sheet).colorScheme;
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(sheet).height * .78,
               ),
-              for (final (chat, g) in managed(s, own))
-                ListTile(
-                  leading: Avatar(s, chat),
-                  title: Text(chat['title']),
-                  subtitle: Text(
-                    [
-                      role,
-                      if ((g['member_count'] ?? 0) > 0)
-                        '${g["member_count"]} ${tr(c, "Mitglieder", "members")}',
-                    ].join(' · '),
-                  ),
-                  onTap: () => Navigator.push(
-                    c,
-                    MaterialPageRoute(
-                      builder: (_) => GroupProfile(s, chat, () {
-                        if (c.mounted) {
-                          Navigator.push(
-                            c,
-                            roomRoute(s, chat, language: tr(c, 'de', 'en')),
-                          );
-                        }
-                      }),
+              child: Glass(
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(start: 16),
+                      child: Row(
+                        children: [
+                          MetalIcon(
+                            own ? Icons.workspace_premium : Icons.shield,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              label(sheet, own),
+                              style: Theme.of(sheet).textTheme.titleMedium
+                                  ?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    color: colors.onSurface,
+                                  ),
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: MaterialLocalizations.of(sheet)
+                                .closeButtonTooltip,
+                            onPressed: () => Navigator.pop(sheet),
+                            icon: const MetalIcon(Icons.close),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
+                    Flexible(
+                      child: ListenableBuilder(
+                        listenable: s,
+                        builder: (_, child) {
+                          final rows = managed(s, own);
+                          if (rows.isEmpty) {
+                            return Padding(
+                              padding: const EdgeInsets.all(16),
+                              child: Text(
+                                tr(sheet, 'Keine Gruppen', 'No groups'),
+                              ),
+                            );
+                          }
+                          return ListView.separated(
+                            shrinkWrap: true,
+                            padding: const EdgeInsets.fromLTRB(9, 0, 9, 10),
+                            itemCount: rows.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(height: 7),
+                            itemBuilder: (_, index) {
+                              final (group, info) = rows[index];
+                              final count = info['member_count'];
+                              final detail = [
+                                role,
+                                if (count is int && count > 0)
+                                  '$count ${tr(sheet, "Mitglieder", "members")}',
+                              ].join(' · ');
+                              return Glass(
+                                Semantics(
+                                  button: true,
+                                  child: GestureDetector(
+                                    key: ValueKey(
+                                      'managed-group-${group['id']}',
+                                    ),
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: () => Navigator.pop(sheet, group),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 9,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Avatar(s, group, size: 44),
+                                          const SizedBox(width: 10),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  group['title'],
+                                                  style: TextStyle(
+                                                    color: colors.onSurface,
+                                                    fontSize: 16,
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  detail,
+                                                  style: TextStyle(
+                                                    color: colors.onSurface
+                                                        .withValues(alpha: .88),
+                                                    fontSize: 13,
+                                                    fontWeight: FontWeight.w500,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          const MetalIcon(Icons.chevron_right),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                radius: 18,
+                                metal: true,
+                                color: Color.lerp(
+                                  colors.surface,
+                                  colors.primary,
+                                  .07,
+                                ),
+                              );
+                            },
+                          );
+                        },
+                      ),
+                    ),
+                  ],
                 ),
-            ],
+                color: colors.surface,
+                metal: true,
+              ),
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
+    if (chat == null || !c.mounted) return;
+    Navigator.push(c, roomRoute(s, chat, language: tr(c, 'de', 'en')));
   }
 }
