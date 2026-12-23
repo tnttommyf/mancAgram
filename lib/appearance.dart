@@ -95,7 +95,9 @@ extension Design on Preferences {
             color: trim.color ?? stroke.withValues(alpha: soft ? .21 : .62),
             width: trim.width,
           );
-    final highlight = primary;
+    final highlight = design.motifHeight != null && custom == null
+        ? Color(design.accent)
+        : primary;
     final shape = PolishedBorder(
       stroke,
       24,
