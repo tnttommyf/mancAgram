@@ -64,124 +64,153 @@ Future<Object?> attachmentSheet(
     useSafeArea: true,
     backgroundColor: Colors.transparent,
     enableDrag: false,
-    builder: (ctx) => DraggableScrollableSheet(
-      controller: drag,
-      expand: false,
-      initialChildSize: .56,
-      minChildSize: .24,
-      maxChildSize: .97,
-      builder: (sheet, controller) => ClipRRect(
-        borderRadius: BorderRadius.circular(24),
-        child: ColoredBox(
-          color: Theme.of(sheet).colorScheme.surface.withValues(alpha: .82),
-          child: Glass(
-            Scaffold(
-              backgroundColor: Colors.transparent,
-              body: Column(
-                children: [
-                  GestureDetector(
-                    key: const ValueKey("gallery-handle"),
-                    behavior: HitTestBehavior.opaque,
-                    onVerticalDragUpdate: (d) {
-                      if (!drag.isAttached) return;
-                      final state = drag;
-                      state.jumpTo(
-                        (state.size -
-                                d.delta.dy / MediaQuery.sizeOf(sheet).height)
-                            .clamp(.24, .97),
-                      );
-                    },
-                    child: Center(
-                      child: Container(
-                        margin: const EdgeInsets.symmetric(vertical: 10),
-                        width: 42,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: Theme.of(sheet).colorScheme.onSurface
-                              .withValues(alpha: .5),
-                          borderRadius: BorderRadius.circular(4),
+    builder: (ctx) {
+      final inset = MediaQuery.viewInsetsOf(ctx).bottom;
+      final typing = inset > 0;
+      // Reserve the keyboard once, outside both gallery scaffolds.
+      return Padding(
+        padding: EdgeInsets.only(bottom: inset),
+        child: MediaQuery.removeViewInsets(
+          context: ctx,
+          removeBottom: true,
+          child: DraggableScrollableSheet(
+            controller: drag,
+            expand: false,
+            initialChildSize: typing ? .97 : .56,
+            minChildSize: typing ? .97 : .24,
+            maxChildSize: .97,
+            builder: (sheet, controller) => ClipRRect(
+              borderRadius: BorderRadius.circular(24),
+              child: ColoredBox(
+                color: Theme.of(sheet).colorScheme.surface
+                    .withValues(alpha: .82),
+                child: Glass(
+                  Scaffold(
+                    backgroundColor: Colors.transparent,
+                    body: Column(
+                      children: [
+                        Offstage(
+                          offstage: typing,
+                          child: GestureDetector(
+                            key: const ValueKey("gallery-handle"),
+                            behavior: HitTestBehavior.opaque,
+                            onVerticalDragUpdate: (d) {
+                              if (!drag.isAttached) return;
+                              final state = drag;
+                              state.jumpTo(
+                                (state.size -
+                                        d.delta.dy /
+                                            MediaQuery.sizeOf(sheet).height)
+                                    .clamp(.24, .97),
+                              );
+                            },
+                            child: Center(
+                              child: Container(
+                                margin: const EdgeInsets.symmetric(
+                                  vertical: 10,
+                                ),
+                                width: 42,
+                                height: 4,
+                                decoration: BoxDecoration(
+                                  color: Theme.of(sheet).colorScheme.onSurface
+                                      .withValues(alpha: .5),
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    child: PhotoGrid(
-                      timer,
-                      controller: controller,
-                      images: photos,
-                      videos: videos,
-                    ),
-                  ),
-                  SafeArea(
-                    top: false,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(5, 2, 5, 5),
-                      child: Glass(
-                        SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              for (final row in [
-                                if (photos || videos)
-                                  (
-                                    'gallery',
-                                    Icons.photo_library_outlined,
-                                    tr(ctx, 'Galerie', 'Gallery'),
-                                  ),
-                                if (documents)
-                                  (
-                                    'file',
-                                    Icons.insert_drive_file_outlined,
-                                    tr(ctx, 'Dateien', 'Files'),
-                                  ),
-                                if (polls)
-                                  (
-                                    'poll',
-                                    Icons.poll_outlined,
-                                    tr(ctx, 'Umfrage', 'Poll'),
-                                  ),
-                                ('spotify', Icons.music_note, 'Spotify'),
-                              ])
-                                TextButton(
-                                  onPressed: () => row.$1 == 'gallery'
-                                      ? (controller.hasClients
-                                            ? controller.jumpTo(0)
-                                            : null)
-                                      : Navigator.pop(ctx, row.$1),
-                                  child: Column(
+                        Expanded(
+                          child: PhotoGrid(
+                            typing: typing,
+                            timer,
+                            controller: controller,
+                            images: photos,
+                            videos: videos,
+                          ),
+                        ),
+                        if (!typing)
+                          SafeArea(
+                            top: false,
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(5, 2, 5, 5),
+                              child: Glass(
+                                SingleChildScrollView(
+                                  scrollDirection: Axis.horizontal,
+                                  child: Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      MetalIcon(row.$2, size: 19),
-                                      Text(
-                                        row.$3,
-                                        style: const TextStyle(fontSize: 11),
-                                      ),
+                                      for (final row in [
+                                        if (photos || videos)
+                                          (
+                                            'gallery',
+                                            Icons.photo_library_outlined,
+                                            tr(ctx, 'Galerie', 'Gallery'),
+                                          ),
+                                        if (documents)
+                                          (
+                                            'file',
+                                            Icons.insert_drive_file_outlined,
+                                            tr(ctx, 'Dateien', 'Files'),
+                                          ),
+                                        if (polls)
+                                          (
+                                            'poll',
+                                            Icons.poll_outlined,
+                                            tr(ctx, 'Umfrage', 'Poll'),
+                                          ),
+                                        (
+                                          'spotify',
+                                          Icons.music_note,
+                                          'Spotify',
+                                        ),
+                                      ])
+                                        TextButton(
+                                          onPressed: () => row.$1 == 'gallery'
+                                              ? (controller.hasClients
+                                                    ? controller.jumpTo(0)
+                                                    : null)
+                                              : Navigator.pop(ctx, row.$1),
+                                          child: Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              MetalIcon(row.$2, size: 19),
+                                              Text(
+                                                row.$3,
+                                                style: const TextStyle(
+                                                  fontSize: 11,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
                                     ],
                                   ),
                                 ),
-                            ],
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
+                      ],
                     ),
                   ),
-                ],
+                ),
               ),
             ),
           ),
         ),
-      ),
-    ),
+      );
+    },
   );
 }
 
 class PhotoGrid extends StatefulWidget {
   final bool timer;
+  final bool typing;
   final ScrollController? controller;
   final bool images, videos;
   const PhotoGrid(
     this.timer, {
+    this.typing = false,
     super.key,
     this.controller,
     this.images = true,
@@ -468,22 +497,6 @@ class _PhotoGrid extends State<PhotoGrid> {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          TextField(
-                            controller: caption,
-                            minLines: 1,
-                            maxLines: 4,
-                            decoration: InputDecoration(
-                              isDense: true,
-                              hintText: t(
-                                'Bildbeschreibung hinzufügen …',
-                                'Add a caption …',
-                              ),
-                              prefixIcon: IconButton(
-                                onPressed: addEmoji,
-                                icon: const Icon(Icons.emoji_emotions_outlined),
-                              ),
-                            ),
-                          ),
                           SizedBox(
                             height: 52,
                             child: ListView(
@@ -589,12 +602,8 @@ class _PhotoGrid extends State<PhotoGrid> {
                                   ),
                                 ),
                               ),
-                              FilledButton.icon(
-                                onPressed: sending ? null : submit,
-                                icon: const Icon(Icons.send),
-                                label: Text(
-                                  '${t("Senden", "Send")} · ${selected.length}',
-                                ),
+                              Text(
+                                '${t("Senden", "Send")} · ${selected.length}',
                               ),
                             ],
                           ),
@@ -608,6 +617,55 @@ class _PhotoGrid extends State<PhotoGrid> {
         ],
       ),
     ),
+    bottomNavigationBar: selected.isEmpty
+        ? null
+        : SafeArea(
+            top: false,
+            bottom: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(6, 2, 6, 6),
+              child: Row(
+                textDirection: TextDirection.ltr,
+                children: [
+                  Expanded(
+                    child: Glass(
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxHeight: widget.typing ? 76 : 90,
+                        ),
+                        child: TextField(
+                          controller: caption,
+                          minLines: 1,
+                          maxLines: 3,
+                          decoration: InputDecoration(
+                            isDense: true,
+                            hintText: t(
+                              'Bildbeschreibung hinzufügen …',
+                              'Add a caption …',
+                            ),
+                            prefixIcon: IconButton(
+                              onPressed: addEmoji,
+                              icon: const Icon(Icons.emoji_emotions_outlined),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Glass(
+                    IconButton(
+                      key: const ValueKey('gallery-send'),
+                      onPressed: sending ? null : submit,
+                      tooltip: '${t("Senden", "Send")} · ${selected.length}',
+                      icon: const MetalIcon(Icons.send, size: 24),
+                    ),
+                    radius: 26,
+                  ),
+                ],
+              ),
+            ),
+          ),
   );
 }
 
