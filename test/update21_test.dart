@@ -164,7 +164,9 @@ void main() {
       'sent': 0xff14012b,
       'wallpaper': 'keep',
     });
-    final skins = specialSkins.where((s) => s.originalHeight != null);
+    final skins = specialSkins.where(
+      (s) => s.originalHeight != null && s.originalWidth == 832,
+    );
     expect(skins.map((s) => s.art).toSet().length, 20);
     for (final skin in skins) {
       expect(File('assets/scenes/${skin.art}-full.jpg').existsSync(), true);

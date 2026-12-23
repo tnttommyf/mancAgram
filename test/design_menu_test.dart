@@ -45,7 +45,7 @@ void main() {
           expect(menu.session, s);
           expect(menu.glassOnly, isFalse);
           expect(find.byType(Appearance), findsNothing);
-          expect(find.text('Special Designs'), findsOneWidget);
+          expect(find.text('App designs'), findsOneWidget);
           await t.pageBack();
           await t.pumpAndSettle();
           expect(key, findsOneWidget);
@@ -83,8 +83,15 @@ void main() {
       await t.pumpAndSettle();
       expect(find.byType(DesignMenu), findsOneWidget);
       final links = designLinks(t.element(find.byType(DesignMenu)), s);
-      for (final link in links) {
-        expect(find.text(link.$2), findsOneWidget);
+      for (final title in [
+        'App designs',
+        'Group designs',
+        'Private chat designs',
+        'Chat backgrounds',
+        'Chat Bubble Style',
+        'Colors & effects',
+      ]) {
+        expect(find.text(title), findsOneWidget);
       }
       await t.tap(find.text('Chat backgrounds'));
       await t.pumpAndSettle();
@@ -94,10 +101,13 @@ void main() {
       );
       await t.tap(find.text('Winter Crystal'));
       await t.pumpAndSettle();
+      expect(s.preferences.options['wallpaper'], isNull);
+      await t.tap(find.text('Save'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Yes'));
+      await t.pumpAndSettle();
       expect(s.preferences.options['wallpaper'], 'Winter_Crystal');
       expect(s.preferences.options['listArt'], isNull);
-      await t.pageBack();
-      await t.pumpAndSettle();
       await t.pageBack();
       await t.pumpAndSettle();
       for (final link in links) {
@@ -114,6 +124,8 @@ void main() {
         PaperArea.list,
       );
       await t.tap(find.text('Silver Leaves'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Save'));
       await t.pumpAndSettle();
       expect(s.preferences.options['listArt'], 'Silver_Leaves');
       expect(s.preferences.options['wallpaper'], 'Winter_Crystal');

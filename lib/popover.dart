@@ -8,6 +8,8 @@ Future<String?> popover(
   BuildContext c,
   List<Entry21> items, {
   Offset? at,
+  Listenable? changes,
+  String Function()? readLabel,
 }) => showDialog<String>(
   context: c,
   barrierColor: Colors.black26,
@@ -43,13 +45,20 @@ Future<String?> popover(
                                 MetalIcon(item.$2),
                                 const SizedBox(width: 10),
                                 Expanded(
-                                  child: Text(
-                                    item.$3,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w600,
-                                      fontSize: 14,
+                                  child: ListenableBuilder(
+                                    listenable:
+                                        changes ??
+                                        const AlwaysStoppedAnimation(0),
+                                    builder: (_, _) => Text(
+                                      item.$1 == 'read' && readLabel != null
+                                          ? readLabel()
+                                          : item.$3,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 14,
+                                      ),
                                     ),
                                   ),
                                 ),

@@ -1,3 +1,4 @@
+import 'design_draft.dart';
 import 'public21.dart';
 import 'material_settings.dart';
 
@@ -21,7 +22,12 @@ List<DesignLink> designLinks(BuildContext c, Session s) {
   final p = s.preferences;
   void show(Widget page) =>
       Navigator.push(c, MaterialPageRoute(builder: (_) => page));
-  void gallery(int tab) => show(DesignPicker(p, s.slot, start: tab));
+  void gallery(int tab) => designEdit(
+    c,
+    s,
+    (d) => DesignPicker(d.preferences, d.slot, start: tab),
+    cover: true,
+  );
   return [
     (
       'Standard Designs',
@@ -45,49 +51,50 @@ List<DesignLink> designLinks(BuildContext c, Session s) {
       'Oberflächenstil',
       'Interface Style',
       Icons.layers,
-      () => show(StylePicker(s)),
+      () => designEdit(c, s, (s) => StylePicker(s)),
     ),
     (
       'Gruppendesigns',
       'Group designs',
       Icons.groups,
-      () => show(GroupDesigns(s)),
+      () => designEdit(c, s, (s) => GroupDesigns(s)),
     ),
     (
       'Private Chatdesigns',
       'Private chat designs',
       Icons.person_outline,
-      () => show(GroupDesigns(s, personal: true)),
+      () => designEdit(c, s, (s) => GroupDesigns(s, personal: true)),
     ),
     (
       'Chat-Hintergründe',
       'Chat backgrounds',
       Icons.wallpaper,
-      () => show(PaperPicker(s, PaperArea.chat)),
+      () =>
+          designEdit(c, s, (s) => PaperPicker(s, PaperArea.chat), paper: true),
     ),
     (
       'Hintergrund der Chatliste',
       'Chat list background',
       Icons.view_list,
-      () => show(PaperPicker(s, PaperArea.list)),
+      () => designEdit(c, s, (s) => PaperPicker(s, PaperArea.list), list: true),
     ),
     (
       'Sprechblasen',
       'Chat Bubble Style',
       Icons.chat_bubble_outline,
-      () => show(BubbleSettings(p)),
+      () => designEdit(c, s, (s) => BubbleSettings(s.preferences)),
     ),
     (
       'Chat-Kopfzeile',
       'Chat header',
       Icons.view_agenda,
-      () => show(HeadPicker(s)),
+      () => designEdit(c, s, (s) => HeadPicker(s)),
     ),
     (
       'Chat-Darstellung',
       'Chat appearance',
       Icons.format_line_spacing,
-      () => show(DensitySettings(p)),
+      () => designEdit(c, s, (s) => DensitySettings(s.preferences)),
     ),
     (
       'Profilfarben',
@@ -99,39 +106,44 @@ List<DesignLink> designLinks(BuildContext c, Session s) {
       'Banner-Einstellungen, Farben & Schrift',
       'Banner settings, colors & font',
       Icons.palette,
-      () => show(Appearance(p, s.slot)),
+      () => designEdit(c, s, (s) => Appearance(s.preferences, s.slot)),
     ),
     (
       '3D-Seifenblasen',
       'Glass Bubble Avatars',
       Icons.bubble_chart,
-      () => show(StylePicker(s)),
+      () => designEdit(c, s, (s) => StylePicker(s)),
     ),
     (
       'Glastransparenz',
       'Glass transparency',
       Icons.opacity,
-      () => show(DesignMenu(s, glassOnly: true)),
+      () => designEdit(c, s, (s) => DesignMenu(s, glassOnly: true)),
     ),
     (
       'Darstellungsgröße',
       'Display size',
       Icons.aspect_ratio,
-      () => show(DisplayOptions(s)),
+      () => designEdit(c, s, (s) => DisplayOptions(s)),
     ),
     (
       'Umrandungen',
       'Borders',
       Icons.border_style,
-      () => show(MaterialSettings(s, borders: true)),
+      () => designEdit(c, s, (s) => MaterialSettings(s, borders: true)),
     ),
     (
       'Transparenz',
       'Transparency',
       Icons.opacity,
-      () => show(MaterialSettings(s)),
+      () => designEdit(c, s, (s) => MaterialSettings(s)),
     ),
-    ('Gruppen', 'Groups', Icons.groups_2, () => show(PublicGroups(s))),
+    (
+      'Öffentliche Gruppenentwürfe · Blitz offline',
+      'Public drafts · Blitz offline',
+      Icons.groups_2,
+      () => show(PublicGroups(s)),
+    ),
     (
       'Auf Standarddesign zurücksetzen',
       'Reset to default design',
@@ -164,7 +176,13 @@ String designTerms(DesignLink e) => switch (e.$1) {
 class DesignMenu extends StatelessWidget {
   final Session session;
   final bool glassOnly;
-  const DesignMenu(this.session, {super.key, this.glassOnly = false});
+  final int sectionId;
+  const DesignMenu(
+    this.session, {
+    super.key,
+    this.sectionId = 0,
+    this.glassOnly = false,
+  });
   @override
   Widget build(BuildContext context) {
     final p = session.preferences;
@@ -212,7 +230,11 @@ class DesignMenu extends StatelessWidget {
             title: Text(
               glassOnly
                   ? tr(c, 'Glastransparenz', 'Glass transparency')
-                  : 'Designs',
+                  : switch (sectionId) {
+                      1 => tr(c, 'App-Designs', 'App designs'),
+                      2 => tr(c, 'Farben & Effekte', 'Colors & effects'),
+                      _ => 'Designs',
+                    },
             ),
             actions: const [HomeButton()],
           ),
@@ -220,37 +242,59 @@ class DesignMenu extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.all(12),
               children: [
-                if (!glassOnly) ...[
-                  section(entries.take(4).map(row).toList()),
-                  section(entries.skip(4).take(4).map(row).toList()),
+                if (!glassOnly && sectionId == 0)
                   section([
-                    ...entries.skip(8).take(5).map(row),
-                    ...entries.skip(15).take(entries.length - 16).map(row),
+                    for (final i in [0, 4, 5, 6, 8, 2])
+                      if (i == 0 || i == 2)
+                        row((
+                          i == 0 ? 'App-Designs' : 'Farben & Effekte',
+                          i == 0 ? 'App designs' : 'Colors & effects',
+                          i == 0 ? Icons.palette : Icons.tune,
+                          () => Navigator.push(
+                            c,
+                            MaterialPageRoute(
+                              builder: (_) => DesignMenu(
+                                session,
+                                sectionId: i == 0 ? 1 : 2,
+                              ),
+                            ),
+                          ),
+                        ))
+                      else
+                        row(entries[i]),
                   ]),
-                ],
-                section([
-                  MaterialSample(p, session: session),
-                  OrbSwitch(p),
-                  Column(
-                    children: [
-                      ListTile(
-                        dense: true,
-                        title: Text(
-                          tr(c, 'Glastransparenz', 'Glass transparency'),
+                if (sectionId == 1)
+                  section([
+                    for (final i in [0, 1, 2, 3, 7, 9, 10, 12]) row(entries[i]),
+                  ]),
+                if (sectionId == 2)
+                  section([
+                    for (final i in [11, 13, 14, 15, 16, 17]) row(entries[i]),
+                  ]),
+                if (glassOnly)
+                  section([
+                    MaterialSample(p, session: session),
+                    OrbSwitch(p),
+                    Column(
+                      children: [
+                        ListTile(
+                          dense: true,
+                          title: Text(
+                            tr(c, 'Glastransparenz', 'Glass transparency'),
+                          ),
+                          trailing: Text('$value%'),
                         ),
-                        trailing: Text('$value%'),
-                      ),
-                      Slider(
-                        min: 0,
-                        max: 100,
+                        Slider(
+                          min: 0,
+                          max: 100,
 
-                        value: value.toDouble().clamp(0, 100),
-                        onChanged: (v) => p.set('glassTransparency', v),
-                      ),
-                    ],
-                  ),
-                ]),
-                if (!glassOnly) section([row(entries.last)]),
+                          value: value.toDouble().clamp(0, 100),
+                          onChanged: (v) => p.set('glassTransparency', v),
+                        ),
+                      ],
+                    ),
+                  ]),
+                if (sectionId == 1) section([row(entries.last)]),
               ],
             ),
           ),

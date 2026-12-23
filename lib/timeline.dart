@@ -4,7 +4,7 @@ import 'documents.dart';
 import 'preferences.dart';
 import 'profile_parts.dart' show followLink;
 
-import 'gallery.dart' show SenderPhoto;
+import 'gallery.dart' show SenderPhoto, best;
 
 import 'dart:io';
 import 'dart:typed_data';
@@ -270,13 +270,24 @@ class _RichMessage extends State<RichMessage> {
         };
 
         if (!hidden) {
-          style = style.copyWith(color: Theme.of(c).colorScheme.primary);
+          style = style.copyWith(
+            color: Theme.of(c).colorScheme.primary,
+            fontWeight: FontWeight.w800,
+          );
           lines.add(TextDecoration.underline);
         }
       }
       spans.add(
         TextSpan(
-          text: hidden ? '▰▰▰' : value,
+          text: hidden
+              ? '▰▰▰'
+              : tap != null &&
+                    RegExp(
+                      r'^(https?://|t.me/)',
+                      caseSensitive: false,
+                    ).hasMatch(value)
+              ? '🔗 $value'
+              : value,
           style: style.copyWith(decoration: TextDecoration.combine(lines)),
           recognizer: tap,
         ),
@@ -506,6 +517,41 @@ class MediaPart extends StatelessWidget {
   });
   @override
   Widget build(BuildContext c) {
+    final preview = data['link_preview'];
+    if (data['@type'] == 'messageText' &&
+        preview is Json &&
+        preview['type']?['@type'] == 'linkPreviewTypeChat' &&
+        const {
+          'inviteLinkChatTypeBasicGroup',
+          'inviteLinkChatTypeSupergroup',
+        }.contains(preview['type']?['type']?['@type']) &&
+        preview['url'] is String) {
+      final photo = best(preview['type']['photo']);
+      final desc = preview['description']?['text'];
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  preview['title'] ?? '',
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
+              if (photo != null) ClipOval(child: RemoteImage(session, photo)),
+            ],
+          ),
+          if (desc is String && desc.isNotEmpty) Text(desc),
+          TextButton.icon(
+            onPressed: () => followLink(c, session, preview['url']),
+            icon: const Icon(Icons.groups),
+            label: Text(tr(c, 'GRUPPE ÖFFNEN', 'OPEN GROUP')),
+          ),
+        ],
+      );
+    }
     if (data['@type'] == 'messageExpiredPhoto') {
       return Text(tr(c, 'Bild abgelaufen', 'Photo expired'));
     }
@@ -785,7 +831,7 @@ class MessageRow extends StatelessWidget {
         ),
       );
     }
-    final label = display(sender);
+    final label = accountLabel(c, session, sender);
     final show = !own && showSender && who != null;
     final scale = emojiSize(m["content"]);
     final admin = session.administrators[m['chat_id']]?[who?['user_id']];
@@ -824,7 +870,9 @@ class MessageRow extends StatelessWidget {
           Flexible(
             child: ConstrainedBox(
               constraints: BoxConstraints(
-                maxWidth: MediaQuery.sizeOf(c).width * .76,
+                maxWidth:
+                    MediaQuery.sizeOf(c).width *
+                    (m['content']['@type'] == 'messagePhoto' ? .88 : .76),
               ),
               child: Bubble(
                 m['chat_id'] is int &&
@@ -890,13 +938,18 @@ class MessageRow extends StatelessWidget {
                       ),
                     ConstrainedBox(
                       constraints: BoxConstraints(
-                        maxWidth: MediaQuery.sizeOf(c).width * .75,
-                        maxHeight:
-                            const {
-                              'messagePhoto',
-                              'messageVideo',
-                              'messageVideoNote',
-                            }.contains(m['content']['@type'])
+                        maxWidth:
+                            MediaQuery.sizeOf(c).width *
+                            (m['content']['@type'] == 'messagePhoto'
+                                ? .88
+                                : .75),
+                        maxHeight: m['content']['@type'] == 'messagePhoto'
+                            ? MediaQuery.sizeOf(c).height * .83
+                            : const {
+                                'messagePhoto',
+                                'messageVideo',
+                                'messageVideoNote',
+                              }.contains(m['content']['@type'])
                             ? (mediaHeight ?? MediaQuery.sizeOf(c).height * .35)
                                   .clamp(48.0, double.infinity)
                             : double.infinity,
@@ -941,6 +994,7 @@ class MessageRow extends StatelessWidget {
                 ),
                 bare:
                     scale != null ||
+                    m['content']['@type'] == 'messagePhoto' ||
                     const {
                       'messageSticker',
                       'messageAnimation',

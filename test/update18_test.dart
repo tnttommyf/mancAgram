@@ -94,11 +94,11 @@ void main() {
       );
       await t.tap(find.byIcon(Icons.more_vert));
       await t.pumpAndSettle();
-      expect(find.text('Change background'), findsOneWidget);
+      expect(find.text('Design'), findsOneWidget);
       expect(find.byIcon(Icons.more_vert), findsOneWidget);
       await t.tapAt(const Offset(340, 690));
       await t.pumpAndSettle();
-      expect(find.text('Change background'), findsNothing);
+      expect(find.text('Design'), findsNothing);
     });
     testWidgets(
       '$platform viewer expands, retains full area after toggle and dismisses downward',

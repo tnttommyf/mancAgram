@@ -98,7 +98,7 @@ Future<Json?> sendPhotos(
   int? reply,
   Json? topic,
 }) async {
-  final (:files, :original, :album, :spoiler, :ttl) = result;
+  final (:files, :original, :album, :spoiler, :ttl, :caption) = result;
   final failure = blockedMedia(context);
   final contents = <Json>[];
   for (final file in files) {
@@ -172,6 +172,13 @@ Future<Json?> sendPhotos(
             },
     );
   }
+  if (contents.isNotEmpty && caption.isNotEmpty) {
+    contents.first['caption'] = {
+      '@type': 'formattedText',
+      'text': caption,
+      'entities': [],
+    };
+  }
   final link = <String, dynamic>{
     if (reply != null)
       'reply_to': {'@type': 'inputMessageReplyToMessage', 'message_id': reply},
@@ -242,14 +249,21 @@ class _ChatPhotoView extends State<ChatPhotoView> {
         sizes.last['photo']?['id'] is! int) {
       return const Icon(Icons.broken_image_outlined);
     }
-    final preview = sizes
-        .whereType<Json>()
-        .where((s) => s['photo']?['id'] is int && (s['width'] ?? 0) >= 560)
-        .firstOrNull;
+    final variants =
+        sizes.whereType<Json>().where((s) => s['photo']?['id'] is int).toList()
+          ..sort(
+            (a, b) => (a['width'] as int? ?? 0).compareTo(b['width'] ?? 0),
+          );
+    final pixels =
+        (MediaQuery.sizeOf(c).width * .88 * MediaQuery.devicePixelRatioOf(c))
+            .clamp(640, 1440);
+    final preview =
+        variants.where((s) => (s['width'] ?? 0) >= pixels).firstOrNull ??
+        variants.last;
     Future<Json> fetch() => widget.api
         .call('downloadFile', {
           'file_id':
-              (widget.open == null ? null : preview?['photo']?['id']) ??
+              (widget.open == null ? null : preview['photo']?['id']) ??
               sizes.last['photo']['id'],
           'priority': 12,
           'synchronous': true,
@@ -306,9 +320,12 @@ class _ChatPhotoView extends State<ChatPhotoView> {
               ),
           child: Image.file(
             f,
-            width: MediaQuery.sizeOf(c).width * .72,
+            width: MediaQuery.sizeOf(c).width * .88,
             fit: BoxFit.contain,
-            cacheWidth: 720,
+            cacheWidth:
+                (MediaQuery.sizeOf(c).width * MediaQuery.devicePixelRatioOf(c))
+                    .round()
+                    .clamp(480, 1440),
             errorBuilder: (_, _, _) => const Icon(Icons.broken_image),
           ),
         );

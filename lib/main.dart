@@ -378,43 +378,53 @@ class _Home extends State<Home> {
     final f = folder, pins = f.pins;
     final i = pins.indexOf(id);
     final archive = f.key == 'archive', muted = session.chatMuted(chat);
-    final unread =
-        (chat['unread_count'] ?? 0) > 0 || chat['is_marked_as_unread'] == true;
+    Json latest() => session.chats[id] ?? chat;
+    bool unread() =>
+        (latest()['unread_count'] ?? 0) > 0 ||
+        latest()['is_marked_as_unread'] == true;
     String t(String d, String e) => tr(context, d, e);
-    final action = await popover(context, [
-      (
-        'pin',
-        Icons.push_pin_outlined,
-        '${i < 0 ? t("Anheften", "Pin") : t("Lösen", "Unpin")} · ${pins.length}/20',
-      ),
-      if (i > 0) ('up', Icons.arrow_upward, t('Nach oben', 'Move up')),
-      if (i >= 0 && i < pins.length - 1)
-        ('down', Icons.arrow_downward, t('Nach unten', 'Move down')),
-      (
-        'archive',
-        Icons.archive_outlined,
-        archive
-            ? t('Aus Archiv holen', 'Unarchive')
-            : t('Archivieren', 'Archive'),
-      ),
-      (
-        'read',
-        Icons.mark_chat_read_outlined,
-        unread
-            ? t('Als gelesen markieren', 'Mark as read')
-            : t('Als ungelesen markieren', 'Mark as unread'),
-      ),
-      (
-        'folders',
-        Icons.folder_open,
-        t('Zu Ordnern hinzufügen', 'Add to folders'),
-      ),
-      (
-        'mute',
-        muted ? Icons.volume_up : Icons.volume_off,
-        muted ? t('Ton aktivieren', 'Unmute') : t('Stummschalten', 'Mute'),
-      ),
-    ], at: rowPoint);
+    final action = await popover(
+      context,
+      [
+        (
+          'pin',
+          Icons.push_pin_outlined,
+          '${i < 0 ? t("Anheften", "Pin") : t("Lösen", "Unpin")} · ${pins.length}/20',
+        ),
+        if (i > 0) ('up', Icons.arrow_upward, t('Nach oben', 'Move up')),
+        if (i >= 0 && i < pins.length - 1)
+          ('down', Icons.arrow_downward, t('Nach unten', 'Move down')),
+        (
+          'archive',
+          Icons.archive_outlined,
+          archive
+              ? t('Aus Archiv holen', 'Unarchive')
+              : t('Archivieren', 'Archive'),
+        ),
+        (
+          'read',
+          Icons.mark_chat_read_outlined,
+          unread()
+              ? t('Als gelesen markieren', 'Mark as read')
+              : t('Als ungelesen markieren', 'Mark as unread'),
+        ),
+        (
+          'folders',
+          Icons.folder_open,
+          t('Zu Ordnern hinzufügen', 'Add to folders'),
+        ),
+        (
+          'mute',
+          muted ? Icons.volume_up : Icons.volume_off,
+          muted ? t('Ton aktivieren', 'Unmute') : t('Stummschalten', 'Mute'),
+        ),
+      ],
+      at: rowPoint,
+      changes: session,
+      readLabel: () => unread()
+          ? t('Als gelesen markieren', 'Mark as read')
+          : t('Als ungelesen markieren', 'Mark as unread'),
+    );
     if (!mounted) return;
     switch (action) {
       case 'pin':
@@ -439,7 +449,7 @@ class _Home extends State<Home> {
           });
         });
       case 'read':
-        session.guard(() => session.mark(chat, unread));
+        session.guard(() => session.mark(latest(), unread()));
       case 'mute':
         session.guard(() async {
           final fresh = await session.api.call('getChat', {'chat_id': id});
@@ -639,6 +649,16 @@ class _Home extends State<Home> {
           MaterialPageRoute(builder: (_) => BoxSettings(session)),
         ),
       ),
+      for (final key in ['football', 'crime'])
+        (
+          key == 'crime' ? 'True Crime' : 'Football',
+          key == 'crime' ? 'True Crime' : 'Football',
+          key == 'crime' ? Icons.fingerprint : Icons.sports_soccer,
+          () => Navigator.push(
+            c,
+            MaterialPageRoute(builder: (_) => NewsSettings(session, key)),
+          ),
+        ),
       ('Konten', 'Accounts', Icons.manage_accounts, () => accountMenu(c)),
       ('Gespeichertes', 'Saved Messages', Icons.bookmark, saved),
       (
@@ -1315,6 +1335,7 @@ PageRoute<void> roomRoute(
   Json chat, {
   String? language,
   int? highlight,
+  bool showTranslation = false,
   bool fromAlert = false,
   bool mention = false,
   bool reaction = false,
@@ -1323,6 +1344,7 @@ PageRoute<void> roomRoute(
     session,
     chat,
     language: language,
+    showTranslation: showTranslation,
     highlight: highlight,
     fromAlert: fromAlert,
     mention: mention,
@@ -1335,13 +1357,14 @@ class Room extends StatelessWidget {
   final Json chat;
   final String? language;
   final int? highlight;
-  final bool fromAlert, mention, reaction;
+  final bool showTranslation, fromAlert, mention, reaction;
   const Room(
     this.session,
     this.chat, {
     super.key,
     this.language,
     this.highlight,
+    this.showTranslation = false,
     this.fromAlert = false,
     this.mention = false,
     this.reaction = false,
@@ -1366,6 +1389,7 @@ class Room extends StatelessWidget {
               chat,
               language: language,
               highlight: highlight,
+              showTranslation: showTranslation,
               fromAlert: fromAlert,
               mention: mention,
               reaction: reaction,
@@ -1410,12 +1434,13 @@ class _Conversation extends StatefulWidget {
   final Json chat;
   final String? language;
   final int? highlight;
-  final bool fromAlert, mention, reaction;
+  final bool showTranslation, fromAlert, mention, reaction;
   const _Conversation(
     this.session,
     this.chat, {
     this.language,
     this.highlight,
+    required this.showTranslation,
     required this.fromAlert,
     required this.mention,
     required this.reaction,
@@ -1872,6 +1897,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
         builder: (_) => Search(widget.session, chat: id, startFilter: filter),
       ),
     );
+    if (mounted && filter == 'Pinned') meta();
     if (hit != null && mounted) findOriginal(hit['id']);
   }
 
@@ -2276,7 +2302,10 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
     if (!mounted) return;
     final text = m['content']['@type'] == 'messageText';
     final choices = <String, String>{
-      if (readerMenu(widget.chat['type'], m))
+      if (readerMenu(widget.chat['type'], m) &&
+          props['can_get_viewers'] == true &&
+          (members ?? 0) > 0 &&
+          members! < 100)
         'viewers': tr(context, 'Gelesen von', 'Read by'),
       if (props['can_be_replied'] == true)
         'reply': tr(context, 'Antworten', 'Reply'),
@@ -2299,7 +2328,10 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
           props['can_be_edited'] == true &&
           editing == null)
         'edit': tr(context, 'Bearbeiten', 'Edit'),
-      if (props['can_be_pinned'] == true) 'pin': tr(context, 'Anheften', 'Pin'),
+      if (props['can_be_pinned'] == true)
+        'pin': m['is_pinned'] == true
+            ? tr(context, 'Anheftung lösen', 'Unpin')
+            : tr(context, 'Anheften', 'Pin'),
       if (props['can_be_forwarded'] == true) ...{
         'forward': tr(context, 'Weiterleiten', 'Forward'),
         if (props['can_be_copied'] == true)
@@ -2381,7 +2413,11 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
           (m['content']['text']['entities'] as List? ?? []).cast<Json>(),
         );
       case 'pin':
-        await api.call('pinChatMessage', args);
+        await api.call(
+          m['is_pinned'] == true ? 'unpinChatMessage' : 'pinChatMessage',
+          args,
+        );
+        await meta();
       case 'select':
         picked.add(mid);
       case 'forward':
@@ -2496,6 +2532,11 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    if (widget.showTranslation) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) translationMenu();
+      });
+    }
     WidgetsBinding.instance.addObserver(this);
     historyScroll.addListener(() {
       checkViews();

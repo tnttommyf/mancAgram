@@ -105,7 +105,7 @@ void main() {
           await t.pumpAndSettle();
           for (final name in [
             'Translation',
-            'Change background',
+            'Design',
             'Chat bubbles',
           ]) {
             expect(find.text(name), findsOneWidget);

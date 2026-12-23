@@ -3,6 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import 'appearance.dart';
 import 'glass.dart';
 import 'stories.dart';
+import 'profile.dart';
+import 'group.dart';
+import 'main.dart' show roomRoute;
 import 'own.dart' show StatusSticker;
 import 'session.dart';
 import 'telegram.dart';
@@ -67,16 +70,42 @@ class ChatRow extends StatelessWidget {
         child: Row(
           children: [
             GestureDetector(
-              onTap: session.activeStories.containsKey(chat['id'])
-                  ? () => Navigator.push(
-                      c,
-                      MaterialPageRoute(
-                        builder: (_) =>
-                            Stories(session, false, poster: chat['id']),
-                      ),
-                    )
-                  : null,
-              child: DualAvatar(session, chat),
+              behavior: HitTestBehavior.opaque,
+              onTapUp: (event) {
+                final int id = chat['id'];
+                final uid = type?['user_id'];
+                if (session.activeStories.containsKey(id) &&
+                    (event.localPosition - const Offset(30, 30)).distance >=
+                        18) {
+                  Navigator.push(
+                    c,
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          Stories(session, false, poster: id, direct: true),
+                    ),
+                  );
+                  return;
+                }
+                Navigator.push(
+                  c,
+                  MaterialPageRoute(
+                    builder: (_) => uid is int
+                        ? Profile(session, uid)
+                        : GroupProfile(
+                            session,
+                            chat,
+                            () => Navigator.push(
+                              c,
+                              roomRoute(session, chat, showTranslation: true),
+                            ),
+                          ),
+                  ),
+                );
+              },
+              child: SizedBox.square(
+                dimension: 60,
+                child: Center(child: DualAvatar(session, chat)),
+              ),
             ),
             const SizedBox(width: 9),
             Expanded(

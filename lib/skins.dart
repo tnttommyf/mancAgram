@@ -31,12 +31,46 @@ class Skin {
     'f59' => 1803,
     'f60' => 1803,
     'f61' => 1803,
+    'f62' => 1672,
+    'f63' => 1672,
+    'f64' => 1671,
+    'f65' => 1670,
+    'f66' => 1670,
+    'f67' => 1670,
+    'f68' => 1670,
+    'f69' => 1670,
+    'f70' => 1670,
+    'f71' => 1670,
+    'f72' => 1672,
+    'f73' => 1671,
+    'f74' => 1670,
     _ => null,
   };
-  bool get pale => const {'f55', 'f56', 'f57', 'f61'}.contains(art);
+  bool get pale => const {
+    'f55',
+    'f56',
+    'f57',
+    'f61',
+    'f67',
+    'f68',
+    'f70',
+    'f73',
+    'f74',
+  }.contains(art);
+  double get originalWidth {
+    final n = int.tryParse((art ?? '').replaceFirst('f', '')) ?? 0;
+    return originalHeight == null
+        ? 941
+        : n < 62
+        ? 832
+        : n >= 67 && n <= 71
+        ? 942
+        : 941;
+  }
+
   double get headerRatio => originalHeight == null
       ? (motifHeight ?? 0) / 941
-      : originalHeight! * .21 / 832;
+      : originalHeight! * (originalWidth == 832 ? .21 : .20) / originalWidth;
   // Source pixels up to the lower edge of the top illustration (941 x 1672).
   int? get motifHeight => switch (art) {
     'f35' => 450,
@@ -749,6 +783,123 @@ const specialSkins = [
     0xffb98153,
     0xffcbd6e5,
     'f61',
+  ),
+  Skin(
+    'Cheshire Fantasy',
+    0xff111737,
+    0xff293362,
+    0xffe0baff,
+    0xff83ceff,
+    0xffcbd6e5,
+    'f62',
+  ),
+  Skin(
+    'Mouse Love',
+    0xff301318,
+    0xff52292f,
+    0xffffbec0,
+    0xffffcc98,
+    0xffcbd6e5,
+    'f63',
+  ),
+  Skin(
+    'Dark Raven',
+    0xff190c29,
+    0xff381952,
+    0xffe7afff,
+    0xffaf94ec,
+    0xffcbd6e5,
+    'f64',
+  ),
+  Skin(
+    'Peacock Luxury',
+    0xff011f29,
+    0xff084052,
+    0xff7af5da,
+    0xffd8c36c,
+    0xffcbd6e5,
+    'f65',
+  ),
+  Skin(
+    'Ocean Pearls',
+    0xff042d41,
+    0xff105469,
+    0xffa5f5ff,
+    0xfff7daba,
+    0xffcbd6e5,
+    'f66',
+  ),
+  Skin(
+    'Honey Bee',
+    0xfffff7dc,
+    0xffffedba,
+    0xff673500,
+    0xffc48a27,
+    0xffcbd6e5,
+    'f67',
+  ),
+  Skin(
+    'Frog Paradise',
+    0xfff4fae4,
+    0xffe3efc3,
+    0xff254719,
+    0xff709539,
+    0xffcbd6e5,
+    'f68',
+  ),
+  Skin(
+    'Royal Leopard',
+    0xff031a32,
+    0xff083458,
+    0xffffcf80,
+    0xff9bd7fd,
+    0xffcbd6e5,
+    'f69',
+  ),
+  Skin(
+    'Strawberry Dream',
+    0xfffff3f4,
+    0xffffe4ea,
+    0xff891937,
+    0xffc65370,
+    0xffcbd6e5,
+    'f70',
+  ),
+  Skin(
+    'Cartoon Christmas',
+    0xff091e36,
+    0xff153f60,
+    0xffffe4bf,
+    0xffaae8ff,
+    0xffcbd6e5,
+    'f71',
+  ),
+  Skin(
+    'Penguin Party',
+    0xff102649,
+    0xff1e4a77,
+    0xffa5efff,
+    0xffd7eaff,
+    0xffcbd6e5,
+    'f72',
+  ),
+  Skin(
+    'Lazy Days',
+    0xfff1fbea,
+    0xffe2f0cf,
+    0xff215435,
+    0xff53804d,
+    0xffcbd6e5,
+    'f73',
+  ),
+  Skin(
+    'Panda Dreams',
+    0xfffff4fa,
+    0xfff9e1f3,
+    0xff732259,
+    0xffad608c,
+    0xffcbd6e5,
+    'f74',
   ),
 ];
 

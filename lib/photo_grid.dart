@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'appearance.dart';
 import 'glass.dart';
 import 'finish.dart';
+import 'emoji_library.dart';
+import 'preferences.dart';
 import 'images.dart' show DropDownTimer;
 
 const photosBridge = MethodChannel('com.mancagram.app/photos');
@@ -44,6 +46,7 @@ typedef Photos = ({
   bool album,
   bool spoiler,
   int ttl,
+  String caption,
 });
 
 Future<Object?> attachmentSheet(
@@ -190,6 +193,32 @@ class PhotoGrid extends StatefulWidget {
 
 class _PhotoGrid extends State<PhotoGrid> {
   final selected = <String, AssetEntity>{};
+  final caption = TextEditingController();
+  @override
+  void dispose() {
+    caption.dispose();
+    super.dispose();
+  }
+
+  Future<void> addEmoji() async {
+    final e = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: EmojiLibrary(
+          Preferences((_) async {}, {}),
+          (e) => Navigator.pop(ctx, e),
+        ),
+      ),
+    );
+    if (!mounted || e == null) return;
+    final r = caption.selection;
+    final start = r.isValid ? r.start : caption.text.length;
+    caption.value = TextEditingValue(
+      text: caption.text.replaceRange(start, r.isValid ? r.end : start, e),
+      selection: TextSelection.collapsed(offset: start + e.length),
+    );
+  }
+
   final photos = <AssetEntity>[];
   List<AssetPathEntity> albums = [];
   int page = 0, ttl = 0;
@@ -261,6 +290,7 @@ class _PhotoGrid extends State<PhotoGrid> {
           original: original,
           album: album && files.length > 1 && files.length <= 10,
           spoiler: spoiler,
+          caption: caption.text,
           ttl: files.length == 1 ? ttl : 0,
         ));
       }
@@ -438,6 +468,22 @@ class _PhotoGrid extends State<PhotoGrid> {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
+                          TextField(
+                            controller: caption,
+                            minLines: 1,
+                            maxLines: 4,
+                            decoration: InputDecoration(
+                              isDense: true,
+                              hintText: t(
+                                'Bildbeschreibung hinzufügen …',
+                                'Add a caption …',
+                              ),
+                              prefixIcon: IconButton(
+                                onPressed: addEmoji,
+                                icon: const Icon(Icons.emoji_emotions_outlined),
+                              ),
+                            ),
+                          ),
                           SizedBox(
                             height: 52,
                             child: ListView(

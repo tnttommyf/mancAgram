@@ -71,7 +71,14 @@ void main() {
       p.moveStrip(2, 3);
       await p.pending;
       final restored = Preferences((_) async {}, jsonDecode(raw));
-      expect(restored.strip, [item.key, 'boxing', 'saved', 'private','football','crime']);
+      expect(restored.strip, [
+        item.key,
+        'boxing',
+        'saved',
+        'private',
+        'football',
+        'crime',
+      ]);
       expect(restored.folders[2].pins, [5]);
       expect(restored.folders.first.key, 'all');
       expect(restored.folders.last.key, 'archive');
@@ -81,7 +88,7 @@ void main() {
     'Both finishes apply to every group theme without changing the general skin',
     (t) async {
       final s = TestSession();
-      expect(groupSkins(s).length, 75);
+      expect(groupSkins(s).length, 88);
       final p = s.preferences;
       p.options['skin'] = 'Lisa';
       expect(p.skin.local, false);

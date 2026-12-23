@@ -1,3 +1,5 @@
+import 'design_draft.dart';
+
 import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 
 import 'material_settings.dart';
@@ -76,7 +78,9 @@ class BackdropScene extends StatelessWidget {
     final src = paper(p, key);
     final dark = Theme.of(c).brightness == Brightness.dark;
     final base =
-        p.color(room ? 'room' : 'list') ??
+        (room && p.options[key] == null
+            ? null
+            : p.color(room ? 'room' : 'list')) ??
         skin.tone(skin.background, Theme.of(c).brightness, base: true);
     final tint = p.color('${key}Tint') ?? Colors.black;
     final strength = percent(p, '${key}Strength', 100) / 100;
@@ -176,192 +180,265 @@ class PaperPicker extends StatelessWidget {
                   : tr(c, 'Hintergrund der Chatliste', 'Chat list background'),
             ),
           ),
-          body: SafeArea(
-            child: ListView(
-              padding: const EdgeInsets.all(14),
-              children: [
-                level(
-                  t('Abdunklung', 'Shade'),
-                  percent(
-                    p,
-                    '${k}Shade',
-                    room
-                        ? (Theme.of(c).brightness == Brightness.dark ? 42 : 25)
-                        : 6,
-                  ),
-                  (v) => p.set('${k}Shade', v),
-                  key: '${k}Shade',
-                ),
-                if (room)
-                  transparency(
-                    p,
-                    c,
-                    'wallpaperStrength',
-                    'Transparenz',
-                    'Transparency',
-                  )
-                else
+          body: DesignBody(
+            SafeArea(
+              child: ListView(
+                padding: const EdgeInsets.all(14),
+                children: [
                   level(
-                    t('Intensität', 'Intensity'),
-                    percent(p, 'listArtStrength', 100),
-                    (v) => p.set('listArtStrength', v),
+                    t('Abdunklung', 'Shade'),
+                    percent(
+                      p,
+                      '${k}Shade',
+                      room
+                          ? (Theme.of(c).brightness == Brightness.dark
+                                ? 42
+                                : 25)
+                          : 6,
+                    ),
+                    (v) => p.set('${k}Shade', v),
+                    key: '${k}Shade',
                   ),
-                MaterialSample(
-                  p,
-                  area: area,
-                  skin: skin,
-                  session: room ? null : s,
-                ),
-                const SizedBox(height: 8),
-                if (room)
-                  SegmentedButton<bool>(
-                    segments: const [
-                      ButtonSegment(value: false, label: Text('STANDARD')),
-                      ButtonSegment(value: true, label: Text('LUXURY')),
-                    ],
-                    selected: {luxury},
-                    onSelectionChanged: (v) => update(() => luxury = v.first),
-                  ),
-                if (!room)
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: [
-                      for (final color in [
-                        Colors.black,
-                        const Color(0xff001e54),
-                        const Color(0xff45324f),
-                        const Color(0xff134939),
-                        Colors.white,
-                      ])
-                        IconButton(
-                          onPressed: () => p.set('${k}Tint', color.toARGB32()),
-                          icon: CircleAvatar(
-                            radius: 15,
-                            backgroundColor: color,
-                            child:
-                                (p.color('${k}Tint') ?? Colors.black) == color
-                                ? Icon(
-                                    Icons.check,
-                                    size: 17,
-                                    color: color == Colors.white
-                                        ? Colors.black
-                                        : Colors.white,
-                                  )
-                                : null,
-                          ),
+                  if (room)
+                    transparency(
+                      p,
+                      c,
+                      'wallpaperStrength',
+                      'Transparenz',
+                      'Transparency',
+                    )
+                  else
+                    level(
+                      t('Intensität', 'Intensity'),
+                      percent(p, 'listArtStrength', 100),
+                      (v) => p.set('listArtStrength', v),
+                    ),
+                  if (room && chatId == null)
+                    Text(
+                      t(
+                        'Beim Speichern alle Chats oder einzelne Kontakte und Gruppen wählen. Lange drücken für direkte Zuordnung.',
+                        'Save for everyone on this device or select chats. Long press to assign directly.',
+                      ),
+                    ),
+                  if (room && chatId != null) ...[
+                    ListTile(
+                      leading: const Icon(Icons.auto_awesome),
+                      title: Text(
+                        t(
+                          'Sprechblasen dem Design anpassen',
+                          'Match bubbles to design',
                         ),
-                    ],
-                  ),
-                ListTile(
-                  leading: const Icon(Icons.auto_awesome),
-                  title: Text(
-                    tr(c, 'Automatisch vom Design', 'Use current design'),
-                  ),
-                  trailing: p.options[k] == null
-                      ? const Icon(Icons.check)
-                      : null,
-                  onTap: () => p.set(k, null),
-                ),
-                if (room)
-                  ExpansionTile(
-                    title: Text(
-                      t('Einfarbige Hintergründe', 'Solid backgrounds'),
-                    ),
-                    leading: Icon(
-                      p.options[k] == 'solid'
-                          ? Icons.check_circle
-                          : Icons.palette,
-                    ),
-                    children: [
-                      ColorPicker(
-                        pickerColor: p.color('room') ?? Color(skin.background),
-                        enableAlpha: false,
-                        hexInputBar: true,
-                        onColorChanged: (v) {
-                          p.options.remove('wallpaperTint');
-                          p.options['room'] = v.toARGB32();
-                          p.set(k, 'solid');
-                        },
                       ),
-                      TextButton(
-                        onPressed: () => p.set(k, 'solid'),
-                        child: Text(t('Farbe verwenden', 'Use color')),
+                      onTap: () {
+                        for (final k in bubbleKeys) {
+                          p.set(k, null);
+                        }
+                      },
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.chat_bubble_outline),
+                      title: Text(
+                        t(
+                          'Sprechblasen individuell einstellen',
+                          'Customize bubbles',
+                        ),
                       ),
-                    ],
-                  ),
-                ListTile(
-                  leading: const Icon(Icons.image),
-                  title: Text(
-                    tr(c, 'Eigenes Hintergrundbild', 'Custom wallpaper'),
-                  ),
-                  trailing:
-                      p.options[k] != null &&
-                          ![
-                            ...papers,
-                            ...extraStandard,
-                            ...luxuryPapers,
-                            'solid',
-                          ].contains(p.options[k])
-                      ? const Icon(Icons.check)
-                      : null,
-                  onTap: () => Appearance(p, s.slot).gallery(c, k),
-                ),
-                for (final name
-                    in room && luxury
-                        ? luxuryPapers
-                        : [...papers, if (room) ...extraStandard])
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(16),
-                      child: Stack(
-                        children: [
-                          Positioned.fill(
-                            child: Image.asset(
-                              paperFile(name),
-                              fit: BoxFit.cover,
-                              cacheWidth: 650,
+                      onTap: () => Navigator.push(
+                        c,
+                        MaterialPageRoute(
+                          builder: (_) => BubbleSettings(p, skin: skin),
+                        ),
+                      ),
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.restore),
+                      title: Text(
+                        t(
+                          'Bisherige Sprechblasen beibehalten',
+                          'Keep current bubbles',
+                        ),
+                      ),
+                      onTap: () {
+                        final editor = c
+                            .findAncestorStateOfType<DesignEditor>();
+                        if (editor == null) return;
+                        final old = editor.real.preferences.forChat(chatId!);
+                        for (final k in bubbleKeys) {
+                          p.set(k, old.options[k]);
+                        }
+                      },
+                    ),
+                  ],
+                  if (c.findAncestorStateOfType<DesignEditor>() == null)
+                    MaterialSample(
+                      p,
+                      area: area,
+                      skin: skin,
+                      session: room ? null : s,
+                    ),
+                  const SizedBox(height: 8),
+                  if (room)
+                    SegmentedButton<bool>(
+                      segments: const [
+                        ButtonSegment(value: false, label: Text('STANDARD')),
+                        ButtonSegment(value: true, label: Text('LUXURY')),
+                      ],
+                      selected: {luxury},
+                      onSelectionChanged: (v) => update(() => luxury = v.first),
+                    ),
+                  if (!room)
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: [
+                        for (final color in [
+                          Colors.black,
+                          const Color(0xff001e54),
+                          const Color(0xff45324f),
+                          const Color(0xff134939),
+                          Colors.white,
+                        ])
+                          IconButton(
+                            onPressed: () =>
+                                p.set('${k}Tint', color.toARGB32()),
+                            icon: CircleAvatar(
+                              radius: 15,
+                              backgroundColor: color,
+                              child:
+                                  (p.color('${k}Tint') ?? Colors.black) == color
+                                  ? Icon(
+                                      Icons.check,
+                                      size: 17,
+                                      color: color == Colors.white
+                                          ? Colors.black
+                                          : Colors.white,
+                                    )
+                                  : null,
                             ),
                           ),
-                          const Positioned.fill(
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  colors: [
-                                    Colors.black87,
-                                    Colors.black38,
-                                    Colors.black54,
-                                  ],
+                      ],
+                    ),
+                  ListTile(
+                    leading: const Icon(Icons.auto_awesome),
+                    title: Text(
+                      tr(c, 'Automatisch vom Design', 'Use current design'),
+                    ),
+                    trailing: p.options[k] == null
+                        ? const Icon(Icons.check)
+                        : null,
+                    onTap: () => p.set(k, null),
+                  ),
+                  if (room)
+                    ExpansionTile(
+                      title: Text(
+                        t('Einfarbige Hintergründe', 'Solid backgrounds'),
+                      ),
+                      leading: Icon(
+                        p.options[k] == 'solid'
+                            ? Icons.check_circle
+                            : Icons.palette,
+                      ),
+                      children: [
+                        ColorPicker(
+                          pickerColor:
+                              p.color('room') ?? Color(skin.background),
+                          enableAlpha: false,
+                          hexInputBar: true,
+                          onColorChanged: (v) {
+                            p.options.remove('wallpaperTint');
+                            p.options['room'] = v.toARGB32();
+                            p.set(k, 'solid');
+                          },
+                        ),
+                        TextButton(
+                          onPressed: () => p.set(k, 'solid'),
+                          child: Text(t('Farbe verwenden', 'Use color')),
+                        ),
+                      ],
+                    ),
+                  ListTile(
+                    leading: const Icon(Icons.image),
+                    title: Text(
+                      tr(c, 'Eigenes Hintergrundbild', 'Custom wallpaper'),
+                    ),
+                    trailing:
+                        p.options[k] != null &&
+                            ![
+                              ...papers,
+                              ...extraStandard,
+                              ...luxuryPapers,
+                              'solid',
+                            ].contains(p.options[k])
+                        ? const Icon(Icons.check)
+                        : null,
+                    onTap: () => Appearance(p, s.slot).gallery(c, k),
+                  ),
+                  for (final name
+                      in room && luxury
+                          ? luxuryPapers
+                          : [...papers, if (room) ...extraStandard])
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(16),
+                        child: Stack(
+                          children: [
+                            Positioned.fill(
+                              child: Image.asset(
+                                paperFile(name),
+                                fit: BoxFit.cover,
+                                cacheWidth: 650,
+                              ),
+                            ),
+                            const Positioned.fill(
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    colors: [
+                                      Colors.black87,
+                                      Colors.black38,
+                                      Colors.black54,
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                          ListTile(
-                            minTileHeight: 70,
-                            textColor: Colors.white,
-                            iconColor: Colors.white,
-                            title: Text(name.replaceAll('_', ' ')),
-                            trailing: p.options[k] == name
-                                ? const Icon(Icons.check_circle)
-                                : null,
-                            onTap: () => p.set(k, name),
-                          ),
-                        ],
+                            ListTile(
+                              minTileHeight: 70,
+                              textColor: Colors.white,
+                              iconColor: Colors.white,
+                              title: Text(name.replaceAll('_', ' ')),
+                              trailing: p.options[k] == name
+                                  ? const Icon(Icons.check_circle)
+                                  : null,
+                              onLongPress: room && chatId == null
+                                  ? () {
+                                      p.set(k, name);
+                                      c
+                                          .findAncestorStateOfType<
+                                            DesignEditor
+                                          >()
+                                          ?.save(individual: true);
+                                    }
+                                  : null,
+                              onTap: () => p.set(k, name),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
+                  TextButton.icon(
+                    icon: const Icon(Icons.restore),
+                    label: Text(tr(c, 'Zurücksetzen', 'Reset')),
+                    onPressed: () {
+                      if (room) p.options.remove('room');
+                      for (final suffix in ['', 'Tint', 'Shade', 'Strength']) {
+                        p.options.remove(k + suffix);
+                      }
+                      p.changed();
+                    },
                   ),
-                TextButton.icon(
-                  icon: const Icon(Icons.restore),
-                  label: Text(tr(c, 'Zurücksetzen', 'Reset')),
-                  onPressed: () {
-                    if (room) p.options.remove('room');
-                    for (final suffix in ['', 'Tint', 'Shade', 'Strength']) {
-                      p.options.remove(k + suffix);
-                    }
-                    p.changed();
-                  },
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -383,129 +460,136 @@ class HeadPicker extends StatelessWidget {
           title: Text(tr(c, 'Chat-Kopfzeile', 'Chat header')),
           actions: const [HomeButton()],
         ),
-        body: ListView(
-          padding: const EdgeInsets.all(14),
-          children: [
-            for (final mode in ['Clean', 'Compact', 'Luxury 3D'])
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => p.set('header', mode),
-                child: Column(
-                  children: [
-                    ListTile(
-                      title: Text(
-                        mode == 'Compact' ? tr(c, 'Kompakt', 'Compact') : mode,
+        body: DesignBody(
+          ListView(
+            padding: const EdgeInsets.all(14),
+            children: [
+              for (final mode in ['Clean', 'Compact', 'Luxury 3D'])
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => p.set('header', mode),
+                  child: Column(
+                    children: [
+                      ListTile(
+                        title: Text(
+                          mode == 'Compact'
+                              ? tr(c, 'Kompakt', 'Compact')
+                              : mode,
+                        ),
+                        trailing: (p.options['header'] ?? 'Clean') == mode
+                            ? const Icon(Icons.check_circle)
+                            : null,
                       ),
-                      trailing: (p.options['header'] ?? 'Clean') == mode
-                          ? const Icon(Icons.check_circle)
-                          : null,
-                    ),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(22),
-                      child: Stack(
-                        children: [
-                          Positioned.fill(
-                            child: BackdropScene(
-                              p,
-                              p.skin,
-                              area: PaperArea.chat,
-                              preview: true,
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(22),
+                        child: Stack(
+                          children: [
+                            Positioned.fill(
+                              child: BackdropScene(
+                                p,
+                                p.skin,
+                                area: PaperArea.chat,
+                                preview: true,
+                              ),
                             ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.all(8),
-                            child: Finish(
-                              trim: trimOf(p),
-                              soft: mode != 'Luxury 3D' && Finish.matte(c),
-                              bubbles: Finish.orbs(c),
-                              child: Column(
-                                children: [
-                                  Row(
-                                    children: [
-                                      const Glass(
-                                        Padding(
-                                          padding: EdgeInsets.all(10),
-                                          child: Icon(
-                                            Icons.arrow_back_ios_new,
+                            Padding(
+                              padding: const EdgeInsets.all(8),
+                              child: Finish(
+                                trim: trimOf(p),
+                                soft: mode != 'Luxury 3D' && Finish.matte(c),
+                                bubbles: Finish.orbs(c),
+                                child: Column(
+                                  children: [
+                                    Row(
+                                      children: [
+                                        const Glass(
+                                          Padding(
+                                            padding: EdgeInsets.all(10),
+                                            child: Icon(
+                                              Icons.arrow_back_ios_new,
+                                              size: 16,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 5),
+                                        Expanded(
+                                          child: Glass(
+                                            Padding(
+                                              padding: EdgeInsets.all(
+                                                mode == 'Compact' ? 5 : 10,
+                                              ),
+                                              child: Text(
+                                                display(s.me),
+                                                textAlign: TextAlign.center,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 5),
+                                        Avatar(
+                                          s,
+                                          s.me,
+                                          size: mode == 'Compact' ? 34 : 44,
+                                        ),
+                                      ],
+                                    ),
+                                    if (mode != 'Compact')
+                                      Glass(
+                                        ListTile(
+                                          dense: true,
+                                          leading: const Icon(
+                                            Icons.push_pin,
                                             size: 16,
                                           ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 5),
-                                      Expanded(
-                                        child: Glass(
-                                          Padding(
-                                            padding: EdgeInsets.all(
-                                              mode == 'Compact' ? 5 : 10,
-                                            ),
-                                            child: Text(
-                                              display(s.me),
-                                              textAlign: TextAlign.center,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
+                                          title: Text(
+                                            tr(c, 'Angeheftet', 'Pinned'),
                                           ),
                                         ),
                                       ),
-                                      const SizedBox(width: 5),
-                                      Avatar(
-                                        s,
-                                        s.me,
-                                        size: mode == 'Compact' ? 34 : 44,
-                                      ),
-                                    ],
-                                  ),
-                                  if (mode != 'Compact')
                                     Glass(
-                                      ListTile(
-                                        dense: true,
-                                        leading: const Icon(
-                                          Icons.push_pin,
-                                          size: 16,
-                                        ),
-                                        title: Text(
-                                          tr(c, 'Angeheftet', 'Pinned'),
-                                        ),
-                                      ),
-                                    ),
-                                  Glass(
-                                    Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.spaceEvenly,
-                                      children: [
-                                        for (final icon in [
-                                          if (mode == 'Compact') Icons.push_pin,
-                                          Icons.translate,
-                                          Icons.search,
-                                        ])
-                                          if (mode == 'Luxury 3D')
-                                            Glass(
+                                      Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.spaceEvenly,
+                                        children: [
+                                          for (final icon in [
+                                            if (mode == 'Compact')
+                                              Icons.push_pin,
+                                            Icons.translate,
+                                            Icons.search,
+                                          ])
+                                            if (mode == 'Luxury 3D')
+                                              Glass(
+                                                Padding(
+                                                  padding: const EdgeInsets.all(
+                                                    9,
+                                                  ),
+                                                  child: Icon(icon, size: 18),
+                                                ),
+                                              )
+                                            else
                                               Padding(
                                                 padding: const EdgeInsets.all(
-                                                  9,
+                                                  6,
                                                 ),
                                                 child: Icon(icon, size: 18),
                                               ),
-                                            )
-                                          else
-                                            Padding(
-                                              padding: const EdgeInsets.all(6),
-                                              child: Icon(icon, size: 18),
-                                            ),
-                                      ],
+                                        ],
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );

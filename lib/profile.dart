@@ -13,7 +13,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'glass.dart';
 import 'timeline.dart';
 import 'group.dart' show report;
-import 'main.dart' show ask, roomRoute;
+import 'main.dart' show roomRoute;
 import 'privacy.dart';
 import 'search.dart';
 
@@ -50,6 +50,13 @@ class _Profile extends State<Profile> {
   late final uid = widget.uid;
   late final args = {'user_id': uid};
   int current = 0;
+  final pager = PageController();
+  @override
+  void dispose() {
+    pager.dispose();
+    super.dispose();
+  }
+
   late Future<List<Json>> details = fetchDetails();
   Future<List<Json>> fetchDetails() => Future.wait([
     api.call('getUser', args),
@@ -310,20 +317,6 @@ class _Profile extends State<Profile> {
         return ListView(
           padding: EdgeInsets.zero,
           children: [
-            if (!own && u['type']?['@type'] != 'userTypeBot')
-              Glass(
-                ListTile(
-                  title: const Text('Stories'),
-                  leading: const Icon(Icons.auto_stories),
-                  onTap: () => Navigator.push(
-                    c,
-                    MaterialPageRoute(
-                      builder: (_) =>
-                          Stories(widget.session, false, poster: uid),
-                    ),
-                  ),
-                ),
-              ),
             if (!own && widget.session.isBlocked(uid))
               Glass(
                 ListTile(
@@ -422,37 +415,6 @@ class _Profile extends State<Profile> {
                         ),
                       ),
                     ]),
-                    Row(
-                      children: [
-                        for (final add in [true, false])
-                          Expanded(
-                            child: Padding(
-                              padding: const EdgeInsets.only(
-                                bottom: 10,
-                                left: 3,
-                                right: 3,
-                              ),
-                              child: Glass(
-                                TextButton.icon(
-                                  onPressed: () =>
-                                      openStories(c, widget.session, add),
-                                  icon: Gem(
-                                    add
-                                        ? Icons.add_a_photo_outlined
-                                        : Icons.timelapse,
-                                    tone: add ? 4 : 5,
-                                  ),
-                                  label: Text(
-                                    add
-                                        ? tr(c, 'Story hinzufügen', 'Add Story')
-                                        : tr(c, 'Meine Stories', 'My stories'),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
                     Panel([
                       OptionRow(
                         tr(c, 'Profil bearbeiten', 'Edit profile'),
@@ -503,6 +465,18 @@ class _Profile extends State<Profile> {
                         4,
                         () => showHistory(u),
                       ),
+                      OptionRow(
+                        'Stories',
+                        Icons.auto_stories,
+                        5,
+                        () => openStories(c, widget.session, false),
+                      ),
+                      OptionRow(
+                        tr(c, 'Story hinzufügen', 'Add Story'),
+                        Icons.add_a_photo_outlined,
+                        4,
+                        () => openStories(c, widget.session, true),
+                      ),
                     ]),
                     if (dashboardAllowed(widget.session))
                       Glass(
@@ -545,6 +519,7 @@ class _Profile extends State<Profile> {
                           fit: StackFit.expand,
                           children: [
                             PageView.builder(
+                              controller: pager,
                               onPageChanged: (v) => setState(() => current = v),
                               itemCount: items.length,
                               itemBuilder: (_, i) => Center(
@@ -571,18 +546,30 @@ class _Profile extends State<Profile> {
                                 ),
                               ),
                             ),
-                            if (items.length > 1)
-                              Positioned(
-                                left: 14,
-                                right: 14,
-                                top: MediaQuery.paddingOf(c).top + 58,
-                                child: LinearProgressIndicator(
-                                  value: (current + 1) / items.length,
-                                  minHeight: 3,
-                                  color: Colors.white,
-                                  backgroundColor: Colors.white38,
+                            if (items.length > 1) ...[
+                              for (final d in [-1, 1])
+                                Align(
+                                  alignment: d < 0
+                                      ? Alignment.centerLeft
+                                      : Alignment.centerRight,
+                                  child: Glass(
+                                    IconButton(
+                                      icon: Icon(
+                                        d < 0
+                                            ? Icons.chevron_left
+                                            : Icons.chevron_right,
+                                      ),
+                                      onPressed: () => pager.jumpToPage(
+                                        (current + d) % items.length,
+                                      ),
+                                    ),
+                                  ),
                                 ),
+                              Align(
+                                alignment: const Alignment(0, .66),
+                                child: PhotoCount(current, items.length),
                               ),
+                            ],
                           ],
                         );
                       },
@@ -614,7 +601,7 @@ class _Profile extends State<Profile> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  display(u),
+                                  accountLabel(c, widget.session, u),
                                   style: const TextStyle(
                                     color: Colors.white,
                                     fontSize: 26,
@@ -827,19 +814,20 @@ class _Profile extends State<Profile> {
                       }),
                     ),
                   ),
-            ListTile(
-              leading: const Icon(Icons.note_alt_outlined),
-              title: Text(tr(c, 'Lokale Notizen', 'Local notes')),
-              onTap: () async {
-                final v = await ask(
-                  c,
-                  tr(c, 'Notiz', 'Note'),
-                  prefs.options['note-$uid'] ?? '',
-                );
-                if (v != null) prefs.set('note-$uid', v);
-              },
-            ),
-
+            if (!own && u['type']?['@type'] != 'userTypeBot')
+              Glass(
+                ListTile(
+                  title: const Text('Stories'),
+                  leading: const Icon(Icons.auto_stories),
+                  onTap: () => Navigator.push(
+                    c,
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          Stories(widget.session, false, poster: uid),
+                    ),
+                  ),
+                ),
+              ),
             if (!own) ...[
               if (!widget.session.isBlocked(uid))
                 ListTile(

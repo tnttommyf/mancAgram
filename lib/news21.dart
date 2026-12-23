@@ -1,4 +1,7 @@
 import 'lang21.dart';
+import 'actions.dart' show Recipients;
+import 'composer.dart' show formatted;
+import 'home_button.dart';
 
 import 'dart:async';
 import 'dart:io';
@@ -11,7 +14,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 import 'appearance.dart';
-import 'boxing.dart' show notifications, permitAlerts, sortedNews;
+import 'boxing.dart' show notifications, permitAlerts, sortedNews, PressPhoto;
 import 'session.dart';
 import 'sounds.dart';
 import 'glass.dart';
@@ -165,7 +168,9 @@ List<Json> press(String source, String xml, bool crime) {
     } else if (RegExp('transfer|wechsel|signing|verpflicht').hasMatch(text)) {
       cat = 4;
     }
+    final photo = licensedPhoto(n, url);
     rows.add({
+      'image': ?photo,
       'title': title,
       'summary': summary,
       'source': source,
@@ -195,6 +200,7 @@ class _News extends State<NewsCentre> {
   late final key = widget.kind;
   String get language =>
       p.options['${key}Language'] ?? (crime ? 'de' : 'original');
+  bool saved = false;
   int tab = 0, league = 0, revision = 0;
   List<Json> rows = [], sport = [];
   bool busy = false, fail = false;
@@ -278,6 +284,27 @@ class _News extends State<NewsCentre> {
       );
     }
     if (!mounted || token != revision) return;
+    if (!crime && (tab == 2 || tab == 3) && facts.isNotEmpty) {
+      final listKey = 'footballMatches-$code-$tab';
+      final previous = List<int>.from(p.options[listKey] ?? []);
+      final ids = facts.map((r) => r['matchID']).whereType<int>().toList();
+      if (jsonEncode(previous) != jsonEncode(ids)) p.set(listKey, ids);
+      if (previous.isNotEmpty &&
+          ids.any((i) => !previous.contains(i)) &&
+          newsAllowed(p.options, key, tab) &&
+          await permitAlerts() &&
+          mounted) {
+        await notifications.show(
+          id: Object.hash(s.slot, listKey).abs() % 2000000000,
+          title: 'Football',
+          body: tab == 2
+              ? t('Neue Spiele', 'New fixtures')
+              : t('Neue Ergebnisse', 'New results'),
+          notificationDetails: digestDetails(p.options, key),
+        );
+      }
+    }
+    if (!mounted || token != revision) return;
     final old = List<String>.from(p.options['${key}Seen'] ?? []);
     setState(() {
       if (fresh.isNotEmpty) rows = sortedNews(fresh);
@@ -288,7 +315,11 @@ class _News extends State<NewsCentre> {
       p.set('${key}Seen', rows.map((r) => r['url']).toList());
       if (old.isNotEmpty &&
           p.options['${key}Alerts'] == true &&
-          rows.any((r) => !old.contains(r['url'])) &&
+          rows.any(
+            (r) =>
+                !old.contains(r['url']) &&
+                newsAllowed(p.options, key, r['cat']),
+          ) &&
           await permitAlerts() &&
           mounted) {
         await notifications.show(
@@ -319,7 +350,11 @@ class _News extends State<NewsCentre> {
     if (!at.isAfter(DateTime.now())) {
       throw StateError(t('Zeitpunkt liegt zurück', 'Time already passed'));
     }
-    if (!await permitAlerts()) throw StateError('Notifications');
+    if (!newsAllowed(p.options, key, 6) || !await permitAlerts()) {
+      throw StateError(
+        t('Spielerinnerungen aktivieren', 'Enable match reminders'),
+      );
+    }
     await notifications.zonedSchedule(
       id: id,
       title: 'Football',
@@ -354,7 +389,10 @@ class _News extends State<NewsCentre> {
             t('Tabellen', 'Tables'),
           ];
     final match = !crime && [2, 3, 5].contains(tab);
-    final items = rows.where((r) => tab == 0 || r['cat'] == tab).toList();
+    final items =
+        (saved ? List<Json>.from(p.options['${key}Bookmarks'] ?? []) : rows)
+            .where((r) => tab == 0 || r['cat'] == tab)
+            .toList();
     return ListenableBuilder(
       listenable: p,
       builder: (c, _) => Column(
@@ -394,8 +432,21 @@ class _News extends State<NewsCentre> {
                   onPressed: () async {
                     if (p.options['${key}Alerts'] == true ||
                         await permitAlerts()) {
-                      p.set('${key}Alerts', p.options['${key}Alerts'] != true);
+                      final enabled = p.options['${key}Alerts'] != true;
+                      p.set('${key}Alerts', enabled);
+                      if (!enabled && !crime) await cancelMatches(s);
                     }
+                  },
+                ),
+                IconButton(
+                  icon: MetalIcon(
+                    saved ? Icons.bookmark : Icons.bookmark_border,
+                  ),
+                  onPressed: () {
+                    setState(() {
+                      saved = !saved;
+                      tab = 0;
+                    });
                   },
                 ),
                 IconButton(
@@ -479,6 +530,9 @@ class _News extends State<NewsCentre> {
                       }.toList(),
                     ),
                     (p.options['${key}Read'] ?? []).contains(r['url']),
+                    lead: i == 0,
+                    category: cats[r['cat']],
+                    onChange: () => setState(() {}),
                     key: ValueKey('${r["url"]}-$language'),
                   );
                 }
@@ -531,7 +585,9 @@ class Article extends StatefulWidget {
   final Session s;
   final Json data;
   final String lang;
-  final bool crime, read;
+  final bool crime, read, lead;
+  final String category;
+  final VoidCallback onChange;
   final VoidCallback mark;
   const Article(
     this.s,
@@ -540,6 +596,9 @@ class Article extends StatefulWidget {
     this.crime,
     this.mark,
     this.read, {
+    required this.category,
+    required this.onChange,
+    this.lead = false,
     super.key,
   });
   @override
@@ -566,45 +625,258 @@ class _Article extends State<Article> {
         future: translation,
         builder: (c, s) {
           final lines = (s.data ?? text).split('\n');
-          return ListTile(
-            onTap: () {
-              widget.mark();
-              launchUrl(
-                Uri.parse(r['url']),
-                mode: LaunchMode.externalApplication,
-              );
-            },
-            title: Text(
-              lines.first,
-              style: TextStyle(
-                fontWeight: widget.read ? FontWeight.w400 : FontWeight.w800,
-              ),
-            ),
-            subtitle: Text(
-              [
-                r['source'],
-                DateTime.fromMillisecondsSinceEpoch(r['time'])
-                    .toString()
-                    .substring(0, 16),
+          final key = widget.crime ? 'crimeBookmarks' : 'footballBookmarks';
+          final p = widget.s.preferences;
+          final saved = List<Json>.from(p.options[key] ?? []);
+          final marked = saved.any((v) => v['url'] == r['url']);
+          final photo = r['image'];
+          final lead = widget.lead;
+          void open() {
+            widget.mark();
+            launchUrl(
+              Uri.parse(r['url']),
+              mode: LaunchMode.externalApplication,
+            );
+          }
+
+          return Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  '${widget.category} · ${r["source"]} · ${DateTime.fromMillisecondsSinceEpoch(r["time"]).toString().substring(0, 16)}',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Theme.of(c).colorScheme.primary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                if (lead && photo is String)
+                  PressPhoto(photo, double.infinity, 184, key: ValueKey(photo)),
+                InkWell(
+                  onTap: open,
+                  child: Row(
+                    children: [
+                      if (!lead && photo is String)
+                        Padding(
+                          padding: const EdgeInsetsDirectional.only(end: 8),
+                          child: PressPhoto(
+                            photo,
+                            84,
+                            78,
+                            key: ValueKey(photo),
+                          ),
+                        ),
+                      Expanded(
+                        child: Text(
+                          lines.first,
+                          style: TextStyle(
+                            fontSize: lead ? 21 : 16,
+                            height: 1.16,
+                            fontWeight: widget.read
+                                ? FontWeight.w600
+                                : FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (lines.length > 1)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(lines.skip(1).join('\n')),
+                  ),
                 if (widget.crime)
-                  tr(
-                    c,
-                    'Quellenbericht · keine Schuldfeststellung',
-                    'Source report · no presumption of guilt',
+                  Text(
+                    tr(
+                      c,
+                      'Quellenbericht · keine Schuldfeststellung',
+                      'Source report · no presumption of guilt',
+                    ),
+                    style: const TextStyle(fontSize: 11),
                   ),
                 if (s.hasError)
-                  tr(
-                    c,
-                    'Übersetzung nicht verfügbar',
-                    'Translation unavailable',
+                  Text(
+                    tr(
+                      c,
+                      'Übersetzung nicht verfügbar',
+                      'Translation unavailable',
+                    ),
                   ),
-                ...lines.skip(1),
-              ].join('\n'),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextButton(
+                        onPressed: open,
+                        child: Text(tr(c, 'Weiterlesen', 'Read more')),
+                      ),
+                    ),
+                    IconButton(
+                      icon: MetalIcon(
+                        marked ? Icons.bookmark : Icons.bookmark_border,
+                      ),
+                      onPressed: () {
+                        saved.removeWhere((v) => v['url'] == r['url']);
+                        if (!marked) saved.insert(0, r);
+                        p.set(key, saved);
+                        widget.onChange();
+                      },
+                    ),
+                    IconButton(
+                      icon: const MetalIcon(Icons.ios_share),
+                      onPressed: () => widget.s.guard(() async {
+                        final ids = await Navigator.push<Set<int>>(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => Recipients(widget.s),
+                          ),
+                        );
+                        if (ids == null) return;
+                        for (final id in ids) {
+                          await widget.s.api.call('sendMessage', {
+                            'chat_id': id,
+                            'input_message_content': {
+                              '@type': 'inputMessageText',
+                              'text': formatted('${lines.first}\n${r["url"]}'),
+                            },
+                          });
+                        }
+                      }),
+                    ),
+                  ],
+                ),
+              ],
             ),
-            trailing: const MetalIcon(Icons.open_in_new, size: 16),
           );
         },
       ),
     ),
   );
+}
+
+// A media enclosure by itself is not a licence to republish.
+String? licensedPhoto(XmlElement item, Uri source) {
+  for (final node in item.descendants.whereType<XmlElement>()) {
+    if (!{'thumbnail', 'content', 'enclosure'}.contains(node.name.local)) {
+      continue;
+    }
+    final image = Uri.tryParse(node.getAttribute('url') ?? '');
+    if (image == null ||
+        image.scheme != 'https' ||
+        image.host != source.host ||
+        image.port != 443 ||
+        image.userInfo.isNotEmpty) {
+      continue;
+    }
+    final license =
+        node.getAttribute('license') ?? node.getAttribute('licence');
+    if (license == 'https://creativecommons.org/publicdomain/zero/1.0/') {
+      return image.toString();
+    }
+  }
+  return null;
+}
+
+bool newsAllowed(Json options, String key, int category) =>
+    options['${key}Alerts'] == true &&
+    options['${key}Category$category'] != false;
+
+class NewsSettings extends StatelessWidget {
+  final Session s;
+  final String kind;
+  const NewsSettings(this.s, this.kind, {super.key});
+  @override
+  Widget build(BuildContext c) {
+    final p = s.preferences;
+    String t(String de, String en) => tr(c, de, en);
+    final categories = kind == 'crime'
+        ? {
+            1: t('Aktuelle Fälle', 'Current cases'),
+            2: t('Ermittlungen', 'Investigations'),
+            3: t('Entwicklungen', 'Updates'),
+            4: t('Ungelöste Fälle', 'Cold cases'),
+            5: t('Gerichtsprozesse', 'Trials'),
+            6: t('Vermisstenfälle', 'Missing people'),
+            7: t('Historische Fälle', 'History'),
+            8: t('Dokumentationen', 'Documentaries'),
+          }
+        : {
+            1: 'News',
+            2: t('Kommende Spiele', 'Fixtures'),
+            3: t('Ergebnisse', 'Results'),
+            4: 'Transfers',
+            6: t('Spielerinnerungen', 'Reminders'),
+          };
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(kind == 'crime' ? 'True Crime' : 'Football'),
+        actions: const [HomeButton()],
+      ),
+      body: ListenableBuilder(
+        listenable: p,
+        builder: (c, _) {
+          final master = '${kind}Alerts';
+          final enabled = p.options[master] == true;
+          return ListView(
+            padding: const EdgeInsets.all(12),
+            children: [
+              Glass(
+                Column(
+                  children: [
+                    SwitchListTile(
+                      title: Text(t('Benachrichtigungen', 'Notifications')),
+                      value: enabled,
+                      onChanged: (v) async {
+                        if (!v || await permitAlerts()) {
+                          p.set(master, v);
+                          if (!v && kind == 'football') await cancelMatches(s);
+                        }
+                      },
+                    ),
+                    for (final e in categories.entries)
+                      SwitchListTile(
+                        title: Text(e.value),
+                        value: p.options['${kind}Category${e.key}'] != false,
+                        onChanged: !enabled
+                            ? null
+                            : (v) async {
+                                p.set('${kind}Category${e.key}', v);
+                                if (!v && kind == 'football' && e.key == 6) {
+                                  await cancelMatches(s);
+                                }
+                              },
+                      ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: Text(
+                  t(
+                    'Artikelhinweise bei Aktualisierung des geöffneten Magazins. Blitz-Hintergrunddienst nicht verbunden.',
+                    'Article alerts while refreshing the open magazine. Blitz background service offline.',
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+Future<void> cancelMatches(Session s) async {
+  final p = s.preferences;
+  for (final key
+      in p.options.keys.where((v) => v.startsWith('match-')).toList()) {
+    final id = int.tryParse(key.substring(6));
+    if (id != null && p.options[key] != null) {
+      await notifications.cancel(id: id);
+      p.set(key, null);
+    }
+  }
 }

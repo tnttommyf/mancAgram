@@ -173,57 +173,67 @@ class OwnHeader extends StatelessWidget {
                 items.add(info['photo'] ?? person['profile_photo']);
               }
               final Json? pub = info['public_photo'];
-              return MetalRing(
-                SizedBox.square(
-                  dimension: 166,
-                  child: Stack(
-                    children: [
-                      ClipOval(
-                        child: items.isEmpty
-                            ? GestureDetector(
-                                onTap: () => view(c, items, 0, false),
-                                child: Avatar(s, person, size: 166),
-                              )
-                            : PageView.builder(
-                                itemCount: items.length,
-                                itemBuilder: (_, i) => GestureDetector(
-                                  onTap: () => view(c, items, i, false),
-                                  child: Lens(
-                                    RemoteImage(s, best(items[i])!, size: 166),
-                                  ),
-                                ),
-                              ),
-                      ),
-                      Positioned(
-                        bottom: 0,
-                        right: 0,
-                        child: Tooltip(
-                          message: tr(
-                            c,
-                            'Öffentliches Ersatzbild',
-                            'Public fallback photo',
-                          ),
-                          child: GestureDetector(
-                            onTap: () => view(c, ifPublic(pub), 0, true),
-                            child: CircleAvatar(
-                              radius: 32,
-                              backgroundColor: Theme.of(c).colorScheme.surface,
-                              child: pub == null
-                                  ? const Icon(Icons.public)
-                                  : ClipOval(
-                                      child: Lens(
-                                        RemoteImage(
-                                          s,
-                                          pub['sizes'].first['photo'],
-                                          size: 58,
-                                        ),
+              return ProfileControls(
+                count: items.length,
+                build: (pages) => MetalRing(
+                  SizedBox.square(
+                    dimension: 166,
+                    child: Stack(
+                      children: [
+                        ClipOval(
+                          child: items.isEmpty
+                              ? GestureDetector(
+                                  onTap: () => view(c, items, 0, false),
+                                  child: Avatar(s, person, size: 166),
+                                )
+                              : PageView.builder(
+                                  controller: pages,
+                                  itemCount: items.length,
+                                  itemBuilder: (_, i) => GestureDetector(
+                                    onTap: () => view(c, items, i, false),
+                                    child: Lens(
+                                      RemoteImage(
+                                        s,
+                                        best(items[i])!,
+                                        size: 166,
                                       ),
                                     ),
+                                  ),
+                                ),
+                        ),
+                        Positioned(
+                          bottom: 0,
+                          right: 0,
+                          child: Tooltip(
+                            message: tr(
+                              c,
+                              'Öffentliches Ersatzbild',
+                              'Public fallback photo',
+                            ),
+                            child: GestureDetector(
+                              onTap: () => view(c, ifPublic(pub), 0, true),
+                              child: CircleAvatar(
+                                radius: 32,
+                                backgroundColor: Theme.of(c)
+                                    .colorScheme
+                                    .surface,
+                                child: pub == null
+                                    ? const Icon(Icons.public)
+                                    : ClipOval(
+                                        child: Lens(
+                                          RemoteImage(
+                                            s,
+                                            pub['sizes'].first['photo'],
+                                            size: 58,
+                                          ),
+                                        ),
+                                      ),
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               );
@@ -238,7 +248,7 @@ class OwnHeader extends StatelessWidget {
                 children: [
                   Flexible(
                     child: Text(
-                      display(person),
+                      accountLabel(c, s, person),
                       style: Theme.of(c).textTheme.titleLarge,
                     ),
                   ),

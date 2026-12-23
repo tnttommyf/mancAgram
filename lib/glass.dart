@@ -1,3 +1,4 @@
+import 'design_draft.dart';
 import 'material_settings.dart';
 import 'skins.dart';
 
@@ -36,7 +37,9 @@ class Glass extends StatelessWidget {
     final finish = c.dependOnInheritedWidgetOfExactType<Finish>();
     final trim = bubble ? defaultTrim : finish?.trim ?? defaultTrim;
     final edge = this.edge && trim.enabled;
-    final alpha = bubble
+    final alpha = !bubble && ModalRoute.of(c) is PopupRoute
+        ? .975
+        : bubble
         ? opacity
         : (1 - (finish?.transparency ?? .45)) *
               (opacity + (1 - opacity) * (1 - (finish?.transparency ?? .45)));
@@ -213,9 +216,31 @@ class _RemoteImage extends State<RemoteImage> {
   );
 }
 
-String display(Json? u) =>
-    u?['title'] ??
-    [u?['first_name'], u?['last_name']].whereType<String>().join(' ').trim();
+String accountLabel(BuildContext c, Session session, Json? person) {
+  if (person?['type']?['@type'] == 'userTypeDeleted') {
+    return tr(c, 'Gelöschtes Konto', 'Deleted account');
+  }
+  if (session.frozen &&
+      person?['id'] != null &&
+      person?['id'] == session.me?['id']) {
+    return tr(
+      c,
+      'Von Telegram eingefrorenes Konto',
+      'Account frozen by Telegram',
+    );
+  }
+  return display(person);
+}
+
+String display(Json? u) {
+  if (u?['type']?['@type'] == 'userTypeDeleted') return 'Gelöschtes Konto';
+  final name =
+      (u?['title'] as String? ??
+              [u?['first_name'], u?['last_name']].whereType<String>().join(' '))
+          .trim();
+  return name.isEmpty && u != null && u['id'] != null ? 'Telegram' : name;
+}
+
 String clock(BuildContext c, int? seconds) => seconds == null
     ? ''
     : TimeOfDay.fromDateTime(
@@ -313,7 +338,10 @@ class Avatar extends StatelessWidget {
                   shape: BoxShape.circle,
                   border: Border.all(
                     width: 2.4,
-                    color: Theme.of(c).colorScheme.primary,
+                    color: unseenStory(session.activeStories[data?['id']])
+                        ? Theme.of(c).colorScheme.primary
+                        : Theme.of(c).colorScheme.onSurface
+                              .withValues(alpha: .28),
                   ),
                 ),
               ),
@@ -577,50 +605,132 @@ class DensitySettings extends StatelessWidget {
         title: Text(tr(c, 'Chat-Darstellung', 'Chat appearance')),
         actions: const [HomeButton()],
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(14),
-        children: [
-          ListTile(title: Text(tr(c, 'Nachrichtendichte', 'Message density'))),
-          for (final entry in {
-            'compact': tr(c, 'Kompakt', 'Compact'),
-            'normal': 'Normal',
-            'spacious': tr(c, 'Großzügig', 'Spacious'),
-          }.entries)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Glass(
-                ListTile(
-                  title: Text(entry.value),
-                  trailing: Icon(
-                    (p.options['density'] ?? 'compact') == entry.key
-                        ? Icons.check_circle
-                        : Icons.radio_button_unchecked,
-                  ),
-                  onTap: () => p.set('density', entry.key),
-                ),
-              ),
+      body: DesignBody(
+        ListView(
+          padding: const EdgeInsets.all(14),
+          children: [
+            ListTile(
+              title: Text(tr(c, 'Nachrichtendichte', 'Message density')),
             ),
-          ListTile(title: Text(tr(c, 'Vorschau', 'Preview'))),
-          for (final own in [false, true])
-            Padding(
-              padding: EdgeInsets.symmetric(
-                vertical: switch (p.options['density']) {
-                  'spacious' => 4,
-                  'normal' => 2,
-                  _ => 1,
-                },
-              ),
-              child: Align(
-                alignment: own ? Alignment.centerRight : Alignment.centerLeft,
-                child: Bubble(
-                  p,
-                  own,
-                  Text(own ? 'Your Style.' : 'Your Chats.'),
+            for (final entry in {
+              'compact': tr(c, 'Kompakt', 'Compact'),
+              'normal': 'Normal',
+              'spacious': tr(c, 'Großzügig', 'Spacious'),
+            }.entries)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Glass(
+                  ListTile(
+                    title: Text(entry.value),
+                    trailing: Icon(
+                      (p.options['density'] ?? 'compact') == entry.key
+                          ? Icons.check_circle
+                          : Icons.radio_button_unchecked,
+                    ),
+                    onTap: () => p.set('density', entry.key),
+                  ),
                 ),
+              ),
+            ListTile(title: Text(tr(c, 'Vorschau', 'Preview'))),
+            for (final own in [false, true])
+              Padding(
+                padding: EdgeInsets.symmetric(
+                  vertical: switch (p.options['density']) {
+                    'spacious' => 4,
+                    'normal' => 2,
+                    _ => 1,
+                  },
+                ),
+                child: Align(
+                  alignment: own ? Alignment.centerRight : Alignment.centerLeft,
+                  child: Bubble(
+                    p,
+                    own,
+                    Text(own ? 'Your Style.' : 'Your Chats.'),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+bool unseenStory(Json? a) => (a?['stories'] as List? ?? []).any(
+  (v) => (v['story_id'] ?? 0) > (a?['max_read_story_id'] ?? 0),
+);
+
+class PhotoCount extends StatelessWidget {
+  final int index, count;
+  const PhotoCount(this.index, this.count, {super.key});
+  @override
+  Widget build(BuildContext c) => Glass(
+    Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('${index + 1}/$count'),
+          for (int i = 0; i < count && i < 7; i++)
+            Padding(
+              padding: const EdgeInsets.only(left: 4),
+              child: Icon(
+                Icons.circle,
+                size: 6,
+                color: Theme.of(c).colorScheme.primary
+                    .withValues(alpha: i == index % 7 ? 1 : .3),
               ),
             ),
         ],
       ),
     ),
+  );
+}
+
+class ProfileControls extends StatefulWidget {
+  final int count;
+  final Widget Function(PageController) build;
+  const ProfileControls({required this.count, required this.build, super.key});
+  @override
+  State<ProfileControls> createState() => _Controls();
+}
+
+class _Controls extends State<ProfileControls> {
+  final pages = PageController();
+  @override
+  void dispose() {
+    pages.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext c) => Column(
+    children: [
+      Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          for (final d in [-1, 0, 1])
+            if (d == 0)
+              Flexible(child: widget.build(pages))
+            else if (widget.count > 1)
+              IconButton(
+                icon: Icon(d < 0 ? Icons.chevron_left : Icons.chevron_right),
+                onPressed: () =>
+                    pages.jumpToPage((pages.page!.round() + d) % widget.count),
+              ),
+        ],
+      ),
+      if (widget.count > 1)
+        ListenableBuilder(
+          listenable: pages,
+          builder: (_, _) => PhotoCount(
+            pages.hasClients && pages.position.hasContentDimensions
+                ? pages.page!.round()
+                : 0,
+            widget.count,
+          ),
+        ),
+    ],
   );
 }

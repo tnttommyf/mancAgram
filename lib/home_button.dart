@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'glass.dart';
+import 'design_draft.dart';
 import 'main.dart' show confirm;
 import 'appearance.dart';
 
@@ -17,6 +18,9 @@ class HomeButton extends StatelessWidget {
         tooltip: tr(context, 'Zur Chatübersicht', 'Home'),
         icon: const Icon(Icons.home_rounded, size: 21),
         onPressed: () async {
+          final stage = context.findAncestorStateOfType<DesignEditor>();
+          if (stage != null && !await stage.discard()) return;
+          if (!context.mounted) return;
           if (dirty?.call() == true &&
               !await confirm(
                 context,

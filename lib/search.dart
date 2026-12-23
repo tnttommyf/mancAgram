@@ -8,7 +8,8 @@ import 'mentions.dart';
 import 'designs.dart';
 import 'timeline.dart' show summary;
 import 'history.dart';
-import 'main.dart' show roomRoute;
+import 'main.dart' show roomRoute, confirm;
+import 'popover.dart';
 
 import 'session.dart';
 import 'telegram.dart';
@@ -71,6 +72,146 @@ class _Search extends State<Search> {
   bool loading = false, advanced = false;
   int selected = 0;
   bool get more => global ? offset.isNotEmpty : cursor != 0;
+  bool canUnpin = false;
+  Future<bool> allowed(Json m) async =>
+      (await api.call('getMessageProperties', {
+        'chat_id': m['chat_id'],
+        'message_id': m['id'],
+      }))['can_be_pinned'] ==
+      true;
+  Future<void> unpin(Json m, {bool all = false}) async {
+    if (loading || widget.chat == null) return;
+    await widget.session.guard(() async {
+      if (!await allowed(m) || !mounted) return;
+      if (all) {
+        if (!await confirm(
+          context,
+          tr(
+            context,
+            'Alle Anheftungen lösen? Die Nachrichten bleiben erhalten.',
+            'Unpin all? Messages will be kept.',
+          ),
+        )) {
+          return;
+        }
+      } else if (await popover(context, [
+            (
+              'unpin',
+              Icons.push_pin_outlined,
+              tr(context, 'Anheftung lösen', 'Unpin'),
+            ),
+          ]) ==
+          null) {
+        return;
+      }
+      await api.call(all ? 'unpinAllChatMessages' : 'unpinChatMessage', {
+        'chat_id': widget.chat,
+        if (!all) 'message_id': m['id'],
+      });
+      if (mounted) await search();
+    });
+  }
+
+  Widget gridItem(BuildContext c, int i) {
+    final m = results[i];
+    final Json d = m['content'];
+    final v = d['video'];
+    final int duration = v?['duration'] ?? 0;
+    final locked =
+        d['is_secret'] == true ||
+        d['has_spoiler'] == true ||
+        m['self_destruct_type'] != null;
+    final thumbs =
+        (d['photo']?['sizes'] as List? ?? [])
+            .whereType<Json>()
+            .where((x) => x['photo']?['id'] is int)
+            .toList()
+          ..sort(
+            (a, b) => (a['width'] as int? ?? 0).compareTo(b['width'] ?? 0),
+          );
+    final thumb =
+        v?['thumbnail']?['file'] ??
+        (thumbs
+                .where(
+                  (e) => (e['width'] ?? 0) >= 160 && (e['width'] ?? 0) <= 640,
+                )
+                .firstOrNull ??
+            thumbs.firstOrNull)?['photo'];
+    final color = Theme.of(c).colorScheme.primary;
+    return InkWell(
+      onTap: () {
+        if (locked) {
+          Navigator.pop(c, m);
+          return;
+        }
+        final files = <Json>[];
+        int? index;
+        for (final row in results) {
+          final data = row['content'];
+          if (data['has_spoiler'] == true ||
+              data['is_secret'] == true ||
+              row['self_destruct_type'] != null) {
+            continue;
+          }
+          final Json? file = data['video'] != null
+              ? {'chatVideo': data['video']}
+              : best(data['photo']);
+          if (file == null) continue;
+          if (row == m) index = files.length;
+          files.add({
+            ...file,
+            'sourceChat': row['chat_id'],
+            'sourceMessage': row['id'],
+          });
+        }
+        if (index == null) return;
+        final start = index;
+        Navigator.push(
+          c,
+          MaterialPageRoute<bool>(
+            builder: (_) =>
+                Portraits(widget.session, files, start, false, null),
+          ),
+        );
+      },
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(11),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (!locked && thumb is Json)
+              RemoteImage(widget.session, thumb, size: 160)
+            else
+              Icon(locked ? Icons.visibility_off : Icons.image_outlined),
+            if (v != null)
+              Positioned(
+                right: 4,
+                bottom: 3,
+                child: ColoredBox(
+                  color: Colors.black54,
+                  child: Text(
+                    '▶ ${duration ~/ 60}:${(duration % 60).toString().padLeft(2, '0')}',
+                    style: const TextStyle(color: Colors.white, fontSize: 11),
+                  ),
+                ),
+              ),
+            if (trimOf(widget.session.preferences).enabled)
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border.all(
+                    color:
+                        trimOf(widget.session.preferences).color ??
+                        color.withValues(alpha: .58),
+                  ),
+                  borderRadius: BorderRadius.circular(11),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> move(int delta) async {
     final next = selected + delta;
     if (next >= results.length && more) await search(append: true);
@@ -93,6 +234,15 @@ class _Search extends State<Search> {
   @override
   void initState() {
     super.initState();
+    scroll.addListener(() {
+      if (filter == 'PhotoAndVideo' &&
+          more &&
+          !loading &&
+          error == null &&
+          scroll.position.extentAfter < 360) {
+        search(append: true);
+      }
+    });
     if (widget.startFilter != null || widget.initial.isNotEmpty) search();
   }
 
@@ -199,12 +349,35 @@ class _Search extends State<Search> {
               known.add((m['chat_id'], m['id'])),
         ),
       );
-      cursor = page['next_from_message_id'] ?? 0;
+      final int nextCursor = page['next_from_message_id'] ?? 0;
+      cursor = nextCursor == cursor ? 0 : nextCursor;
+      if (filter == 'Pinned' && !global && !append) {
+        canUnpin = false;
+        if (results.isNotEmpty) {
+          try {
+            canUnpin = await allowed(results.first);
+          } catch (_) {}
+        }
+      }
       offset = page['next_offset'] ?? '';
     } catch (e) {
       error = e.toString();
     }
-    if (mounted) setState(() => loading = false);
+    if (mounted) {
+      setState(() => loading = false);
+      if (filter == 'PhotoAndVideo' && more && error == null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted &&
+              filter == 'PhotoAndVideo' &&
+              more &&
+              !loading &&
+              scroll.hasClients &&
+              scroll.position.extentAfter == 0) {
+            search(append: true);
+          }
+        });
+      }
+    }
   }
 
   Future<void> byDate() async {
@@ -380,6 +553,24 @@ class _Search extends State<Search> {
                       ],
                     ),
                   ),
+                  if (filter == 'PhotoAndVideo' || filter == 'Pinned')
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${filters[filter]} · $total',
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                        if (filter == 'Pinned' &&
+                            canUnpin &&
+                            results.isNotEmpty)
+                          TextButton(
+                            onPressed: () => unpin(results.first, all: true),
+                            child: Text(tr(c, 'Alle lösen', 'Unpin all')),
+                          ),
+                      ],
+                    ),
                   if (loading) const LinearProgressIndicator(),
                   if (error != null)
                     TextButton(
@@ -389,193 +580,226 @@ class _Search extends State<Search> {
                   Expanded(
                     child: ListenableBuilder(
                       listenable: s,
-                      builder: (_, _) => ListView.builder(
-                        controller: scroll,
-                        itemExtent: extent,
-                        itemCount: chats.length + results.length,
-                        itemBuilder: (c, i) {
-                          if (i < chats.length) {
-                            return Glass(
-                              ListTile(
-                                title: Text(chats[i]['title']),
-                                leading: Avatar(s, chats[i]),
-                                onTap: () => Navigator.pop(c, chats[i]),
-                              ),
-                            );
-                          }
-                          final m = results[i - chats.length];
-                          final who = m['sender_id'];
-                          final person = who is Json ? s.sender(who) : null;
-                          final chat = s.chats[m['chat_id']];
-                          final label = display(person).isEmpty
-                              ? display(chat)
-                              : display(person);
-                          final content = m['content'];
-                          final icon = switch (content?['@type']) {
-                            'messagePhoto' => Icons.photo,
-                            'messageVideo' ||
-                            'messageVideoNote' => Icons.videocam,
-                            'messageVoiceNote' => Icons.mic,
-                            'messageDocument' => Icons.description,
-                            _ => Icons.chat_bubble_outline,
-                          };
-                          final value = summary(m);
-                          return Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 3),
-                            child: Glass(
-                              InkWell(
-                                onTap: () => Navigator.pop(c, m),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
+                      builder: (_, _) => filter == 'PhotoAndVideo'
+                          ? GridView.builder(
+                              controller: scroll,
+                              gridDelegate:
+                                  const SliverGridDelegateWithFixedCrossAxisCount(
+                                    crossAxisCount: 3,
+                                    crossAxisSpacing: 3,
+                                    mainAxisSpacing: 3,
                                   ),
-                                  child: Row(
-                                    children: [
-                                      Avatar(s, person ?? chat, size: 36),
-                                      const SizedBox(width: 8),
-                                      Expanded(
-                                        child: Column(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.center,
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
+                              itemCount: results.length,
+                              itemBuilder: gridItem,
+                            )
+                          : ListView.builder(
+                              controller: scroll,
+                              itemExtent: extent,
+                              itemCount: chats.length + results.length,
+                              itemBuilder: (c, i) {
+                                if (i < chats.length) {
+                                  return Glass(
+                                    ListTile(
+                                      title: Text(chats[i]['title']),
+                                      leading: Avatar(s, chats[i]),
+                                      onTap: () => Navigator.pop(c, chats[i]),
+                                    ),
+                                  );
+                                }
+                                final m = results[i - chats.length];
+                                final who = m['sender_id'];
+                                final person = who is Json
+                                    ? s.sender(who)
+                                    : null;
+                                final chat = s.chats[m['chat_id']];
+                                final label = display(person).isEmpty
+                                    ? display(chat)
+                                    : display(person);
+                                final content = m['content'];
+                                final icon = switch (content?['@type']) {
+                                  'messagePhoto' => Icons.photo,
+                                  'messageVideo' ||
+                                  'messageVideoNote' => Icons.videocam,
+                                  'messageVoiceNote' => Icons.mic,
+                                  'messageDocument' => Icons.description,
+                                  _ => Icons.chat_bubble_outline,
+                                };
+                                final value = summary(m);
+                                return Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 3,
+                                  ),
+                                  child: Glass(
+                                    InkWell(
+                                      onLongPress:
+                                          filter == 'Pinned' && canUnpin
+                                          ? () => unpin(m)
+                                          : null,
+                                      onTap: () => Navigator.pop(c, m),
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                        ),
+                                        child: Row(
                                           children: [
-                                            Row(
-                                              children: [
-                                                Expanded(
-                                                  child: Text(
-                                                    label,
-                                                    maxLines: 1,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                    style: const TextStyle(
-                                                      fontWeight:
-                                                          FontWeight.bold,
-                                                    ),
-                                                  ),
-                                                ),
-                                                if (m['date'] is int)
-                                                  Flexible(
-                                                    child: FittedBox(
-                                                      fit: BoxFit.scaleDown,
-                                                      child: Text(
-                                                        '${day(c, m['date'])} · ${clock(c, m['date'])}',
-                                                        style: const TextStyle(
-                                                          fontSize: 11,
+                                            Avatar(s, person ?? chat, size: 36),
+                                            const SizedBox(width: 8),
+                                            Expanded(
+                                              child: Column(
+                                                mainAxisAlignment:
+                                                    MainAxisAlignment.center,
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Row(
+                                                    children: [
+                                                      Expanded(
+                                                        child: Text(
+                                                          label,
+                                                          maxLines: 1,
+                                                          overflow: TextOverflow
+                                                              .ellipsis,
+                                                          style:
+                                                              const TextStyle(
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .bold,
+                                                              ),
                                                         ),
                                                       ),
-                                                    ),
+                                                      if (m['date'] is int)
+                                                        Flexible(
+                                                          child: FittedBox(
+                                                            fit: BoxFit
+                                                                .scaleDown,
+                                                            child: Text(
+                                                              '${day(c, m['date'])} · ${clock(c, m['date'])}',
+                                                              style:
+                                                                  const TextStyle(
+                                                                    fontSize:
+                                                                        11,
+                                                                  ),
+                                                            ),
+                                                          ),
+                                                        ),
+                                                    ],
                                                   ),
-                                              ],
-                                            ),
-                                            Row(
-                                              children: [
-                                                MetalIcon(icon, size: 16),
-                                                const SizedBox(width: 5),
-                                                Expanded(
-                                                  child: Text.rich(
-                                                    TextSpan(
-                                                      children: highlight(
-                                                        value.isEmpty ||
-                                                                value == '…'
-                                                            ? tr(
-                                                                c,
-                                                                'Nachricht',
-                                                                'Message',
-                                                              )
-                                                            : value,
-                                                        text,
-                                                        Theme.of(c).colorScheme,
+                                                  Row(
+                                                    children: [
+                                                      MetalIcon(icon, size: 16),
+                                                      const SizedBox(width: 5),
+                                                      Expanded(
+                                                        child: Text.rich(
+                                                          TextSpan(
+                                                            children: highlight(
+                                                              value.isEmpty ||
+                                                                      value ==
+                                                                          '…'
+                                                                  ? tr(
+                                                                      c,
+                                                                      'Nachricht',
+                                                                      'Message',
+                                                                    )
+                                                                  : value,
+                                                              text,
+                                                              Theme.of(c)
+                                                                  .colorScheme,
+                                                            ),
+                                                          ),
+                                                          maxLines: 1,
+                                                          overflow: TextOverflow
+                                                              .ellipsis,
+                                                          style:
+                                                              const TextStyle(
+                                                                fontSize: 13,
+                                                              ),
+                                                        ),
                                                       ),
-                                                    ),
-                                                    maxLines: 1,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                    style: const TextStyle(
-                                                      fontSize: 13,
-                                                    ),
+                                                    ],
                                                   ),
-                                                ),
-                                              ],
+                                                ],
+                                              ),
                                             ),
+                                            if (visiblePhoto(m))
+                                              GestureDetector(
+                                                onTap: () =>
+                                                    album(c, s, results, m),
+                                                child: RemoteImage(
+                                                  s,
+                                                  firstObject(
+                                                        content['photo']['sizes'],
+                                                      )?['photo'] ??
+                                                      best(content['photo'])!,
+                                                  size: 42,
+                                                ),
+                                              ),
+                                            if (m['is_pinned'] == true ||
+                                                filter == 'Pinned')
+                                              MetalIcon(
+                                                Icons.push_pin,
+                                                size: 17,
+                                                color: Finish.matte(c)
+                                                    ? null
+                                                    : const Color(0xffffc780),
+                                              ),
                                           ],
                                         ),
                                       ),
-                                      if (visiblePhoto(m))
-                                        GestureDetector(
-                                          onTap: () => album(c, s, results, m),
-                                          child: RemoteImage(
-                                            s,
-                                            firstObject(
-                                                  content['photo']['sizes'],
-                                                )?['photo'] ??
-                                                best(content['photo'])!,
-                                            size: 42,
-                                          ),
-                                        ),
-                                      if (m['is_pinned'] == true ||
-                                          filter == 'Pinned')
-                                        MetalIcon(
-                                          Icons.push_pin,
-                                          size: 17,
-                                          color: Finish.matte(c)
-                                              ? null
-                                              : const Color(0xffffc780),
-                                        ),
-                                    ],
+                                    ),
+                                    radius: 22,
+                                    blur: 4,
+                                    metal: i - chats.length == selected,
+                                    opacity: i - chats.length == selected
+                                        ? 1
+                                        : .8,
                                   ),
-                                ),
-                              ),
-                              radius: 22,
-                              blur: 4,
-                              metal: i - chats.length == selected,
-                              opacity: i - chats.length == selected ? 1 : .8,
+                                );
+                              },
                             ),
-                          );
-                        },
-                      ),
                     ),
                   ),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      IconButton(
-                        onPressed: selected > 0 && !loading
-                            ? () => move(-1)
-                            : null,
-                        icon: const Icon(Icons.keyboard_arrow_up),
-                      ),
-                      const SizedBox(width: 10),
-                      Flexible(
-                        child: Glass(
-                          Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 8,
-                            ),
-                            child: Text(
-                              '${results.isEmpty ? 0 : selected + 1} / $total',
+                  if (filter != 'PhotoAndVideo')
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        IconButton(
+                          onPressed: selected > 0 && !loading
+                              ? () => move(-1)
+                              : null,
+                          icon: const Icon(Icons.keyboard_arrow_up),
+                        ),
+                        const SizedBox(width: 10),
+                        Flexible(
+                          child: Glass(
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 8,
+                              ),
+                              child: Text(
+                                '${results.isEmpty ? 0 : selected + 1} / $total',
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 10),
-                      IconButton(
-                        onPressed:
-                            (selected + 1 < results.length || more) && !loading
-                            ? () => move(1)
-                            : null,
-                        icon: const Icon(Icons.keyboard_arrow_down),
-                      ),
-                      if (more)
-                        TextButton(
-                          onPressed: loading
-                              ? null
-                              : () => search(append: true),
-                          child: Text(tr(c, 'Mehr', 'More')),
+                        const SizedBox(width: 10),
+                        IconButton(
+                          onPressed:
+                              (selected + 1 < results.length || more) &&
+                                  !loading
+                              ? () => move(1)
+                              : null,
+                          icon: const Icon(Icons.keyboard_arrow_down),
                         ),
-                    ],
-                  ),
+                        if (more)
+                          TextButton(
+                            onPressed: loading
+                                ? null
+                                : () => search(append: true),
+                            child: Text(tr(c, 'Mehr', 'More')),
+                          ),
+                      ],
+                    ),
                 ],
               ),
             ),

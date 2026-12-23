@@ -810,7 +810,6 @@ class _GroupProfile extends State<GroupProfile> {
             group['member_count'] ??
             info['members']?.length;
         final online = s.online[id];
-        final key = 'groupNote-$id';
         final labels = [
           t('Mitglieder', 'Members'),
           t('Medien', 'Media'),
@@ -1081,22 +1080,6 @@ class _GroupProfile extends State<GroupProfile> {
                       administrators,
                       count: info['administrator_count']?.toString(),
                     ),
-                    ListTile(
-                      dense: true,
-                      leading: const Gem(Icons.note_alt_outlined, tone: 2),
-                      title: Text(
-                        s.preferences.options[key] ??
-                            t('Lokale Notiz', 'Local note'),
-                      ),
-                      onTap: () async {
-                        final v = await ask(
-                          c,
-                          t('Notiz', 'Note'),
-                          s.preferences.options[key] ?? '',
-                        );
-                        if (v != null) s.preferences.set(key, v);
-                      },
-                    ),
                   ]),
                   SingleChildScrollView(
                     key: tabs,
@@ -1194,7 +1177,7 @@ class _GroupProfile extends State<GroupProfile> {
     final who = row['member_id'] as Json;
     final person = s.sender(who);
     final status = row['status'];
-    final label = display(person);
+    final label = accountLabel(context, s, person);
     return ListTile(
       leading: Avatar(s, person, size: 40),
       title: Text(label.isEmpty ? '…' : label),

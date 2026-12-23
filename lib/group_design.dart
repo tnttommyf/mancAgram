@@ -1,4 +1,6 @@
+import 'design_draft.dart';
 import 'home_button.dart';
+import 'public21.dart';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -18,10 +20,15 @@ List<Skin> groupSkins(Session s) => [
   ...specialSkins.where((skin) => !skin.local),
 ];
 Skin? assigned(Session s, int id) {
-  final name =
-      s.preferences.options['channelSkin-$id'] ??
-      s.preferences.options['privateSkin-$id'] ??
-      s.preferences.options['groupSkin-$id'];
+  final t = s.chats[id]?['type'];
+  final o = s.preferences.options;
+  final name = t == null
+      ? o['channelSkin-$id'] ?? o['privateSkin-$id'] ?? o['groupSkin-$id']
+      : t['is_channel'] == true
+      ? o['channelSkin-$id']
+      : t['user_id'] != null
+      ? o['privateSkin-$id']
+      : o['groupSkin-$id'];
   if (name == null) {
     return null;
   }
@@ -79,7 +86,8 @@ class GroupSurface extends StatelessWidget {
           'skin': skin.name,
           'auto': false,
           for (final e in s.preferences.options.entries)
-            if (e.key.startsWith('rim') ||
+            if (e.key == 'accent' ||
+                e.key.startsWith('rim') ||
                 e.key == 'soft' ||
                 e.key == 'glassTransparency')
               e.key: e.value,
@@ -135,6 +143,9 @@ class _GroupDesigns extends State<GroupDesigns> {
         await assign(s, chat, skin);
       }
       if (mounted) {
+        context.findAncestorStateOfType<DesignEditor>()?.previewGroup(
+          chat['id'],
+        );
         setState(() => target = null);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -252,94 +263,115 @@ class _GroupDesigns extends State<GroupDesigns> {
                 : tr(c, 'Gruppendesigns', 'Group designs'),
           ),
         ),
-        body: SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.all(14),
-            children: [
-              Text(
-                widget.personal
-                    ? tr(c, 'Meine privaten Chats', 'My private chats')
-                    : tr(c, 'Meine gestalteten Gruppen', 'My styled groups'),
-                style: Theme.of(c).textTheme.titleMedium,
-              ),
-              if (styled.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  child: Text(
-                    tr(c, 'Noch keine Zuordnungen', 'No assignments yet'),
-                  ),
+        body: DesignBody(
+          SafeArea(
+            child: ListView(
+              padding: const EdgeInsets.all(14),
+              children: [
+                Text(
+                  widget.personal
+                      ? tr(c, 'Meine privaten Chats', 'My private chats')
+                      : tr(c, 'Meine gestalteten Gruppen', 'My styled groups'),
+                  style: Theme.of(c).textTheme.titleMedium,
                 ),
-              for (final chat in styled)
-                Panel([
+                if (!widget.personal)
                   ListTile(
-                    leading: Avatar(s, chat),
-                    title: Text(chat['title']),
-                    subtitle: Text(assigned(s, chat['id'])!.name),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(
-                          icon: const Icon(Icons.edit),
-                          onPressed: () => setState(() => target = chat),
-                        ),
-                        IconButton(
-                          tooltip: tr(c, 'Zurücksetzen', 'Reset'),
-                          icon: const Icon(Icons.restore),
-                          onPressed: () => put(chat, null),
-                        ),
-                      ],
+                    leading: const Icon(Icons.public),
+                    title: Text(
+                      tr(
+                        c,
+                        'Öffentliche Entwürfe · Blitz offline',
+                        'Public drafts · Blitz offline',
+                      ),
                     ),
-                  ),
-                ]),
-              if (target != null)
-                ListTile(
-                  title: Text(target!['title']),
-                  trailing: IconButton(
-                    icon: const Icon(Icons.close),
-                    onPressed: () => setState(() => target = null),
-                  ),
-                ),
-              Text(
-                tr(
-                  c,
-                  'Design wählen · nur lokal',
-                  'Select design · only on this device',
-                ),
-              ),
-              for (final skin in groupSkins(s))
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Glass(
-                    ListTile(
-                      leading: ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
-                        child: Container(
-                          width: 72,
-                          height: 38,
-                          color: Color(skin.background),
-                          child: skin.art == null
-                              ? Center(
-                                  child: CircleAvatar(
-                                    radius: 10,
-                                    backgroundColor: Color(skin.accent),
-                                  ),
-                                )
-                              : SceneArt(
-                                  skin,
-                                  s.preferences,
-                                  preview: true,
-                                  top: true,
-                                ),
+                    onTap: () => Navigator.push(
+                      c,
+                      MaterialPageRoute(
+                        builder: (_) => PublicGroups(
+                          c.findAncestorStateOfType<DesignEditor>()?.real ?? s,
                         ),
                       ),
-                      title: Text(skin.name),
-                      onTap: () => chooseGroup(skin),
-                      trailing: const Icon(Icons.chevron_right),
                     ),
-                    blur: 0,
+                  ),
+                if (styled.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    child: Text(
+                      tr(c, 'Noch keine Zuordnungen', 'No assignments yet'),
+                    ),
+                  ),
+                for (final chat in styled)
+                  Panel([
+                    ListTile(
+                      leading: Avatar(s, chat),
+                      title: Text(chat['title']),
+                      subtitle: Text(assigned(s, chat['id'])!.name),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            icon: const Icon(Icons.edit),
+                            onPressed: () => setState(() => target = chat),
+                          ),
+                          IconButton(
+                            tooltip: tr(c, 'Zurücksetzen', 'Reset'),
+                            icon: const Icon(Icons.restore),
+                            onPressed: () => put(chat, null),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ]),
+                if (target != null)
+                  ListTile(
+                    title: Text(target!['title']),
+                    trailing: IconButton(
+                      icon: const Icon(Icons.close),
+                      onPressed: () => setState(() => target = null),
+                    ),
+                  ),
+                Text(
+                  tr(
+                    c,
+                    'Design wählen · nur lokal',
+                    'Select design · only on this device',
                   ),
                 ),
-            ],
+                for (final skin in groupSkins(s))
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Glass(
+                      ListTile(
+                        leading: ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: Container(
+                            width: 72,
+                            height: 38,
+                            color: Color(skin.background),
+                            child: skin.art == null
+                                ? Center(
+                                    child: CircleAvatar(
+                                      radius: 10,
+                                      backgroundColor: Color(skin.accent),
+                                    ),
+                                  )
+                                : SceneArt(
+                                    skin,
+                                    s.preferences,
+                                    preview: true,
+                                    top: true,
+                                  ),
+                          ),
+                        ),
+                        title: Text(skin.name),
+                        onTap: () => chooseGroup(skin),
+                        trailing: const Icon(Icons.chevron_right),
+                      ),
+                      blur: 0,
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       );

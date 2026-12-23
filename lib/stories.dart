@@ -57,7 +57,14 @@ class Stories extends StatefulWidget {
   final Session session;
   final bool add;
   final int? poster;
-  const Stories(this.session, this.add, {super.key, this.poster});
+  final bool direct;
+  const Stories(
+    this.session,
+    this.add, {
+    super.key,
+    this.poster,
+    this.direct = false,
+  });
   @override
   State<Stories> createState() => _Stories();
 }
@@ -72,12 +79,19 @@ class _Stories extends State<Stories> {
   bool older = false;
   int revision = 0;
   late Future<Json> active = load();
-  Future<Json> load() => api.call('getChatActiveStories', {'chat_id': id});
+  Future<Json> load() => api
+      .call('getChatActiveStories', {'chat_id': id})
+      .timeout(const Duration(seconds: 20));
   String t(String de, String en) => tr(context, de, en);
   @override
   void initState() {
     super.initState();
     s.storyEvents.addListener(refresh);
+    if (widget.direct) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) run(playActive);
+      });
+    }
     if (widget.add) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
@@ -88,6 +102,7 @@ class _Stories extends State<Stories> {
   }
 
   void refresh() {
+    if (widget.direct) return;
     if (s.storySource != null && s.storySource != id) return;
     setState(() {
       active = load();
@@ -417,22 +432,43 @@ class _Stories extends State<Stories> {
     );
   }
 
-  Future<void> view(int story) async {
+  Future<void> playActive() async {
+    final a = await load().timeout(const Duration(seconds: 20));
+    final ids = [for (final item in a['stories']) item['story_id'] as int];
+    if (!mounted) return;
+    if (ids.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(t('Keine aktiven Stories', 'No active stories')),
+        ),
+      );
+      Navigator.pop(context);
+      return;
+    }
+    final first = ids.indexWhere((v) => v > (a['max_read_story_id'] ?? 0));
+    await view(ids[first < 0 ? 0 : first], ids);
+    if (mounted) Navigator.pop(context);
+  }
+
+  Future<void> view(int story, [List<int> sequence = const []]) async {
+    final pos = sequence.indexOf(story);
     final args = {'story_poster_chat_id': id, 'story_id': story};
-    final data = await api.call('getStory', {...args, 'only_local': false});
+    final data = await api
+        .call('getStory', {...args, 'only_local': false})
+        .timeout(const Duration(seconds: 25));
     if (!mounted) {
       return;
     }
     final content = data['content'];
     final caption = data['caption']?['text'] ?? '';
-    await api.call('openStory', args);
+    await api.call('openStory', args).timeout(const Duration(seconds: 15));
     String? action;
     try {
       if (!mounted) {
         return;
       }
       final photo = best(content['photo']);
-      final path = photo == null ? null : s.download(photo);
+      final file = photo ?? content['video']?['video'];
       final counts = data['interaction_info'];
       action = await Navigator.push<String>(
         context,
@@ -442,28 +478,19 @@ class _Stories extends State<Stories> {
             body: Stack(
               fit: StackFit.expand,
               children: [
-                if (path != null)
-                  FutureBuilder<String>(
-                    future: path,
-                    builder: (_, file) => file.hasData
-                        ? InteractiveViewer(
-                            child: Image.file(
-                              File(file.data!),
-                              fit: BoxFit.contain,
-                            ),
-                          )
-                        : Center(
-                            child: file.hasError
-                                ? const Icon(
-                                    Icons.broken_image,
-                                    color: Colors.white,
-                                  )
-                                : const CircularProgressIndicator(),
-                          ),
-                  )
-                else if (content['video'] != null)
-                  Center(
-                    child: Playback(s, content['video']['video'], 'video'),
+                _StoryMedia(s, file, photo == null),
+                if (pos >= 0)
+                  Positioned.fill(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.translucent,
+                      onHorizontalDragEnd: (d) {
+                        final v = d.primaryVelocity ?? 0;
+                        if (v < -70 && pos + 1 < sequence.length) {
+                          Navigator.pop(c, 'next');
+                        }
+                        if (v > 70 && pos > 0) Navigator.pop(c, 'previous');
+                      },
+                    ),
                   ),
                 SafeArea(
                   child: Column(
@@ -471,6 +498,22 @@ class _Stories extends State<Stories> {
                       Row(
                         children: [
                           const Glass(BackButton()),
+                          if (pos > 0)
+                            IconButton(
+                              icon: const Icon(
+                                Icons.chevron_left,
+                                color: Colors.white,
+                              ),
+                              onPressed: () => Navigator.pop(c, 'previous'),
+                            ),
+                          if (pos >= 0 && pos + 1 < sequence.length)
+                            IconButton(
+                              icon: const Icon(
+                                Icons.chevron_right,
+                                color: Colors.white,
+                              ),
+                              onPressed: () => Navigator.pop(c, 'next'),
+                            ),
                           if (counts != null)
                             Flexible(
                               child: Glass(
@@ -566,9 +609,13 @@ class _Stories extends State<Stories> {
         ),
       );
     } finally {
-      await api.call('closeStory', args);
+      await api.call('closeStory', args).timeout(const Duration(seconds: 8));
     }
     if (!mounted) {
+      return;
+    }
+    if (action == 'next' || action == 'previous') {
+      await view(sequence[pos + (action == 'next' ? 1 : -1)], sequence);
       return;
     }
     if (action != null && action.startsWith('react:')) {
@@ -616,7 +663,7 @@ class _Stories extends State<Stories> {
           await api.call('deleteStory', args);
         }
     }
-    if (mounted) {
+    if (mounted && !widget.direct) {
       setState(() {
         active = load();
         revision++;
@@ -625,103 +672,133 @@ class _Stories extends State<Stories> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(own ? t('Meine Stories', 'My stories') : 'Stories'),
-      actions: [
-        const HomeButton(),
-        IconButton(
-          onPressed: () => setState(() {
-            active = load();
-            revision++;
-          }),
-          icon: const Icon(Icons.refresh),
-        ),
-      ],
-    ),
-    body: ListView(
-      padding: const EdgeInsets.all(14),
-      children: [
-        if (own)
-          FilledButton.icon(
-            onPressed: busy ? null : () => run(add),
-            icon: const Icon(Icons.add),
-            label: Text(t('Story hinzufügen', 'Add Story')),
+  Widget build(BuildContext context) => widget.direct
+      ? Scaffold(
+          body: Center(
+            child: error == null
+                ? const CircularProgressIndicator()
+                : Glass(
+                    TextButton.icon(
+                      onPressed: () => run(playActive),
+                      icon: const Icon(Icons.refresh),
+                      label: Text(t('Story erneut laden', 'Retry story')),
+                    ),
+                  ),
           ),
-        if (busy) const LinearProgressIndicator(),
-        if (error != null) Text(error!),
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Glass(
-            SegmentedButton<bool>(
-              segments: [
-                ButtonSegment(value: false, label: Text(t('Aktiv', 'Active'))),
-                ButtonSegment(
-                  value: true,
-                  label: Text(
-                    own ? t('Archiv', 'Archive') : t('Im Profil', 'On profile'),
+        )
+      : Scaffold(
+          appBar: AppBar(
+            title: Text(own ? t('Meine Stories', 'My stories') : 'Stories'),
+            actions: [
+              const HomeButton(),
+              IconButton(
+                onPressed: () => setState(() {
+                  active = load();
+                  revision++;
+                }),
+                icon: const Icon(Icons.refresh),
+              ),
+            ],
+          ),
+          body: ListView(
+            padding: const EdgeInsets.all(14),
+            children: [
+              if (own)
+                FilledButton.icon(
+                  onPressed: busy ? null : () => run(add),
+                  icon: const Icon(Icons.add),
+                  label: Text(t('Story hinzufügen', 'Add Story')),
+                ),
+              if (busy) const LinearProgressIndicator(),
+              if (error != null) Text(error!),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Glass(
+                  SegmentedButton<bool>(
+                    segments: [
+                      ButtonSegment(
+                        value: false,
+                        label: Text(t('Aktiv', 'Active')),
+                      ),
+                      ButtonSegment(
+                        value: true,
+                        label: Text(
+                          own
+                              ? t('Archiv', 'Archive')
+                              : t('Im Profil', 'On profile'),
+                        ),
+                      ),
+                    ],
+                    selected: {older},
+                    onSelectionChanged: (v) => setState(() => older = v.single),
                   ),
                 ),
-              ],
-              selected: {older},
-              onSelectionChanged: (v) => setState(() => older = v.single),
-            ),
-          ),
-        ),
-        if (older)
-          EarlierStories(
-            s,
-            id,
-            (story) => run(() => view(story)),
-            key: ValueKey(revision),
-          )
-        else
-          FutureBuilder<Json>(
-            future: active,
-            builder: (c, result) {
-              if (result.hasError) {
-                return Text(result.error.toString());
-              }
-              if (!result.hasData) {
-                return const LinearProgressIndicator();
-              }
-              final items = result.data!['stories'] as List;
-              return Glass(
-                Column(
-                  children: [
-                    if (s.storyError != null) Text(s.storyError!),
-                    if (items.isEmpty)
-                      ListTile(
-                        title: Text(
-                          t('Keine aktiven Stories', 'No active stories'),
-                        ),
-                      ),
-                    for (final item in items)
-                      ListTile(
-                        leading: Avatar(
-                          s,
-                          own ? s.me : (s.users[id] ?? s.chats[id]),
-                        ),
-                        title: Text(
-                          MaterialLocalizations.of(c).formatTimeOfDay(
-                            TimeOfDay.fromDateTime(
-                              DateTime.fromMillisecondsSinceEpoch(
-                                item['date'] * 1000,
+              ),
+              if (older)
+                EarlierStories(
+                  s,
+                  id,
+                  (story) => run(() => view(story)),
+                  key: ValueKey(revision),
+                )
+              else
+                FutureBuilder<Json>(
+                  future: active,
+                  builder: (c, result) {
+                    if (result.hasError) {
+                      return TextButton.icon(
+                        onPressed: () => setState(() {
+                          active = load();
+                        }),
+                        icon: const Icon(Icons.refresh),
+                        label: Text(t('Story erneut laden', 'Retry story')),
+                      );
+                    }
+                    if (!result.hasData) {
+                      return const LinearProgressIndicator();
+                    }
+                    final items = result.data!['stories'] as List;
+                    return Glass(
+                      Column(
+                        children: [
+                          if (s.storyError != null) Text(s.storyError!),
+                          if (items.isEmpty)
+                            ListTile(
+                              title: Text(
+                                t('Keine aktiven Stories', 'No active stories'),
                               ),
                             ),
-                          ),
-                        ),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () => run(() => view(item['story_id'])),
+                          for (final item in items)
+                            ListTile(
+                              leading: Avatar(
+                                s,
+                                own ? s.me : (s.users[id] ?? s.chats[id]),
+                              ),
+                              title: Text(
+                                MaterialLocalizations.of(c).formatTimeOfDay(
+                                  TimeOfDay.fromDateTime(
+                                    DateTime.fromMillisecondsSinceEpoch(
+                                      item['date'] * 1000,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              trailing: const Icon(Icons.chevron_right),
+                              onTap: () => run(
+                                () => view(item['story_id'], [
+                                  for (final row in items)
+                                    row['story_id'] as int,
+                                ]),
+                              ),
+                            ),
+                        ],
                       ),
-                  ],
+                    );
+                  },
                 ),
-              );
-            },
+            ],
           ),
-      ],
-    ),
-  );
+        );
 }
 
 // Only the current account has an archive. Other profiles are queried
@@ -836,4 +913,107 @@ class _EarlierStories extends State<EarlierStories> {
       ],
     );
   }
+}
+
+class _StoryMedia extends StatefulWidget {
+  final Session s;
+  final Json? file;
+  final bool video;
+  const _StoryMedia(this.s, this.file, this.video);
+  @override
+  State<_StoryMedia> createState() => _StoryMediaState();
+}
+
+class _StoryMediaState extends State<_StoryMedia> {
+  VideoPlayerController? player;
+  String? path;
+  bool failed = false;
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  Future<void> load() async {
+    try {
+      final file = widget.file!;
+      final data = await widget.s.api
+          .call('downloadFile', {
+            'file_id': file['id'],
+            'priority': 28,
+            'synchronous': true,
+            'offset': 0,
+            'limit': 0,
+          })
+          .timeout(const Duration(seconds: 55));
+      final local = data['local'];
+      if (local?['is_downloading_completed'] != true) throw StateError('Story');
+      final f = File(local['path']);
+      if (!await f.exists()) throw StateError('Story');
+      if (!mounted) return;
+      if (widget.video) {
+        final v = player = VideoPlayerController.file(f);
+        await v.initialize().timeout(const Duration(seconds: 15));
+        if (!mounted) return;
+        await v.setVolume(1);
+        if (mounted) await v.play();
+      }
+      if (mounted) setState(() => path = f.path);
+    } catch (_) {
+      if (!mounted) return;
+      await player?.dispose();
+      player = null;
+      if (mounted) setState(() => failed = true);
+    }
+  }
+
+  @override
+  void dispose() {
+    player?.dispose();
+    super.dispose();
+  }
+
+  Widget retry() => Center(
+    child: Glass(
+      TextButton.icon(
+        onPressed: () {
+          setState(() => failed = false);
+          load();
+        },
+        icon: const Icon(Icons.refresh),
+        label: Text(
+          tr(
+            context,
+            'Story konnte nicht geladen werden · Wiederholen',
+            'Story unavailable · Retry',
+          ),
+        ),
+      ),
+    ),
+  );
+  @override
+  Widget build(BuildContext c) => failed
+      ? retry()
+      : path == null
+      ? const Center(child: CircularProgressIndicator())
+      : player == null
+      ? InteractiveViewer(
+          child: Image.file(
+            File(path!),
+            fit: BoxFit.contain,
+            errorBuilder: (_, _, _) => retry(),
+          ),
+        )
+      : Center(
+          child: AspectRatio(
+            aspectRatio: player!.value.aspectRatio,
+            child: GestureDetector(
+              onTap: () {
+                final v = player!;
+                v.value.isPlaying ? v.pause() : v.play();
+              },
+              child: VideoPlayer(player!),
+            ),
+          ),
+        );
 }

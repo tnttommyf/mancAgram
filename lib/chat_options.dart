@@ -7,6 +7,7 @@ import 'skins.dart';
 import 'glass.dart';
 import 'finish.dart';
 import 'papers.dart';
+import 'design_draft.dart';
 import 'preferences.dart';
 import 'session.dart';
 import 'sounds.dart';
@@ -41,7 +42,7 @@ Future<void> chatDropdown(
       'search': (Icons.search, t('Chat durchsuchen', 'Search chat')),
     if (translation != null)
       'translate': (Icons.translate, t('Übersetzung', 'Translation')),
-    'paper': (Icons.wallpaper, t('Hintergrund ändern', 'Change background')),
+    'paper': (Icons.wallpaper, 'Design'),
     if (personal || channel || admin)
       'theme': (Icons.palette, t('Chatdesign ändern', 'Change chat design')),
     'bubble': (Icons.chat_bubble_outline, t('Sprechblasen', 'Chat bubbles')),
@@ -146,17 +147,26 @@ Future<void> chatDropdown(
     ),
   );
   if (!c.mounted || chosen == null) return;
-  void page(Widget child) =>
-      Navigator.push(c, MaterialPageRoute(builder: (_) => child));
+
   switch (chosen) {
     case 'search':
       searchChat?.call();
     case 'translate':
       translation?.call();
     case 'paper':
-      page(PaperPicker(s, PaperArea.chat, chatId: id));
+      designEdit(
+        c,
+        s,
+        (s) => PaperPicker(s, PaperArea.chat, chatId: id),
+        room: id,
+      );
     case 'bubble':
-      page(BubbleSettings(p.forChat(id), skin: assigned(s, id)));
+      designEdit(
+        c,
+        s,
+        (s) => BubbleSettings(s.preferences.forChat(id), skin: assigned(s, id)),
+        room: id,
+      );
     case 'privacy':
       protection?.call();
     case 'mute':

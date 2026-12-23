@@ -1,3 +1,4 @@
+import 'design_draft.dart';
 import 'lang21.dart';
 import 'material_settings.dart';
 import 'home_button.dart';
@@ -346,156 +347,159 @@ class Appearance extends StatelessWidget {
           actions: const [HomeButton()],
           title: Text(tr(c, 'Banner & Farben', 'Banner & colors')),
         ),
-        body: ListView(
-          padding: const EdgeInsets.all(14),
-          children: [
-            SegmentedButton<String>(
-              segments: [
-                for (final m in ThemeMode.values)
-                  ButtonSegment(
-                    value: m.name,
-                    label: Text(switch (m) {
-                      ThemeMode.system => 'System',
-                      ThemeMode.light => tr(c, 'Hell', 'Light'),
-                      ThemeMode.dark => tr(c, 'Dunkel', 'Dark'),
-                    }),
-                  ),
-              ],
-              selected: {o['mode'] ?? 'system'},
-              onSelectionChanged: (v) => prefs.set('mode', v.first),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              tr(c, 'Kopfzeile', 'Header Banner'),
-              style: Theme.of(c).textTheme.titleMedium,
-            ),
-            if (prefs.skin.art != null)
-              SwitchListTile(
-                title: Text(tr(c, 'Motiv des Designs', 'Use design artwork')),
-                value: o['specialHeader'] != false,
-                onChanged: (v) => prefs.set('specialHeader', v),
-              ),
-            for (final entry in banners.entries)
-              ListTile(
-                leading: Image.asset(entry.key, width: 90),
-                title: Text(entry.value),
-                selected:
-                    prefs.banner == entry.key &&
-                    (prefs.skin.art == null || o['specialHeader'] == false),
-                onTap: () {
-                  prefs.set('banner', entry.key);
-                  prefs.set('specialHeader', false);
-                  prefs.derive();
-                },
-              ),
-            ListTile(
-              leading: const Icon(Icons.photo),
-              title: Text(tr(c, 'Eigenes Banner', 'Custom banner')),
-              onTap: () => gallery(c, 'banner'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.hide_image),
-              title: Text(tr(c, 'Banner ausblenden', 'Hide banner')),
-              onTap: () {
-                prefs.set('banner', null);
-                prefs.set('specialHeader', false);
-                prefs.set('derived', null);
-              },
-            ),
-            SwitchListTile(
-              title: Text(tr(c, 'Farben aus Banner', 'Use banner colors')),
-              value: o['auto'] != false,
-              onChanged: (v) {
-                prefs.set('auto', v);
-                if (v) prefs.derive();
-              },
-            ),
-            Text(
-              tr(c, 'Farben und Sprechblasen', 'Colors & Chat Bubble Colors'),
-              style: Theme.of(c).textTheme.titleMedium,
-            ),
-            for (final entry in {
-              'accent': tr(c, 'Akzent', 'Accent'),
-              'list': tr(c, 'Chatübersicht', 'Chat list'),
-              'room': tr(c, 'Grundfarbe im Chat', 'Chat base color'),
-              'sent': tr(c, 'Gesendet', 'Sent'),
-              'received': tr(c, 'Empfangen', 'Received'),
-              'font': tr(c, 'Schriftfarbe', 'Text color'),
-            }.entries)
-              ListTile(
-                title: Text(entry.value),
-                trailing: CircleAvatar(
-                  backgroundColor: prefs.color(entry.key),
-                  child: prefs.color(entry.key) == null
-                      ? const Icon(Icons.auto_awesome)
-                      : null,
-                ),
-                onTap: () async {
-                  final value = await showDialog<String>(
-                    context: c,
-                    builder: (ctx) => SimpleDialog(
-                      title: Text(entry.value),
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              for (final color in [
-                                ...Colors.primaries,
-                                Colors.black,
-                                Colors.white,
-                              ])
-                                InkWell(
-                                  onTap: () => Navigator.pop(
-                                    ctx,
-                                    color.toARGB32().toRadixString(16),
-                                  ),
-                                  child: CircleAvatar(backgroundColor: color),
-                                ),
-                              TextField(
-                                decoration: const InputDecoration(
-                                  labelText: '#RRGGBB',
-                                ),
-                                maxLength: 6,
-                                onSubmitted: (v) {
-                                  if (RegExp(r'^[a-fA-F0-9]{6}$').hasMatch(v)) {
-                                    Navigator.pop(ctx, 'ff$v');
-                                  }
-                                },
-                              ),
-                              TextButton(
-                                onPressed: () => Navigator.pop(ctx, ''),
-                                child: Text(tr(ctx, 'Zurücksetzen', 'Reset')),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
+        body: DesignBody(
+          ListView(
+            padding: const EdgeInsets.all(14),
+            children: [
+              SegmentedButton<String>(
+                segments: [
+                  for (final m in ThemeMode.values)
+                    ButtonSegment(
+                      value: m.name,
+                      label: Text(switch (m) {
+                        ThemeMode.system => 'System',
+                        ThemeMode.light => tr(c, 'Hell', 'Light'),
+                        ThemeMode.dark => tr(c, 'Dunkel', 'Dark'),
+                      }),
                     ),
-                  );
-                  if (value != null) {
-                    prefs.set(entry.key, int.tryParse(value, radix: 16));
-                    if (entry.key == 'accent') prefs.set('auto', false);
-                  }
+                ],
+                selected: {o['mode'] ?? 'system'},
+                onSelectionChanged: (v) => prefs.set('mode', v.first),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                tr(c, 'Kopfzeile', 'Header Banner'),
+                style: Theme.of(c).textTheme.titleMedium,
+              ),
+              if (prefs.skin.art != null)
+                SwitchListTile(
+                  title: Text(tr(c, 'Motiv des Designs', 'Use design artwork')),
+                  value: o['specialHeader'] != false,
+                  onChanged: (v) => prefs.set('specialHeader', v),
+                ),
+              for (final entry in banners.entries)
+                ListTile(
+                  leading: Image.asset(entry.key, width: 90),
+                  title: Text(entry.value),
+                  selected:
+                      prefs.banner == entry.key &&
+                      (prefs.skin.art == null || o['specialHeader'] == false),
+                  onTap: () {
+                    prefs.set('banner', entry.key);
+                    prefs.set('specialHeader', false);
+                    prefs.derive();
+                  },
+                ),
+              ListTile(
+                leading: const Icon(Icons.photo),
+                title: Text(tr(c, 'Eigenes Banner', 'Custom banner')),
+                onTap: () => gallery(c, 'banner'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.hide_image),
+                title: Text(tr(c, 'Banner ausblenden', 'Hide banner')),
+                onTap: () {
+                  prefs.set('banner', null);
+                  prefs.set('specialHeader', false);
+                  prefs.set('derived', null);
                 },
               ),
-            ListTile(
-              title: Text(tr(c, 'Schriftgröße', 'Font size')),
-              trailing: Text('${o['size'] ?? 16}'),
-            ),
-            MaterialSample(prefs),
-            Slider(
-              min: 12,
-              max: 28,
-              divisions: 16,
-              value: o['size'] is num
-                  ? (o['size'] as num).clamp(12, 28).toDouble()
-                  : 16,
-              onChanged: (v) => prefs.set('size', v.round()),
-            ),
-          ],
+              SwitchListTile(
+                title: Text(tr(c, 'Farben aus Banner', 'Use banner colors')),
+                value: o['auto'] != false,
+                onChanged: (v) {
+                  prefs.set('auto', v);
+                  if (v) prefs.derive();
+                },
+              ),
+              Text(
+                tr(c, 'Farben und Sprechblasen', 'Colors & Chat Bubble Colors'),
+                style: Theme.of(c).textTheme.titleMedium,
+              ),
+              for (final entry in {
+                'accent': tr(c, 'Akzent', 'Accent'),
+                'list': tr(c, 'Chatübersicht', 'Chat list'),
+                'room': tr(c, 'Grundfarbe im Chat', 'Chat base color'),
+                'sent': tr(c, 'Gesendet', 'Sent'),
+                'received': tr(c, 'Empfangen', 'Received'),
+                'font': tr(c, 'Schriftfarbe', 'Text color'),
+              }.entries)
+                ListTile(
+                  title: Text(entry.value),
+                  trailing: CircleAvatar(
+                    backgroundColor: prefs.color(entry.key),
+                    child: prefs.color(entry.key) == null
+                        ? const Icon(Icons.auto_awesome)
+                        : null,
+                  ),
+                  onTap: () async {
+                    final value = await showDialog<String>(
+                      context: c,
+                      builder: (ctx) => SimpleDialog(
+                        title: Text(entry.value),
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                for (final color in [
+                                  ...Colors.primaries,
+                                  Colors.black,
+                                  Colors.white,
+                                ])
+                                  InkWell(
+                                    onTap: () => Navigator.pop(
+                                      ctx,
+                                      color.toARGB32().toRadixString(16),
+                                    ),
+                                    child: CircleAvatar(backgroundColor: color),
+                                  ),
+                                TextField(
+                                  decoration: const InputDecoration(
+                                    labelText: '#RRGGBB',
+                                  ),
+                                  maxLength: 6,
+                                  onSubmitted: (v) {
+                                    if (RegExp(r'^[a-fA-F0-9]{6}$')
+                                        .hasMatch(v)) {
+                                      Navigator.pop(ctx, 'ff$v');
+                                    }
+                                  },
+                                ),
+                                TextButton(
+                                  onPressed: () => Navigator.pop(ctx, ''),
+                                  child: Text(tr(ctx, 'Zurücksetzen', 'Reset')),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                    if (value != null) {
+                      prefs.set(entry.key, int.tryParse(value, radix: 16));
+                      if (entry.key == 'accent') prefs.set('auto', false);
+                    }
+                  },
+                ),
+              ListTile(
+                title: Text(tr(c, 'Schriftgröße', 'Font size')),
+                trailing: Text('${o['size'] ?? 16}'),
+              ),
+              MaterialSample(prefs),
+              Slider(
+                min: 12,
+                max: 28,
+                divisions: 16,
+                value: o['size'] is num
+                    ? (o['size'] as num).clamp(12, 28).toDouble()
+                    : 16,
+                onChanged: (v) => prefs.set('size', v.round()),
+              ),
+            ],
+          ),
         ),
       );
     },
