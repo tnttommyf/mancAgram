@@ -66,6 +66,54 @@ void applyScope(Json out, Set<String> keys, Json values, Set<int>? ids) {
   }
 }
 
+enum CoverTarget { all, groups, private, pick, keep }
+
+bool privateRoom(int id, Map<int, Json> chats) {
+  final kind = chats[id]?['type']?['@type'];
+  return kind == null
+      ? id > 0
+      : kind == 'chatTypePrivate' || kind == 'chatTypeSecret';
+}
+
+// All keys here are device-local. Public group profiles have a different store.
+void applyCover(
+  Json out,
+  CoverTarget target,
+  String name,
+  Map<int, Json> chats, {
+  Set<int> picked = const {},
+}) {
+  if (target == CoverTarget.keep) return;
+  final all = target == CoverTarget.all;
+  if (all || target == CoverTarget.private) {
+    out.removeWhere(
+      (k, _) => k.startsWith('privateSkin-') || k.startsWith('botSkin-'),
+    );
+    out.remove('privateDefaultSkin');
+    if (!all) out['privateDefaultSkin'] = name;
+  }
+  if (all || target == CoverTarget.groups) {
+    out.removeWhere((k, _) => k.startsWith('groupSkin-'));
+    out.remove('groupDefaultSkin');
+    if (!all) out['groupDefaultSkin'] = name;
+  }
+  if (all) out['skin'] = name;
+  if (target == CoverTarget.pick) {
+    for (final id in picked) {
+      if (chats[id]?['type']?['is_channel'] == true) continue;
+      final priv = privateRoom(id, chats);
+      out[priv ? 'privateSkin-$id' : 'groupSkin-$id'] = name;
+      final old = out['roomOverrides-$id'];
+      if (priv) {
+        out['roomOverrides-$id'] = <String, dynamic>{
+          if (old is Json) ...old,
+          'followApp': false,
+        };
+      }
+    }
+  }
+}
+
 Future<void> designEdit(
   BuildContext c,
   Session source,
@@ -116,6 +164,7 @@ class DesignEditor extends State<DesignStage> {
   Json get options => s.preferences.options;
   bool get dirty => jsonEncode(before) != jsonEncode(options);
   bool busy = false;
+  bool pickedCover = false;
   int? selection;
   void previewGroup(int id) {
     setState(() => selection = id);
@@ -140,11 +189,12 @@ class DesignEditor extends State<DesignStage> {
               'Discard unsaved changes?',
             ),
           ));
-  Future<Set<int>?> select() async {
+  Future<Set<int>?> select({Set<int>? only}) async {
     final selected = <int>{};
     final rows = real.chats.values
         .where(
           (v) =>
+              (only == null || only.contains(v['id'])) &&
               v['type']?['is_channel'] != true &&
               const {
                 'chatTypePrivate',
@@ -218,7 +268,71 @@ class DesignEditor extends State<DesignStage> {
     setState(() => busy = true);
     try {
       final staged = cloneOptions(options);
-      final cover = widget.cover && before['skin'] != options['skin'];
+      final cover =
+          widget.cover && (pickedCover || before['skin'] != options['skin']);
+      Set<int>? limited;
+      if (cover) {
+        final scope = await choose<CoverTarget>(
+          context,
+          t('Chatdesign übernehmen', 'Apply chat design'),
+          {
+            CoverTarget.all: t(
+              'Für alle Chats übernehmen',
+              'Apply to all chats',
+            ),
+            CoverTarget.groups: t(
+              'Für alle Gruppen übernehmen',
+              'Apply to all groups',
+            ),
+            CoverTarget.private: t(
+              'Für alle Privatchats übernehmen',
+              'Apply to all private chats',
+            ),
+            CoverTarget.pick: t('Individuell zuordnen', 'Assign individually'),
+            CoverTarget.keep: t(
+              'Bisherige Einstellungen beibehalten',
+              'Keep current settings',
+            ),
+          },
+        );
+        if (scope == null || !mounted) return;
+        if (scope == CoverTarget.pick) {
+          limited = await select();
+          if (limited == null || !mounted) return;
+        } else if (scope == CoverTarget.groups ||
+            scope == CoverTarget.private) {
+          final known = {
+            ...real.chats.keys,
+            for (final k in staged.keys.where(
+              (v) => v.startsWith('roomOverrides-'),
+            ))
+              ...[int.tryParse(k.substring('roomOverrides-'.length))]
+                  .whereType<int>(),
+          };
+          limited = known
+              .where(
+                (id) =>
+                    real.chats[id]?['type']?['is_channel'] != true &&
+                    privateRoom(id, real.chats) ==
+                        (scope == CoverTarget.private),
+              )
+              .toSet();
+        }
+        final name = s.preferences.skin.name;
+        if (limited != null) {
+          // A scoped choice must not change the app palette or unrelated chats.
+          staged
+            ..clear()
+            ..addAll(cloneOptions(before));
+        }
+        applyCover(
+          staged,
+          scope,
+          name,
+          real.chats,
+          picked: limited ?? const {},
+        );
+      }
       for (final keys in [bubbleKeys, paperKeys]) {
         final paper = keys == paperKeys;
         if (!cover && !(widget.paper && paper && widget.room == null)) continue;
@@ -237,7 +351,12 @@ class DesignEditor extends State<DesignStage> {
                       ),
                 {
                   'all': cover
-                      ? t('Für alle übernehmen', 'Apply to all')
+                      ? (limited == null
+                            ? t('Für alle übernehmen', 'Apply to all')
+                            : t(
+                                'Für diese Chats übernehmen',
+                                'Apply to these chats',
+                              ))
                       : t('Ja', 'Yes'),
                   'pick': cover
                       ? t('Individuell zuordnen', 'Assign individually')
@@ -253,7 +372,7 @@ class DesignEditor extends State<DesignStage> {
                 },
               );
         if (choice == null || !mounted) return;
-        final ids = choice == 'pick' ? await select() : null;
+        final ids = choice == 'pick' ? await select(only: limited) : limited;
         if (choice == 'pick' && ids == null) return;
         final values = cover ? <String, dynamic>{} : cloneOptions(staged);
         for (final k in keys) {

@@ -1,0 +1,264 @@
+import 'package:material_ui/material_ui.dart';
+
+import 'appearance.dart';
+import 'glass.dart';
+import 'main.dart' show roomRoute;
+import 'search.dart';
+import 'session.dart';
+import 'telegram.dart';
+import 'timeline.dart';
+
+class ProfileContent extends StatefulWidget {
+  final Session s;
+  final int uid;
+  const ProfileContent(this.s, this.uid, {super.key});
+  @override
+  State<ProfileContent> createState() => _Content();
+}
+
+class _Content extends State<ProfileContent> {
+  static const filters = ['PhotoAndVideo', 'Document', 'Url', 'Audio'];
+  final rows = <Json>[];
+  int page = 0, generation = 0, cursor = 0;
+  bool busy = false, failed = false, more = true;
+  Session get s => widget.s;
+  int? chatId;
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  void change(int i) {
+    if (page == i) return;
+    setState(() {
+      generation++;
+      page = i;
+      cursor = 0;
+      rows.clear();
+      more = true;
+      busy = false;
+      failed = false;
+    });
+    load();
+  }
+
+  Future<void> load() async {
+    if (busy || !more || !mounted) return;
+    final token = generation;
+    setState(() {
+      busy = true;
+      failed = false;
+    });
+    try {
+      final batch = <Json>[];
+      int next = 0;
+      if (page == 4) {
+        final r = await s.api.call('getGroupsInCommon', {
+          'user_id': widget.uid,
+          'offset_chat_id': cursor,
+          'limit': 50,
+        });
+        final ids = (r['chat_ids'] as List).cast<int>();
+        for (final id in ids) {
+          if (!mounted || token != generation) return;
+          batch.add(
+            s.chats[id] ?? await s.api.call('getChat', {'chat_id': id}),
+          );
+        }
+        if (ids.isNotEmpty) next = ids.last;
+      } else {
+        chatId ??=
+            s.chats[widget.uid]?['id'] ??
+            (await s.api.call('createPrivateChat', {
+              'user_id': widget.uid,
+              'force': false,
+            }))['id'];
+        if (!mounted || token != generation) return;
+        if (chatId == null) throw StateError('Chat unavailable');
+        final r = await s.api.call('searchChatMessages', {
+          'chat_id': chatId,
+          'query': '',
+          'filter': {'@type': 'searchMessagesFilter${filters[page]}'},
+          'from_message_id': cursor,
+          'offset': 0,
+          'limit': 50,
+        });
+        next = r['next_from_message_id'] ?? 0;
+        batch.addAll(
+          (r['messages'] as List).whereType<Json>().where(
+            (m) => m['chat_id'] == chatId,
+          ),
+        );
+      }
+      if (!mounted || token != generation) return;
+      final known = rows.map((r) => r['id']).toSet();
+      rows.addAll(batch.where((r) => known.add(r['id'])));
+      more = next != 0 && next != cursor;
+      cursor = next;
+    } catch (_) {
+      if (mounted && token == generation) failed = true;
+    } finally {
+      if (mounted && token == generation) setState(() => busy = false);
+    }
+  }
+
+  Widget row(BuildContext c, int i) {
+    final m = rows[i];
+    if (page == 4) {
+      return Glass(
+        ListTile(
+          leading: Avatar(s, m),
+          title: Text(display(m)),
+          onTap: () => Navigator.push(c, roomRoute(s, m)),
+        ),
+      );
+    }
+    final Json content = m['content'];
+    final text = content['text'] ?? content['caption'];
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 5),
+      child: Glass(
+        Padding(
+          padding: const EdgeInsets.all(10),
+          child: page == 2
+              ? (text is Json
+                    ? RichMessage(text, session: s)
+                    : Text(summary(m)))
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (page == 3)
+                      Text(
+                        [
+                              content['audio']?['performer'],
+                              content['audio']?['title'] ??
+                                  content['audio']?['file_name'],
+                            ]
+                            .whereType<String>()
+                            .where((v) => v.isNotEmpty)
+                            .join(' · '),
+                      ),
+                    MediaPart(s, content, message: m, key: ValueKey(m['id'])),
+                  ],
+                ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext c) {
+    final labels = [
+      tr(c, 'Medien', 'Media'),
+      tr(c, 'Dateien', 'Files'),
+      tr(c, 'Links', 'Links'),
+      tr(c, 'Musik', 'Music'),
+      tr(c, 'Gemeinsame Gruppen', 'Groups in common'),
+    ];
+    return SliverMainAxisGroup(
+      slivers: [
+        PinnedHeaderSliver(
+          child: ColoredBox(
+            color: Theme.of(c).colorScheme.surface.withValues(alpha: .98),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (int i = 0; i < labels.length; i++)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 3,
+                        vertical: 5,
+                      ),
+                      child: Semantics(
+                        selected: page == i,
+                        child: Glass(
+                          TextButton(
+                            onPressed: () => change(i),
+                            child: Text(
+                              labels[i],
+                              style: TextStyle(
+                                fontWeight: page == i
+                                    ? FontWeight.w800
+                                    : FontWeight.w500,
+                                color: page == i
+                                    ? Theme.of(c).colorScheme.primary
+                                    : Theme.of(c).colorScheme.onSurface,
+                              ),
+                            ),
+                          ),
+                          color: page == i
+                              ? Theme.of(c).colorScheme.primary
+                                    .withValues(alpha: .2)
+                              : null,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        SliverPadding(
+          padding: const EdgeInsets.all(7),
+          sliver: page == 0
+              ? SliverGrid.builder(
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 3,
+                    mainAxisSpacing: 3,
+                    crossAxisSpacing: 3,
+                  ),
+                  itemCount: rows.length,
+                  itemBuilder: (c, i) => mediaGridItem(
+                    c,
+                    s,
+                    rows,
+                    i,
+                    () => showContext(c, s, rows[i]),
+                  ),
+                )
+              : SliverList.builder(itemCount: rows.length, itemBuilder: row),
+        ),
+        SliverList.builder(
+          itemCount: 1,
+          itemBuilder: (c, _) {
+            if (more && !busy && !failed) {
+              final token = generation;
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (token == generation && !failed) load();
+              });
+            }
+            return SafeArea(
+              top: false,
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: failed
+                      ? TextButton.icon(
+                          onPressed: load,
+                          icon: const Icon(Icons.refresh),
+                          label: Text(
+                            tr(
+                              c,
+                              'Laden fehlgeschlagen · Wiederholen',
+                              'Load failed · Retry',
+                            ),
+                          ),
+                        )
+                      : busy
+                      ? const CircularProgressIndicator()
+                      : Text(
+                          rows.isEmpty
+                              ? tr(c, 'Keine Einträge', 'No items')
+                              : '',
+                        ),
+                ),
+              ),
+            );
+          },
+        ),
+      ],
+    );
+  }
+}

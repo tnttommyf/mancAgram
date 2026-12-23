@@ -5,6 +5,9 @@ export 'sounds.dart' show bridge;
 import 'dart:typed_data';
 import 'dart:async';
 import 'dart:io';
+import 'dart:convert';
+
+import 'package:flutter/services.dart' show PlatformException;
 
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:material_ui/material_ui.dart';
@@ -24,6 +27,8 @@ GlobalKey<NavigatorState> alertNav(Session s) =>
     alertKeys[s] ??= GlobalKey<NavigatorState>();
 
 final connection = ValueNotifier('local');
+final appleErrors = <Session>{};
+final iosPermissions = ValueNotifier<NotificationsEnabledOptions?>(null);
 final deviceReceivers = <Session, String>{};
 String? pendingTap;
 String? appleToken;
@@ -382,8 +387,35 @@ Future<void> openAlert() async {
   }
 }
 
+// Telegram APNs custom payload uses server message IDs, not TDLib IDs.
+// Only route after TDLib has identified the receiving account.
+(int, int)? appleRoute(Object? payload) {
+  if (payload is! Map) return null;
+  final body = payload['data'] is Map ? payload['data'] as Map : payload;
+  final custom = body['custom'];
+  if (custom is! Map) return null;
+  int? field(String name) => int.tryParse('${custom[name]}');
+  final channel = field('channel_id'),
+      group = field('chat_id'),
+      peer = field('from_id'),
+      mid = field('msg_id');
+  if (mid == null || mid <= 0 || mid > 0x7fffffff) return null;
+  final source = channel ?? group ?? peer;
+  if (source == null || source <= 0 || source > 0xfffffffffffff) return null;
+  return (
+    channel != null
+        ? -1000000000000 - channel
+        : group != null
+        ? -group
+        : source,
+    mid << 20,
+  );
+}
+
 Future<void> registerApple(String token) async {
   final ready = accounts.sessions.values.where((v) => v.initialized).toList();
+  deviceReceivers.removeWhere((s, _) => !ready.contains(s));
+  appleErrors.removeWhere((s) => !ready.contains(s));
   for (final s in ready) {
     try {
       final uid = s.me?['id'];
@@ -407,9 +439,14 @@ Future<void> registerApple(String token) async {
       if (receiverId == null || receiverId == 0) {
         throw StateError('Missing push receiver');
       }
+      if (appleToken != null && appleToken != token) continue;
+      appleErrors.remove(s);
       deviceReceivers[s] = receiver['id'].toString();
       connection.value = 'registered';
     } catch (_) {
+      if (appleToken != null && appleToken != token) continue;
+      deviceReceivers.remove(s);
+      appleErrors.add(s);
       connection.value = 'error';
     }
   }
@@ -423,10 +460,23 @@ Future<void> activateAlerts(Session s, {bool retry = false}) async {
       return;
     }
     if (Platform.isIOS) {
-      if (appleToken != null) {
+      try {
+        iosPermissions.value = await notifications
+            .resolvePlatformSpecificImplementation<
+              IOSFlutterLocalNotificationsPlugin
+            >()
+            ?.checkPermissions();
+      } on Exception {
+        /* Token registration is independent of diagnostic support. */
+      }
+      if (!retry && appleToken != null) {
         await registerApple(appleToken!);
       } else {
+        connection.value = 'registering';
         await bridge.invokeMethod('register');
+        Future<void>.delayed(const Duration(seconds: 25), () {
+          if (connection.value == 'registering') connection.value = 'timeout';
+        });
       }
     } else if (Platform.isAndroid &&
         s.preferences.options['backgroundListen'] != false) {
@@ -531,36 +581,56 @@ Future<void> startAlerts() async {
       if (a is Map && ['development', 'production'].contains(a['mode'])) {
         sandboxPush = a['mode'] == 'development';
       }
+      final previous = appleToken;
       appleToken = a is Map ? a['token'] : a;
+      if (previous != appleToken) deviceReceivers.clear();
       if (appleToken == null || appleToken!.isEmpty) {
         connection.value = 'error';
         return null;
       }
       await registerApple(appleToken!);
     }
-    if (call.method == 'unavailable') connection.value = 'local';
-    if (call.method == 'push' && call.arguments is String) {
+    if (call.method == 'unavailable') {
+      appleToken = null;
+      deviceReceivers.clear();
+      connection.value = call.arguments == 'entitlement'
+          ? 'entitlement'
+          : 'registration';
+    }
+    final tapped = call.method == 'openRemote';
+    if ((call.method == 'push' || tapped) && call.arguments is String) {
       // A cold-start notification can arrive before getMe and registerDevice.
       // Keep it only in memory and respect the system's background deadline.
       final data = {'payload': call.arguments};
       final end = DateTime.now().add(const Duration(seconds: 16));
       while (DateTime.now().isBefore(end)) {
         for (final s in accounts.sessions.values.toList()) {
-          if (!s.initialized || deviceReceivers[s] == null) continue;
+          if (!s.initialized) continue;
           try {
             final target = await s.api
                 .call('getPushReceiverId', data)
                 .timeout(const Duration(seconds: 2));
-            if (target['id']?.toString() != deviceReceivers[s] ||
+            // For a standard Apple token TDLib's unencrypted receiver ID
+            // is my_id. A cold launch need not wait for a new registration.
+            final receiver = deviceReceivers[s] ?? s.me?['id']?.toString();
+            if (receiver == null ||
+                target['id']?.toString() != receiver ||
                 !s.initialized) {
               continue;
+            }
+            if (tapped) {
+              final route = appleRoute(jsonDecode(call.arguments));
+              if (route == null) return false;
+              pendingTap = '${s.slot}:${s.me!['id']}:${route.$1}:${route.$2}';
+              unawaited(openAlert());
+              return true;
             }
             await s.api
                 .call('processPushNotification', data)
                 .timeout(const Duration(seconds: 6));
             return true;
           } catch (_) {
-            return false;
+            continue;
           }
         }
         await Future<void>.delayed(const Duration(milliseconds: 400));
@@ -569,6 +639,13 @@ Future<void> startAlerts() async {
     return false;
   });
   try {
+    if (Platform.isIOS) {
+      try {
+        await bridge.invokeMethod('ready');
+      } on PlatformException {
+        connection.value = 'error';
+      }
+    }
     await initAlerts();
     pendingTap ??= (await notifications.getNotificationAppLaunchDetails())
         ?.notificationResponse
@@ -608,7 +685,7 @@ class AlertSettings extends StatelessWidget {
     }
 
     return ListenableBuilder(
-      listenable: Listenable.merge([p, s, connection]),
+      listenable: Listenable.merge([p, s, connection, iosPermissions]),
       builder: (c, _) => Scaffold(
         appBar: AppBar(
           actions: const [HomeButton()],
@@ -621,7 +698,54 @@ class AlertSettings extends StatelessWidget {
               Glass(
                 ListTile(
                   leading: const Icon(Icons.notifications_active_outlined),
-                  title: Text(switch (connection.value) {
+                  subtitle: !Platform.isIOS || iosPermissions.value == null
+                      ? null
+                      : Text(
+                          [
+                            if (!iosPermissions.value!.isAlertEnabled)
+                              t(
+                                'iOS-Banner deaktiviert',
+                                'iOS alerts disabled',
+                              ),
+                            if (!iosPermissions.value!.isSoundEnabled)
+                              t('iOS-Ton deaktiviert', 'iOS sound disabled'),
+                            if (deviceReceivers.containsKey(s))
+                              t(
+                                'Zustellung nicht bestätigt',
+                                'Delivery unconfirmed',
+                              ),
+                          ].join(' · '),
+                        ),
+                  title: Text(switch (Platform.isIOS &&
+                          {'registered', 'error'}.contains(connection.value)
+                      ? (appleErrors.contains(s)
+                            ? 'telegramError'
+                            : deviceReceivers.containsKey(s)
+                            ? 'registered'
+                            : connection.value == 'error'
+                            ? 'error'
+                            : 'registering')
+                      : connection.value) {
+                    'entitlement' => t(
+                      'APNs fehlt in der iOS-Signatur · Push-Profil erforderlich',
+                      'APNs entitlement missing · sign with a push-enabled profile',
+                    ),
+                    'registration' => t(
+                      'APNs-Geräteregistrierung fehlgeschlagen',
+                      'APNs device registration failed',
+                    ),
+                    'registering' => t(
+                      'Push-Registrierung läuft',
+                      'Registering for push',
+                    ),
+                    'timeout' => t(
+                      'Keine Registrierungsbestätigung · erneut versuchen',
+                      'No registration confirmation · retry',
+                    ),
+                    'telegramError' => t(
+                      'Gerätetoken vorhanden · Telegram-Registrierung fehlgeschlagen',
+                      'Token received · Telegram registration failed',
+                    ),
                     'denied' => t(
                       'Systemfreigabe fehlt',
                       'System permission denied',

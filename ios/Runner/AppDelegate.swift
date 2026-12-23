@@ -14,6 +14,26 @@ import UserNotifications
       UIApplication.shared.applicationIconBadgeNumber = 0
     }
   }
+  // The implicit engine may not yet be attached during an APNs cold launch.
+  private var pushReady = false
+  private var queued = [UUID: () -> Void]()
+  private var pendingOpen: String?
+  private func forwardOpen(_ json: String) {
+    guard pushReady, let channel = alerts else { pendingOpen = json; return }
+    channel.invokeMethod("openRemote", arguments: json)
+  }
+  override func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
+    let request = response.notification.request
+    if request.trigger is UNPushNotificationTrigger,
+       response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+       let data = try? JSONSerialization.data(withJSONObject: request.content.userInfo),
+       let json = String(data: data, encoding: .utf8) {
+      forwardOpen(json)
+      completionHandler()
+      return
+    }
+    super.userNotificationCenter(center, didReceive: response, withCompletionHandler: completionHandler)
+  }
   private var tonePlayer: AVAudioPlayer?
   private var alerts: FlutterMethodChannel?
   override func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
@@ -32,12 +52,31 @@ import UserNotifications
   }
   override func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
     super.application(application, didFailToRegisterForRemoteNotificationsWithError: error)
-    alerts?.invokeMethod("unavailable", arguments: nil)
+    let failure = error as NSError
+    let reason = failure.domain == NSCocoaErrorDomain && failure.code == 3000 ? "entitlement" : "registration"
+    alerts?.invokeMethod("unavailable", arguments: reason)
   }
   override func application(_ application: UIApplication, didReceiveRemoteNotification payload: [AnyHashable:Any], fetchCompletionHandler completion: @escaping (UIBackgroundFetchResult) -> Void) {
     clearIconCount()
-    guard let bridge = alerts, let data = try? JSONSerialization.data(withJSONObject: payload), let json = String(data:data,encoding:.utf8) else { completion(.noData); return }
-    bridge.invokeMethod("push", arguments: json) { response in completion((response as? Bool) == true ? .newData : .noData) }
+    guard let data = try? JSONSerialization.data(withJSONObject: payload), let json = String(data:data,encoding:.utf8) else { completion(.noData); return }
+    let id = UUID()
+    var finished = false
+    func finish(_ value: UIBackgroundFetchResult) {
+      guard !finished else { return }
+      finished = true
+      self.queued.removeValue(forKey: id)
+      completion(value)
+    }
+    let deliver = { [weak self] in
+      guard let channel = self?.alerts else { finish(.failed); return }
+      channel.invokeMethod("push", arguments: json) { response in
+        finish((response as? Bool) == true ? .newData : .noData)
+      }
+    }
+    if pushReady { deliver() }
+    else if queued.count < 32 { queued[id] = deliver }
+    else { finish(.failed); return }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 25) { finish(.failed) }
   }
   override func application(
     _ application: UIApplication,
@@ -102,6 +141,15 @@ import UserNotifications
           self.tonePlayer?.play()
         } else { AudioServicesPlaySystemSound(1007) }
         result(nil)
+        return
+      }
+      if call.method == "ready" {
+        self.pushReady = true
+        let deliveries = Array(self.queued.values)
+        self.queued.removeAll()
+        result(nil)
+        deliveries.forEach { $0() }
+        if let json = self.pendingOpen { self.pendingOpen = nil; self.forwardOpen(json) }
         return
       }
       guard call.method == "register" else { result(FlutterMethodNotImplemented);return }

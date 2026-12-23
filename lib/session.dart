@@ -183,7 +183,7 @@ class Session extends ChangeNotifier {
       'system_language_code': Platform.localeName.split('_').first,
       'system_version': Platform.operatingSystemVersion,
       'device_model': Platform.operatingSystem,
-      'application_version': '0.2.3',
+      'application_version': '0.2.4',
     });
   }
 

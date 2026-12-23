@@ -183,6 +183,7 @@ class LinkedText extends StatelessWidget {
   final Session s;
   final String text;
   final List entities;
+  final bool bio;
   final int? lines;
   final TextAlign alignment;
   final TextStyle? style;
@@ -191,6 +192,7 @@ class LinkedText extends StatelessWidget {
     this.text, {
     super.key,
     this.entities = const [],
+    this.bio = false,
     this.style,
     this.lines,
     this.alignment = TextAlign.start,
@@ -210,7 +212,7 @@ class LinkedText extends StatelessWidget {
           text: text.substring(item.start, item.end),
           style: TextStyle(
             color: Theme.of(c).colorScheme.primary,
-            fontWeight: FontWeight.w600,
+            fontWeight: bio ? FontWeight.w800 : FontWeight.w600,
             decoration: TextDecoration.underline,
           ),
         ),

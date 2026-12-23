@@ -1,4 +1,6 @@
 import 'history.dart' show username;
+import 'skins.dart';
+import 'group_design.dart' show assigned;
 import 'user_link.dart';
 import 'documents.dart';
 import 'preferences.dart';
@@ -95,7 +97,14 @@ class RichMessage extends StatefulWidget {
   final Json text;
   final Session? session;
   final ValueChanged<Offset>? onMessageHold;
-  const RichMessage(this.text, {this.session, this.onMessageHold, super.key});
+  final int? photoChat;
+  const RichMessage(
+    this.text, {
+    this.session,
+    this.onMessageHold,
+    this.photoChat,
+    super.key,
+  });
   @override
   State<RichMessage> createState() => _RichMessage();
 }
@@ -126,7 +135,41 @@ class _RichMessage extends State<RichMessage> {
   Widget build(BuildContext c) {
     final String text = widget.text['text'] ?? '';
     final entities = (widget.text['entities'] as List? ?? []).cast<Json>();
-    if (entities.isEmpty) return Text(text);
+    TextStyle? caption;
+    final session = widget.session, id = widget.photoChat;
+    final theme = Theme.of(c);
+    var linkColor = theme.colorScheme.primary;
+    if (session != null && id != null) {
+      final p = session.preferences.forChat(id);
+      final skin = assigned(session, id) ?? p.skin;
+      final base =
+          (p.options['wallpaper'] != null ? p.color('room') : null) ??
+          skin.tone(skin.background, theme.brightness, base: true);
+      final shade =
+          (p.options['wallpaperShade'] as num?) ??
+          (theme.brightness == Brightness.dark ? 42 : 25);
+      final strength = (p.options['wallpaperStrength'] as num?) ?? 100;
+      final ground = Color.alphaBlend(
+        Colors.black.withValues(
+          alpha: (shade * strength / 10000).clamp(0, 1).toDouble(),
+        ),
+        base,
+      );
+      final ink = readable(ground, p.color('font'));
+      linkColor = readable(ground, theme.colorScheme.primary);
+      final shadow = readable(ink, null).withValues(alpha: .82);
+      caption = TextStyle(
+        color: ink,
+        fontWeight: FontWeight.w500,
+        height: 1.32,
+        fontSize: (p.options['size'] as num? ?? 16).clamp(10, 40).toDouble(),
+        shadows: [
+          Shadow(color: shadow, blurRadius: 2, offset: const Offset(0, .6)),
+          Shadow(color: shadow, blurRadius: 1.5),
+        ],
+      );
+    }
+    if (entities.isEmpty) return Text(text, style: caption);
     final positions = {0, text.length};
     for (final e in entities) {
       final int a = e['offset'], b = a + (e['length'] as int);
@@ -150,7 +193,9 @@ class _RichMessage extends State<RichMessage> {
         final t = e['type'];
         switch (t['@type']) {
           case 'textEntityTypeBold':
-            style = style.copyWith(fontWeight: FontWeight.bold);
+            style = style.copyWith(
+              fontWeight: caption == null ? FontWeight.bold : FontWeight.w800,
+            );
           case 'textEntityTypeItalic':
             style = style.copyWith(fontStyle: FontStyle.italic);
           case 'textEntityTypeUnderline':
@@ -270,10 +315,7 @@ class _RichMessage extends State<RichMessage> {
         };
 
         if (!hidden) {
-          style = style.copyWith(
-            color: Theme.of(c).colorScheme.primary,
-            fontWeight: FontWeight.w800,
-          );
+          style = style.copyWith(color: linkColor, fontWeight: FontWeight.w800);
           lines.add(TextDecoration.underline);
         }
       }
@@ -281,7 +323,8 @@ class _RichMessage extends State<RichMessage> {
         TextSpan(
           text: hidden
               ? '▰▰▰'
-              : tap != null &&
+              : caption == null &&
+                    tap != null &&
                     RegExp(
                       r'^(https?://|t.me/)',
                       caseSensitive: false,
@@ -293,7 +336,7 @@ class _RichMessage extends State<RichMessage> {
         ),
       );
     }
-    return Text.rich(TextSpan(children: spans));
+    return Text.rich(TextSpan(children: spans), style: caption);
   }
 }
 

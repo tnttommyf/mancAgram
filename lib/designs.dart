@@ -277,6 +277,8 @@ extension Personal on Preferences {
     const visual = {
       ...savedKeys,
       'customDesign',
+      'privateDefaultSkin',
+      'groupDefaultSkin',
       'soft',
       'orbs',
       'displayScale',
@@ -837,6 +839,7 @@ class DesignPicker extends StatelessWidget {
             );
             return;
           }
+          c.findAncestorStateOfType<DesignEditor>()?.pickedCover = true;
           p.selectSkin(skin);
         },
         child: Column(

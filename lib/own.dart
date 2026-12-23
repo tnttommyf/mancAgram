@@ -1,4 +1,5 @@
 import 'gallery.dart';
+import 'stories.dart';
 import 'finish.dart';
 import 'profile_parts.dart';
 
@@ -156,10 +157,7 @@ class OwnHeader extends StatelessWidget {
               ),
             )
           : finish(s.preferences.options['profilePalette']),
-      padding: EdgeInsets.only(
-        top: MediaQuery.paddingOf(c).top + 58,
-        bottom: 16,
-      ),
+      padding: EdgeInsets.only(top: 8, bottom: 4),
       child: Column(
         children: [
           FutureBuilder<Json>(
@@ -177,29 +175,37 @@ class OwnHeader extends StatelessWidget {
                 count: items.length,
                 build: (pages) => MetalRing(
                   SizedBox.square(
-                    dimension: 166,
+                    dimension: 110,
                     child: Stack(
                       children: [
-                        ClipOval(
-                          child: items.isEmpty
-                              ? GestureDetector(
-                                  onTap: () => view(c, items, 0, false),
-                                  child: Avatar(s, person, size: 166),
-                                )
-                              : PageView.builder(
-                                  controller: pages,
-                                  itemCount: items.length,
-                                  itemBuilder: (_, i) => GestureDetector(
-                                    onTap: () => view(c, items, i, false),
-                                    child: Lens(
-                                      RemoteImage(
-                                        s,
-                                        best(items[i])!,
-                                        size: 166,
+                        _OwnStoryPhoto(
+                          s,
+                          person['id'],
+                          (openStory) => ClipOval(
+                            child: items.isEmpty
+                                ? GestureDetector(
+                                    onTap:
+                                        openStory ??
+                                        () => view(c, items, 0, false),
+                                    child: Avatar(s, person, size: 110),
+                                  )
+                                : PageView.builder(
+                                    controller: pages,
+                                    itemCount: items.length,
+                                    itemBuilder: (_, i) => GestureDetector(
+                                      onTap:
+                                          openStory ??
+                                          () => view(c, items, i, false),
+                                      child: Lens(
+                                        RemoteImage(
+                                          s,
+                                          best(items[i])!,
+                                          size: 110,
+                                        ),
                                       ),
                                     ),
                                   ),
-                                ),
+                          ),
                         ),
                         Positioned(
                           bottom: 0,
@@ -213,7 +219,7 @@ class OwnHeader extends StatelessWidget {
                             child: GestureDetector(
                               onTap: () => view(c, ifPublic(pub), 0, true),
                               child: CircleAvatar(
-                                radius: 32,
+                                radius: 21,
                                 backgroundColor: Theme.of(c)
                                     .colorScheme
                                     .surface,
@@ -224,7 +230,7 @@ class OwnHeader extends StatelessWidget {
                                           RemoteImage(
                                             s,
                                             pub['sizes'].first['photo'],
-                                            size: 58,
+                                            size: 38,
                                           ),
                                         ),
                                       ),
@@ -262,11 +268,97 @@ class OwnHeader extends StatelessWidget {
               ),
             ),
           ),
+          Text(presence(c, person)),
         ],
       ),
     ),
   );
   List<Json> ifPublic(Json? p) => [?p];
+}
+
+class _OwnStoryPhoto extends StatefulWidget {
+  final Session session;
+  final int id;
+  final Widget Function(VoidCallback?) photo;
+  const _OwnStoryPhoto(this.session, this.id, this.photo);
+  @override
+  State<_OwnStoryPhoto> createState() => _OwnStoryPhotoState();
+}
+
+class _OwnStoryPhotoState extends State<_OwnStoryPhoto> {
+  bool active = false;
+  int revision = 0;
+  bool hasStory(Json? row) => (row?['stories'] as List? ?? []).any(
+    (v) => v is Json && v['story_id'] is int && v['story_id'] > 0,
+  );
+  @override
+  void initState() {
+    super.initState();
+    active = hasStory(widget.session.activeStories[widget.id]);
+    widget.session.storyEvents.addListener(changed);
+    refresh();
+  }
+
+  void changed() {
+    final s = widget.session;
+    if (s.storySource != widget.id) return;
+    revision++;
+    setState(() => active = hasStory(s.activeStories[widget.id]));
+  }
+
+  Future<void> refresh() async {
+    final version = ++revision;
+    try {
+      final row = await widget.session.api
+          .call('getChatActiveStories', {'chat_id': widget.id})
+          .timeout(const Duration(seconds: 12));
+      if (mounted && version == revision && row['stories'] is List) {
+        setState(() => active = hasStory(row));
+      }
+    } catch (_) {
+      /* Keep the last confirmed state while offline. */
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.session.storyEvents.removeListener(changed);
+    super.dispose();
+  }
+
+  Future<void> open() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) =>
+            Stories(widget.session, false, poster: widget.id, direct: true),
+      ),
+    );
+    if (mounted) await refresh();
+  }
+
+  @override
+  Widget build(BuildContext c) => Stack(
+    fit: StackFit.expand,
+    children: [
+      widget.photo(active ? open : null),
+      if (active)
+        Positioned.fill(
+          child: IgnorePointer(
+            child: DecoratedBox(
+              key: const ValueKey('own-story-ring'),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(
+                  width: 3,
+                  color: Theme.of(c).colorScheme.primary,
+                ),
+              ),
+            ),
+          ),
+        ),
+    ],
+  );
 }
 
 class StatusSticker extends StatefulWidget {

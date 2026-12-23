@@ -112,105 +112,13 @@ class _Search extends State<Search> {
     });
   }
 
-  Widget gridItem(BuildContext c, int i) {
-    final m = results[i];
-    final Json d = m['content'];
-    final v = d['video'];
-    final int duration = v?['duration'] ?? 0;
-    final locked =
-        d['is_secret'] == true ||
-        d['has_spoiler'] == true ||
-        m['self_destruct_type'] != null;
-    final thumbs =
-        (d['photo']?['sizes'] as List? ?? [])
-            .whereType<Json>()
-            .where((x) => x['photo']?['id'] is int)
-            .toList()
-          ..sort(
-            (a, b) => (a['width'] as int? ?? 0).compareTo(b['width'] ?? 0),
-          );
-    final thumb =
-        v?['thumbnail']?['file'] ??
-        (thumbs
-                .where(
-                  (e) => (e['width'] ?? 0) >= 160 && (e['width'] ?? 0) <= 640,
-                )
-                .firstOrNull ??
-            thumbs.firstOrNull)?['photo'];
-    final color = Theme.of(c).colorScheme.primary;
-    return InkWell(
-      onTap: () {
-        if (locked) {
-          Navigator.pop(c, m);
-          return;
-        }
-        final files = <Json>[];
-        int? index;
-        for (final row in results) {
-          final data = row['content'];
-          if (data['has_spoiler'] == true ||
-              data['is_secret'] == true ||
-              row['self_destruct_type'] != null) {
-            continue;
-          }
-          final Json? file = data['video'] != null
-              ? {'chatVideo': data['video']}
-              : best(data['photo']);
-          if (file == null) continue;
-          if (row == m) index = files.length;
-          files.add({
-            ...file,
-            'sourceChat': row['chat_id'],
-            'sourceMessage': row['id'],
-          });
-        }
-        if (index == null) return;
-        final start = index;
-        Navigator.push(
-          c,
-          MaterialPageRoute<bool>(
-            builder: (_) =>
-                Portraits(widget.session, files, start, false, null),
-          ),
-        );
-      },
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(11),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (!locked && thumb is Json)
-              RemoteImage(widget.session, thumb, size: 160)
-            else
-              Icon(locked ? Icons.visibility_off : Icons.image_outlined),
-            if (v != null)
-              Positioned(
-                right: 4,
-                bottom: 3,
-                child: ColoredBox(
-                  color: Colors.black54,
-                  child: Text(
-                    '▶ ${duration ~/ 60}:${(duration % 60).toString().padLeft(2, '0')}',
-                    style: const TextStyle(color: Colors.white, fontSize: 11),
-                  ),
-                ),
-              ),
-            if (trimOf(widget.session.preferences).enabled)
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  border: Border.all(
-                    color:
-                        trimOf(widget.session.preferences).color ??
-                        color.withValues(alpha: .58),
-                  ),
-                  borderRadius: BorderRadius.circular(11),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget gridItem(BuildContext c, int i) => mediaGridItem(
+    c,
+    widget.session,
+    results,
+    i,
+    () => Navigator.pop(c, results[i]),
+  );
 
   Future<void> move(int delta) async {
     final next = selected + delta;
@@ -836,4 +744,107 @@ Future<void> showContext(
       );
     }
   }
+}
+
+Widget mediaGridItem(
+  BuildContext c,
+  Session session,
+  List<Json> results,
+  int i,
+  VoidCallback onLocked,
+) {
+  final m = results[i];
+  final Json d = m['content'];
+  final v = d['video'];
+  final int duration = v?['duration'] ?? 0;
+  final locked =
+      d['is_secret'] == true ||
+      d['has_spoiler'] == true ||
+      m['self_destruct_type'] != null;
+  final thumbs =
+      (d['photo']?['sizes'] as List? ?? [])
+          .whereType<Json>()
+          .where((x) => x['photo']?['id'] is int)
+          .toList()
+        ..sort((a, b) => (a['width'] as int? ?? 0).compareTo(b['width'] ?? 0));
+  final thumb =
+      v?['thumbnail']?['file'] ??
+      (thumbs
+              .where(
+                (e) => (e['width'] ?? 0) >= 160 && (e['width'] ?? 0) <= 640,
+              )
+              .firstOrNull ??
+          thumbs.firstOrNull)?['photo'];
+  final color = Theme.of(c).colorScheme.primary;
+  return InkWell(
+    onTap: () {
+      if (locked) {
+        onLocked();
+        return;
+      }
+      final files = <Json>[];
+      int? index;
+      for (final row in results) {
+        final data = row['content'];
+        if (data['has_spoiler'] == true ||
+            data['is_secret'] == true ||
+            row['self_destruct_type'] != null) {
+          continue;
+        }
+        final Json? file = data['video'] != null
+            ? {'chatVideo': data['video']}
+            : best(data['photo']);
+        if (file == null) continue;
+        if (row == m) index = files.length;
+        files.add({
+          ...file,
+          'sourceChat': row['chat_id'],
+          'sourceMessage': row['id'],
+        });
+      }
+      if (index == null) return;
+      final start = index;
+      Navigator.push(
+        c,
+        MaterialPageRoute<bool>(
+          builder: (_) => Portraits(session, files, start, false, null),
+        ),
+      );
+    },
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(11),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (!locked && thumb is Json)
+            RemoteImage(session, thumb, size: 160)
+          else
+            Icon(locked ? Icons.visibility_off : Icons.image_outlined),
+          if (v != null)
+            Positioned(
+              right: 4,
+              bottom: 3,
+              child: ColoredBox(
+                color: Colors.black54,
+                child: Text(
+                  '▶ ${duration ~/ 60}:${(duration % 60).toString().padLeft(2, '0')}',
+                  style: const TextStyle(color: Colors.white, fontSize: 11),
+                ),
+              ),
+            ),
+          if (trimOf(session.preferences).enabled)
+            DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border.all(
+                  color:
+                      trimOf(session.preferences).color ??
+                      color.withValues(alpha: .58),
+                ),
+                borderRadius: BorderRadius.circular(11),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
 }

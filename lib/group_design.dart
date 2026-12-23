@@ -19,11 +19,13 @@ List<Skin> groupSkins(Session s) => [
   ...standardSkins,
   ...specialSkins.where((skin) => !skin.local),
 ];
-Skin? assigned(Session s, int id) {
+Skin? individualDesign(Session s, int id) {
   final t = s.chats[id]?['type'];
   final o = s.preferences.options;
   final name = t == null
-      ? o['channelSkin-$id'] ?? o['privateSkin-$id'] ?? o['groupSkin-$id']
+      ? o['channelSkin-$id'] ??
+            (s.preferences.followsApp(id) ? null : o['privateSkin-$id']) ??
+            o['groupSkin-$id']
       : t['is_channel'] == true
       ? o['channelSkin-$id']
       : t['user_id'] != null
@@ -32,6 +34,18 @@ Skin? assigned(Session s, int id) {
   if (name == null) {
     return null;
   }
+  return groupSkins(s).where((v) => v.name == name).firstOrNull;
+}
+
+Skin? assigned(Session s, int id) {
+  final direct = individualDesign(s, id);
+  if (direct != null) return direct;
+  final type = s.chats[id]?['type'];
+  if (type?['is_channel'] == true) return null;
+  final personal = type?['user_id'] != null || type == null && id > 0;
+  final key = personal ? 'privateDefaultSkin' : 'groupDefaultSkin';
+  final name = s.preferences.options[key];
+  if (name == null) return null;
   return groupSkins(s).where((v) => v.name == name).firstOrNull;
 }
 
@@ -243,7 +257,9 @@ class _GroupDesigns extends State<GroupDesigns> {
     listenable: Listenable.merge([s, s.preferences]),
     builder: (c, _) {
       final styled = s.chats.values.where(
-        (v) => widget.personal == isPersonal(v) && assigned(s, v['id']) != null,
+        (v) =>
+            widget.personal == isPersonal(v) &&
+            individualDesign(s, v['id']) != null,
       );
       return Scaffold(
         appBar: AppBar(

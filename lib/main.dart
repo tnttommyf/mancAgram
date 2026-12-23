@@ -1617,6 +1617,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
       return RichMessage(
         text,
         session: widget.session,
+        photoChat: data['@type'] == 'messagePhoto' ? id : null,
         onMessageHold: (point) => run(() => menu(m, point)),
       );
     }
