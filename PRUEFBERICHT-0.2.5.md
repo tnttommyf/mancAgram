@@ -1,4 +1,4 @@
-# mancAgram 0.2.5 · Build 22
+# mancAgram 0.2.5 · Build 23
 
 Grundlage ist 0.2.4, Build 21. Die Anwendung verwendet denselben Flutter-Code auf beiden Plattformen. Die Telegram-Anmeldung, die Datenbank, die Schlüssel für gespeicherte Einstellungen, die drei Nachrichtenbereiche und Blitz wurden nicht umgebaut.
 
@@ -63,3 +63,33 @@ Flutter-Aufnahmen mit simulierten Konten, Gruppen und lokalem Testmaterial bei 3
 ## Paketprüfung des Grundauftrags
 
 259 Flutter-Tests bestanden, einschließlich der Anmelde- und Plattformvergleiche. Flutter-Analyse ohne Befunde. Die Build-Pipeline hat den Testlauf unter Linux nochmals erfolgreich ausgeführt. [Android](https://github.com/tnttommyf/mancAgram/actions/runs/51435314800) und [iOS](https://github.com/tnttommyf/mancAgram/actions/runs/51435309516) haben Build 22 erfolgreich erstellt. Beide Paketkennungen sind `com.mancagram.app`. Die bisherigen Motive und Töne entsprechen bytegenau Build 21. Alle 16 neuen Originalbilder wurden mit den Lieferarchiven abgeglichen. Die APK ist mit demselben Zertifikat wie 0.2.4 signiert (v2 und v3). Die IPA ist für lokales Signieren vorbereitet. Keine Installation oder Updateprüfung auf Hardware.
+
+## Ergänzungen für Profilfarben und Profilbanner · Build 23
+
+Unter **Einstellungen → Designs → Profilbanner** ein Galeriebild auswählen. Den Ausschnitt über Zoom und beide Achsen einstellen und erst nach der Vorschau speichern. Die App rendert den gewünschten Ausschnitt mit 1200 × 400 Pixeln in eine neue JPEG-Datei. Sie behält das Original in der Galerie bei. Das Banner steht oberhalb des Profilbildes. „Banner entfernen“ löscht den gespeicherten Ausschnitt. Ohne Banner ist keine Fläche reserviert.
+
+Die Profilfarbe wirkt nur im geöffneten Profil. Zurücksetzen stellt die Farbgebung des Betrachters wieder her. Die ursprüngliche lokale Auswahl wird beim Update weder gelöscht noch ungefragt veröffentlicht. Die App verändert für diese Funktion keine Telegram-Chat-Themes. Die kontobezogene lokale Speicherung der Profilfarben und Banner ist in diesem Build aktiv.
+
+**Grenze der ausgelieferten Pakete.** Es gibt im Projekt keine konfigurierte Blitz-Profiladresse und keinen bestätigten Telegram-Bot für die Profilfreigabe. Die Pakete zeigen den lokalen Modus an. Andere Geräte können Farben und Banner in diesem Stand noch nicht abrufen. Der Servercode unter [profile_service](profile_service) wurde lokal getestet, aber nicht öffentlich betrieben. Ohne aktiven Dienst ist kein Nachweis mit echten Telegram-Konten möglich.
+
+### Was für die gemeinsame Sichtbarkeit fehlt
+
+1. Einen dafür vorgesehenen Telegram-Bot über BotFather mit einer Main Mini App auf der eigenen HTTPS-Domain einrichten. Eine eigene, vertrauenswürdige Domain verwenden. Keine Schreibrechte auf Chats oder Zugriff auf Nachrichten erforderlich. Die numerische Bot-ID und die öffentliche HTTPS-Adresse können mitgeteilt werden. Das Token bleibt ausschließlich im geheimen Speicher des Servers.
+2. Auf Blitz eine Python-Laufzeit mit aktuellem Pillow und einem WSGI-Server wie Gunicorn vorsehen. Im Ordner `profile_service` den Einstiegspunkt `service:application` verwenden. `PROFILE_DB` auf eine persistente, private SQLite-Datei außerhalb öffentlich erreichbarer Verzeichnisse setzen. `PROFILE_BOT_TOKEN` als Secret für den Dienst setzen. Eine Instanz mit persistentem Datenträger verwenden. HTTPS vor dem Dienst terminieren. Nur POST auf `/v1/profile` zulassen, Größe auf 1.150.000 Bytes begrenzen, Anfrageraten begrenzen und keine Inhalte, Startdaten oder Identitätsnachweise protokollieren. Die Profilfreigabe hat keine Verbindung zum Push-Dienst.
+3. Die öffentliche HTTPS-Adresse als `PROFILE_ORIGIN` ohne Pfad oder abschließenden Schrägstrich und die numerische Bot-ID als `PROFILE_BOT_ID` in die Flutter-Buildkonfiguration aufnehmen. Für beide Plattformen neu bauen. Diese Werte sind öffentlich. Das Token darf weder in den Build noch ins Repository.
+4. Vor Freigabe mit einem Testbot die tatsächliche Telegram-Übergabe prüfen. Die App verwendet nach Zustimmung die signierten Startdaten der Main Mini App. Der Dienst prüft deren Signatur und Alter, leitet die Nutzer-ID daraus ab und erlaubt Änderungen nur für diese ID. Beim Lesen erhält der Dienst auch die angefragte Profil-ID. Freigegebene Banner und Farben sind für andere angemeldete Nutzer sichtbar. Beide Testkonten müssen der Verbindung zustimmen. Bei beiden jeweils eigene Farbe und eigenes Banner speichern, das Gegenprofil öffnen, ändern und entfernen. Die Chatgestaltung muss dabei unverändert bleiben.
+
+Die Server-Tests mit zwei simulierten Identitäten prüfen Kontotrennung, Zurücksetzen, Ablehnung fremder Änderungen, abgelaufene und verfälschte Nachweise sowie die Entfernung eines eingebetteten JPEG-Kommentars. Flutter-Tests prüfen die 3:1-Geometrie, die JPEG-Abmessungen, die Anzeige einer fremden Profilfarbe mit Banner, das Ausbleiben lokaler Änderungen beim Betrachter und den Rückfall ohne Banner. Kein echter Galerie- oder Netzwerktest auf einem Telefon.
+
+## Finale Downloads · 0.2.5+23
+
+[Android-Build](https://github.com/tnttommyf/mancAgram/actions/runs/51440734790) und [iOS-Build](https://github.com/tnttommyf/mancAgram/actions/runs/51440727489) sind aus demselben Quellstand `95e8426` erfolgreich abgeschlossen. Flutter-Analyse ohne Befund, 261 Flutter-Tests und zwei lokale Python-Diensttests bestanden. Die WSGI-Schnittstelle wurde lokal mit synthetischen Telegram-Nachweisen auf Abruf, Speicherung und Ablehnung unberechtigter Änderungen geprüft. Der Dienst ist nicht eingerichtet.
+
+Beide Pakete enthalten die 16 neuen Originalbilder. Die bisherigen Motive, das Logo und die Töne sind bytegenau erhalten. Die Paketkennung ist jeweils `com.mancagram.app`. Bei der APK stimmen das geprüfte v2/v3-Signaturzertifikat und das Zertifikat von 0.2.4 überein. Die IPA ab iOS 15 muss mit dem bisherigen Apple-Team und der gleichen effektiven Bundle-ID signiert werden. Die App für das Update nicht löschen. Geräteinstallationen, echte Konten und Zustellung im Hintergrund bleiben ungeprüft.
+
+Beide verschlüsselten ZIP-Dateien wurden nach dem Hochladen vollständig abgerufen und mit den geprüften Archiven verglichen. Die entpackten Dateien waren mit den erstellten Paketen identisch. Für Android ist ein Entpacker mit AES und ZIP-LZMA nötig. 7-Zip funktionierte, bsdtar konnte diese Kombination hier nicht lesen.
+
+| Download | SHA-256 des verschlüsselten Archivs |
+| --- | --- |
+| [Android](https://raw.githubusercontent.com/tnttommyf/mancAgram/downloads-android/mancAgram-0.2.5.apk.zip) | `f7c94026cf4b7f608722a55174aa5cea77468cc902fd8b44351bda632db0f76a` |
+| [iOS](https://raw.githubusercontent.com/tnttommyf/mancAgram/downloads-ios/mancAgram-0.2.5.ipa.zip) | `5dfd8efb2cf3efbb2248039a41ace5742ecf9188749cf4242581a64baa74d050` |
