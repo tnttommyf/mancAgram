@@ -61,7 +61,7 @@ void main() {
   });
   test('Only chat backgrounds can select the thirteen supplied images', () {
     final p = Preferences((_) async {}, {});
-    expect([...extraStandard, ...luxuryPapers].length, 13);
+    expect([...extraStandard, ...luxuryPapers].length, 19);
     for (final key in [...extraStandard, ...luxuryPapers]) {
       expect(File(paperFile(key)).existsSync(), true);
       p.set('wallpaper', key);

@@ -31,7 +31,23 @@ final appleErrors = <Session>{};
 final iosPermissions = ValueNotifier<NotificationsEnabledOptions?>(null);
 final deviceReceivers = <Session, String>{};
 String? pendingTap;
+final appleDiagnostics = ValueNotifier<Map<String, dynamic>>({});
 String? appleToken;
+int _registrationGeneration = 0;
+String appleMode(Map info) => switch (info['mode']) {
+  'development' => 'Sandbox',
+  'production' => 'Production',
+  _ => '',
+};
+Future<void> inspectApple() async {
+  try {
+    final info = await bridge.invokeMapMethod<String, dynamic>('diagnostics');
+    if (info != null) appleDiagnostics.value = info;
+  } on Exception {
+    // A diagnostic failure must not block device registration.
+  }
+}
+
 bool sandboxPush = const bool.fromEnvironment('APNS_SANDBOX');
 Future<bool>? permission;
 final seen = <(int, int, int)>{};
@@ -412,24 +428,69 @@ Future<void> openAlert() async {
   );
 }
 
+bool appleBanner(Object? payload) {
+  if (payload is! Map || payload['aps'] is! Map) return false;
+  final a = payload['aps']['alert'];
+  return a is String && a.isNotEmpty || a is Map && a.isNotEmpty;
+}
+
+Future<bool> processApple(Session s, String json, (int, int)? route) async {
+  final uid = s.me?['id'];
+  try {
+    final result = await s.api.invoke({
+      '@type': 'processPushNotification',
+      'payload': json,
+    });
+    if (result['@type'] == 'ok') return true;
+    // TDLib 406 requires a server round trip, not replay of the same payload.
+    if (result['code'] != 406 ||
+        route == null ||
+        !s.initialized ||
+        s.me?['id'] != uid) {
+      return false;
+    }
+    final message = await s.api.call('getMessage', {
+      'chat_id': route.$1,
+      'message_id': route.$2,
+    });
+    if (message['@type'] != 'message' ||
+        message['id'] != route.$2 ||
+        message['chat_id'] != route.$1 ||
+        !s.initialized ||
+        s.me?['id'] != uid ||
+        accounts.sessions[s.slot] != s) {
+      return false;
+    }
+    await receive(s, message);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
 Future<void> registerApple(String token) async {
+  final generation = ++_registrationGeneration;
+  final sandbox = sandboxPush;
   final ready = accounts.sessions.values.where((v) => v.initialized).toList();
   deviceReceivers.removeWhere((s, _) => !ready.contains(s));
   appleErrors.removeWhere((s) => !ready.contains(s));
   for (final s in ready) {
     try {
       final uid = s.me?['id'];
-      final receiver = await s.api.call('registerDevice', {
-        'device_token': {
-          '@type': 'deviceTokenApplePush',
-          'device_token': token,
-          'is_app_sandbox': sandboxPush,
-        },
-        'other_user_ids': [
-          for (final other in ready)
-            if (s != other) other.me!['id'],
-        ],
-      });
+      final receiver = await s.api
+          .call('registerDevice', {
+            'device_token': {
+              '@type': 'deviceTokenApplePush',
+              'device_token': token,
+              'is_app_sandbox': sandbox,
+            },
+            'other_user_ids': [
+              for (final other in ready)
+                if (s != other) other.me!['id'],
+            ],
+          })
+          .timeout(const Duration(seconds: 20));
+      if (generation != _registrationGeneration) return;
       if (!s.initialized ||
           s.me?['id'] != uid ||
           accounts.sessions[s.slot] != s) {
@@ -444,6 +505,7 @@ Future<void> registerApple(String token) async {
       deviceReceivers[s] = receiver['id'].toString();
       connection.value = 'registered';
     } catch (_) {
+      if (generation != _registrationGeneration) return;
       if (appleToken != null && appleToken != token) continue;
       deviceReceivers.remove(s);
       appleErrors.add(s);
@@ -455,7 +517,9 @@ Future<void> registerApple(String token) async {
 Future<void> activateAlerts(Session s, {bool retry = false}) async {
   try {
     if (retry) permission = null;
-    if (!await (permission ??= permitAlerts())) {
+    final permitted = await (permission ??= permitAlerts());
+    if (Platform.isIOS) unawaited(inspectApple());
+    if (!permitted) {
       connection.value = 'denied';
       return;
     }
@@ -585,12 +649,15 @@ Future<void> startAlerts() async {
       appleToken = a is Map ? a['token'] : a;
       if (previous != appleToken) deviceReceivers.clear();
       if (appleToken == null || appleToken!.isEmpty) {
+        _registrationGeneration++;
+        appleToken = null;
         connection.value = 'error';
         return null;
       }
       await registerApple(appleToken!);
     }
     if (call.method == 'unavailable') {
+      _registrationGeneration++;
       appleToken = null;
       deviceReceivers.clear();
       connection.value = call.arguments == 'entitlement'
@@ -618,17 +685,28 @@ Future<void> startAlerts() async {
                 !s.initialized) {
               continue;
             }
+            final payload = jsonDecode(call.arguments);
+            final route = appleRoute(payload);
+            if (route != null &&
+                (tapped ||
+                    (WidgetsBinding.instance.lifecycleState !=
+                            AppLifecycleState.resumed &&
+                        appleBanner(payload)))) {
+              // An alert already handled by iOS must not be echoed by TDLib.
+              seen.add((s.me!['id'] as int, route.$1, route.$2));
+              if (seen.length > 1000) seen.remove(seen.first);
+            }
             if (tapped) {
-              final route = appleRoute(jsonDecode(call.arguments));
               if (route == null) return false;
               pendingTap = '${s.slot}:${s.me!['id']}:${route.$1}:${route.$2}';
               unawaited(openAlert());
               return true;
             }
-            await s.api
-                .call('processPushNotification', data)
-                .timeout(const Duration(seconds: 6));
-            return true;
+            return await processApple(
+              s,
+              call.arguments,
+              route,
+            ).timeout(const Duration(seconds: 7), onTimeout: () => false);
           } catch (_) {
             continue;
           }
@@ -685,7 +763,13 @@ class AlertSettings extends StatelessWidget {
     }
 
     return ListenableBuilder(
-      listenable: Listenable.merge([p, s, connection, iosPermissions]),
+      listenable: Listenable.merge([
+        p,
+        s,
+        connection,
+        iosPermissions,
+        appleDiagnostics,
+      ]),
       builder: (c, _) => Scaffold(
         appBar: AppBar(
           actions: const [HomeButton()],
@@ -698,16 +782,40 @@ class AlertSettings extends StatelessWidget {
               Glass(
                 ListTile(
                   leading: const Icon(Icons.notifications_active_outlined),
-                  subtitle: !Platform.isIOS || iosPermissions.value == null
+                  subtitle: !Platform.isIOS
                       ? null
                       : Text(
                           [
-                            if (!iosPermissions.value!.isAlertEnabled)
+                            if (appleDiagnostics.value['bundle']
+                                case final String bundle)
+                              bundle,
+                            if (appleDiagnostics.value.isNotEmpty)
+                              appleMode(appleDiagnostics.value).isEmpty
+                                  ? t(
+                                      'APNs-Umgebung im Profil nicht erkennbar',
+                                      'APNs profile environment unknown',
+                                    )
+                                  : 'APNs · ${appleMode(appleDiagnostics.value)}',
+                            if (appleToken?.isNotEmpty == true)
+                              t(
+                                'Gerätetoken erhalten',
+                                'Device token received',
+                              ),
+                            if (appleDiagnostics.value['lock'] == false)
+                              t(
+                                'iOS-Sperrbildschirm deaktiviert',
+                                'iOS lock screen disabled',
+                              ),
+                            if ((appleDiagnostics.value['alerts'] ??
+                                    iosPermissions.value?.isAlertEnabled) ==
+                                false)
                               t(
                                 'iOS-Banner deaktiviert',
                                 'iOS alerts disabled',
                               ),
-                            if (!iosPermissions.value!.isSoundEnabled)
+                            if ((appleDiagnostics.value['sound'] ??
+                                    iosPermissions.value?.isSoundEnabled) ==
+                                false)
                               t('iOS-Ton deaktiviert', 'iOS sound disabled'),
                             if (deviceReceivers.containsKey(s))
                               t(

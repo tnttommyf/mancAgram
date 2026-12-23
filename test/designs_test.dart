@@ -14,7 +14,7 @@ import 'package:image/image.dart' as img;
 void main() {
   test('Only public decorations, valid images and no bundled personal theme', () {
     final files = Directory('assets/scenes').listSync().whereType<File>();
-    expect(files.length, 97);
+    expect(files.length, 107);
     for (final skin in specialSkins) {
       if (skin.portrait) {
         final art = img.decodeImage(
@@ -60,7 +60,7 @@ void main() {
     }, {});
     expect(p.skin.name, 'Royal Glass');
     expect(standardSkins.length, 10);
-    expect(specialSkins.length, 79);
+    expect(specialSkins.length, 89);
     p.add('Custom')
       ..toggleMember(8)
       ..pins.add(8);

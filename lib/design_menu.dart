@@ -121,8 +121,8 @@ List<DesignLink> designLinks(BuildContext c, Session s) {
       () => designEdit(c, s, (s) => DesignMenu(s, glassOnly: true)),
     ),
     (
-      'Darstellungsgröße',
-      'Display size',
+      'Symbolgröße',
+      'Icon size',
       Icons.aspect_ratio,
       () => designEdit(c, s, (s) => DisplayOptions(s)),
     ),
@@ -319,7 +319,7 @@ class DisplayOptions extends StatelessWidget {
         );
         return Scaffold(
           appBar: AppBar(
-            title: Text(tr(c, 'Darstellungsgröße', 'Display size')),
+            title: Text(tr(c, 'Symbolgröße', 'Icon size')),
             actions: const [HomeButton()],
           ),
           body: ListView(

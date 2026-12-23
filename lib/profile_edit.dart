@@ -51,6 +51,27 @@ class _EditProfile extends State<EditProfile> {
   late final fields = values.map(
     (k, v) => MapEntry(k, TextEditingController(text: v)),
   );
+  int? bioLimit;
+  @override
+  void initState() {
+    super.initState();
+    loadLimit();
+  }
+
+  Future<void> loadLimit() async {
+    try {
+      final option = await widget.session.api.call('getOption', {
+        'name': 'bio_length_max',
+      });
+      final n = int.tryParse(option['value'].toString());
+      if (mounted && n != null && n > 0) {
+        setState(() => bioLimit = n.clamp(1, 200));
+      }
+    } catch (_) {
+      // Telegram still validates setBio if the option isn't available.
+    }
+  }
+
   bool busy = false;
   String? error;
   @override
@@ -65,6 +86,18 @@ class _EditProfile extends State<EditProfile> {
     if (busy || widget.person['id'] != widget.session.me?['id']) return;
     final data = fields.map((k, v) => MapEntry(k, v.text.trim()));
     data['username'] = data['username']!.replaceFirst(RegExp('^@'), '');
+    if (data['bio'] != values['bio'] &&
+        bioLimit != null &&
+        data['bio']!.runes.length > bioLimit!) {
+      setState(
+        () => error = tr(
+          context,
+          'Bio · maximal $bioLimit Zeichen',
+          'Bio · up to $bioLimit characters',
+        ),
+      );
+      return;
+    }
     if (data['first']!.isEmpty) {
       setState(
         () => error = tr(context, 'Vorname fehlt', 'First name required'),
@@ -181,6 +214,7 @@ class _EditProfile extends State<EditProfile> {
                   controller: fields[item.key],
                   enabled: !busy,
                   maxLines: item.key == 'bio' ? 4 : 1,
+                  maxLength: item.key == 'bio' ? bioLimit : null,
                   decoration: InputDecoration(
                     prefixText: item.key == 'username' ? '@' : null,
                     labelText: item.value,

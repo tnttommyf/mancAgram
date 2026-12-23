@@ -191,6 +191,49 @@ class _Profile extends State<Profile> {
     }
   }
 
+  Widget sectionTitle(BuildContext c, String text) => Padding(
+    padding: const EdgeInsets.fromLTRB(6, 5, 6, 6),
+    child: Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: Text(
+        text,
+        style: Theme.of(c).textTheme.titleMedium
+            ?.copyWith(fontWeight: FontWeight.w700),
+      ),
+    ),
+  );
+  Widget bio(BuildContext c, Json info) {
+    final String text = info['bio']['text'];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 0, 10, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Bio',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.copy, size: 18),
+                onPressed: () => copyValue(c, text),
+              ),
+            ],
+          ),
+          LinkedText(
+            widget.session,
+            text,
+            entities: info['bio']['entities'] ?? [],
+            bio: true,
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> managePhoto([bool? publicOnly]) async {
     await Navigator.push(
       context,
@@ -198,7 +241,7 @@ class _Profile extends State<Profile> {
         builder: (c) => Privacy(
           widget.session,
           photoRule,
-          tr(c, 'Profilbild', 'Profile picture'),
+          tr(c, 'Profilbilder', 'Profile pictures'),
           publicOnly: publicOnly,
         ),
       ),
@@ -215,7 +258,7 @@ class _Profile extends State<Profile> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       backgroundColor: Colors.transparent,
-      leading: const Glass(BackButton()),
+      leading: const Center(child: Glass(BackButton())),
       actions: [
         const HomeButton(),
         if (uid == widget.session.me?['id'])
@@ -306,32 +349,6 @@ class _Profile extends State<Profile> {
                                 ),
                               ],
                             ),
-                            if (info['bio']?['text']?.isNotEmpty == true)
-                              Panel([
-                                ListTile(
-                                  contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                  ),
-                                  leading: const Gem(Icons.link, tone: 1),
-                                  title: const Text(
-                                    'Bio',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                  subtitle: LinkedText(
-                                    widget.session,
-                                    info['bio']['text'],
-                                    entities: info['bio']['entities'] ?? [],
-                                    bio: true,
-                                  ),
-                                  trailing: IconButton(
-                                    icon: const Icon(Icons.copy, size: 18),
-                                    onPressed: () =>
-                                        copyValue(c, info['bio']['text']),
-                                  ),
-                                ),
-                              ]),
                             Panel([
                               LayoutBuilder(
                                 builder: (c, b) => Flex(
@@ -371,6 +388,9 @@ class _Profile extends State<Profile> {
                                 ),
                               ),
                             ]),
+                            if (info['bio']?['text']?.isNotEmpty == true)
+                              Panel([bio(c, info)]),
+                            sectionTitle(c, tr(c, 'Mein Profil', 'My Profile')),
                             Panel([
                               OptionRow(
                                 tr(c, 'Profil bearbeiten', 'Edit profile'),
@@ -379,23 +399,9 @@ class _Profile extends State<Profile> {
                                 () => widget.session.guard(edit),
                               ),
                               OptionRow(
-                                tr(
-                                  c,
-                                  'Profilbild ändern',
-                                  'Change profile photo',
-                                ),
-                                Icons.photo_camera,
+                                tr(c, 'Profilbilder', 'Profile pictures'),
+                                Icons.photo_library_outlined,
                                 4,
-                                () => managePhoto(false),
-                              ),
-                              OptionRow(
-                                tr(
-                                  c,
-                                  'Profilbild-Sichtbarkeit',
-                                  'Profile Picture Privacy',
-                                ),
-                                Icons.visibility,
-                                2,
                                 () => managePhoto(),
                               ),
                               OptionRow(
@@ -409,6 +415,44 @@ class _Profile extends State<Profile> {
                                 () => pickPalette(c, widget.session),
                               ),
                             ]),
+                            sectionTitle(c, tr(c, 'Privatsphäre', 'Privacy')),
+                            Panel([
+                              for (final item in [
+                                (
+                                  'Online-Status',
+                                  'Last seen',
+                                  'userPrivacySettingShowStatus',
+                                  Icons.schedule,
+                                ),
+                                (
+                                  'Profilverlinkung',
+                                  'Forwarded messages',
+                                  'userPrivacySettingShowLinkInForwardedMessages',
+                                  Icons.link,
+                                ),
+                                (
+                                  'Gruppeneinladungen',
+                                  'Group invites',
+                                  'userPrivacySettingAllowChatInvites',
+                                  Icons.group_add_outlined,
+                                ),
+                              ])
+                                OptionRow(
+                                  tr(c, item.$1, item.$2),
+                                  item.$4,
+                                  2,
+                                  () => Navigator.push(
+                                    c,
+                                    MaterialPageRoute(
+                                      builder: (_) => Privacy(
+                                        widget.session,
+                                        item.$3,
+                                        tr(c, item.$1, item.$2),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ]),
                             Panel([
                               OptionRow(
                                 tr(c, 'Story hinzufügen', 'Add Story'),
@@ -417,6 +461,7 @@ class _Profile extends State<Profile> {
                                 () => openStories(c, widget.session, true),
                               ),
                             ]),
+                            sectionTitle(c, tr(c, "Verwaltung", "Management")),
                             if (dashboardAllowed(widget.session))
                               Glass(
                                 ListTile(
@@ -436,6 +481,7 @@ class _Profile extends State<Profile> {
                         ),
                       ),
                     ] else ...[
+                      const SizedBox(height: 8),
                       FutureBuilder<Json>(
                         future: photos,
                         builder: (_, snap) {
@@ -583,25 +629,7 @@ class _Profile extends State<Profile> {
                                 ),
 
                               if (info['bio']?['text']?.isNotEmpty == true)
-                                ListTile(
-                                  title: const Text(
-                                    'Bio',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                  subtitle: LinkedText(
-                                    widget.session,
-                                    info['bio']['text'],
-                                    entities: info['bio']['entities'] ?? [],
-                                    bio: true,
-                                  ),
-                                  trailing: IconButton(
-                                    icon: const Icon(Icons.copy, size: 18),
-                                    onPressed: () =>
-                                        copyValue(c, info['bio']['text']),
-                                  ),
-                                ),
+                                bio(c, info),
                             ],
                           ),
                         ),
@@ -699,7 +727,11 @@ class _Profile extends State<Profile> {
                             ],
                           ),
                         ),
-                      if (!own && u['type']?['@type'] != 'userTypeBot')
+                      if (!own &&
+                          u['type']?['@type'] != 'userTypeBot' &&
+                          (info['has_posted_to_profile_stories'] != false ||
+                              u['active_story_state'] != null ||
+                              widget.session.activeStories.containsKey(uid)))
                         Glass(
                           ListTile(
                             title: const Text('Stories'),

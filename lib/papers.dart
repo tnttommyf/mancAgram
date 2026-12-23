@@ -25,7 +25,15 @@ const papers = [
   'Soft_Hearts',
   'Halloween_Spirits',
 ];
-const extraStandard = ['Donut_Dreams', 'Sweet_Cupcakes'];
+const chatJpegs = [
+  'Graphite_Diamonds',
+  'Purple_Stars',
+  'Emerald_Diamonds',
+  'Pink_Hearts',
+  'Green_Fir_Trees',
+  'Ice_Crystals',
+];
+const extraStandard = [...chatJpegs, 'Donut_Dreams', 'Sweet_Cupcakes'];
 const luxuryPapers = [
   'Crystal_Sky',
   'Golden_Butterflies',
@@ -40,7 +48,7 @@ const luxuryPapers = [
   'Lavender_Luxury',
 ];
 String paperFile(String name) =>
-    'assets/papers/$name.${papers.contains(name) ? 'jpg' : 'webp'}';
+    'assets/papers/$name.${(papers.contains(name) || chatJpegs.contains(name)) ? 'jpg' : 'webp'}';
 ImageProvider? paper(Preferences p, String key) {
   final v = p.options[key];
   if (papers.contains(v) ||

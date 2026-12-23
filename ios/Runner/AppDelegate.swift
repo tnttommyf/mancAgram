@@ -36,8 +36,15 @@ import UserNotifications
   }
   private var tonePlayer: AVAudioPlayer?
   private var alerts: FlutterMethodChannel?
-  override func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
-    super.application(application, didRegisterForRemoteNotificationsWithDeviceToken: token)
+  private var pendingRegistration: (String, Any)?
+  private func registration(_ method: String, _ value: Any) {
+    guard pushReady, let channel = alerts else {
+      pendingRegistration = (method, value)
+      return
+    }
+    channel.invokeMethod(method, arguments: value)
+  }
+  private func provisioningMode() -> String {
     // Sideloading can change the provisioning environment after compilation.
     var mode = ""
     if let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
@@ -48,13 +55,30 @@ import UserNotifications
        let rights = profile["Entitlements"] as? [String: Any] {
       mode = rights["aps-environment"] as? String ?? ""
     }
-    alerts?.invokeMethod("token", arguments: ["mode": mode, "token": token.map { String(format: "%02x", $0) }.joined()])
+    return mode
+  }
+  private func diagnostics(_ result: @escaping FlutterResult) {
+    let bundle = Bundle.main.bundleIdentifier ?? ""
+    let mode = provisioningMode()
+    UNUserNotificationCenter.current().getNotificationSettings { settings in
+      DispatchQueue.main.async {
+        result(["bundle": bundle, "mode": mode,
+                "lock": settings.lockScreenSetting == .enabled,
+                "alerts": settings.alertSetting == .enabled,
+                "sound": settings.soundSetting == .enabled])
+      }
+    }
+  }
+  override func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
+    super.application(application, didRegisterForRemoteNotificationsWithDeviceToken: token)
+    registration("token", ["mode": provisioningMode(), "token": token.map { String(format: "%02x", $0) }.joined()])
+
   }
   override func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
     super.application(application, didFailToRegisterForRemoteNotificationsWithError: error)
     let failure = error as NSError
     let reason = failure.domain == NSCocoaErrorDomain && failure.code == 3000 ? "entitlement" : "registration"
-    alerts?.invokeMethod("unavailable", arguments: reason)
+    registration("unavailable", reason)
   }
   override func application(_ application: UIApplication, didReceiveRemoteNotification payload: [AnyHashable:Any], fetchCompletionHandler completion: @escaping (UIBackgroundFetchResult) -> Void) {
     clearIconCount()
@@ -143,11 +167,19 @@ import UserNotifications
         result(nil)
         return
       }
+      if call.method == "diagnostics" {
+        self.diagnostics(result)
+        return
+      }
       if call.method == "ready" {
         self.pushReady = true
         let deliveries = Array(self.queued.values)
         self.queued.removeAll()
         result(nil)
+        if let (method, value) = self.pendingRegistration {
+          self.pendingRegistration = nil
+          self.registration(method, value)
+        }
         deliveries.forEach { $0() }
         if let json = self.pendingOpen { self.pendingOpen = nil; self.forwardOpen(json) }
         return

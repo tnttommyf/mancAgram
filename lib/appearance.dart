@@ -81,6 +81,10 @@ extension Design on Preferences {
         : Color.lerp(accent, custom, options['auto'] == false ? 1 : .32)!;
     final scheme = ColorScheme.fromSeed(
       seedColor: seed,
+      // TonalSpot introduces a cyan tint for achromatic seeds.
+      dynamicSchemeVariant: design.art == 'f79' && custom == null
+          ? DynamicSchemeVariant.monochrome
+          : DynamicSchemeVariant.tonalSpot,
       brightness: brightness,
     );
     final primary = readable(neutral, seed) == seed ? seed : scheme.primary;

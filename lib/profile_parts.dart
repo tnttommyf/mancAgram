@@ -19,14 +19,11 @@ class Gem extends StatelessWidget {
   const Gem(this.icon, {super.key, this.tone = 0});
   @override
   Widget build(BuildContext c) {
-    final color = [
-      Theme.of(c).colorScheme.primary,
-      const Color(0xff3999ef),
-      const Color(0xffbd923d),
-      const Color(0xff427ebd),
-      const Color(0xff259880),
-      const Color(0xff8a70bd),
-    ][tone % 6];
+    final scheme = Theme.of(c).colorScheme;
+    final tint = Color.lerp(scheme.primary, scheme.outline, (tone % 6) * .09)!;
+    final color = readable(scheme.surface, tint) == tint
+        ? tint
+        : scheme.primary;
     if (Finish.matte(c)) {
       return CircleAvatar(
         radius: 16,
@@ -200,6 +197,8 @@ class LinkedText extends StatelessWidget {
   @override
   Widget build(BuildContext c) {
     final ranges = parseLinks(text, entities);
+    final targets = <(LinkPart, LinkPart)>[];
+    int extra = 0;
     final spans = <TextSpan>[];
     var last = 0;
     for (final item in ranges) {
@@ -207,9 +206,20 @@ class LinkedText extends StatelessWidget {
         continue;
       }
       spans.add(TextSpan(text: text.substring(last, item.start)));
+      final label = text.substring(item.start, item.end);
+      final suffix = bio && label != item.link ? ' (${item.link})' : '';
+      targets.add((
+        (
+          start: item.start + extra,
+          end: item.end + extra + suffix.length,
+          link: item.link,
+        ),
+        item,
+      ));
+      extra += suffix.length;
       spans.add(
         TextSpan(
-          text: text.substring(item.start, item.end),
+          text: label + suffix,
           style: TextStyle(
             color: Theme.of(c).colorScheme.primary,
             fontWeight: bio ? FontWeight.w800 : FontWeight.w600,
@@ -227,12 +237,12 @@ class LinkedText extends StatelessWidget {
         return null;
       }
       final point = box.globalToLocal(global);
-      for (final range in ranges) {
+      for (final (range, original) in targets) {
         final bounds = box.getBoxesForSelection(
           TextSelection(baseOffset: range.start, extentOffset: range.end),
         );
         if (bounds.any((b) => b.toRect().contains(point))) {
-          return range;
+          return original;
         }
       }
       return null;

@@ -44,6 +44,16 @@ class Skin {
     'f72' => 1672,
     'f73' => 1671,
     'f74' => 1670,
+    'f75' => 1672,
+    'f76' => 1671,
+    'f77' => 1672,
+    'f78' => 1671,
+    'f79' => 1670,
+    'f80' => 1670,
+    'f81' => 1670,
+    'f82' => 1670,
+    'f83' => 1671,
+    'f84' => 1670,
     _ => null,
   };
   bool get pale => const {
@@ -56,6 +66,7 @@ class Skin {
     'f70',
     'f73',
     'f74',
+    'f84',
   }.contains(art);
   double get originalWidth {
     final n = int.tryParse((art ?? '').replaceFirst('f', '')) ?? 0;
@@ -63,7 +74,7 @@ class Skin {
         ? 941
         : n < 62
         ? 832
-        : n >= 67 && n <= 71
+        : (n >= 67 && n <= 71) || n == 84
         ? 942
         : 941;
   }
@@ -900,6 +911,96 @@ const specialSkins = [
     0xffad608c,
     0xffcbd6e5,
     'f74',
+  ),
+  Skin(
+    'Forbidden Library',
+    0xff271408,
+    0xff402519,
+    0xffffc16e,
+    0xffd89954,
+    0xffdedede,
+    'f75',
+  ),
+  Skin(
+    'Steampunk Luxury',
+    0xff201109,
+    0xff402315,
+    0xffffb65c,
+    0xffe29c5d,
+    0xffdedede,
+    'f76',
+  ),
+  Skin(
+    'Funny Mushroom',
+    0xff0c1b09,
+    0xff243818,
+    0xffffe382,
+    0xffbfd96a,
+    0xffdedede,
+    'f77',
+  ),
+  Skin(
+    'Cloud Party',
+    0xff091343,
+    0xff22295e,
+    0xffffc6e5,
+    0xffc6bafa,
+    0xffdedede,
+    'f78',
+  ),
+  Skin(
+    'Broken Glass',
+    0xff191919,
+    0xff333333,
+    0xffe5e5e5,
+    0xffbdbdbd,
+    0xffdedede,
+    'f79',
+  ),
+  Skin(
+    'Ink Explosion',
+    0xff12091c,
+    0xff301639,
+    0xffff96d8,
+    0xffb48bff,
+    0xffdedede,
+    'f80',
+  ),
+  Skin(
+    'Alpine Adventure',
+    0xff142131,
+    0xff25394b,
+    0xffffcba2,
+    0xffb2d4eb,
+    0xffdedede,
+    'f81',
+  ),
+  Skin(
+    'Sand Art',
+    0xff241609,
+    0xff402b1d,
+    0xffffd295,
+    0xffd8ac73,
+    0xffdedede,
+    'f82',
+  ),
+  Skin(
+    'Fingerprint',
+    0xff1a1612,
+    0xff372d24,
+    0xffebc090,
+    0xffc4aa89,
+    0xffdedede,
+    'f83',
+  ),
+  Skin(
+    'Pastel Ink',
+    0xfff4e3ef,
+    0xfff9eaf4,
+    0xff69204f,
+    0xff96517f,
+    0xff714c64,
+    'f84',
   ),
 ];
 

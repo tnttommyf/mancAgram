@@ -548,76 +548,14 @@ class _Home extends State<Home> {
 
   Widget settings(BuildContext c) {
     final entries = <(String, String, IconData, VoidCallback)>[
+      ('Designs', 'Designs', Icons.auto_awesome, openDesigns),
       (
-        'Alles als gelesen markieren',
-        'Mark all as read',
-        Icons.done_all,
-        () async {
-          if (await confirm(
-            c,
-            tr(
-              c,
-              'Alle Chats dieses Kontos einschließlich Archiv als gelesen markieren?',
-              'Mark all chats on this account, including archived chats, as read?',
-            ),
-          )) {
-            await session.guard(() async {
-              for (final list in ['chatListMain', 'chatListArchive']) {
-                await session.api.call('readChatList', {
-                  'chat_list': {'@type': list},
-                });
-              }
-            });
-          }
-        },
-      ),
-      for (final item in [
-        ('Profilbild', 'Profile Picture', photoRule),
-        ('Telefonnummer', 'Phone number', 'userPrivacySettingShowPhoneNumber'),
-        ('Zuletzt online', 'Last seen', 'userPrivacySettingShowStatus'),
-        (
-          'Gruppeneinladungen',
-          'Group invites',
-          'userPrivacySettingAllowChatInvites',
-        ),
-        (
-          'Profilverlinkung',
-          'Forwarded messages',
-          'userPrivacySettingShowLinkInForwardedMessages',
-        ),
-      ])
-        (
-          item.$1,
-          item.$2,
-          item.$3 == photoRule ? Icons.portrait : Icons.privacy_tip_outlined,
-          () => Navigator.push(
-            c,
-            MaterialPageRoute(
-              builder: (_) =>
-                  Privacy(session, item.$3, tr(c, item.$1, item.$2)),
-            ),
-          ),
-        ),
-      (
-        'Mein Profil',
-        'My Profile',
-        Icons.person,
+        'Benachrichtigungen & Töne',
+        'Notifications & Sounds',
+        Icons.notifications_active_outlined,
         () => Navigator.push(
           c,
-          MaterialPageRoute(
-            builder: (_) => Profile(session, session.me!['id']),
-          ),
-        ),
-      ),
-      (
-        'Aktive Sitzungen',
-        'Active Sessions',
-        Icons.devices,
-        () => Navigator.push(
-          c,
-          MaterialPageRoute(
-            builder: (_) => SecurityList(session, devices: true),
-          ),
+          MaterialPageRoute(builder: (_) => AlertSettings(session)),
         ),
       ),
       (
@@ -632,52 +570,16 @@ class _Home extends State<Home> {
         ),
       ),
       (
-        'Schnellreaktion',
-        'Quick reaction',
-        Icons.add_reaction,
+        'Mein Profil',
+        'My Profile',
+        Icons.person,
         () => Navigator.push(
           c,
-          MaterialPageRoute(builder: (_) => QuickSettings(prefs)),
-        ),
-      ),
-      (
-        'Boxing',
-        'Boxing',
-        Icons.sports_mma_outlined,
-        () => Navigator.push(
-          c,
-          MaterialPageRoute(builder: (_) => BoxSettings(session)),
-        ),
-      ),
-      for (final key in ['football', 'crime'])
-        (
-          key == 'crime' ? 'True Crime' : 'Football',
-          key == 'crime' ? 'True Crime' : 'Football',
-          key == 'crime' ? Icons.fingerprint : Icons.sports_soccer,
-          () => Navigator.push(
-            c,
-            MaterialPageRoute(builder: (_) => NewsSettings(session, key)),
+          MaterialPageRoute(
+            builder: (_) => Profile(session, session.me!['id']),
           ),
         ),
-      ('Konten', 'Accounts', Icons.manage_accounts, () => accountMenu(c)),
-      ('Gespeichertes', 'Saved Messages', Icons.bookmark, saved),
-      (
-        'Neuer Chatordner',
-        'New chat folder',
-        Icons.create_new_folder,
-        () => editFolder(),
       ),
-      ('Designs', 'Designs', Icons.auto_awesome, openDesigns),
-      (
-        'Benachrichtigungen & Töne',
-        'Notifications & Sounds',
-        Icons.notifications_active_outlined,
-        () => Navigator.push(
-          c,
-          MaterialPageRoute(builder: (_) => AlertSettings(session)),
-        ),
-      ),
-      if (settingsQuery.trim().isNotEmpty) ...designLinks(c, session),
       (
         'Sprache',
         'Language',
@@ -709,6 +611,86 @@ class _Home extends State<Home> {
           ),
         ),
       ),
+      ('Konten', 'Accounts', Icons.manage_accounts, () => accountMenu(c)),
+      ('Gespeichertes', 'Saved Messages', Icons.bookmark, saved),
+      (
+        'Telefonnummer',
+        'Phone number',
+        Icons.privacy_tip_outlined,
+        () => Navigator.push(
+          c,
+          MaterialPageRoute(
+            builder: (_) => Privacy(
+              session,
+              'userPrivacySettingShowPhoneNumber',
+              tr(c, 'Telefonnummer', 'Phone number'),
+            ),
+          ),
+        ),
+      ),
+      (
+        'Alles als gelesen markieren',
+        'Mark all as read',
+        Icons.done_all,
+        () async {
+          if (await confirm(
+            c,
+            tr(
+              c,
+              'Alle Chats dieses Kontos einschließlich Archiv als gelesen markieren?',
+              'Mark all chats on this account, including archived chats, as read?',
+            ),
+          )) {
+            await session.guard(() async {
+              for (final list in ['chatListMain', 'chatListArchive']) {
+                await session.api.call('readChatList', {
+                  'chat_list': {'@type': list},
+                });
+              }
+            });
+          }
+        },
+      ),
+      (
+        'Aktive Sitzungen',
+        'Active Sessions',
+        Icons.devices,
+        () => Navigator.push(
+          c,
+          MaterialPageRoute(
+            builder: (_) => SecurityList(session, devices: true),
+          ),
+        ),
+      ),
+      (
+        'Schnellreaktion',
+        'Quick reaction',
+        Icons.add_reaction,
+        () => Navigator.push(
+          c,
+          MaterialPageRoute(builder: (_) => QuickSettings(prefs)),
+        ),
+      ),
+      if (settingsQuery.trim().isNotEmpty) ...designLinks(c, session),
+      (
+        'Boxing',
+        'Boxing',
+        Icons.sports_mma_outlined,
+        () => Navigator.push(
+          c,
+          MaterialPageRoute(builder: (_) => BoxSettings(session)),
+        ),
+      ),
+      for (final key in ['football', 'crime'])
+        (
+          key == 'crime' ? 'True Crime' : 'Football',
+          key == 'crime' ? 'True Crime' : 'Football',
+          key == 'crime' ? Icons.fingerprint : Icons.sports_soccer,
+          () => Navigator.push(
+            c,
+            MaterialPageRoute(builder: (_) => NewsSettings(session, key)),
+          ),
+        ),
     ];
     return Column(
       children: [
@@ -735,7 +717,12 @@ class _Home extends State<Home> {
                           e.$3,
                           color: Theme.of(c).colorScheme.primary,
                         ),
-                        title: Text(tr(c, e.$1, e.$2)),
+                        title: Text(
+                          tr(c, e.$1, e.$2),
+                          style: e.$1 == 'Designs'
+                              ? const TextStyle(fontWeight: FontWeight.bold)
+                              : null,
+                        ),
                         onTap: e.$4,
                       ),
                       radius: 17,
@@ -1184,9 +1171,11 @@ class _Home extends State<Home> {
                 ),
                 actions: [
                   const HomeButton(),
-                  IconButton(
-                    onPressed: () => accountMenu(c),
-                    icon: const Icon(Icons.switch_account),
+                  Glass(
+                    IconButton(
+                      onPressed: () => accountMenu(c),
+                      icon: const MetalIcon(Icons.switch_account),
+                    ),
                   ),
                 ],
               ),
@@ -1376,6 +1365,7 @@ class Room extends StatelessWidget {
       session,
       chat['id'],
       Scaffold(
+        resizeToAvoidBottomInset: false,
         body: Stack(
           fit: StackFit.expand,
           children: [
@@ -1394,39 +1384,50 @@ class Room extends StatelessWidget {
               mention: mention,
               reaction: reaction,
             ),
-            Positioned(
-              top: MediaQuery.paddingOf(context).top + 5,
-              left: 7,
-              child: Glass(
-                IconButton(
-                  tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-                  icon: ListenableBuilder(
-                    listenable: session,
-                    builder: (_, _) {
-                      final unread = session.chats.values
-                          .where(
-                            (v) =>
-                                v['id'] != chat['id'] &&
-                                v['unread_count'] is int &&
-                                v['unread_count'] > 0,
-                          )
-                          .length;
-                      return Badge.count(
-                        count: unread,
-                        isLabelVisible: unread > 0,
-                        child: const Icon(Icons.arrow_back_ios_new, size: 19),
-                      );
-                    },
-                  ),
-                  onPressed: () => Navigator.maybePop(context),
-                ),
-              ),
-            ),
           ],
         ),
       ),
     ),
   );
+}
+
+class _ChatTitle extends StatelessWidget {
+  final String title;
+  const _ChatTitle(this.title);
+  @override
+  Widget build(BuildContext context) {
+    final style = DefaultTextStyle.of(context).style
+        .copyWith(fontWeight: FontWeight.w700, fontSize: 15);
+    final painter = TextPainter(
+      text: TextSpan(text: title, style: style),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final width = painter.width;
+    final height = painter.height;
+    painter.dispose();
+    return SizedBox(
+      height: height,
+      child: LayoutBuilder(
+        builder: (_, box) {
+          final size = width > box.maxWidth
+              ? (15 * box.maxWidth / width).clamp(12.0, 15.0)
+              : 15.0;
+          return Align(
+            alignment: AlignmentDirectional.centerStart,
+            widthFactor: 1,
+            child: Text(
+              title,
+              style: style.copyWith(fontSize: size),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          );
+        },
+      ),
+    );
+  }
 }
 
 class _Conversation extends StatefulWidget {
@@ -1902,6 +1903,34 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
     if (hit != null && mounted) findOriginal(hit['id']);
   }
 
+  Widget backControl(BuildContext context) {
+    final session = widget.session, chat = widget.chat;
+    return Glass(
+      IconButton(
+        tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+        icon: ListenableBuilder(
+          listenable: session,
+          builder: (_, _) {
+            final unread = session.chats.values
+                .where(
+                  (v) =>
+                      v['id'] != chat['id'] &&
+                      v['unread_count'] is int &&
+                      v['unread_count'] > 0,
+                )
+                .length;
+            return Badge.count(
+              count: unread,
+              isLabelVisible: unread > 0,
+              child: const Icon(Icons.arrow_back_ios_new, size: 19),
+            );
+          },
+        ),
+        onPressed: () => Navigator.maybePop(context),
+      ),
+    );
+  }
+
   Widget header(BuildContext c) {
     final s = widget.session;
     final chat = s.chats[id] ?? widget.chat;
@@ -1911,7 +1940,8 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
     final sub = [
       if (s.isBlocked(uid)) tr(c, '⛔ Von dir blockiert', '⛔ Blocked by you'),
       if (uid != null) presence(c, s.sender(user(uid))),
-      if ((members ?? 0) > 0) '$members ${tr(c, "Mitglieder", "members")}',
+      if ((members ?? 0) > 0)
+        '$members ${members == 1 ? tr(c, "Mitglied", "member") : tr(c, "Mitglieder", "members")}',
       if ((online ?? 0) > 0) '$online online',
     ].join(' · ');
     final photo = firstObject(pinned?['content']?['photo']?['sizes'])?['photo'];
@@ -1963,9 +1993,6 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
           ),
         ),
     ];
-    final inline =
-        !(compact && pinned != null) &&
-        MediaQuery.sizeOf(c).width >= 211 + controls.length * 41;
     return Finish(
       trim: trimOf(s.preferences),
       soft: Finish.matte(c),
@@ -1976,72 +2003,91 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
         padding: const EdgeInsets.fromLTRB(7, 4, 7, 3),
         child: Column(
           children: [
-            Row(
-              children: [
-                const SizedBox(width: 48),
-                const SizedBox(width: 5),
-                Expanded(
-                  child: GestureDetector(
-                    onTap: openProfile,
-                    child: Glass(
-                      Padding(
-                        padding: EdgeInsets.symmetric(
-                          vertical: compact
-                              ? 3
-                              : dense
-                              ? 5
-                              : 8,
-                          horizontal: 7,
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Avatar(s, chat, size: compact ? 30 : 36),
-                            const SizedBox(width: 7),
-                            Flexible(
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Flexible(
-                                        child: Text(
-                                          chat['title'],
-                                          maxLines: 2,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.w700,
-                                            fontSize: 15,
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 4,
+                children: [
+                  backControl(c),
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: openProfile,
+                      child: Glass(
+                        Padding(
+                          padding: EdgeInsets.symmetric(
+                            vertical: compact
+                                ? 3
+                                : dense
+                                ? 5
+                                : 8,
+                            horizontal: 7,
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Avatar(s, chat, size: compact ? 30 : 36),
+                              const SizedBox(width: 7),
+                              Flexible(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Flexible(
+                                          child: _ChatTitle(chat['title']),
+                                        ),
+                                        if (muted)
+                                          const Icon(
+                                            Icons.volume_off_outlined,
+                                            size: 15,
                                           ),
-                                        ),
-                                      ),
-                                      if (muted)
-                                        const Icon(
-                                          Icons.volume_off_outlined,
-                                          size: 15,
-                                        ),
-                                    ],
-                                  ),
-                                  if (sub.isNotEmpty)
-                                    Text(
-                                      sub,
-                                      style: const TextStyle(fontSize: 11),
+                                      ],
                                     ),
-                                ],
+                                    if (sub.isNotEmpty)
+                                      Text(
+                                        sub,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(fontSize: 11),
+                                      ),
+                                  ],
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-                if (inline) ...controls,
-              ],
+                  ...controls,
+                ],
+              ),
             ),
-            if (!compact && pinned != null)
+            if (compact && pinned != null)
+              Glass(
+                SizedBox(
+                  height: 32,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: TextButton.icon(
+                          icon: const Icon(Icons.push_pin, size: 14),
+                          label: Text(
+                            summary(pinned),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          onPressed: () => findOriginal(pinned!['id']),
+                          onLongPress: () => search('Pinned'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            else if (pinned != null)
               Glass(
                 Row(
                   children: [
@@ -2076,38 +2122,6 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                       onPressed: () => search('Pinned'),
                     ),
                   ],
-                ),
-              ),
-            if (!inline) const SizedBox(height: 3),
-            if (!inline)
-              Glass(
-                SizedBox(
-                  height: compact
-                      ? 32
-                      : lux
-                      ? 42
-                      : dense
-                      ? 34
-                      : 38,
-                  child: Row(
-                    children: [
-                      if (compact && pinned != null)
-                        Flexible(
-                          child: TextButton.icon(
-                            icon: const Icon(Icons.push_pin, size: 14),
-                            label: Text(
-                              summary(pinned),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            onPressed: () => findOriginal(pinned!['id']),
-                            onLongPress: () => search('Pinned'),
-                          ),
-                        ),
-                      if (!compact || pinned == null) const Spacer(),
-                      ...controls,
-                    ],
-                  ),
                 ),
               ),
           ],
@@ -3080,12 +3094,14 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
       appBar: picked.isNotEmpty
           ? AppBar(
               leadingWidth: 112,
-              leading: Align(
-                alignment: Alignment.centerRight,
-                child: IconButton(
-                  onPressed: () => setState(picked.clear),
-                  icon: const Icon(Icons.close),
-                ),
+              leading: Row(
+                children: [
+                  backControl(c),
+                  IconButton(
+                    onPressed: () => setState(picked.clear),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
               ),
               title: Text('${picked.length}'),
               actions: [
