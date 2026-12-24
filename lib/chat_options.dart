@@ -249,9 +249,9 @@ Future<void> chatDropdown(
                   onTap: () async {
                     try {
                       if (personal) {
-                        p.setPrivateDesign(id, skin.name);
+                        p.setPrivateDesign(id, skin.key);
                       } else if (channel) {
-                        p.set('channelSkin-$id', skin.name);
+                        p.set('channelSkin-$id', skin.key);
                       } else {
                         await assign(s, chat, skin);
                       }

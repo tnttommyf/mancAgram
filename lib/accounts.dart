@@ -67,6 +67,9 @@ class Accounts extends ChangeNotifier {
     );
     await s.api.call(s.ready ? 'logOut' : 'destroy');
     await closed.timeout(const Duration(seconds: 60));
+    if (s.me != null) {
+      await Session.vault.delete(key: 'connect-v1-$slot-${s.me!['id']}');
+    }
     s.removeListener(notifyListeners);
     final path = Directory(
       '${(await getApplicationSupportDirectory()).path}/td-$slot',

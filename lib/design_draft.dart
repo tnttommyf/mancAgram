@@ -318,7 +318,7 @@ class DesignEditor extends State<DesignStage> {
               )
               .toSet();
         }
-        final name = s.preferences.skin.name;
+        final name = s.preferences.skin.key;
         if (limited != null) {
           // A scoped choice must not change the app palette or unrelated chats.
           staged

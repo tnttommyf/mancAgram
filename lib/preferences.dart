@@ -227,6 +227,7 @@ const roomKeys = {
   'size',
   'received',
   'font',
+  'catalogBubble',
   'bubble',
   'edge',
   'opacity',

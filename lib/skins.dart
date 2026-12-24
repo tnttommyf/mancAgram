@@ -1,3 +1,5 @@
+import 'catalog.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'preferences.dart';
@@ -6,6 +8,8 @@ class Skin {
   final String name;
   final int background, surface, accent, border, muted;
   final String? art;
+  String get key => name;
+  Map<String, dynamic>? get preset => null;
   bool get portrait =>
       art == "f12" ||
       art?.startsWith("f") == true &&
@@ -1067,14 +1071,16 @@ const specialSkins = [
 ];
 
 extension SkinPrefs on Preferences {
-  Skin get skin => [...standardSkins, ...specialSkins].firstWhere(
-    (s) => !s.local && s.name == options['skin'],
-    orElse: () => options['skin'] == null
-        ? standardSkins.first
-        : specialSkins.firstWhere((s) => s.name == 'Manchester Luxury'),
-  );
+  Skin get skin =>
+      catalog.skins[options["skin"]] ??
+      [...standardSkins, ...specialSkins].firstWhere(
+        (s) => !s.local && s.name == options['skin'],
+        orElse: () => options['skin'] == null
+            ? standardSkins.first
+            : specialSkins.firstWhere((s) => s.name == 'Manchester Luxury'),
+      );
   void selectSkin(Skin s) {
-    options['skin'] = s.name;
+    options['skin'] = s.key;
     options.remove('customDesign');
     changed();
   }

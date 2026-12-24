@@ -23,6 +23,7 @@ bool get connected => endpoint.startsWith('https://') && bot > 0;
 typedef _Token = ({String token, int expires});
 
 class _Connection {
+  bool restored = false;
   _Token? token;
   Future<_Token>? pending;
   final profiles = <int, ({String tag, Json data})>{};
@@ -102,6 +103,55 @@ class ProfileShare {
     );
   }
 
+  String get storageKey => 'connect-v1-${session.slot}-$viewer';
+  Future<_Token> _restoreOrLogin() async {
+    if (!_state.restored) {
+      _state.restored = true;
+      try {
+        final raw = await Session.vault.read(key: storageKey);
+        if (raw != null) {
+          final saved = jsonDecode(raw);
+          if (saved['origin'] == endpoint &&
+              saved['bot'] == bot &&
+              saved['viewer'] == viewer &&
+              saved['expires'] >
+                  DateTime.now().millisecondsSinceEpoch ~/ 1000 + 15 &&
+              allowed) {
+            return (
+              token: saved['token'] as String,
+              expires: saved['expires'] as int,
+            );
+          }
+          await Session.vault.delete(key: storageKey);
+        }
+      } catch (_) {
+        /* Secure storage may be locked. Never fall back to plaintext. */
+      }
+    }
+    if (!allowed) throw StateError('account');
+    final issued = await _login();
+    if (!allowed) throw StateError('account');
+    try {
+      await Session.vault.write(
+        key: storageKey,
+        value: jsonEncode({
+          'origin': endpoint,
+          'bot': bot,
+          'viewer': viewer,
+          'token': issued.token,
+          'expires': issued.expires,
+        }),
+      );
+    } catch (_) {
+      /* Keep only in memory if the vault is unavailable. */
+    }
+    return issued;
+  }
+
+  Future<void> prepare() async {
+    if (allowed) await _ticket();
+  }
+
   Future<_Token> _ticket() async {
     final cached = _state.token;
     if (cached != null &&
@@ -109,7 +159,7 @@ class ProfileShare {
       return cached;
     }
     try {
-      return _state.token = await (_state.pending ??= _login());
+      return _state.token = await (_state.pending ??= _restoreOrLogin());
     } finally {
       _state.pending = null;
     }
@@ -147,7 +197,12 @@ class ProfileShare {
       final res = await r.close().timeout(Duration(seconds: raw ? 130 : 32));
       if (!allowed) throw StateError('account');
       if (res.statusCode == 401 && auth != null && retry) {
-        if (_state.token == auth) _state.token = null;
+        if (_state.token == auth) {
+          _state.token = null;
+          try {
+            await Session.vault.delete(key: storageKey);
+          } catch (_) {}
+        }
         return await _send(
           verb,
           path,
@@ -162,7 +217,11 @@ class ProfileShare {
       final bytes = BytesBuilder(copy: false);
       await for (final part in res.timeout(const Duration(seconds: 15))) {
         if (bytes.length + part.length >
-            (path.endsWith('/media') ? 16777216 : 1200000)) {
+            (path.endsWith('/media')
+                ? 16777216
+                : path == '/v1/owner/designs'
+                ? 2000000
+                : 1200000)) {
           throw StateError('size');
         }
         bytes.add(part);
@@ -183,6 +242,10 @@ class ProfileShare {
     return jsonDecode(utf8.decode(res.bytes)) as Json;
   }
 
+  Future<Uint8List> designPreview(Json item) async => (await _send(
+    "GET",
+    "/v1/owner/designs/${item['id']}/${item['rev']}/thumb",
+  )).bytes;
   Future<Uint8List> media(String id) async =>
       (await _send('GET', '/v1/stories/$id/media')).bytes;
   Future<Json> request(int target, [Json? patch]) async {
@@ -191,7 +254,10 @@ class ProfileShare {
     }
     if (patch != null) {
       final result = await api('PATCH', '/v1/profile', {
-        if (prefs.options['profilePrivate'] == true) 'visibility': 'self',
+        if (prefs.options['profilePrivate'] == true ||
+            (prefs.options['connectAsked'] == true &&
+                prefs.options['connectPublishConsent'] != true))
+          'visibility': 'self',
         ...patch,
       });
       _state.profiles.remove(target);
@@ -206,6 +272,9 @@ class ProfileShare {
     }
     if (target == viewer &&
         data['visibility'] != null &&
+        (data['visibility'] == 'self' ||
+            prefs.options['connectAsked'] != true ||
+            prefs.options['connectPublishConsent'] == true) &&
         prefs.options['profilePrivate'] != (data['visibility'] == 'self')) {
       prefs.set('profilePrivate', data['visibility'] == 'self');
     }
@@ -251,18 +320,39 @@ Widget profileSurface(Preferences p, String? key, Widget child) {
 Future<bool> profileAccess(BuildContext c, ProfileShare service) async {
   if (!connected || !service.valid) return false;
   if (service.allowed) return true;
+  bool publish = false;
   final ok = await showDialog<bool>(
     context: c,
     builder: (d) => AlertDialog(
       title: Text(
         tr(c, 'Profilgestaltung verbinden', 'Connect profile styling'),
       ),
-      content: Text(
-        tr(
-          c,
-          'Für gemeinsame Profilfarben und Banner bestätigt Telegram dein Konto beim Profildienst. Er verarbeitet deine Telegram-Identität und die ID des aufgerufenen Profils. Neu gespeicherte Farben und Banner sind für verbundene Nutzer sichtbar, sofern du sie nicht unter Profilbanner verbirgst. Bei Gruppen werden Gruppen-ID und Rechte geprüft. Story-Aufrufe und Reaktionen sind für berechtigte Verwalter sichtbar.',
-          'Telegram confirms your account to the profile service. It processes your Telegram identity and the viewed profile ID. Newly saved colors and banners are visible to connected users unless hidden under Profile banner. Group IDs and roles are checked. Authorized managers see story views and reactions.',
-        ),
+      scrollable: true,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            tr(
+              c,
+              'Für gemeinsame Profilfarben und Banner bestätigt Telegram dein Konto beim Profildienst. Er verarbeitet deine Telegram-Identität und die ID des aufgerufenen Profils. Die Freigabe deiner eigenen Gestaltung ist freiwillig. Bestehende Freigaben kannst du unter Profilbanner verwalten. Bei Gruppen werden Gruppen-ID und Rechte geprüft. Story-Aufrufe und Reaktionen sind für berechtigte Verwalter sichtbar.',
+              'Telegram confirms your account to the profile service. It processes your Telegram identity and the viewed profile ID. Sharing your own styling is optional. Manage existing sharing under Profile banner. Group IDs and roles are checked. Authorized managers see story views and reactions.',
+            ),
+          ),
+          StatefulBuilder(
+            builder: (c, change) => CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              value: publish,
+              onChanged: (v) => change(() => publish = v == true),
+              title: Text(
+                tr(
+                  c,
+                  'Neu gespeicherte Profilfarben und Banner mit anderen teilen',
+                  'Share newly saved profile colors and banners',
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
       actions: [
         TextButton(
@@ -276,6 +366,43 @@ Future<bool> profileAccess(BuildContext c, ProfileShare service) async {
       ],
     ),
   );
-  if (ok == true && service.valid) service.prefs.set('profileAccess', true);
+  if (service.valid) {
+    service.prefs.set('connectAsked', true);
+    if (ok == true) {
+      service.prefs.options['profilePrivate'] = !publish;
+      service.prefs.options['connectPublishConsent'] = publish;
+      service.prefs.set('profileAccess', true);
+    }
+  }
   return service.allowed;
+}
+
+Future<void> prepareConnect(BuildContext c, ProfileShare service) async {
+  if (!connected || !service.valid) return;
+  if (!service.allowed) {
+    if (service.prefs.options['connectAsked'] == true) return;
+    if (!await profileAccess(c, service)) return;
+  }
+  try {
+    await service.prepare();
+  } catch (_) {
+    if (!c.mounted || !service.valid) return;
+    ScaffoldMessenger.of(c).showSnackBar(
+      SnackBar(
+        content: Text(
+          tr(
+            c,
+            'Connect nicht erreichbar. Telegram bleibt verfügbar.',
+            'Connect unavailable. Telegram remains available.',
+          ),
+        ),
+        action: SnackBarAction(
+          label: tr(c, 'Erneut versuchen', 'Retry'),
+          onPressed: () {
+            if (c.mounted) prepareConnect(c, service);
+          },
+        ),
+      ),
+    );
+  }
 }

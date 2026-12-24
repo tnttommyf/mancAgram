@@ -70,6 +70,9 @@ class GroupStoryPanel extends StatelessWidget {
             title: Text(
               tr(c, 'mancAgram · Gruppen-Stories', 'mancAgram · Group stories'),
             ),
+            subtitle: ProfileShare(s).allowed
+                ? _GroupCount(s, chat, key: ValueKey((s, chat)))
+                : null,
             trailing: const Icon(Icons.chevron_right),
             onTap: () async {
               final share = ProfileShare(s);
@@ -99,6 +102,29 @@ class GroupStoryPanel extends StatelessWidget {
             enabled: false,
           ),
         );
+}
+
+class _GroupCount extends StatefulWidget {
+  final Session session;
+  final int chat;
+  const _GroupCount(this.session, this.chat, {super.key});
+  @override
+  State<_GroupCount> createState() => _GroupCountState();
+}
+
+class _GroupCountState extends State<_GroupCount> {
+  late final page = ProfileShare(widget.session)
+      .api('GET', '/v1/groups/${widget.chat}/stories');
+  @override
+  Widget build(BuildContext context) => FutureBuilder<Json>(
+    future: page,
+    builder: (c, s) {
+      final items = s.data?['items'];
+      return items is List && items.isNotEmpty
+          ? Text('${items.length} Stories')
+          : const SizedBox.shrink();
+    },
+  );
 }
 
 class _Feed extends StatefulWidget {

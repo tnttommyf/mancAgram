@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'preferences.dart';
+import 'skins.dart';
 
 // Scoped to the active theme so a group cover can differ from the app.
 class CoverLight extends ThemeExtension<CoverLight> {
@@ -34,7 +35,11 @@ Trim trimOf(Preferences p) {
   Color? read(String key) => o[key] is int ? Color(o[key]) : null;
   return (
     enabled: o['rimEnabled'] != false,
-    color: read('rimColor'),
+    color:
+        read('rimColor') ??
+        (p.skin.preset == null
+            ? null
+            : Color(0xff000000 | (p.skin.preset!['metal'] as int))),
     second: o['rimMulti'] == true
         ? read('rimSecond') ?? const Color(0xffffcc83)
         : null,
@@ -57,7 +62,11 @@ class Finish extends InheritedWidget {
   });
   factory Finish.from(Preferences p, Widget child) => Finish(
     trim: trimOf(p),
-    transparency: ((p.options['glassTransparency'] as num?) ?? 45) / 100,
+    transparency:
+        (((p.options['glassTransparency'] ?? p.skin.preset?['transparency'])
+                as num?) ??
+            45) /
+        100,
     soft: p.options['soft'] == true,
     bubbles: p.options['orbs'] != false,
     child: child,
@@ -72,6 +81,12 @@ class Finish extends InheritedWidget {
       transparency != old.transparency ||
       soft != old.soft ||
       bubbles != old.bubbles;
+}
+
+class ThinPortrait extends InheritedWidget {
+  const ThinPortrait({required super.child, super.key});
+  @override
+  bool updateShouldNotify(ThinPortrait old) => false;
 }
 
 class Lens extends StatelessWidget {
@@ -89,7 +104,14 @@ class Lens extends StatelessWidget {
       children: [
         child,
         Positioned.fill(
-          child: IgnorePointer(child: CustomPaint(painter: Orb(accent, soft))),
+          child: IgnorePointer(
+            child: CustomPaint(
+              painter:
+                  c.dependOnInheritedWidgetOfExactType<ThinPortrait>() == null
+                  ? Orb(accent, soft)
+                  : PortraitLight(accent),
+            ),
+          ),
         ),
       ],
     );
@@ -485,4 +507,31 @@ class OpticalInput extends OutlineInputBorder {
     Rim(accent, 22, 1, trim, soft, highlight).paint(canvas, rect.size);
     canvas.restore();
   }
+}
+
+class PortraitLight extends CustomPainter {
+  final Color color;
+  PortraitLight(this.color);
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = Offset.zero & size;
+    canvas.drawCircle(
+      r.center,
+      size.shortestSide / 2,
+      Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(-.28, -.67),
+          radius: .81,
+          colors: [
+            Colors.white.withValues(alpha: .21),
+            Colors.transparent,
+            color.withValues(alpha: .08),
+          ],
+          stops: const [0, .35, 1],
+        ).createShader(r),
+    );
+  }
+
+  @override
+  bool shouldRepaint(PortraitLight old) => old.color != color;
 }

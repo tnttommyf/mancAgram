@@ -1,3 +1,4 @@
+import 'catalog.dart';
 import 'design_draft.dart';
 
 import 'dart:ui' show ImageFilter;
@@ -373,6 +374,16 @@ class SceneArt extends StatelessWidget {
   });
   @override
   Widget build(BuildContext c) {
+    final active = skin;
+    if (active is PublishedSkin && active.file != null) {
+      return Image.file(
+        active.file!,
+        fit: BoxFit.cover,
+        alignment: Alignment.topCenter,
+        cacheWidth: preview ? 400 : 1200,
+        errorBuilder: (_, _, _) => ColoredBox(color: Color(active.background)),
+      );
+    }
     final id = skin.art;
     if (id == null) {
       return const SizedBox.shrink();
@@ -785,6 +796,36 @@ class DesignPicker extends StatelessWidget {
     p.saveDesign(name, old: old);
   }
 
+  Future<void> toGroup(BuildContext c, DesignEditor editor, Skin skin) async {
+    final s = editor.real;
+    if (await popover(c, [
+              ('group', Icons.groups, tr(c, 'Gruppe zuweisen', 'Assign group')),
+            ]) ==
+            null ||
+        !c.mounted) {
+      return;
+    }
+    final groups = [...managed(s, true), ...managed(s, false)];
+    final chat = await choose<Json>(
+      c,
+      tr(c, 'Gruppe zuweisen', 'Assign group'),
+      {for (final g in groups) g.$1: display(g.$1)},
+    );
+    if (chat == null ||
+        !c.mounted ||
+        !await confirm(c, '${display(chat)} · ${skin.name}?')) {
+      return;
+    }
+    await s.guard(() async {
+      await assign(s, chat, skin);
+      if (c.mounted) {
+        ScaffoldMessenger.of(c).showSnackBar(
+          SnackBar(content: Text('${display(chat)} · ${skin.name}')),
+        );
+      }
+    });
+  }
+
   Widget tile(BuildContext c, Skin skin) {
     final editor = c.findAncestorStateOfType<DesignEditor>();
     final locked = skin.local;
@@ -796,39 +837,7 @@ class DesignPicker extends StatelessWidget {
         onLongPress: locked || editor == null
             ? null
             : () async {
-                final s = editor.real;
-                if (await popover(c, [
-                          (
-                            'group',
-                            Icons.groups,
-                            tr(c, 'Gruppe zuweisen', 'Assign group'),
-                          ),
-                        ]) ==
-                        null ||
-                    !c.mounted) {
-                  return;
-                }
-                final groups = [...managed(s, true), ...managed(s, false)];
-                final chat = await choose<Json>(
-                  c,
-                  tr(c, 'Gruppe zuweisen', 'Assign group'),
-                  {for (final g in groups) g.$1: display(g.$1)},
-                );
-                if (chat == null ||
-                    !c.mounted ||
-                    !await confirm(c, '${display(chat)} · ${skin.name}?')) {
-                  return;
-                }
-                await s.guard(() async {
-                  await assign(s, chat, skin);
-                  if (c.mounted) {
-                    ScaffoldMessenger.of(c).showSnackBar(
-                      SnackBar(
-                        content: Text('${display(chat)} · ${skin.name}'),
-                      ),
-                    );
-                  }
-                });
+                await toGroup(c, editor, skin);
               },
         onTap: () async {
           if (locked) {
@@ -1057,13 +1066,41 @@ class DesignPicker extends StatelessWidget {
                   child: TabBarView(
                     children: [
                       for (final group in [standardSkins, specialSkins])
-                        GridView.extent(
-                          maxCrossAxisExtent: 235,
-                          mainAxisExtent: 218,
-                          crossAxisSpacing: 12,
-                          mainAxisSpacing: 6,
-                          padding: const EdgeInsets.all(14),
-                          children: [for (final s in group) tile(c, s)],
+                        Column(
+                          children: [
+                            CatalogTiles(
+                              group == standardSkins ? 'standard' : 'special',
+                              p,
+                              pick: (item) {
+                                c
+                                        .findAncestorStateOfType<DesignEditor>()
+                                        ?.pickedCover =
+                                    true;
+                                chooseStyle(p, item);
+                              },
+                              hold: (item) {
+                                final editor = c
+                                    .findAncestorStateOfType<DesignEditor>();
+                                if (editor != null) {
+                                  toGroup(
+                                    c,
+                                    editor,
+                                    catalog.skins[catalogKey(item)]!,
+                                  );
+                                }
+                              },
+                            ),
+                            Expanded(
+                              child: GridView.extent(
+                                maxCrossAxisExtent: 235,
+                                mainAxisExtent: 218,
+                                crossAxisSpacing: 12,
+                                mainAxisSpacing: 6,
+                                padding: const EdgeInsets.all(14),
+                                children: [for (final s in group) tile(c, s)],
+                              ),
+                            ),
+                          ],
                         ),
                       ListView(
                         padding: const EdgeInsets.all(16),

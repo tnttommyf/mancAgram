@@ -228,7 +228,11 @@ class DropDownTimer extends StatelessWidget {
 }
 
 double photoScale(num width, num height) =>
-    width > 0 && height > width && height >= 480 ? .8 : 1;
+    width > 0 && height > width && height >= 480
+    ? .8
+    : height > 0 && width / height >= 1.65
+    ? .84
+    : 1;
 
 class ChatPhotoView extends StatefulWidget {
   final Json content;
@@ -308,7 +312,12 @@ class _ChatPhotoView extends State<ChatPhotoView> {
         }
         final f = File(path);
         final full = variants.last;
-        final scale = photoScale(full['width'] ?? 0, full['height'] ?? 0);
+        final scale =
+            photoScale(full['width'] ?? 0, full['height'] ?? 0) *
+            ((full['height'] ?? 0) >= 480 &&
+                    (full['height'] ?? 0) > (full['width'] ?? 0)
+                ? 0.8
+                : 1.0);
         return Align(
           widthFactor: 1,
           heightFactor: 1,

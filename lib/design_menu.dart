@@ -1,3 +1,4 @@
+import 'catalog.dart';
 import 'profile_share.dart';
 import 'profile_banner.dart';
 import 'design_draft.dart';
@@ -195,6 +196,7 @@ class DesignMenu extends StatelessWidget {
   });
   @override
   Widget build(BuildContext context) {
+    catalog.refresh();
     final p = session.preferences;
     return ListenableBuilder(
       listenable: p,

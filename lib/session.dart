@@ -107,6 +107,7 @@ class Session extends ChangeNotifier {
   Preferences preferences = Preferences((_) async {}, {});
   int unread = 0;
   bool get initialized => ready && me != null;
+  bool identified = false;
   Future<void> identify() async {
     final account = await api.call('getMe');
     final key = 'prefs-$slot-${account['id']}';
@@ -121,6 +122,7 @@ class Session extends ChangeNotifier {
     );
     preferences.addListener(notifyListeners);
     me = account;
+    identified = true;
     onReady?.call(this);
     activePages();
     History(preferences).observe(account, DateTime.now());
@@ -303,6 +305,8 @@ class Session extends ChangeNotifier {
   }
 
   bool frozen = false;
+  final reactionRevision = <int, int>{};
+  final reactionTotals = <int, int>{};
   final readRevision = <int, int>{};
   final profileEvents = ValueNotifier<Json?>(null);
   void update(Json u) {
@@ -316,6 +320,11 @@ class Session extends ChangeNotifier {
       profileEvents.value = null;
     }
     final c = chats[u['chat_id']];
+    if (u['unread_reaction_count'] is int && u['chat_id'] is int) {
+      final int id = u['chat_id'];
+      reactionTotals[id] = u['unread_reaction_count'];
+      reactionRevision[id] = (reactionRevision[id] ?? 0) + 1;
+    }
     switch (u.type) {
       case 'updateFreezeState':
         frozen = u['is_frozen'] == true;
@@ -466,6 +475,9 @@ class Session extends ChangeNotifier {
       case 'updateNewChat':
         final chat = Json.from(u['chat']);
         chats[chat['id']] = chat;
+        if (chat['unread_reaction_count'] is int) {
+          reactionTotals[chat['id']] = chat['unread_reaction_count'];
+        }
         final uid = chat['type']?['user_id'];
         if (uid is int && chat.containsKey('block_list')) {
           blocked[uid] = chat['block_list']?['@type'] == 'blockListMain';

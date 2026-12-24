@@ -41,6 +41,7 @@ Future<void> saveBanner(ProfileShare service, Uint8List? bytes) async {
     await pending.rename(file.path);
   }
   if (service.valid) {
+    service.prefs.options['hasLocalBanner'] = bytes != null;
     if (service.allowed) service.prefs.set('sharedBanner', true);
     service.prefs.set(
       'profileBannerRevision',
@@ -117,16 +118,18 @@ class _Banner extends State<ProfileBanner> {
             aspectRatio: 3,
             child: DecoratedBox(
               decoration: BoxDecoration(
-                gradient: RadialGradient(
-                  radius: 1.04,
-                  center: const Alignment(0, .35),
-                  colors: [
-                    Color.lerp(scheme.surface, scheme.primary, .63)!,
-                    scheme.surface,
-                    Theme.of(c).scaffoldBackgroundColor,
-                  ],
-                  stops: const [0, .66, 1],
-                ),
+                gradient: data == null
+                    ? null
+                    : RadialGradient(
+                        radius: 1.04,
+                        center: const Alignment(0, .35),
+                        colors: [
+                          Color.lerp(scheme.surface, scheme.primary, .63)!,
+                          scheme.surface,
+                          Theme.of(c).scaffoldBackgroundColor,
+                        ],
+                        stops: const [0, .66, 1],
+                      ),
               ),
               child: data == null
                   ? null
@@ -344,6 +347,7 @@ class _Editor extends State<BannerEditor> {
                             'visibility': on ? 'connected' : 'self',
                           });
                           if (share.valid) {
+                            share.prefs.options['connectPublishConsent'] = on;
                             share.prefs.set('profilePrivate', !on);
                           }
                         }),

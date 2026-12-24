@@ -1,3 +1,4 @@
+import 'catalog.dart';
 import 'design_draft.dart';
 import 'material_settings.dart';
 import 'skins.dart';
@@ -15,6 +16,12 @@ import 'session.dart';
 import 'appearance.dart';
 import 'telegram.dart';
 import 'preferences.dart';
+
+class ProfileFinish extends InheritedWidget {
+  const ProfileFinish({required super.child, super.key});
+  @override
+  bool updateShouldNotify(ProfileFinish old) => false;
+}
 
 class Glass extends StatelessWidget {
   final Widget child;
@@ -37,6 +44,8 @@ class Glass extends StatelessWidget {
     final finish = c.dependOnInheritedWidgetOfExactType<Finish>();
     final trim = bubble ? defaultTrim : finish?.trim ?? defaultTrim;
     final edge = this.edge && trim.enabled;
+    final profile =
+        c.dependOnInheritedWidgetOfExactType<ProfileFinish>() != null;
     final alpha = !bubble && ModalRoute.of(c) is PopupRoute
         ? .975
         : bubble
@@ -79,41 +88,72 @@ class Glass extends StatelessWidget {
                 width: .75,
               )
             : null,
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors:
-              (bubble && !metal
-                      ? [bg, bg]
-                      : soft
-                      ? [
-                          Color.alphaBlend(
-                            accent.withValues(alpha: .055),
-                            base,
-                          ),
-                          base,
+        gradient: profile && !soft
+            ? LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors:
+                    [
+                          Color.lerp(bg, accent, .19)!,
+                          dark ? Color.lerp(bg, Colors.black, .79)! : bg,
+                          dark ? Color.lerp(base, Colors.black, .67)! : base,
+                          Color.lerp(base, accent, .09)!,
                         ]
-                      : [
-                          Color.alphaBlend(
-                            accent.withValues(alpha: metal ? .14 : .075),
-                            base,
+                        .map(
+                          (v) => v.withValues(
+                            alpha: (.45 + alpha * .53).clamp(0, 1),
                           ),
-                          base,
-                          Color.alphaBlend(
-                            (dark ? Colors.black : Colors.white).withValues(
-                              alpha: .19,
-                            ),
-                            base,
-                          ),
-                          Color.alphaBlend(accent.withValues(alpha: .11), base),
-                        ])
-                  .map((v) => v.withValues(alpha: alpha.clamp(0, 1)))
-                  .toList(),
-          stops: (bubble && !metal) || soft ? null : const [0, .31, .73, 1],
-        ),
+                        )
+                        .toList(),
+                stops: const [0, .18, .83, 1],
+              )
+            : LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors:
+                    (bubble && !metal
+                            ? [bg, bg]
+                            : soft
+                            ? [
+                                Color.alphaBlend(
+                                  accent.withValues(alpha: .055),
+                                  base,
+                                ),
+                                base,
+                              ]
+                            : [
+                                Color.alphaBlend(
+                                  accent.withValues(alpha: metal ? .14 : .075),
+                                  base,
+                                ),
+                                base,
+                                Color.alphaBlend(
+                                  (dark ? Colors.black : Colors.white)
+                                      .withValues(alpha: .19),
+                                  base,
+                                ),
+                                Color.alphaBlend(
+                                  accent.withValues(alpha: .11),
+                                  base,
+                                ),
+                              ])
+                        .map((v) => v.withValues(alpha: alpha.clamp(0, 1)))
+                        .toList(),
+                stops: (bubble && !metal) || soft
+                    ? null
+                    : const [0, .31, .73, 1],
+              ),
       ),
       child: CustomPaint(
-        painter: edge && (!soft || trim != defaultTrim)
+        painter: profile && !soft && edge
+            ? ProfileEdge(
+                trim.color ?? scheme.primary,
+                trim.second ?? accent,
+                radius,
+                trim.width,
+                trim.light,
+              )
+            : edge && (!soft || trim != defaultTrim)
             ? Rim(accent, radius, ratio, trim, soft, light?.highlight)
             : null,
         child: IconButtonTheme(
@@ -376,6 +416,9 @@ const styles = [
 Color bubbleColor(BuildContext c, Preferences p, bool own) {
   final s = Theme.of(c).colorScheme;
   return p.color(own ? 'sent' : 'received') ??
+      (p.skin.preset != null
+          ? toneOf(p.skin.preset!, own ? 'outgoing' : 'incoming')
+          : null) ??
       (own
           ? Color.alphaBlend(s.primary.withValues(alpha: .17), s.surface)
           : s.surface);
@@ -406,6 +449,61 @@ class Bubble extends StatelessWidget {
 
     final style = o['bubble'] ?? 'Standard';
     final bg = bubbleColor(c, prefs, own);
+    final v = o['catalogBubble'];
+    if (!selected && v is Json) {
+      final rad = Radius.circular(
+        v['shape'] == 'square' ? 0 : (v['radius'] as num).toDouble(),
+      );
+      final tail = v['shape'] == 'tail';
+      final corners = BorderRadius.only(
+        topLeft: rad,
+        topRight: rad,
+        bottomLeft: tail && !own ? Radius.zero : rad,
+        bottomRight: tail && own ? Radius.zero : rad,
+      );
+      final end = v['automatic'] == true
+          ? Color.lerp(bg, Theme.of(c).colorScheme.primary, .2)!
+          : toneOf(v, own ? 'outgoingEnd' : 'incomingEnd');
+      final alpha = bubbleAlpha(prefs, own);
+      final metal = v['automatic'] == true
+          ? Theme.of(c).colorScheme.outline
+          : toneOf(v, 'metal');
+      final rim = o['edge'] ?? v['rim'];
+      return Container(
+        decoration: BoxDecoration(
+          borderRadius: corners,
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              if (v['glass'])
+                Color.lerp(bg, Colors.white, .24)!.withValues(alpha: alpha),
+              bg.withValues(alpha: alpha),
+              end.withValues(alpha: alpha),
+            ],
+          ),
+          border: rim ? Border.all(color: metal, width: 1) : null,
+          boxShadow: v['shadow']
+              ? [
+                  const BoxShadow(
+                    color: Colors.black26,
+                    offset: Offset(0, 2),
+                    blurRadius: 4,
+                  ),
+                ]
+              : null,
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        child: DefaultTextStyle.merge(
+          style: TextStyle(
+            color: readable(bg, prefs.color('font') ?? toneOf(v, 'font')),
+            fontSize: value('size', 16, 10, 40),
+          ),
+          child: child,
+        ),
+      );
+    }
+
     return Glass(
       Padding(
         padding: switch (o['density']) {
@@ -476,6 +574,7 @@ class BubbleSettings extends StatelessWidget {
                 child: ListView(
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                   children: [
+                    CatalogTiles('bubble', p),
                     Wrap(
                       spacing: 6,
                       children: [
@@ -483,7 +582,10 @@ class BubbleSettings extends StatelessWidget {
                           ChoiceChip(
                             label: Text(s),
                             selected: (o['bubble'] ?? 'Standard') == s,
-                            onSelected: (_) => p.set('bubble', s),
+                            onSelected: (_) {
+                              p.options.remove('catalogBubble');
+                              p.set('bubble', s);
+                            },
                           ),
                       ],
                     ),
@@ -734,4 +836,47 @@ class _Controls extends State<ProfileControls> {
         ),
     ],
   );
+}
+
+class ProfileEdge extends CustomPainter {
+  final Color a, b;
+  final double radius, width, light;
+  ProfileEdge(this.a, this.b, this.radius, this.width, this.light);
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final line = (width * 1.6).clamp(.45, 3.0);
+    final path = RRect.fromRectAndRadius(
+      rect,
+      Radius.circular(radius),
+    ).deflate(line / 2);
+    final glint = Color.lerp(a, Colors.white, .93 * light.clamp(0, 1))!;
+    final gradient = SweepGradient(
+      colors: [b, a, glint, b, a, glint, a, b, glint, b, a, glint, b],
+      stops: const [0, .07, .19, .28, .39, .45, .53, .61, .72, .81, .9, .97, 1],
+    );
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = line
+      ..shader = gradient.createShader(rect);
+    if (light > 0) {
+      canvas.drawRRect(
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = line * 2.7
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3)
+          ..color = a.withValues(alpha: .42 * light.clamp(0, 1)),
+      );
+    }
+    canvas.drawRRect(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(ProfileEdge old) =>
+      old.a != a ||
+      old.b != b ||
+      old.radius != radius ||
+      old.width != width ||
+      old.light != light;
 }

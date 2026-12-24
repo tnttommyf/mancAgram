@@ -19,7 +19,7 @@ class ActionPair extends StatelessWidget {
           onTap: a.tap,
           borderRadius: BorderRadius.circular(20),
           child: Container(
-            constraints: const BoxConstraints(minHeight: 46),
+            constraints: const BoxConstraints(minHeight: 37),
             alignment: Alignment.center,
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
             child: Row(
@@ -69,7 +69,7 @@ class ActionPair extends StatelessWidget {
   }
 }
 
-const portraitSize = 136.0;
+const portraitSize = 114.0;
 
 class ProfilePortrait extends StatelessWidget {
   final Widget child;
@@ -111,9 +111,9 @@ class ProfilePortrait extends StatelessWidget {
       ),
       child: Padding(
         padding: EdgeInsets.all(
-          trim.enabled ? (Finish.matte(c) ? 1 : 2.1) * trim.width : 0,
+          trim.enabled ? (trim.width * 1.6).clamp(.65, 1.65) : 0,
         ),
-        child: child,
+        child: ThinPortrait(child: child),
       ),
     );
   }
@@ -126,33 +126,46 @@ class ProfileBackdrop extends StatelessWidget {
   Widget build(BuildContext c) {
     final t = Theme.of(c);
     final s = t.colorScheme;
-    final base = Color.alphaBlend(t.scaffoldBackgroundColor, s.surface);
-    final edge = Color.lerp(base, s.primary, .18)!;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          stops: const [0, .28, .66, 1],
-          colors: [edge, base, Color.lerp(base, s.outline, .08)!, edge],
+    final ground = Color.alphaBlend(t.scaffoldBackgroundColor, s.surface);
+    final base = t.brightness == Brightness.dark
+        ? Color.lerp(ground, Colors.black, .76)!
+        : ground;
+    final edge = Color.lerp(base, s.primary, .062)!;
+    return ProfileFinish(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            stops: const [0, .15, .32, .5, .68, .85, 1],
+            colors: [
+              edge,
+              base,
+              Color.lerp(base, s.outline, .075)!,
+              base,
+              Color.lerp(base, s.primary, .062)!,
+              base,
+              edge,
+            ],
+          ),
         ),
-      ),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          Positioned(
-            bottom: 0,
-            left: 0,
-            right: 0,
-            height: 136,
-            child: IgnorePointer(
-              child: CustomPaint(
-                painter: _Arc(s.primary, s.outline, Finish.matte(c)),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Positioned(
+              bottom: 0,
+              left: 0,
+              right: 0,
+              height: 136,
+              child: IgnorePointer(
+                child: CustomPaint(
+                  painter: _Arc(s.primary, s.outline, Finish.matte(c)),
+                ),
               ),
             ),
-          ),
-          child,
-        ],
+            child,
+          ],
+        ),
       ),
     );
   }

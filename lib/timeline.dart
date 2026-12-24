@@ -95,19 +95,29 @@ class CaptionSurface extends StatelessWidget {
   final Preferences preferences;
   final bool own;
   final Widget child;
-  const CaptionSurface(this.preferences, this.own, this.child, {super.key});
+  final bool expand;
+  const CaptionSurface(
+    this.preferences,
+    this.own,
+    this.child, {
+    this.expand = true,
+    super.key,
+  });
   static Color ground(BuildContext c, Preferences prefs, bool own) =>
-      bubbleColor(c, prefs, own).withValues(alpha: 1);
+      Color.alphaBlend(
+        bubbleColor(c, prefs, own).withValues(alpha: .86),
+        Theme.of(c).colorScheme.surface.withValues(alpha: 1),
+      );
   @override
   Widget build(BuildContext context) {
     final bg = ground(context, preferences, own);
     return Container(
-      width: double.infinity,
+      width: expand ? double.infinity : null,
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(14)),
+        borderRadius: BorderRadius.circular(13),
       ),
-      padding: const EdgeInsets.fromLTRB(11, 7, 10, 6),
+      padding: const EdgeInsets.fromLTRB(12, 9, 12, 8),
       child: DefaultTextStyle.merge(
         style: TextStyle(
           color: readable(bg, preferences.color('font')),
@@ -888,8 +898,11 @@ class MessageRow extends StatelessWidget {
     final show = !own && showSender && who != null;
     final scale = emojiSize(m["content"]);
     final hasCaption =
-        m['content']['@type'] == 'messagePhoto' &&
-        (m['content']['caption']?['text'] ?? '').isNotEmpty;
+        (sender?['type']?['@type'] == 'userTypeBot' &&
+            m['content']['@type'] == 'messageText') ||
+        (m['content']['caption']?['text'] ?? '').isNotEmpty ||
+        (m['content']['link_preview'] != null &&
+            (m['content']['text']?['text'] ?? '').isNotEmpty);
     final size = MediaQuery.sizeOf(c);
     var photoWidth = size.width * .88;
     if (hasCaption || m['content']['@type'] == 'messagePhoto') {
@@ -902,9 +915,16 @@ class MessageRow extends StatelessWidget {
             );
       final full = sizes.lastOrNull;
       final num w = full?['width'] ?? 0, h = full?['height'] ?? 0;
-      if (w > 0 && h > w) {
+      if (w > 0 && h > 0 && w / h >= 1.65) {
+        photoWidth = size.width * .74;
+      } else if (w > 0 && h > w) {
         photoWidth =
-            photoWidth.clamp(0.0, size.height * .83 * w / h) * photoScale(w, h);
+            photoWidth.clamp(0.0, size.height * .83 * w / h) *
+            photoScale(w, h) *
+            (h >= 480 ? 0.8 : 1.0);
+        if (hasCaption) {
+          photoWidth = photoWidth.clamp(size.width * .61, size.width * .88);
+        }
       }
     }
     final footer = Wrap(
@@ -1065,12 +1085,16 @@ class MessageRow extends StatelessWidget {
                         session.preferences.forChat(m['chat_id']),
                         own,
                         footer,
+                        expand:
+                            m["content"]["@type"] != "messageText" ||
+                            m["content"]["link_preview"] != null,
                       )
                     else
                       footer,
                   ],
                 ),
                 bare:
+                    hasCaption ||
                     scale != null ||
                     m['content']['@type'] == 'messagePhoto' ||
                     const {

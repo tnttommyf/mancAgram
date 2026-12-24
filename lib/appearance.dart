@@ -1,3 +1,4 @@
+import 'catalog.dart';
 import 'design_draft.dart';
 import 'lang21.dart';
 import 'material_settings.dart';
@@ -91,7 +92,9 @@ extension Design on Preferences {
     final stroke = Color(design.border);
     final soft = previewSoft ?? options['soft'] == true;
     final trim = trimOf(this);
-    final controls = options['glassTransparency'] as num?;
+    final preset = design.preset;
+    final controls =
+        (options['glassTransparency'] ?? preset?['transparency']) as num?;
     double alpha(double fallback) =>
         controls == null ? fallback : 1 - controls.clamp(0, 100) / 100;
     final line = !trim.enabled
@@ -182,7 +185,13 @@ extension Design on Preferences {
           elevation: soft ? 0 : 3,
         ),
       ),
-      iconTheme: IconThemeData(size: 21, color: primary, shadows: const []),
+      iconTheme: IconThemeData(
+        size: 21,
+        color: preset == null
+            ? primary
+            : readable(neutral, color("icon") ?? toneOf(preset, "icon")),
+        shadows: const [],
+      ),
       scaffoldBackgroundColor: base,
       chipTheme: ChipThemeData(
         side: line,
@@ -242,6 +251,9 @@ extension Design on Preferences {
         backgroundColor: neutral.withValues(alpha: .97),
       ),
       colorScheme: scheme.copyWith(
+        onSurface: preset == null
+            ? null
+            : readable(neutral, color('font') ?? toneOf(preset, 'font')),
         surface: neutral,
         primary: primary,
         onPrimary: readable(primary, null),
@@ -349,7 +361,9 @@ class Appearance extends StatelessWidget {
       return Scaffold(
         appBar: AppBar(
           actions: const [HomeButton()],
-          title: Text(tr(c, 'Bannerfarben und Schrift', 'Banner colors and font')),
+          title: Text(
+            tr(c, 'Bannerfarben und Schrift', 'Banner colors and font'),
+          ),
         ),
         body: DesignBody(
           ListView(

@@ -1,3 +1,4 @@
+import 'catalog.dart';
 import 'profile_share.dart';
 import 'design_draft.dart';
 import 'home_button.dart';
@@ -18,6 +19,7 @@ import 'profile_parts.dart';
 
 List<Skin> groupSkins(Session s) => [
   ...standardSkins,
+  ...catalog.skins.values,
   ...specialSkins.where((skin) => !skin.local),
 ];
 Skin? individualDesign(Session s, int id) {
@@ -35,7 +37,7 @@ Skin? individualDesign(Session s, int id) {
   if (name == null) {
     return null;
   }
-  return groupSkins(s).where((v) => v.name == name).firstOrNull;
+  return groupSkins(s).where((v) => v.key == name).firstOrNull;
 }
 
 Skin? assigned(Session s, int id) {
@@ -47,7 +49,7 @@ Skin? assigned(Session s, int id) {
   final key = personal ? 'privateDefaultSkin' : 'groupDefaultSkin';
   final name = s.preferences.options[key];
   if (name == null) return null;
-  return groupSkins(s).where((v) => v.name == name).firstOrNull;
+  return groupSkins(s).where((v) => v.key == name).firstOrNull;
 }
 
 Future<void> assign(Session s, Json chat, Skin? skin) async {
@@ -74,7 +76,7 @@ Future<void> assign(Session s, Json chat, Skin? skin) async {
   if (skin == null) {
     p.options.remove('groupSkin-$id');
   } else {
-    p.options['groupSkin-$id'] = skin.name;
+    p.options['groupSkin-$id'] = skin.key;
   }
   p.changed();
   await p.pending;
@@ -142,7 +144,7 @@ class _GroupDesigns extends State<GroupDesigns> {
         if (!isPersonal(chat) || s.me == null || skin?.local == true) {
           throw StateError('Private chat required');
         }
-        s.preferences.setPrivateDesign(chat['id'], skin?.name);
+        s.preferences.setPrivateDesign(chat['id'], skin?.key);
         await s.preferences.pending;
         if (s.preferences.failed) throw StateError('Storage');
       } else {

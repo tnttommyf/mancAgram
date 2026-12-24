@@ -1,3 +1,4 @@
+import 'catalog.dart';
 import 'design_draft.dart';
 
 import 'package:flutter_colorpicker/flutter_colorpicker.dart';
@@ -51,6 +52,9 @@ String paperFile(String name) =>
     'assets/papers/$name.${(papers.contains(name) || chatJpegs.contains(name)) ? 'jpg' : 'webp'}';
 ImageProvider? paper(Preferences p, String key) {
   final v = p.options[key];
+  if (key == 'wallpaper' && v is String && catalog.saved[v]?['kind'] == 'paper') {
+    return FileImage(catalog.file(v));
+  }
   if (papers.contains(v) ||
       key == 'wallpaper' &&
           (extraStandard.contains(v) || luxuryPapers.contains(v))) {
@@ -111,10 +115,13 @@ class BackdropScene extends StatelessWidget {
                     end: Alignment.bottomRight,
                     colors: [
                       base,
-                      Color.alphaBlend(
-                        Color(skin.accent).withValues(alpha: .21),
-                        base,
-                      ),
+                      if (skin.preset != null)
+                        toneOf(skin.preset!, 'gradient')
+                      else
+                        Color.alphaBlend(
+                          Color(skin.accent).withValues(alpha: .21),
+                          base,
+                        ),
                       base,
                     ],
                   ),
@@ -221,6 +228,19 @@ class _PaperPickerState extends State<PaperPicker> {
               child: ListView(
                 padding: const EdgeInsets.all(14),
                 children: [
+                  if (room)
+                    CatalogTiles(
+                      'paper',
+                      p,
+                      hold: chatId != null
+                          ? null
+                          : (x) {
+                              chooseStyle(p, x);
+                              c.findAncestorStateOfType<DesignEditor>()?.save(
+                                individual: true,
+                              );
+                            },
+                    ),
                   level(
                     t('Abdunklung', 'Shade'),
                     percent(

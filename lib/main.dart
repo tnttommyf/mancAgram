@@ -1,3 +1,7 @@
+import 'catalog.dart';
+import 'global_search.dart';
+import 'reaction_people.dart';
+import 'profile_share.dart' show ProfileShare, prepareConnect;
 import 'lang21.dart';
 import 'emoji_library.dart';
 import 'popover.dart';
@@ -58,6 +62,8 @@ import 'telegram.dart';
 final accounts = Accounts();
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await catalog.start();
+  unawaited(catalog.refresh());
   await initArt();
   await initPlayback();
   await loadBanners();
@@ -256,6 +262,7 @@ class _Home extends State<Home> {
   final session = accounts.current;
   Preferences get prefs => session.preferences;
   int page = 1;
+  Preferences? prepared;
   int homeRevision = 0;
   void returnHome() {
     setState(() {
@@ -756,7 +763,7 @@ class _Home extends State<Home> {
   Future<void> globalSearch() async {
     final result = await Navigator.push<Json>(
       context,
-      MaterialPageRoute(builder: (_) => Search(session, initial: query)),
+      MaterialPageRoute(builder: (_) => GlobalLookup(session, initial: query)),
     );
     if (result == null || !mounted) return;
     if (result['@type'] == 'chat') {
@@ -950,6 +957,8 @@ class _Home extends State<Home> {
                     onTapOutside: (_) =>
                         FocusManager.instance.primaryFocus?.unfocus(),
                     hintText: tr(c, 'Globale Suche', 'Global search'),
+                    onTap: globalSearch,
+                    readOnly: true,
                     onSubmitted: (_) => globalSearch(),
                     trailing: [
                       IconButton(
@@ -1166,6 +1175,15 @@ class _Home extends State<Home> {
     listenable: session,
     builder: (c, _) {
       final ready = session.initialized;
+      if (ready && session.identified && !identical(prepared, prefs)) {
+        prepared = prefs;
+        final share = ProfileShare(session);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && share.valid && session.initialized) {
+            prepareConnect(context, share);
+          }
+        });
+      }
       return Scaffold(
         appBar: ready && page == 1
             ? null
@@ -1485,6 +1503,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      unawaited(refreshHearts());
       checkViews();
     }
   }
@@ -1626,7 +1645,14 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
       return RichMessage(
         text,
         session: widget.session,
-        photoChat: data['@type'] == 'messagePhoto' ? id : null,
+        photoChat:
+            data['caption'] != null ||
+                data['link_preview'] != null ||
+                (m['sender_id'] != null &&
+                    widget.session.sender(m['sender_id'])?['type']?['@type'] ==
+                        'userTypeBot')
+            ? id
+            : null,
         photoOwn: m['is_outgoing'] == true,
         onMessageHold: (point) => run(() => menu(m, point)),
       );
@@ -2575,6 +2601,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
         fill();
       }
     });
+    unawaited(refreshHearts());
     if (widget.mention || widget.reaction) {
       unawaited(nextMention(heart: widget.reaction));
     }
@@ -2645,6 +2672,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
           if ((u['unread_reactions'] as List?)?.isNotEmpty == true) {
             reported.remove(mid);
             visitedReactions.remove(mid);
+            checkViews();
           }
         case 'updateMessageIsPinned':
           meta();
@@ -2670,7 +2698,31 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
       (widget.session.chats[id] ?? widget.chat)['unread_mention_count']
           as int? ??
       0;
+  Future<void> refreshHearts() async {
+    final s = widget.session;
+    final rev = s.reactionRevision[id];
+    try {
+      final data = await api
+          .call('getChat', {'chat_id': id})
+          .timeout(const Duration(seconds: 8));
+      if (!mounted ||
+          data['id'] != id ||
+          data['unread_reaction_count'] is! int ||
+          s.reactionRevision[id] != rev) {
+        return;
+      }
+      s.update({
+        '@type': 'updateChatUnreadReactionCount',
+        'chat_id': id,
+        'unread_reaction_count': data['unread_reaction_count'],
+      });
+    } catch (_) {
+      /* Live TDLib updates remain authoritative. */
+    }
+  }
+
   int get heartCount =>
+      widget.session.reactionTotals[id] ??
       (widget.session.chats[id] ?? widget.chat)['unread_reaction_count']
           as int? ??
       0;
@@ -3315,6 +3367,34 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                                             : Wrap(
                                                 spacing: 4,
                                                 children: [
+                                                  if (m['interaction_info']?['reactions']?['can_get_added_reactions'] ==
+                                                      true)
+                                                    IconButton(
+                                                      tooltip: tr(
+                                                        c,
+                                                        'Reaktionen ansehen',
+                                                        'View reactions',
+                                                      ),
+                                                      visualDensity:
+                                                          VisualDensity.compact,
+                                                      iconSize: 18,
+                                                      icon: const Icon(
+                                                        Icons.people_outline,
+                                                      ),
+                                                      onPressed: () =>
+                                                          showModalBottomSheet(
+                                                            context: c,
+                                                            backgroundColor:
+                                                                Colors
+                                                                    .transparent,
+                                                            builder: (_) =>
+                                                                ReactionPeople(
+                                                                  widget
+                                                                      .session,
+                                                                  m,
+                                                                ),
+                                                          ),
+                                                    ),
                                                   for (final r in reactions(m))
                                                     if (r['type']['emoji'] !=
                                                         null)

@@ -1,3 +1,4 @@
+import 'catalog_owner.dart';
 import 'profile_report.dart';
 import 'profile_glass.dart';
 import 'profile_share.dart';
@@ -52,6 +53,25 @@ class Profile extends StatefulWidget {
 class _Profile extends State<Profile> {
   late final api = widget.session.api;
   late final prefs = widget.session.preferences;
+  bool existingBanner = false, scrolled = false;
+  @override
+  void initState() {
+    super.initState();
+    if (uid == widget.session.me?['id'] &&
+        prefs.options['hasLocalBanner'] == null) {
+      checkBanner();
+    }
+  }
+
+  Future<void> checkBanner() async {
+    try {
+      if (await localBanner(uid) != null &&
+          mounted &&
+          prefs.options['hasLocalBanner'] == null) {
+        setState(() => existingBanner = true);
+      }
+    } catch (_) {}
+  }
 
   late final uid = widget.uid;
   late final args = {'user_id': uid};
@@ -253,16 +273,19 @@ class _Profile extends State<Profile> {
         onTap: () => copyValue(c, copy),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
-          child: Column(
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Icon(icon, size: 18, color: accent),
-              const SizedBox(height: 4),
-              Text(
-                value,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  value,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ],
@@ -298,6 +321,12 @@ class _Profile extends State<Profile> {
         children: [
           Row(
             children: [
+              Icon(
+                Icons.description_outlined,
+                color: Theme.of(c).colorScheme.primary,
+                size: 19,
+              ),
+              const SizedBox(width: 8),
               const Expanded(
                 child: Text(
                   'Bio',
@@ -393,6 +422,7 @@ class _Profile extends State<Profile> {
     backgroundColor: Colors.transparent,
     appBar: AppBar(
       backgroundColor: Colors.transparent,
+      scrolledUnderElevation: 0,
       leading: const Center(child: Glass(BackButton())),
       actions: [
         const HomeButton(),
@@ -429,474 +459,500 @@ class _Profile extends State<Profile> {
         final own = uid == widget.session.me!['id'];
         final handle = username(u);
         final public = firstObject(info['public_photo']?['sizes'])?['photo'];
-        return CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (connected && !share.allowed)
-                      Glass(
-                        TextButton(
-                          onPressed: () async {
-                            if (await profileAccess(c, share) && mounted) {
-                              setState(() {
-                                remote = loadLook();
-                              });
-                            }
-                          },
-                          child: Text(
-                            tr(
-                              c,
-                              'Profilgestaltung verbinden',
-                              'Connect profile styling',
-                            ),
-                          ),
-                        ),
-                      ),
-                    ProfileCrest(
-                      ProfileBanner(
-                        uid,
-                        own,
-                        own &&
-                                (look == null ||
-                                    (look['banner'] == null &&
-                                        prefs.options['sharedBanner'] != true))
-                            ? null
-                            : look,
-                        session: widget.session,
-                        key: ValueKey((
+        return NotificationListener<ScrollNotification>(
+          onNotification: (n) {
+            if (n.depth == 0 &&
+                n.metrics.axis == Axis.vertical &&
+                scrolled != (n.metrics.pixels > 0)) {
+              final next = n.metrics.pixels > 0;
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted && scrolled != next) {
+                  setState(() => scrolled = next);
+                }
+              });
+            }
+            return false;
+          },
+          child: CustomScrollView(
+            clipBehavior: scrolled ? Clip.hardEdge : Clip.none,
+            slivers: [
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ProfileCrest(
+                        ProfileBanner(
                           uid,
-                          prefs.options['profileBannerRevision'],
-                        )),
-                      ),
-                      own
-                          ? OwnHeader(
-                              widget.session,
-                              u,
-                              info,
-                              photos,
-                              managePhoto,
-                            )
-                          : FutureBuilder<Json>(
-                              future: photos,
-                              builder: (_, snap) {
-                                final items =
-                                    (snap.data?['photos'] as List? ?? [])
-                                        .whereType<Json>()
-                                        .toList();
-                                final fallback =
-                                    info['photo'] ?? u['profile_photo'];
-                                if (items.isEmpty && fallback is Json) {
-                                  items.add(fallback);
-                                }
-                                return ProfileControls(
-                                  count: items.length,
-                                  build: (pages) => ProfilePortrait(
-                                    SizedBox.square(
-                                      dimension: portraitSize,
-                                      child: Stack(
-                                        fit: StackFit.expand,
-                                        children: [
-                                          ClipOval(
-                                            child: items.isEmpty
-                                                ? Avatar(
+                          own,
+                          own &&
+                                  (look == null ||
+                                      (look['banner'] == null &&
+                                          prefs.options['sharedBanner'] !=
+                                              true))
+                              ? null
+                              : look,
+                          session: widget.session,
+                          key: ValueKey((
+                            uid,
+                            prefs.options['profileBannerRevision'],
+                          )),
+                        ),
+                        own
+                            ? OwnHeader(
+                                widget.session,
+                                u,
+                                info,
+                                photos,
+                                managePhoto,
+                              )
+                            : FutureBuilder<Json>(
+                                future: photos,
+                                builder: (_, snap) {
+                                  final items =
+                                      (snap.data?['photos'] as List? ?? [])
+                                          .whereType<Json>()
+                                          .toList();
+                                  final fallback =
+                                      info['photo'] ?? u['profile_photo'];
+                                  if (items.isEmpty && fallback is Json) {
+                                    items.add(fallback);
+                                  }
+                                  return ProfileControls(
+                                    count: items.length,
+                                    build: (pages) => ProfilePortrait(
+                                      SizedBox.square(
+                                        dimension: portraitSize,
+                                        child: Stack(
+                                          fit: StackFit.expand,
+                                          children: [
+                                            ClipOval(
+                                              child: items.isEmpty
+                                                  ? Avatar(
+                                                      widget.session,
+                                                      u,
+                                                      size: portraitSize,
+                                                    )
+                                                  : PageView.builder(
+                                                      controller: pages,
+                                                      itemCount: items.length,
+                                                      itemBuilder: (_, i) =>
+                                                          GestureDetector(
+                                                            onTap: () =>
+                                                                gallery(
+                                                                  c,
+                                                                  widget
+                                                                      .session,
+                                                                  items,
+                                                                  start: i,
+                                                                ),
+                                                            child: Lens(
+                                                              photo(items[i]),
+                                                            ),
+                                                          ),
+                                                    ),
+                                            ),
+                                            if (public != null)
+                                              Positioned(
+                                                bottom: 0,
+                                                right: 0,
+                                                child: GestureDetector(
+                                                  onTap: () => gallery(
+                                                    c,
                                                     widget.session,
-                                                    u,
-                                                    size: portraitSize,
-                                                  )
-                                                : PageView.builder(
-                                                    controller: pages,
-                                                    itemCount: items.length,
-                                                    itemBuilder: (_, i) =>
-                                                        GestureDetector(
-                                                          onTap: () => gallery(
-                                                            c,
-                                                            widget.session,
-                                                            items,
-                                                            start: i,
-                                                          ),
-                                                          child: Lens(
-                                                            photo(items[i]),
-                                                          ),
-                                                        ),
-                                                  ),
-                                          ),
-                                          if (public != null)
-                                            Positioned(
-                                              bottom: 0,
-                                              right: 0,
-                                              child: GestureDetector(
-                                                onTap: () =>
-                                                    gallery(c, widget.session, [
+                                                    [
                                                       info['public_photo']
                                                           as Json,
-                                                    ], start: 0),
-                                                child: ClipOval(
-                                                  child: Lens(
-                                                    RemoteImage(
-                                                      widget.session,
-                                                      public,
-                                                      size: 38,
+                                                    ],
+                                                    start: 0,
+                                                  ),
+                                                  child: ClipOval(
+                                                    child: Lens(
+                                                      RemoteImage(
+                                                        widget.session,
+                                                        public,
+                                                        size: 38,
+                                                      ),
                                                     ),
                                                   ),
                                                 ),
                                               ),
-                                            ),
-                                        ],
+                                          ],
+                                        ),
                                       ),
+                                    ),
+                                  );
+                                },
+                              ),
+                        banner:
+                            look?['banner'] != null ||
+                            (own &&
+                                (prefs.options['hasLocalBanner'] ??
+                                        existingBanner) ==
+                                    true),
+                      ),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              accountLabel(c, widget.session, u),
+                              textAlign: TextAlign.center,
+                              style: Theme.of(c).textTheme.titleLarge?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                color: Theme.of(c).colorScheme.primary,
+                                fontSize: 23,
+                                height: 1.04,
+                              ),
+                            ),
+                          ),
+                          if (u['emoji_status'] != null)
+                            StatusSticker(
+                              widget.session,
+                              u['emoji_status'],
+                              key: ValueKey(u['emoji_status'].toString()),
+                            ),
+                        ],
+                      ),
+                      if (handle != null)
+                        Center(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 2),
+                            child: Glass(
+                              InkWell(
+                                onTap: () => copyValue(c, '@$handle'),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 30,
+                                    vertical: 2,
+                                  ),
+                                  child: Text(
+                                    '@$handle',
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ),
+                              ),
+                              radius: 20,
+                            ),
+                          ),
+                        ),
+                      ProfilePresence(
+                        widget.session,
+                        uid,
+                        key: ValueKey((uid, statusRevision)),
+                      ),
+                      const SizedBox(height: 6),
+                      if (own) ...[
+                        Panel([
+                          detailsBar(c, u, handle, own),
+                          if (info['bio']?['text']?.isNotEmpty == true)
+                            bio(c, info),
+                        ]),
+                        sectionTitle(c, tr(c, 'Mein Profil', 'My Profile')),
+                        Panel([
+                          OptionRow(
+                            tr(c, 'Profil bearbeiten', 'Edit profile'),
+                            Icons.edit_rounded,
+                            1,
+                            () => widget.session.guard(edit),
+                          ),
+                          OptionRow(
+                            tr(c, 'Profilbilder', 'Profile pictures'),
+                            Icons.photo_library_outlined,
+                            4,
+                            () => managePhoto(),
+                          ),
+                          OptionRow(
+                            tr(
+                              c,
+                              'Profilbanner einstellen',
+                              'Set profile banner',
+                            ),
+                            Icons.panorama_outlined,
+                            5,
+                            () => Navigator.push(
+                              c,
+                              MaterialPageRoute(
+                                builder: (_) => BannerEditor(widget.session),
+                              ),
+                            ),
+                          ),
+                        ]),
+                        sectionTitle(c, tr(c, 'Privatsphäre', 'Privacy')),
+                        Panel([
+                          for (final item in [
+                            (
+                              'Online-Status',
+                              'Last seen',
+                              'userPrivacySettingShowStatus',
+                              Icons.schedule,
+                            ),
+                            (
+                              'Profilverlinkung',
+                              'Forwarded messages',
+                              'userPrivacySettingShowLinkInForwardedMessages',
+                              Icons.link,
+                            ),
+                            (
+                              'Gruppeneinladungen',
+                              'Group invites',
+                              'userPrivacySettingAllowChatInvites',
+                              Icons.group_add_outlined,
+                            ),
+                          ])
+                            OptionRow(
+                              tr(c, item.$1, item.$2),
+                              item.$4,
+                              2,
+                              () async {
+                                await Navigator.push(
+                                  c,
+                                  MaterialPageRoute(
+                                    builder: (_) => Privacy(
+                                      widget.session,
+                                      item.$3,
+                                      tr(c, item.$1, item.$2),
                                     ),
                                   ),
                                 );
+                                if (mounted && item.$3 == statusPrivacy) {
+                                  setState(() => statusRevision++);
+                                }
                               },
                             ),
-                    ),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Flexible(
-                          child: Text(
-                            accountLabel(c, widget.session, u),
-                            textAlign: TextAlign.center,
-                            style: Theme.of(c).textTheme.titleLarge?.copyWith(
-                              fontWeight: FontWeight.w800,
-                              color: Theme.of(c).colorScheme.primary,
-                              fontSize: 26,
-                            ),
-                          ),
-                        ),
-                        if (u['emoji_status'] != null)
-                          StatusSticker(
-                            widget.session,
-                            u['emoji_status'],
-                            key: ValueKey(u['emoji_status'].toString()),
-                          ),
-                      ],
-                    ),
-                    if (handle != null)
-                      Center(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 5),
-                          child: Glass(
-                            InkWell(
-                              onTap: () => copyValue(c, '@$handle'),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 32,
-                                  vertical: 5,
-                                ),
-                                child: Text(
-                                  '@$handle',
-                                  textAlign: TextAlign.center,
-                                ),
-                              ),
-                            ),
-                            radius: 20,
-                          ),
-                        ),
-                      ),
-                    ProfilePresence(
-                      widget.session,
-                      uid,
-                      key: ValueKey((uid, statusRevision)),
-                    ),
-                    const SizedBox(height: 12),
-                    if (own) ...[
-                      Panel([
-                        detailsBar(c, u, handle, own),
-                        if (info['bio']?['text']?.isNotEmpty == true)
-                          bio(c, info),
-                      ]),
-                      sectionTitle(c, tr(c, 'Mein Profil', 'My Profile')),
-                      Panel([
-                        OptionRow(
-                          tr(c, 'Profil bearbeiten', 'Edit profile'),
-                          Icons.edit_rounded,
-                          1,
-                          () => widget.session.guard(edit),
-                        ),
-                        OptionRow(
-                          tr(c, 'Profilbilder', 'Profile pictures'),
-                          Icons.photo_library_outlined,
-                          4,
-                          () => managePhoto(),
-                        ),
-                        OptionRow(
-                          tr(
-                            c,
-                            'Profilbanner einstellen',
-                            'Set profile banner',
-                          ),
-                          Icons.panorama_outlined,
-                          5,
-                          () => Navigator.push(
-                            c,
-                            MaterialPageRoute(
-                              builder: (_) => BannerEditor(widget.session),
-                            ),
-                          ),
-                        ),
-                      ]),
-                      sectionTitle(c, tr(c, 'Privatsphäre', 'Privacy')),
-                      Panel([
-                        for (final item in [
-                          (
-                            'Online-Status',
-                            'Last seen',
-                            'userPrivacySettingShowStatus',
-                            Icons.schedule,
-                          ),
-                          (
-                            'Profilverlinkung',
-                            'Forwarded messages',
-                            'userPrivacySettingShowLinkInForwardedMessages',
-                            Icons.link,
-                          ),
-                          (
-                            'Gruppeneinladungen',
-                            'Group invites',
-                            'userPrivacySettingAllowChatInvites',
-                            Icons.group_add_outlined,
-                          ),
-                        ])
+                        ]),
+                        Panel([
                           OptionRow(
-                            tr(c, item.$1, item.$2),
-                            item.$4,
-                            2,
-                            () async {
-                              await Navigator.push(
+                            tr(c, 'Story hinzufügen', 'Add Story'),
+                            Icons.add_a_photo_outlined,
+                            4,
+                            () => openStories(c, widget.session, true),
+                          ),
+                        ]),
+                        sectionTitle(c, tr(c, "Verwaltung", "Management")),
+                        if (dashboardAllowed(widget.session))
+                          Glass(
+                            ListTile(
+                              leading: const Icon(Icons.insights),
+                              title: const Text('Owner Dashboard'),
+                              onTap: () => Navigator.push(
                                 c,
                                 MaterialPageRoute(
-                                  builder: (_) => Privacy(
-                                    widget.session,
-                                    item.$3,
-                                    tr(c, item.$1, item.$2),
-                                  ),
+                                  builder: (_) => OwnerPanel(widget.session),
                                 ),
-                              );
-                              if (mounted && item.$3 == statusPrivacy) {
-                                setState(() => statusRevision++);
-                              }
-                            },
-                          ),
-                      ]),
-                      Panel([
-                        OptionRow(
-                          tr(c, 'Story hinzufügen', 'Add Story'),
-                          Icons.add_a_photo_outlined,
-                          4,
-                          () => openStories(c, widget.session, true),
-                        ),
-                      ]),
-                      sectionTitle(c, tr(c, "Verwaltung", "Management")),
-                      if (dashboardAllowed(widget.session))
-                        Glass(
-                          ListTile(
-                            leading: const Icon(Icons.insights),
-                            title: const Text('Owner Dashboard'),
-                            onTap: () => Navigator.push(
-                              c,
-                              MaterialPageRoute(
-                                builder: (_) => OwnerPanel(widget.session),
                               ),
                             ),
                           ),
-                        ),
-                      ManagedGroups(widget.session),
-                    ] else ...[
-                      Glass(
-                        ListTile(
-                          leading: const MetalIcon(Icons.send),
-                          title: Text(
-                            tr(c, 'Nachricht schreiben', 'Write message'),
-                          ),
-                          onTap: () => widget.session.guard(() async {
-                            final chat = await widget.session.api.call(
-                              'createPrivateChat',
-                              {'user_id': uid, 'force': false},
-                            );
-                            if (c.mounted && chat['id'] is int) {
-                              Navigator.push(
-                                c,
-                                roomRoute(
-                                  widget.session,
-                                  widget.session.chats[chat['id']] ?? chat,
-                                ),
-                              );
-                            }
-                          }),
-                        ),
-                      ),
-
-                      const SizedBox(height: 7),
-                      ListenableBuilder(
-                        listenable: widget.session,
-                        builder: (c, _) {
-                          final blocked = widget.session.isBlocked(uid);
-                          return Column(
-                            children: [
-                              if (blocked)
-                                Text(
-                                  tr(c, 'Von dir blockiert', 'Blocked by you'),
-                                  style: const TextStyle(
-                                    color: Colors.redAccent,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ActionPair(
-                                (
-                                  label: blocked
-                                      ? tr(c, 'Blockierung aufheben', 'Unblock')
-                                      : tr(c, 'Blockieren', 'Block'),
-                                  icon: blocked ? Icons.lock_open : Icons.block,
-                                  tap: () => widget.session.guard(
-                                    () => toggleBlock(c),
-                                  ),
-                                ),
-                                (
-                                  label: tr(c, 'Melden', 'Report'),
-                                  icon: Icons.warning_amber_rounded,
-                                  tap: () => widget.session.guard(
-                                    () => reportPerson(c),
-                                  ),
-                                ),
-                                safety: true,
-                              ),
-                            ],
-                          );
-                        },
-                      ),
-                      const SizedBox(height: 8),
-                      Panel([
-                        detailsBar(c, u, handle, own),
-                        if (info['bio']?['text']?.isNotEmpty == true)
-                          bio(c, info),
-                      ]),
-                      if ((widget.session.observed[uid] ?? <int>{}).any(
-                        (g) =>
-                            widget.session.privileged(g) &&
-                            NameLog(prefs).get(g, uid).isNotEmpty,
-                      ))
+                        if (dashboardAllowed(widget.session))
+                          OwnerCatalogLinks(widget.session),
+                        ManagedGroups(widget.session),
+                      ] else ...[
                         Glass(
-                          ExpansionTile(
-                            leading: const MetalIcon(Icons.history),
-                            title: const Text('User History'),
-                            children: [
-                              for (final g
-                                  in widget.session.observed[uid] ?? <int>{})
-                                if (widget.session.privileged(g) &&
-                                    NameLog(prefs).get(g, uid).isNotEmpty)
-                                  Glass(
-                                    ListTile(
-                                      leading: const Icon(Icons.history),
-                                      title: Text(
-                                        display(widget.session.chats[g]),
-                                      ),
-                                      onTap: () => widget.session.guard(() async {
-                                        if (!await verifyRole(
-                                          widget.session,
-                                          g,
-                                          creator: false,
-                                        )) {
-                                          throw StateError('Admin required');
-                                        }
-                                        if (!c.mounted) return;
-                                        await showModalBottomSheet(
-                                          context: c,
-                                          builder: (ctx) => ListenableBuilder(
-                                            listenable: widget.session,
-                                            builder: (c, _) {
-                                              final entries = NameLog(prefs)
-                                                  .get(g, uid);
-                                              if (!widget.session.privileged(
-                                                    g,
-                                                  ) ||
-                                                  entries.isEmpty) {
-                                                return const SizedBox.shrink();
-                                              }
-                                              return SafeArea(
-                                                child: ListView(
-                                                  shrinkWrap: true,
-                                                  children: [
-                                                    ListTile(
-                                                      title: Text(
-                                                        '${entries.length - 1} ${tr(c, "Änderungen", "changes")}',
-                                                      ),
-                                                      subtitle: Text(
-                                                        tr(
-                                                          c,
-                                                          'Lokal beobachtet · maximal 90 Tage',
-                                                          'Observed locally · up to 90 days',
-                                                        ),
-                                                      ),
-                                                    ),
-                                                    for (final row
-                                                        in entries.reversed)
-                                                      Glass(
-                                                        ListTile(
-                                                          title: Text(
-                                                            row['label'],
-                                                          ),
-                                                          subtitle: Text(
-                                                            '${row == entries.first ? tr(c, "Beginn · ", "Start · ") : ""}${DateTime.fromMillisecondsSinceEpoch(row["at"]).toString().substring(0, 16)}',
-                                                          ),
-                                                          trailing:
-                                                              row ==
-                                                                  entries.last
-                                                              ? Text(
-                                                                  tr(
-                                                                    c,
-                                                                    'Aktuell',
-                                                                    'Current',
-                                                                  ),
-                                                                )
-                                                              : null,
-                                                        ),
-                                                      ),
-                                                  ],
-                                                ),
-                                              );
-                                            },
-                                          ),
-                                        );
-                                      }),
+                          ListTile(
+                            leading: const MetalIcon(Icons.send),
+                            title: Text(
+                              tr(c, 'Nachricht schreiben', 'Write message'),
+                            ),
+                            onTap: () => widget.session.guard(() async {
+                              final chat = await widget.session.api.call(
+                                'createPrivateChat',
+                                {'user_id': uid, 'force': false},
+                              );
+                              if (c.mounted && chat['id'] is int) {
+                                Navigator.push(
+                                  c,
+                                  roomRoute(
+                                    widget.session,
+                                    widget.session.chats[chat['id']] ?? chat,
+                                  ),
+                                );
+                              }
+                            }),
+                          ),
+                        ),
+
+                        const SizedBox(height: 7),
+                        ListenableBuilder(
+                          listenable: widget.session,
+                          builder: (c, _) {
+                            final blocked = widget.session.isBlocked(uid);
+                            return Column(
+                              children: [
+                                if (blocked)
+                                  Text(
+                                    tr(
+                                      c,
+                                      'Von dir blockiert',
+                                      'Blocked by you',
+                                    ),
+                                    style: const TextStyle(
+                                      color: Colors.redAccent,
+                                      fontWeight: FontWeight.bold,
                                     ),
                                   ),
-                            ],
-                          ),
+                                ActionPair(
+                                  (
+                                    label: blocked
+                                        ? tr(
+                                            c,
+                                            'Blockierung aufheben',
+                                            'Unblock',
+                                          )
+                                        : tr(c, 'Blockieren', 'Block'),
+                                    icon: blocked
+                                        ? Icons.lock_open
+                                        : Icons.block,
+                                    tap: () => widget.session.guard(
+                                      () => toggleBlock(c),
+                                    ),
+                                  ),
+                                  (
+                                    label: tr(c, 'Melden', 'Report'),
+                                    icon: Icons.warning_amber_rounded,
+                                    tap: () => widget.session.guard(
+                                      () => reportPerson(c),
+                                    ),
+                                  ),
+                                  safety: true,
+                                ),
+                              ],
+                            );
+                          },
                         ),
-                      if (!own &&
-                          u['type']?['@type'] != 'userTypeBot' &&
-                          (info['has_posted_to_profile_stories'] != false ||
-                              u['active_story_state'] != null ||
-                              widget.session.activeStories.containsKey(uid)))
-                        Glass(
-                          ListTile(
-                            title: const Text('Stories'),
-                            leading: const Icon(Icons.auto_stories),
-                            onTap: () => Navigator.push(
-                              c,
-                              MaterialPageRoute(
-                                builder: (_) =>
-                                    Stories(widget.session, false, poster: uid),
+                        const SizedBox(height: 8),
+                        Panel([
+                          detailsBar(c, u, handle, own),
+                          if (info['bio']?['text']?.isNotEmpty == true)
+                            bio(c, info),
+                        ]),
+                        if ((widget.session.observed[uid] ?? <int>{}).any(
+                          (g) =>
+                              widget.session.privileged(g) &&
+                              NameLog(prefs).get(g, uid).isNotEmpty,
+                        ))
+                          Glass(
+                            ExpansionTile(
+                              leading: const MetalIcon(Icons.history),
+                              title: const Text('User History'),
+                              children: [
+                                for (final g
+                                    in widget.session.observed[uid] ?? <int>{})
+                                  if (widget.session.privileged(g) &&
+                                      NameLog(prefs).get(g, uid).isNotEmpty)
+                                    Glass(
+                                      ListTile(
+                                        leading: const Icon(Icons.history),
+                                        title: Text(
+                                          display(widget.session.chats[g]),
+                                        ),
+                                        onTap: () => widget.session.guard(() async {
+                                          if (!await verifyRole(
+                                            widget.session,
+                                            g,
+                                            creator: false,
+                                          )) {
+                                            throw StateError('Admin required');
+                                          }
+                                          if (!c.mounted) return;
+                                          await showModalBottomSheet(
+                                            context: c,
+                                            builder: (ctx) => ListenableBuilder(
+                                              listenable: widget.session,
+                                              builder: (c, _) {
+                                                final entries = NameLog(prefs)
+                                                    .get(g, uid);
+                                                if (!widget.session.privileged(
+                                                      g,
+                                                    ) ||
+                                                    entries.isEmpty) {
+                                                  return const SizedBox.shrink();
+                                                }
+                                                return SafeArea(
+                                                  child: ListView(
+                                                    shrinkWrap: true,
+                                                    children: [
+                                                      ListTile(
+                                                        title: Text(
+                                                          '${entries.length - 1} ${tr(c, "Änderungen", "changes")}',
+                                                        ),
+                                                        subtitle: Text(
+                                                          tr(
+                                                            c,
+                                                            'Lokal beobachtet · maximal 90 Tage',
+                                                            'Observed locally · up to 90 days',
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      for (final row
+                                                          in entries.reversed)
+                                                        Glass(
+                                                          ListTile(
+                                                            title: Text(
+                                                              row['label'],
+                                                            ),
+                                                            subtitle: Text(
+                                                              '${row == entries.first ? tr(c, "Beginn · ", "Start · ") : ""}${DateTime.fromMillisecondsSinceEpoch(row["at"]).toString().substring(0, 16)}',
+                                                            ),
+                                                            trailing:
+                                                                row ==
+                                                                    entries.last
+                                                                ? Text(
+                                                                    tr(
+                                                                      c,
+                                                                      'Aktuell',
+                                                                      'Current',
+                                                                    ),
+                                                                  )
+                                                                : null,
+                                                          ),
+                                                        ),
+                                                    ],
+                                                  ),
+                                                );
+                                              },
+                                            ),
+                                          );
+                                        }),
+                                      ),
+                                    ),
+                              ],
+                            ),
+                          ),
+                        if (!own &&
+                            u['type']?['@type'] != 'userTypeBot' &&
+                            (info['has_posted_to_profile_stories'] != false ||
+                                u['active_story_state'] != null ||
+                                widget.session.activeStories.containsKey(uid)))
+                          Glass(
+                            ListTile(
+                              title: const Text('Stories'),
+                              leading: const Icon(Icons.auto_stories),
+                              onTap: () => Navigator.push(
+                                c,
+                                MaterialPageRoute(
+                                  builder: (_) => Stories(
+                                    widget.session,
+                                    false,
+                                    poster: uid,
+                                  ),
+                                ),
                               ),
                             ),
                           ),
+                      ],
+                      if (date != null)
+                        Text(
+                          '${date['day']}.${date['month']}.${date['year'] == 0 ? '' : date['year']}',
+                          textAlign: TextAlign.center,
                         ),
                     ],
-                    if (date != null)
-                      Text(
-                        '${date['day']}.${date['month']}.${date['year'] == 0 ? '' : date['year']}',
-                        textAlign: TextAlign.center,
-                      ),
-                  ],
+                  ),
                 ),
               ),
-            ),
-            if (!own) ProfileContent(widget.session, uid),
-          ],
+              if (!own) ProfileContent(widget.session, uid),
+            ],
+          ),
         );
       },
     ),
