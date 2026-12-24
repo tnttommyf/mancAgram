@@ -789,52 +789,55 @@ class _Home extends State<Home> {
           ),
         ),
       ),
-      (
-        'Sichtbare Ordner',
-        'Visible folders',
-        Icons.folder_open,
-        visibilityMenu,
-      ),
+      if (settingsQuery.trim().isNotEmpty)
+        (
+          'Sichtbare Ordner',
+          'Visible folders',
+          Icons.folder_open,
+          visibilityMenu,
+        ),
       ('Konten', 'Accounts', Icons.manage_accounts, () => accountMenu(c)),
       ('Gespeichertes', 'Saved Messages', Icons.bookmark, saved),
-      (
-        'Telefonnummer',
-        'Phone number',
-        Icons.privacy_tip_outlined,
-        () => Navigator.push(
-          c,
-          MaterialPageRoute(
-            builder: (_) => Privacy(
-              session,
-              'userPrivacySettingShowPhoneNumber',
-              tr(c, 'Telefonnummer', 'Phone number'),
+      if (settingsQuery.trim().isNotEmpty)
+        (
+          'Telefonnummer',
+          'Phone number',
+          Icons.privacy_tip_outlined,
+          () => Navigator.push(
+            c,
+            MaterialPageRoute(
+              builder: (_) => Privacy(
+                session,
+                'userPrivacySettingShowPhoneNumber',
+                tr(c, 'Telefonnummer', 'Phone number'),
+              ),
             ),
           ),
         ),
-      ),
-      (
-        'Alles als gelesen markieren',
-        'Mark all as read',
-        Icons.done_all,
-        () async {
-          if (await confirm(
-            c,
-            tr(
+      if (settingsQuery.trim().isNotEmpty)
+        (
+          'Alles als gelesen markieren',
+          'Mark all as read',
+          Icons.done_all,
+          () async {
+            if (await confirm(
               c,
-              'Alle Chats dieses Kontos einschließlich Archiv als gelesen markieren?',
-              'Mark all chats on this account, including archived chats, as read?',
-            ),
-          )) {
-            await session.guard(() async {
-              for (final list in ['chatListMain', 'chatListArchive']) {
-                await session.api.call('readChatList', {
-                  'chat_list': {'@type': list},
-                });
-              }
-            });
-          }
-        },
-      ),
+              tr(
+                c,
+                'Alle Chats dieses Kontos einschließlich Archiv als gelesen markieren?',
+                'Mark all chats on this account, including archived chats, as read?',
+              ),
+            )) {
+              await session.guard(() async {
+                for (final list in ['chatListMain', 'chatListArchive']) {
+                  await session.api.call('readChatList', {
+                    'chat_list': {'@type': list},
+                  });
+                }
+              });
+            }
+          },
+        ),
       (
         'Aktive Sitzungen',
         'Active Sessions',

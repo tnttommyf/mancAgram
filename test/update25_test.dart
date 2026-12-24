@@ -178,6 +178,38 @@ void main() {
           t.getTopLeft(find.text('Designs')).dy,
           lessThan(t.getTopLeft(find.text('Notifications & Sounds')).dy),
         );
+        for (final hidden in [
+          'Visible folders',
+          'Phone number',
+          'Mark all as read',
+        ]) {
+          expect(find.text(hidden), findsNothing);
+          await t.enterText(
+            find.descendant(
+              of: find.byType(SearchBar),
+              matching: find.byType(EditableText),
+            ),
+            hidden,
+          );
+          await t.pumpAndSettle();
+          expect(
+            find
+                .text(hidden)
+                .evaluate()
+                .any(
+                  (e) => e.findAncestorWidgetOfExactType<ListTile>() != null,
+                ),
+            isTrue,
+          );
+          await t.enterText(
+            find.descendant(
+              of: find.byType(SearchBar),
+              matching: find.byType(EditableText),
+            ),
+            '',
+          );
+          await t.pumpAndSettle();
+        }
         await t.tap(find.text('My Profile').first);
         await t.pumpAndSettle();
         expect(find.byType(Profile), findsOneWidget);
@@ -227,12 +259,18 @@ void main() {
         }.entries) {
           if (e.value != photoRule) {
             expect(find.text(e.key), findsNothing);
-            await t.ensureVisible(find.text('Privacy'));
+            await Scrollable.ensureVisible(
+              t.element(find.text('Privacy')),
+              alignment: .5,
+            );
             await t.pumpAndSettle();
             await t.tap(find.text('Privacy'));
             await t.pumpAndSettle();
           }
-          await t.ensureVisible(find.text(e.key));
+          await Scrollable.ensureVisible(
+            t.element(find.text(e.key)),
+            alignment: .5,
+          );
           await t.pumpAndSettle();
           await t.tap(find.text(e.key));
           await t.pumpAndSettle();
