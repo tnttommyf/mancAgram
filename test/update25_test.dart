@@ -185,11 +185,9 @@ void main() {
           'Bio',
           'Profile pictures',
           'Privacy',
-          'Last seen',
-          'Forwarded messages',
-          'Group invites',
+          'Media',
+          'Files',
           'Add Story',
-          'Management',
           'My Groups',
           'My Admin Groups',
         ]) {
@@ -227,6 +225,13 @@ void main() {
           'Group invites': 'userPrivacySettingAllowChatInvites',
           'Forwarded messages': 'userPrivacySettingShowLinkInForwardedMessages',
         }.entries) {
+          if (e.value != photoRule) {
+            expect(find.text(e.key), findsNothing);
+            await t.ensureVisible(find.text('Privacy'));
+            await t.pumpAndSettle();
+            await t.tap(find.text('Privacy'));
+            await t.pumpAndSettle();
+          }
           await t.ensureVisible(find.text(e.key));
           await t.pumpAndSettle();
           await t.tap(find.text(e.key));
@@ -246,6 +251,10 @@ void main() {
           }
           Navigator.pop(t.element(find.byType(Privacy)));
           await t.pumpAndSettle();
+          if (e.value != photoRule) {
+            await t.pageBack();
+            await t.pumpAndSettle();
+          }
         }
         await t.tap(find.byTooltip('Edit'));
         await t.pumpAndSettle();
