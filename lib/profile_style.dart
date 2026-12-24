@@ -55,7 +55,7 @@ class ProfileStyle extends InheritedWidget {
   bool updateShouldNotify(ProfileStyle old) => settings != old.settings;
 }
 
-Widget styledProfile(Json style, Widget child) {
+Widget styledProfile(Json style, Widget child, {bool personal = false}) {
   final id = style['skin'];
   final palette =
       catalog.skins[id] ??
@@ -73,7 +73,14 @@ Widget styledProfile(Json style, Widget child) {
       );
   final light = style['light'] == true;
   final local = Preferences((_) async {}, {
-    'options': <String, dynamic>{...style, 'mode': light ? 'light' : 'dark'},
+    'options': <String, dynamic>{
+      ...style,
+      // Limit only the visual stroke of the personal profile. Do not write
+      // this limit back to the app theme, chat overrides or remote preferences.
+      if (personal)
+        'rimWidth': ((style['rimWidth'] as num?) ?? 0.9).clamp(.5, 1.0),
+      'mode': light ? 'light' : 'dark',
+    },
   });
   final theme = local.theme(
     light ? Brightness.light : Brightness.dark,

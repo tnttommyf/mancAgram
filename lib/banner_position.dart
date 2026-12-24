@@ -55,6 +55,7 @@ class BannerFrame extends StatelessWidget {
         scale: position.zoom,
         child: Image.memory(
           bytes,
+          gaplessPlayback: true,
           fit: BoxFit.cover,
           filterQuality: FilterQuality.high,
           errorBuilder: (_, _, _) => const SizedBox.shrink(),

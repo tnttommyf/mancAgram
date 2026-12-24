@@ -5,7 +5,6 @@ import 'profile_share.dart';
 import 'gallery.dart';
 import 'stories.dart';
 import 'finish.dart';
-import 'profile_parts.dart';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -401,16 +400,17 @@ class ManagedGroups extends StatelessWidget {
   @override
   Widget build(BuildContext c) => ListenableBuilder(
     listenable: s,
-    builder: (c, _) => Panel([
-      for (final own in [true, false])
-        OptionRow(
-          label(c, own),
-          own ? Icons.workspace_premium : Icons.shield,
-          own ? 2 : 1,
-          () => section(c, own),
-          count: managed(s, own).length.toString(),
-        ),
-    ]),
+    builder: (c, _) => Column(
+      children: [
+        for (final own in [true, false])
+          ProfileSetting(
+            label(c, own),
+            own ? Icons.workspace_premium : Icons.shield,
+            () => section(c, own),
+            count: managed(s, own).length.toString(),
+          ),
+      ],
+    ),
   );
 
   String label(BuildContext c, bool own) => own

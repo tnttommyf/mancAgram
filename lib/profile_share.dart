@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'profile_style.dart';
+import 'profile_banner.dart' show checkProfileSharing;
 
 import 'dart:convert';
 import 'dart:io';
@@ -394,6 +395,7 @@ Future<void> prepareConnect(BuildContext c, ProfileShare service) async {
   }
   try {
     await service.prepare();
+    if (c.mounted && service.allowed) await checkProfileSharing(c, service);
   } catch (_) {
     if (!c.mounted || !service.valid) return;
     ScaffoldMessenger.of(c).showSnackBar(
@@ -452,7 +454,8 @@ class ProfilePublisher {
       _pending = _pending.then((_) async {
         if (!active()) return;
         try {
-          if (!s.sessionReady) throw StateError('Waiting for Connect');
+          if (!s.sessionReady) await s.prepare();
+          if (!active()) return;
           final existing = await s.request(s.viewer);
           if (!active() || existing['visibility'] == 'self') return;
           final prior = existing['style'];

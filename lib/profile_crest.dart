@@ -41,7 +41,8 @@ class ProfileCrest extends StatelessWidget {
           Positioned(
             left: 0,
             right: 0,
-            top: top + diameter - 354 * u,
+            // Anchor the two static highlights (y 272 and 278) to the seam.
+            top: banner ? b.maxWidth / 3 - 275 * u : top + diameter - 354 * u,
             height: 558 * u,
             child: IgnorePointer(
               child: CustomPaint(painter: ProfileFilaments.of(c)),

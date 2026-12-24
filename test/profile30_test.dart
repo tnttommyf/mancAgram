@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mancagram/profile.dart';
+import 'package:mancagram/finish.dart';
+import 'package:mancagram/profile_surface.dart';
 import 'package:mancagram/profile_glass.dart';
 import 'package:mancagram/profile_content.dart';
 import 'package:mancagram/appearance.dart';
@@ -81,11 +83,32 @@ void main() {
         return t.getRect(find.byType(ProfilePortrait));
       }
 
+      s.preferences.options['rimWidth'] = 4.0;
       final mine = await show(1);
+      expect(find.byType(ProfileSetting), findsNWidgets(9));
+      expect(
+        find.descendant(
+          of: find.byType(ProfileSetting),
+          matching: find.byType(ProfileSurface),
+        ),
+        findsNWidgets(9),
+      );
+      final local = t
+          .element(find.byType(ProfilePortrait))
+          .findAncestorWidgetOfExactType<Finish>()!;
+      expect(local.trim.width, 1.0);
+      expect(s.preferences.options['rimWidth'], 4.0);
+      s.preferences.options['rimWidth'] = .9;
       expect(find.text('Block'), findsNothing);
       expect(find.text('Owner Dashboard'), findsNothing);
       expect(find.text('+12345'), findsOneWidget);
-      expect(await show(2), mine);
+      await show(2);
+      final normal = await show(1);
+      final other = await show(2);
+      expect(normal, other);
+      expect((other.center - mine.center).distance, lessThan(1.0));
+      expect(other.width, closeTo(mine.width, 1));
+      expect(find.byType(ProfileSetting), findsNothing);
       expect(find.text('+12345'), findsNothing);
       expect(find.byType(ProfileContent), findsOneWidget);
       final strip = find.descendant(

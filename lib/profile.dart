@@ -74,7 +74,7 @@ class _Profile extends State<Profile> {
       refresh = Timer.periodic(const Duration(seconds: 45), (_) async {
         if (!mounted ||
             refreshing ||
-            !share.sessionReady ||
+            !share.allowed ||
             ModalRoute.of(context)?.isCurrent != true ||
             WidgetsBinding.instance.lifecycleState !=
                 AppLifecycleState.resumed) {
@@ -294,7 +294,7 @@ class _Profile extends State<Profile> {
   }
 
   Widget sectionTitle(BuildContext c, String text) => Padding(
-    padding: const EdgeInsets.fromLTRB(6, 5, 6, 6),
+    padding: const EdgeInsets.fromLTRB(6, 2, 6, 5),
     child: Align(
       alignment: AlignmentDirectional.centerStart,
       child: Text(
@@ -441,10 +441,13 @@ class _Profile extends State<Profile> {
           return styledProfile(
             profileStyle(prefs, Theme.of(c).brightness),
             body,
+            personal: true,
           );
         }
         final style = snapshot.data?['style'];
-        if (share.allowed && style is Json) return styledProfile(style, body);
+        if (share.allowed && style is Json) {
+          return styledProfile(style, body, personal: true);
+        }
         if (snapshot.data?['palette'] == null) {
           return styledProfile(
             profileStyle(prefs, Theme.of(c).brightness),
@@ -777,97 +780,80 @@ class _Profile extends State<Profile> {
                           bio(c, info),
                       ]),
                       sectionTitle(c, tr(c, 'Mein Profil', 'My Profile')),
-                      Panel([
-                        OptionRow(
-                          tr(c, 'Profil bearbeiten', 'Edit profile'),
-                          Icons.edit_rounded,
-                          1,
-                          () => widget.session.guard(edit),
-                        ),
-                        OptionRow(
-                          tr(c, 'Profilbilder', 'Profile pictures'),
-                          Icons.photo_library_outlined,
-                          4,
-                          () => managePhoto(),
-                        ),
-                        OptionRow(
-                          tr(
-                            c,
-                            'Profilbanner einstellen',
-                            'Set profile banner',
+                      ProfileSetting(
+                        tr(c, 'Profil bearbeiten', 'Edit profile'),
+                        Icons.edit_rounded,
+                        () => widget.session.guard(edit),
+                      ),
+                      ProfileSetting(
+                        tr(c, 'Profilbilder', 'Profile pictures'),
+                        Icons.photo_library_outlined,
+                        () => managePhoto(),
+                      ),
+                      ProfileSetting(
+                        tr(c, 'Profilbanner einstellen', 'Set profile banner'),
+                        Icons.panorama_outlined,
+                        () => Navigator.push(
+                          c,
+                          MaterialPageRoute(
+                            builder: (_) => BannerEditor(widget.session),
                           ),
-                          Icons.panorama_outlined,
-                          5,
+                        ),
+                      ),
+                      sectionTitle(c, tr(c, 'Privatsphäre', 'Privacy')),
+                      for (final item in [
+                        (
+                          'Online-Status',
+                          'Last seen',
+                          'userPrivacySettingShowStatus',
+                          Icons.schedule,
+                        ),
+                        (
+                          'Profilverlinkung',
+                          'Forwarded messages',
+                          'userPrivacySettingShowLinkInForwardedMessages',
+                          Icons.link,
+                        ),
+                        (
+                          'Gruppeneinladungen',
+                          'Group invites',
+                          'userPrivacySettingAllowChatInvites',
+                          Icons.group_add_outlined,
+                        ),
+                      ])
+                        ProfileSetting(
+                          tr(c, item.$1, item.$2),
+                          item.$4,
+                          () async {
+                            await Navigator.push(
+                              c,
+                              MaterialPageRoute(
+                                builder: (_) => Privacy(
+                                  widget.session,
+                                  item.$3,
+                                  tr(c, item.$1, item.$2),
+                                ),
+                              ),
+                            );
+                            if (mounted && item.$3 == statusPrivacy) {
+                              setState(() => statusRevision++);
+                            }
+                          },
+                        ),
+                      ProfileSetting(
+                        tr(c, 'Story hinzufügen', 'Add Story'),
+                        Icons.add_a_photo_outlined,
+                        () => openStories(c, widget.session, true),
+                      ),
+                      sectionTitle(c, tr(c, "Verwaltung", "Management")),
+                      if (dashboardAllowed(widget.session))
+                        ProfileSetting(
+                          'Owner Dashboard',
+                          Icons.insights,
                           () => Navigator.push(
                             c,
                             MaterialPageRoute(
-                              builder: (_) => BannerEditor(widget.session),
-                            ),
-                          ),
-                        ),
-                      ]),
-                      sectionTitle(c, tr(c, 'Privatsphäre', 'Privacy')),
-                      Panel([
-                        for (final item in [
-                          (
-                            'Online-Status',
-                            'Last seen',
-                            'userPrivacySettingShowStatus',
-                            Icons.schedule,
-                          ),
-                          (
-                            'Profilverlinkung',
-                            'Forwarded messages',
-                            'userPrivacySettingShowLinkInForwardedMessages',
-                            Icons.link,
-                          ),
-                          (
-                            'Gruppeneinladungen',
-                            'Group invites',
-                            'userPrivacySettingAllowChatInvites',
-                            Icons.group_add_outlined,
-                          ),
-                        ])
-                          OptionRow(
-                            tr(c, item.$1, item.$2),
-                            item.$4,
-                            2,
-                            () async {
-                              await Navigator.push(
-                                c,
-                                MaterialPageRoute(
-                                  builder: (_) => Privacy(
-                                    widget.session,
-                                    item.$3,
-                                    tr(c, item.$1, item.$2),
-                                  ),
-                                ),
-                              );
-                              if (mounted && item.$3 == statusPrivacy) {
-                                setState(() => statusRevision++);
-                              }
-                            },
-                          ),
-                      ]),
-                      Panel([
-                        OptionRow(
-                          tr(c, 'Story hinzufügen', 'Add Story'),
-                          Icons.add_a_photo_outlined,
-                          4,
-                          () => openStories(c, widget.session, true),
-                        ),
-                      ]),
-                      sectionTitle(c, tr(c, "Verwaltung", "Management")),
-                      if (dashboardAllowed(widget.session))
-                        Glass(
-                          ListTile(
-                            leading: const Icon(Icons.insights),
-                            title: const Text('Owner Dashboard'),
-                            onTap: () => Navigator.push(
-                              c,
-                              MaterialPageRoute(
-                                builder: (_) => OwnerPanel(widget.session),
-                              ),
+                              builder: (_) => OwnerPanel(widget.session),
                             ),
                           ),
                         ),

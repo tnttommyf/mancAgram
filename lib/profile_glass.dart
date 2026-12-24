@@ -230,3 +230,53 @@ class ProfileBackdrop extends StatelessWidget {
     );
   }
 }
+
+// The private controls use the same individually framed rows as Stories.
+class ProfileSetting extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final VoidCallback onTap;
+  final String? count;
+  const ProfileSetting(
+    this.label,
+    this.icon,
+    this.onTap, {
+    this.count,
+    super.key,
+  });
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 7),
+      child: Glass(
+        ListTile(
+          dense: true,
+          minTileHeight: 34,
+          visualDensity: VisualDensity.compact,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+          minLeadingWidth: 20,
+          horizontalTitleGap: 10,
+          leading: MetalIcon(icon, size: 19),
+          title: Text(
+            label,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
+              color: colors.onSurface,
+            ),
+          ),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (count != null)
+                Text(count!, style: TextStyle(color: colors.onSurface)),
+              const MetalIcon(Icons.chevron_right, size: 18),
+            ],
+          ),
+          onTap: onTap,
+        ),
+      ),
+    );
+  }
+}

@@ -6,6 +6,7 @@ import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 import 'package:file_selector/file_selector.dart' show openFiles, XTypeGroup;
 
 import 'catalog.dart';
+import 'profile_glass.dart' show ProfileSetting;
 import 'profile_share.dart';
 import 'public21.dart' show dashboardAllowed;
 import 'main.dart' show confirm;
@@ -29,29 +30,23 @@ class OwnerCatalogLinks extends StatelessWidget {
     return Column(
       children: [
         for (final upload in [true, false])
-          Glass(
-            ListTile(
-              leading: Icon(
-                upload
-                    ? Icons.cloud_upload_outlined
-                    : Icons.inventory_2_outlined,
-              ),
-              title: Text(upload ? uploadTitle : manageTitle),
-              onTap: () async {
-                final service = ProfileShare(session);
-                if (!dashboardAllowed(session) ||
-                    !await profileAccess(context, service) ||
-                    !context.mounted) {
-                  return;
-                }
-                await Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => CatalogAdmin(service, upload),
-                  ),
-                );
-              },
-            ),
+          ProfileSetting(
+            upload ? uploadTitle : manageTitle,
+            upload ? Icons.cloud_upload_outlined : Icons.inventory_2_outlined,
+            () async {
+              final service = ProfileShare(session);
+              if (!dashboardAllowed(session) ||
+                  !await profileAccess(context, service) ||
+                  !context.mounted) {
+                return;
+              }
+              await Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => CatalogAdmin(service, upload),
+                ),
+              );
+            },
           ),
       ],
     );

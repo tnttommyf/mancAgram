@@ -53,6 +53,147 @@ Future<void> saveBanner(ProfileShare service, Uint8List? bytes) async {
   }
 }
 
+// A local banner can predate Connect. Only a deliberate share action may
+// publish it. Never replay a local copy during automatic style refresh.
+Future<void> publishLocalBanner(
+  ProfileShare share,
+  Uint8List bytes,
+  BannerPosition position,
+  Brightness brightness,
+) async {
+  final id = share.viewer;
+  final prefs = share.prefs;
+  final revision = prefs.options['profileBannerRevision'];
+  bool current() =>
+      share.valid &&
+      share.allowed &&
+      revision == prefs.options['profileBannerRevision'];
+  if (!current() ||
+      bytes.isEmpty ||
+      bytes.length > 800000 ||
+      prefs.options['sharedBanner'] == true) {
+    throw StateError('banner');
+  }
+  final before = await share.request(id);
+  if (!current() || before['banner'] != null) throw StateError('changed');
+  await share.request(id, {
+    'banner': base64Encode(bytes),
+    'style': profileStyle(prefs, brightness),
+    'visibility': 'connected',
+  });
+  if (!current()) throw StateError('account');
+  final saved = await share.request(id);
+  final hash = saved['bannerHash'];
+  if (!current() ||
+      saved['banner'] == null ||
+      hash is! String ||
+      saved['visibility'] != 'connected') {
+    throw StateError('upload');
+  }
+  if (position.offset != Offset.zero || position.zoom != 1) {
+    await share.request(id, {
+      'visibility': 'connected',
+      'position': {...position.json, 'image': hash},
+    });
+  }
+  if (!current()) throw StateError('changed');
+  prefs.options.addAll({
+    'sharedBanner': true,
+    'profilePrivate': false,
+    'connectPublishConsent': true,
+  });
+  prefs.set('profileBannerRevision', DateTime.now().microsecondsSinceEpoch);
+  await prefs.pending;
+  if (prefs.failed) throw StateError('storage');
+}
+
+// Older installs can have a public banner without any decision about
+// publishing the rest of the profile. Never infer consent from that banner.
+bool needsShareConfirmation(Json o, Json remote, {required bool local}) =>
+    o['shareReview30'] != true &&
+    o['profilePrivate'] != true &&
+    remote['visibility'] != 'self' &&
+    o['connectPublishConsent'] != false &&
+    (o['connectPublishConsent'] == null ||
+        (local && remote['banner'] == null && o['sharedBanner'] != true));
+
+Future<void> checkProfileSharing(BuildContext c, ProfileShare service) async {
+  final prefs = service.prefs;
+  final o = prefs.options;
+  if (!service.allowed ||
+      o['shareReview30'] == true ||
+      o['profilePrivate'] == true ||
+      o['connectPublishConsent'] == false) {
+    return;
+  }
+  final local = o['sharedBanner'] == true
+      ? null
+      : await localBanner(service.viewer);
+  if (!service.allowed ||
+      (local == null && o['connectPublishConsent'] == true)) {
+    return;
+  }
+  final remote = await service.request(service.viewer);
+  bool needed() =>
+      service.allowed &&
+      needsShareConfirmation(o, remote, local: local != null);
+  if (!c.mounted || !needed()) return;
+  final withImage = local != null && remote['banner'] == null;
+  final revision = o['profileBannerRevision'];
+  final accepted = await showDialog<bool>(
+    context: c,
+    builder: (d) => AlertDialog(
+      title: Text(
+        tr(d, 'Profilgestaltung teilen?', 'Share profile appearance?'),
+      ),
+      content: Text(
+        withImage
+            ? tr(
+                d,
+                'Dein App-Design und den auf diesem Gerät gespeicherten Profilbanner mit anderen verbundenen Nutzern teilen?',
+                'Share your app design and this device’s profile banner with connected users?',
+              )
+            : tr(
+                d,
+                'Dein aktuelles und zukünftiges App-Design in deinem Profil für verbundene Nutzer anzeigen? Dein Banner bleibt erhalten.',
+                'Show your current and future app design on your profile to connected users? Your banner will stay unchanged.',
+              ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(d, false),
+          child: Text(tr(d, 'Jetzt nicht', 'Not now')),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(d, true),
+          child: Text(tr(d, 'Teilen', 'Share')),
+        ),
+      ],
+    ),
+  );
+  if (!c.mounted || !needed() || revision != o['profileBannerRevision']) return;
+  if (accepted == true) {
+    final brightness = Theme.of(c).brightness;
+    if (withImage) {
+      await publishLocalBanner(
+        service,
+        local,
+        BannerPosition.read(o['bannerPosition']),
+        brightness,
+      );
+    } else {
+      await service.request(service.viewer, {
+        'visibility': 'connected',
+        'style': profileStyle(prefs, brightness),
+      });
+      if (!service.allowed) return;
+      o['connectPublishConsent'] = true;
+      o['profilePrivate'] = false;
+    }
+  }
+  if (service.allowed) prefs.set('shareReview30', true);
+}
+
 class ProfileBanner extends StatefulWidget {
   final int id;
   final bool own;
@@ -72,6 +213,20 @@ class ProfileBanner extends StatefulWidget {
 }
 
 class _Banner extends State<ProfileBanner> {
+  // MemoryImage keys use byte-buffer identity. Keep it stable while the
+  // same profile is rebuilt (status, stories, preferences, revalidation).
+  String? _encoded;
+  Uint8List? _bytes;
+  Uint8List? resolveImage(Uint8List? localBytes) {
+    final raw = widget.look?['banner'];
+    final encoded = raw is String && raw.isNotEmpty ? raw : null;
+    if (_encoded != encoded) {
+      _bytes = encoded == null ? null : base64Decode(encoded);
+      _encoded = encoded;
+    }
+    return widget.look == null ? localBytes : _bytes;
+  }
+
   late final Future<Uint8List?>? local = widget.own
       ? localBanner(widget.id)
       : null;
@@ -79,10 +234,7 @@ class _Banner extends State<ProfileBanner> {
   Widget build(BuildContext context) => FutureBuilder<Uint8List?>(
     future: local,
     builder: (c, s) {
-      final encoded = widget.look?['banner'];
-      final data = widget.look != null
-          ? (encoded is String ? base64Decode(encoded) : null)
-          : s.data;
+      final data = resolveImage(s.data);
       final session = widget.session;
       final position = BannerPosition.read(
         widget.look != null
@@ -149,6 +301,7 @@ class _Banner extends State<ProfileBanner> {
                             shared: widget.look != null,
                           ),
                         ),
+                        personal: true,
                       ),
                     ),
                   );
@@ -157,7 +310,10 @@ class _Banner extends State<ProfileBanner> {
                 }
               },
         child: data != null
-            ? AspectRatio(aspectRatio: 3, child: BannerFrame(data, position))
+            ? AspectRatio(
+                aspectRatio: 3,
+                child: BannerFrame(data, position, key: ValueKey(widget.id)),
+              )
             : const SizedBox.expand(),
       );
     },
@@ -241,6 +397,12 @@ class _Editor extends State<BannerEditor> {
     }
   }
 
+  bool localOnly = false;
+  Future<void> publish(Brightness brightness) async {
+    await publishLocalBanner(share, current!, position, brightness);
+    await load();
+  }
+
   Future<void> load() async {
     final look = share.allowed ? await share.request(share.viewer) : null;
     final data = look?['banner'];
@@ -253,6 +415,7 @@ class _Editor extends State<BannerEditor> {
         ? (data == null ? null : base64Decode(data))
         : await localBanner(share.viewer);
     exists = current != null;
+    localOnly = exists && data == null && share.allowed;
   }
 
   Future<void> run(Future<void> Function() task) async {
@@ -360,10 +523,16 @@ class _Editor extends State<BannerEditor> {
                       'Share profile design, colors, effects and banner',
                     ),
                   ),
-                  value: share.prefs.options['profilePrivate'] != true,
+                  value:
+                      share.prefs.options['profilePrivate'] != true &&
+                      share.prefs.options['connectPublishConsent'] == true,
                   onChanged: busy
                       ? null
                       : (on) => run(() async {
+                          if (on && localOnly && painter == null) {
+                            await publish(Theme.of(context).brightness);
+                            return;
+                          }
                           await share.request(share.viewer, {
                             'visibility': on ? 'connected' : 'self',
                             if (on)
@@ -380,7 +549,21 @@ class _Editor extends State<BannerEditor> {
                 ),
               ),
             Text(
-              share.allowed && share.prefs.options['profilePrivate'] == true
+              localOnly
+                  ? tr(
+                      c,
+                      'Dieser Banner ist nur auf diesem Gerät gespeichert.',
+                      'This banner is only stored on this device.',
+                    )
+                  : share.allowed &&
+                        share.prefs.options['connectPublishConsent'] == null
+                  ? tr(
+                      c,
+                      'Freigabe des Designs noch nicht bestätigt',
+                      'Design sharing not yet confirmed',
+                    )
+                  : share.allowed &&
+                        share.prefs.options['profilePrivate'] == true
                   ? tr(c, 'Nur für dich sichtbar', 'Visible only to you')
                   : share.allowed
                   ? tr(
@@ -399,6 +582,19 @@ class _Editor extends State<BannerEditor> {
                   'Banner konnte nicht verarbeitet werden. Bitte erneut versuchen.',
                   'Unable to process banner. Please retry.',
                 ),
+              ),
+            if (localOnly &&
+                share.prefs.options['connectPublishConsent'] == true &&
+                painter == null &&
+                share.prefs.options['profilePrivate'] != true)
+              action(
+                tr(
+                  c,
+                  'Diesen Banner mit verbundenen Nutzern teilen',
+                  'Share this banner with connected users',
+                ),
+                Icons.cloud_upload_outlined,
+                () => publish(Theme.of(context).brightness),
               ),
             if (connected && !share.allowed)
               action(
