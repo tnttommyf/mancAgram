@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:image_picker/image_picker.dart';
 
 import 'appearance.dart';
+import 'banner_position.dart';
 import 'glass.dart';
 import 'popover.dart';
 import 'profile_share.dart';
@@ -41,6 +42,7 @@ Future<void> saveBanner(ProfileShare service, Uint8List? bytes) async {
     await pending.rename(file.path);
   }
   if (service.valid) {
+    service.prefs.options.remove('bannerPosition');
     service.prefs.options['hasLocalBanner'] = bytes != null;
     if (service.allowed) service.prefs.set('sharedBanner', true);
     service.prefs.set(
@@ -55,7 +57,15 @@ class ProfileBanner extends StatefulWidget {
   final bool own;
   final Json? look;
   final Session? session;
-  const ProfileBanner(this.id, this.own, this.look, {super.key, this.session});
+  final Widget? portrait;
+  const ProfileBanner(
+    this.id,
+    this.own,
+    this.look, {
+    super.key,
+    this.session,
+    this.portrait,
+  });
   @override
   State<ProfileBanner> createState() => _Banner();
 }
@@ -73,6 +83,13 @@ class _Banner extends State<ProfileBanner> {
           ? (encoded is String ? base64Decode(encoded) : null)
           : s.data;
       final session = widget.session;
+      final position = BannerPosition.read(
+        widget.look != null
+            ? widget.look!['position']
+            : widget.own
+            ? session?.preferences.options['bannerPosition']
+            : null,
+      );
       final scheme = Theme.of(c).colorScheme;
       final canEdit =
           widget.own && session != null && session.me?['id'] == widget.id;
@@ -90,13 +107,19 @@ class _Banner extends State<ProfileBanner> {
                     Icons.add_photo_alternate_outlined,
                     data == null
                         ? tr(c, 'Profilbanner hinzufügen', 'Add profile banner')
-                        : tr(c, 'Profilbanner ändern', 'Change profile banner'),
+                        : tr(c, 'Banner ändern', 'Change profile banner'),
                   ),
+                  if (data != null)
+                    (
+                      'position',
+                      Icons.open_with,
+                      tr(c, 'Banner positionieren', 'Position banner'),
+                    ),
                   if (data != null)
                     (
                       'remove',
                       Icons.delete_outline,
-                      tr(c, 'Profilbanner entfernen', 'Remove profile banner'),
+                      tr(c, 'Banner entfernen', 'Remove profile banner'),
                     ),
                   ('cancel', Icons.close, tr(c, 'Abbrechen', 'Cancel')),
                 ], at: event.globalPosition);
@@ -108,19 +131,40 @@ class _Banner extends State<ProfileBanner> {
                       builder: (_) => BannerEditor(session, openGallery: true),
                     ),
                   );
+                } else if (action == 'position' && data != null) {
+                  await Navigator.push(
+                    c,
+                    MaterialPageRoute(
+                      builder: (_) => profileSurface(
+                        service.prefs,
+                        service.prefs.options['profilePalette'],
+                        PositionBanner(
+                          data,
+                          position,
+                          widget.portrait ??
+                              Avatar(session, session.me, size: 110),
+                          (v) => savePosition(
+                            service,
+                            v,
+                            widget.look?['bannerHash'],
+                            shared: widget.look != null,
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
                 } else if (action == 'remove') {
                   await session.guard(() => saveBanner(service, null));
                 }
               },
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(data == null ? 0 : 18),
-          child: AspectRatio(
-            aspectRatio: 3,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: data != null
-                    ? null
-                    : RadialGradient(
+        child: data != null
+            ? AspectRatio(aspectRatio: 3, child: BannerFrame(data, position))
+            : SizedBox(
+                child: AspectRatio(
+                  aspectRatio: 3,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: RadialGradient(
                         radius: 1.75,
                         center: const Alignment(0, -.35),
                         colors: [
@@ -136,17 +180,10 @@ class _Banner extends State<ProfileBanner> {
                         ],
                         stops: const [0, .49, 1],
                       ),
-              ),
-              child: data == null
-                  ? null
-                  : Image.memory(
-                      data,
-                      fit: BoxFit.contain,
-                      errorBuilder: (_, _, _) => const SizedBox.shrink(),
                     ),
-            ),
-          ),
-        ),
+                  ),
+                ),
+              ),
       );
     },
   );
@@ -211,6 +248,7 @@ class _Editor extends State<BannerEditor> {
   double zoom = 1, x = .5, y = .5;
   bool busy = true, failed = false, exists = false;
   Uint8List? current;
+  BannerPosition position = const BannerPosition();
   @override
   void initState() {
     super.initState();
@@ -229,9 +267,11 @@ class _Editor extends State<BannerEditor> {
   }
 
   Future<void> load() async {
-    final data = share.allowed
-        ? (await share.request(share.viewer))['banner']
-        : null;
+    final look = share.allowed ? await share.request(share.viewer) : null;
+    final data = look?['banner'];
+    position = BannerPosition.read(
+      data != null ? look!['position'] : share.prefs.options['bannerPosition'],
+    );
     current =
         share.allowed &&
             (data != null || share.prefs.options['sharedBanner'] == true)
@@ -324,7 +364,7 @@ class _Editor extends State<BannerEditor> {
                 child: AspectRatio(
                   aspectRatio: 3,
                   child: painter == null
-                      ? Image.memory(current!, fit: BoxFit.cover)
+                      ? BannerFrame(current!, position)
                       : CustomPaint(painter: painter),
                 ),
               ),

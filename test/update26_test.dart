@@ -166,10 +166,15 @@ void main() {
           await t.longPress(find.byKey(const ValueKey('profile-cover')));
           await t.pumpAndSettle();
           if (i == 2) {
+            expect(find.text('Position banner'), findsNothing);
             expect(find.text('Change profile banner'), findsNothing);
             expect(find.text('Cancel'), findsNothing);
             continue;
           }
+          expect(
+            find.text('Position banner'),
+            i == 0 ? findsNothing : findsOneWidget,
+          );
           expect(
             find.text(i == 0 ? 'Add profile banner' : 'Change profile banner'),
             findsOneWidget,

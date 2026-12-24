@@ -474,6 +474,15 @@ class _Profile extends State<Profile> {
                             ? null
                             : look,
                         session: widget.session,
+                        portrait: own
+                            ? OwnHeader(
+                                widget.session,
+                                u,
+                                info,
+                                photos,
+                                managePhoto,
+                              )
+                            : null,
                         key: ValueKey((
                           uid,
                           prefs.options['profileBannerRevision'],
