@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'finish.dart';
+import 'profile_style.dart';
+import 'papers.dart';
 import 'glass.dart';
 
 // Both actions share a single intrinsic height even with wrapped labels.
@@ -125,6 +127,53 @@ class ProfileBackdrop extends StatelessWidget {
   Widget build(BuildContext c) {
     final t = Theme.of(c);
     final s = t.colorScheme;
+    final style = ProfileStyle.of(c);
+    if (style != null) {
+      final base = t.scaffoldBackgroundColor;
+      final accent = Color.lerp(s.primary, s.outline, .32)!;
+      final art =
+          style.skin.art != null &&
+          style.settings.options['specialHeader'] != false;
+      return ProfileFinish(
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (art)
+              BackdropScene(style.settings, style.skin, area: PaperArea.list),
+            DecoratedBox(
+              key: const ValueKey('profile-design-gradient'),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color.lerp(
+                      base,
+                      accent,
+                      .37,
+                    )!.withValues(alpha: art ? 0.28 : 1),
+                    s.surface.withValues(alpha: art ? 0.48 : 1),
+                    Color.lerp(
+                      base,
+                      accent,
+                      .16,
+                    )!.withValues(alpha: art ? 0.73 : 1),
+                    Color.lerp(
+                      s.surface,
+                      accent,
+                      .22,
+                    )!.withValues(alpha: art ? 0.52 : 1),
+                    base.withValues(alpha: art ? 0.24 : 1),
+                  ],
+                  stops: const [0, .24, .49, .73, 1],
+                ),
+              ),
+            ),
+            child,
+          ],
+        ),
+      );
+    }
     final ground = Color.alphaBlend(t.scaffoldBackgroundColor, s.surface);
     final base = t.brightness == Brightness.dark
         ? Color.lerp(ground, Colors.black, .53)!

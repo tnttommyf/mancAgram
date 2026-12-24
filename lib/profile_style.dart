@@ -1,0 +1,100 @@
+import 'package:material_ui/material_ui.dart';
+
+import 'appearance.dart';
+import 'catalog.dart';
+import 'finish.dart';
+import 'preferences.dart';
+import 'skins.dart';
+import 'telegram.dart';
+
+// Only public artwork identifiers and rendering tokens. No file paths,
+// telegram data, private assignments or device-specific settings.
+Json profileStyle(Preferences p, Brightness brightness) {
+  final skin = p.skin, trim = trimOf(p);
+  final o = p.options;
+  final light =
+      skin.pale && o['mode'] != 'dark' || brightness == Brightness.light;
+  return {
+    'skin': skin.local ? '' : skin.key,
+    'light': light,
+    'base': skin.background,
+    'surface': skin.surface,
+    'accentBase': skin.accent,
+    'border': skin.border,
+    'muted': skin.muted,
+    'soft': o['soft'] == true,
+    'orbs': o['orbs'] != false,
+    'rimEnabled': trim.enabled,
+    'rimWidth': trim.width,
+    'rimLight': trim.light,
+    if (trim.color != null) 'rimColor': trim.color!.toARGB32(),
+    if (trim.second != null) 'rimSecond': trim.second!.toARGB32(),
+    'rimMulti': trim.second != null,
+    'glassTransparency':
+        ((o['glassTransparency'] ?? skin.preset?['transparency'] ?? 45) as num)
+            .clamp(0, 100),
+    'auto': o['auto'] != false,
+    'specialHeader': o['specialHeader'] != false,
+    for (final k in ['accent', 'font', 'icon', 'derived'])
+      if (o[k] is int) k: Color(o[k]).toARGB32(),
+  };
+}
+
+class ProfileStyle extends InheritedWidget {
+  final Skin skin;
+  final Preferences settings;
+  const ProfileStyle(
+    this.skin,
+    this.settings, {
+    required super.child,
+    super.key,
+  });
+  static ProfileStyle? of(BuildContext c) =>
+      c.dependOnInheritedWidgetOfExactType<ProfileStyle>();
+  @override
+  bool updateShouldNotify(ProfileStyle old) => settings != old.settings;
+}
+
+Widget styledProfile(Json style, Widget child) {
+  final id = style['skin'];
+  final palette =
+      catalog.skins[id] ??
+      [
+        ...standardSkins,
+        ...specialSkins,
+      ].where((s) => !s.local && s.key == id).firstOrNull ??
+      Skin(
+        '',
+        style['base'],
+        style['surface'],
+        style['accentBase'],
+        style['border'],
+        style['muted'],
+      );
+  final light = style['light'] == true;
+  final local = Preferences((_) async {}, {
+    'options': <String, dynamic>{...style, 'mode': light ? 'light' : 'dark'},
+  });
+  final theme = local.theme(
+    light ? Brightness.light : Brightness.dark,
+    previewSkin: palette,
+  );
+  final scheme = theme.colorScheme;
+  final ink = readable(scheme.surface, local.color('font') ?? scheme.onSurface);
+  final icon = readable(
+    scheme.surface,
+    local.color('icon') ?? theme.iconTheme.color,
+  );
+  return ProfileStyle(
+    palette,
+    local,
+    child: Theme(
+      data: theme.copyWith(
+        colorScheme: scheme.copyWith(onSurface: ink),
+        textTheme: theme.textTheme.apply(bodyColor: ink, displayColor: ink),
+        iconTheme: theme.iconTheme.copyWith(color: icon),
+      ),
+      child: Finish.from(local, child),
+    ),
+  );
+}

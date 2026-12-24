@@ -1,3 +1,7 @@
+import 'dart:async';
+
+import 'profile_style.dart';
+
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -147,6 +151,11 @@ class ProfileShare {
     }
     return issued;
   }
+
+  bool get sessionReady =>
+      allowed &&
+      (_state.token?.expires ?? 0) >
+          DateTime.now().millisecondsSinceEpoch ~/ 1000 + 60;
 
   Future<void> prepare() async {
     if (allowed) await _ticket();
@@ -346,8 +355,8 @@ Future<bool> profileAccess(BuildContext c, ProfileShare service) async {
               title: Text(
                 tr(
                   c,
-                  'Neu gespeicherte Profilfarben und Banner mit anderen teilen',
-                  'Share newly saved profile colors and banners',
+                  'Profildesign, Farben, Effekte und Banner mit anderen teilen',
+                  'Share profile design, colors, effects and banner',
                 ),
               ),
             ),
@@ -404,5 +413,69 @@ Future<void> prepareConnect(BuildContext c, ProfileShare service) async {
         ),
       ),
     );
+  }
+}
+
+// Only publish committed appearance changes. Serialize requests so that
+// a slow upload cannot replace the last selection with an older one.
+class ProfilePublisher {
+  Timer? _timer;
+  Preferences? _owner;
+  String? _last;
+  Future<void> _pending = Future.value();
+  int _revision = 0;
+  bool _enabled(ProfileShare s) =>
+      s.allowed &&
+      s.prefs.options['connectPublishConsent'] == true &&
+      s.prefs.options['profilePrivate'] != true;
+  void clear() {
+    _owner = null;
+    _last = null;
+    _timer?.cancel();
+    _revision++;
+  }
+
+  void observe(ProfileShare s, Brightness brightness) {
+    if (!_enabled(s)) {
+      clear();
+      return;
+    }
+    final value = profileStyle(s.prefs, brightness);
+    final fingerprint = jsonEncode(value);
+    if (identical(_owner, s.prefs) && _last == fingerprint) return;
+    _owner = s.prefs;
+    _last = fingerprint;
+    final id = ++_revision;
+    _timer?.cancel();
+    bool active() => id == _revision && _enabled(s);
+    void submit(int attempt) {
+      _pending = _pending.then((_) async {
+        if (!active()) return;
+        try {
+          if (!s.sessionReady) throw StateError('Waiting for Connect');
+          final existing = await s.request(s.viewer);
+          if (!active() || existing['visibility'] == 'self') return;
+          final prior = existing['style'];
+          if (prior is Json &&
+              prior.length == value.length &&
+              value.keys.every((k) => prior[k] == value[k])) {
+            return;
+          }
+          await s.request(s.viewer, {'style': value});
+        } catch (_) {
+          if (!active()) return;
+          if (attempt < 5) {
+            _timer = Timer(
+              Duration(seconds: 3 << attempt),
+              () => submit(attempt + 1),
+            );
+          } else {
+            _last = null;
+          }
+        }
+      });
+    }
+
+    _timer = Timer(const Duration(milliseconds: 650), () => submit(0));
   }
 }

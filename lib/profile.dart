@@ -1,4 +1,8 @@
+import 'dart:async';
+
+import 'catalog.dart' show catalog, catalogKey;
 import 'glass_sheet.dart';
+import 'profile_style.dart';
 import 'catalog_owner.dart';
 import 'profile_report.dart';
 import 'profile_glass.dart';
@@ -55,9 +59,40 @@ class _Profile extends State<Profile> {
   late final api = widget.session.api;
   late final prefs = widget.session.preferences;
   bool existingBanner = false;
+  Timer? refresh;
+  bool refreshing = false;
+  @override
+  void dispose() {
+    refresh?.cancel();
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
+    if (uid != share.viewer) {
+      refresh = Timer.periodic(const Duration(seconds: 45), (_) async {
+        if (!mounted ||
+            refreshing ||
+            !share.sessionReady ||
+            ModalRoute.of(context)?.isCurrent != true ||
+            WidgetsBinding.instance.lifecycleState !=
+                AppLifecycleState.resumed) {
+          return;
+        }
+        refreshing = true;
+        try {
+          final data = await loadLook();
+          if (mounted && share.allowed) {
+            setState(() => remote = Future.value(data));
+          }
+        } catch (_) {
+          // Keep the open view during a transient outage.
+        } finally {
+          refreshing = false;
+        }
+      });
+    }
     if (uid == widget.session.me?['id'] &&
         prefs.options['hasLocalBanner'] == null) {
       checkBanner();
@@ -374,14 +409,24 @@ class _Profile extends State<Profile> {
       future: currentLook(),
       builder: (c, snapshot) {
         final own = uid == widget.session.me?['id'];
-        final color = own
-            ? prefs.options['profilePalette']
-            : snapshot.data?['palette'];
-        return profileSurface(
-          prefs,
-          color as String?,
-          Builder(builder: (c) => ProfileBackdrop(page(c, snapshot.data))),
+        final body = Builder(
+          builder: (c) => ProfileBackdrop(page(c, snapshot.data)),
         );
+        if (own) {
+          return styledProfile(
+            profileStyle(prefs, Theme.of(c).brightness),
+            body,
+          );
+        }
+        final style = snapshot.data?['style'];
+        if (share.allowed && style is Json) return styledProfile(style, body);
+        if (snapshot.data?['palette'] == null) {
+          return styledProfile(
+            profileStyle(prefs, Theme.of(c).brightness),
+            body,
+          );
+        }
+        return profileSurface(prefs, snapshot.data?['palette'], body);
       },
     ),
   );
@@ -401,6 +446,26 @@ class _Profile extends State<Profile> {
   Future<Json> loadLook() async {
     final prior = prefs.options['profilePalette'];
     final result = await share.request(uid);
+    final key = result['style']?['skin'];
+    if (uid != share.viewer &&
+        key is String &&
+        key.startsWith('collection-') &&
+        !catalog.skins.containsKey(key)) {
+      try {
+        Json? find() => catalog.items
+            .where(
+              (item) =>
+                  catalogKey(item) == key &&
+                  const ['special', 'standard'].contains(item['kind']),
+            )
+            .firstOrNull;
+        if (find() == null) await catalog.refresh();
+        final row = find();
+        if (row != null && mounted && share.allowed) await catalog.install(row);
+      } catch (_) {
+        // A retired catalog revision still has its shared palette.
+      }
+    }
     if (mounted &&
         share.valid &&
         uid == share.viewer &&

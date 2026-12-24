@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:image_picker/image_picker.dart';
 
 import 'appearance.dart';
+import 'profile_style.dart';
 import 'banner_position.dart';
 import 'glass.dart';
 import 'popover.dart';
@@ -135,9 +136,8 @@ class _Banner extends State<ProfileBanner> {
                   await Navigator.push(
                     c,
                     MaterialPageRoute(
-                      builder: (_) => profileSurface(
-                        service.prefs,
-                        service.prefs.options['profilePalette'],
+                      builder: (_) => styledProfile(
+                        profileStyle(service.prefs, Theme.of(c).brightness),
                         PositionBanner(
                           data,
                           position,
@@ -381,8 +381,8 @@ class _Editor extends State<BannerEditor> {
                   title: Text(
                     tr(
                       c,
-                      'Profilfarben und Banner teilen',
-                      'Share profile colors and banner',
+                      'Profildesign, Farben, Effekte und Banner teilen',
+                      'Share profile design, colors, effects and banner',
                     ),
                   ),
                   value: share.prefs.options['profilePrivate'] != true,
@@ -391,6 +391,11 @@ class _Editor extends State<BannerEditor> {
                       : (on) => run(() async {
                           await share.request(share.viewer, {
                             'visibility': on ? 'connected' : 'self',
+                            if (on)
+                              'style': profileStyle(
+                                share.prefs,
+                                Theme.of(context).brightness,
+                              ),
                           });
                           if (share.valid) {
                             share.prefs.options['connectPublishConsent'] = on;

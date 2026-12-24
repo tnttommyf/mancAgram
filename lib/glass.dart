@@ -1,4 +1,5 @@
 import 'catalog.dart';
+import 'profile_style.dart';
 import 'design_draft.dart';
 import 'material_settings.dart';
 import 'skins.dart';
@@ -46,6 +47,7 @@ class Glass extends StatelessWidget {
     final edge = this.edge && trim.enabled;
     final profile =
         c.dependOnInheritedWidgetOfExactType<ProfileFinish>() != null;
+    final styled = profile && ProfileStyle.of(c) != null;
     final alpha = !bubble && ModalRoute.of(c) is PopupRoute
         ? .975
         : bubble
@@ -95,13 +97,23 @@ class Glass extends StatelessWidget {
                 colors:
                     [
                           Color.lerp(bg, accent, .085)!,
-                          dark ? Color.lerp(bg, Colors.black, .79)! : bg,
-                          dark ? Color.lerp(base, Colors.black, .67)! : base,
+                          styled
+                              ? Color.lerp(bg, scheme.primary, .08)!
+                              : dark
+                              ? Color.lerp(bg, Colors.black, .79)!
+                              : bg,
+                          styled
+                              ? Color.lerp(bg, scheme.surface, .32)!
+                              : dark
+                              ? Color.lerp(base, Colors.black, .67)!
+                              : base,
                           Color.lerp(base, accent, .052)!,
                         ]
                         .map(
                           (v) => v.withValues(
-                            alpha: (.45 + alpha * .53).clamp(0, 1),
+                            alpha: styled
+                                ? (.16 + alpha * .84).clamp(0, 1)
+                                : (.45 + alpha * .53).clamp(0, 1),
                           ),
                         )
                         .toList(),

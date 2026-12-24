@@ -3,7 +3,7 @@ import 'catalog.dart';
 import 'stories.dart' show StoryButton;
 import 'global_search.dart';
 import 'reaction_people.dart';
-import 'profile_share.dart' show ProfileShare, prepareConnect;
+import 'profile_share.dart' show ProfileShare, ProfilePublisher, prepareConnect;
 import 'lang21.dart';
 import 'emoji_library.dart';
 import 'popover.dart';
@@ -265,6 +265,7 @@ class Home extends StatefulWidget {
 }
 
 class _Home extends State<Home> {
+  final publisher = ProfilePublisher();
   final session = accounts.current;
   Preferences get prefs => session.preferences;
   int page = 1;
@@ -290,6 +291,7 @@ class _Home extends State<Home> {
   @override
   void dispose() {
     hold?.cancel();
+    publisher.clear();
     homeSignal.removeListener(returnHome);
     super.dispose();
   }
@@ -1203,6 +1205,11 @@ class _Home extends State<Home> {
     listenable: session,
     builder: (c, _) {
       final ready = session.initialized;
+      if (ready && session.identified) {
+        publisher.observe(ProfileShare(session), Theme.of(c).brightness);
+      } else {
+        publisher.clear();
+      }
       if (ready && session.identified && !identical(prepared, prefs)) {
         prepared = prefs;
         final share = ProfileShare(session);
