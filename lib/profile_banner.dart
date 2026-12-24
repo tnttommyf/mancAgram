@@ -113,22 +113,28 @@ class _Banner extends State<ProfileBanner> {
                 }
               },
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(data == null ? 0 : 18),
           child: AspectRatio(
             aspectRatio: 3,
             child: DecoratedBox(
               decoration: BoxDecoration(
-                gradient: data == null
+                gradient: data != null
                     ? null
                     : RadialGradient(
-                        radius: 1.04,
-                        center: const Alignment(0, .35),
+                        radius: 1.75,
+                        center: const Alignment(0, -.35),
                         colors: [
-                          Color.lerp(scheme.surface, scheme.primary, .63)!,
-                          scheme.surface,
-                          Theme.of(c).scaffoldBackgroundColor,
+                          Color.lerp(scheme.surface, scheme.primary, .64)!,
+                          Color.lerp(scheme.surface, scheme.primary, .14)!,
+                          Color.lerp(
+                            scheme.surface,
+                            scheme.brightness == Brightness.dark
+                                ? Colors.black
+                                : Colors.white,
+                            .61,
+                          )!,
                         ],
-                        stops: const [0, .66, 1],
+                        stops: const [0, .49, 1],
                       ),
               ),
               child: data == null

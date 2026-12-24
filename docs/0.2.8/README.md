@@ -1,10 +1,11 @@
 # mancAgram 0.2.8 · Prüfbericht
 
-Die Aufnahmen zeigen Flutter-Widgets der App mit synthetischen Konten, Platzhalterinitialen aus der regulären Avatar-Komponente und simulierten Telegram-Antworten. Die Suchansicht reserviert 292 logische Pixel für die Systemtastatur. Die freie Fläche im Bild ist dieser reservierte Bereich. Es sind keine Aufnahmen von physischen Geräten.
+Die Aufnahmen zeigen Flutter-Widgets der App mit synthetischen Konten, Testbildern aus den App-Motiven und simulierten Telegram-Antworten. Die Suchansicht reserviert 292 logische Pixel für die Systemtastatur. Die freie Fläche im Bild ist dieser reservierte Bereich. Es sind keine Aufnahmen von physischen Geräten.
 
-| Ansicht | Manchester Luxury | Pastel Ink |
+| Ansicht | Rustic Wood | Pastel Ink |
 |---|---|---|
 | Eigenes Profil | [Dunkel](dark-own.png) | [Hell](light-own.png) |
+| Profil mit Banner | [Dunkel](dark-banner.png) | [Hell](light-banner.png) |
 | Fremdes Profil | [Dunkel](dark-other.png) | [Hell](light-other.png) |
 | Owner-Kopf | [Dunkel](dark-owner-header.png) | [Hell](light-owner-header.png) |
 | Owner-Verwaltung | [Dunkel](dark-owner.png) | [Hell](light-owner.png) |
@@ -13,13 +14,19 @@ Die Aufnahmen zeigen Flutter-Widgets der App mit synthetischen Konten, Platzhalt
 
 ## Visuelle Kontrolle
 
-Die Profilvorlage wurde aus dem bereitgestellten Archiv erneut geöffnet. Der Vergleich mit den ersten Renderings zeigte insbesondere eine rechteckige Bannerkante, versetzte Lichtlinien und zu viel Höhe im Kopf. Die überarbeitete gemeinsame Profilkomponente richtet die Kurven an der 359 Pixel breiten Referenz aus. Das Profilbild sitzt bei Standardgröße in einem 114-Pixel-Kreis zuzüglich der persönlichen Metallkante. Status und längere Texte bleiben lesbar. Persönliche Banner erweitern den Kopf. Die Vorlage enthält individuelle Foto- und Filmdekorationen, zusätzliche Aktionen und Zeichen. Diese sind nicht fest eingebaut. Die gerenderten Ansichten sind daher keine pixelgleiche Kopie der Vorlage.
+Maßgeblich für den zweiten Vergleich waren die zwei zuletzt bereitgestellten Profilbilder mit und ohne persönliches Banner. Die fünf feinen Kurven und Lichtsterne folgen der unteren Bannerkante. Der Durchmesser des mittigen Profilbilds orientiert sich an 203 von 565 Einheiten der Inhaltsbreite. Die gemeinsame Komponente passt die Konturen an die Profilfarben an. Name, Benutzername und Status folgen direkt darunter. Die eigene Verwaltung ersetzt die fremden Aktionen. Identität, Bildinhalte, Status, individuelle Rahmenfarben und verfügbare Funktionen variieren. Die Aufnahmen zeigen das App-Fenster ohne echte Gerätestatusleiste.
 
 Bei 375 × 780 und gleicher Skalierung ergab der Pixelvergleich für beide Motive zwischen den Flutter-Zielplattformen keine Unterschiede bei Profilen und Editor. Die Suchansichten unterschieden sich jeweils in acht Pixeln. Das Suchfeld und die beiden X sind oben, die neun scrollbaren Kategorien über der Tastatur. Die Telegram-Vorlage verwendet eine andere Typografie, Gerätebreite und Systemtastatur.
 
+## Football und Ordnerleiste
+
+Football verwendet ohne explizite Sprachauswahl Deutsch. Eine bewusst gewählte Sprache einschließlich Original bleibt erhalten. Auch ältere Lesezeichen werden beim Anzeigen übersetzt. Die App übernimmt Titel, Kurztext und vorhandenen Artikeltext aus dem Feed. Nicht im Feed enthaltene Inhalte externer Webseiten werden nicht abgerufen. Die Artikel behalten ihre Quellen, Bilder und Links. Tests mit simulierten TDLib-Antworten prüfen den Namensschutz, den Wiederholungsfall und den Cache. Die Erkennung von Eigennamen ist heuristisch. Die Qualität der Live-Übersetzung und Verfügbarkeit im jeweiligen Telegram-Konto bleiben offen. Bei Fehlern bleibt der Originaltext sichtbar.
+
+Alle Schaltflächen einschließlich Alle, Neu und Archiv sind Teil derselben horizontalen Sortierliste. Die alte Reihenfolge wird beim Laden ergänzt. Tests simulieren Ziehen auf beiden Zielplattformen, Öffnen der Ordnererstellung sowie Speichern und Wiedereinlesen der Reihenfolge. Ein Update mit vorhandenen Konten auf echten Geräten steht aus.
+
 ## Prüfstand
 
-- Flutter-Analyse ohne Befund. Alle 289 Flutter-Tests bestanden. Zwei zunächst fehlgeschlagene Breitenprüfungen für kurze Bot-Texte wurden durch die Korrektur der Textbreite behoben und im vollständigen Lauf erneut geprüft.
+- Flutter-Analyse ohne Befund. Alle 295 Flutter-Tests bestanden. Zwei zunächst fehlgeschlagene Breitenprüfungen für kurze Bot-Texte wurden durch die Korrektur der Textbreite behoben und im vollständigen Lauf erneut geprüft.
 - Reaktionen, Erwähnungen, Suchfilter, Gruppenzugriff, Slash-Befehle und Login-Oberflächen wurden mit simulierten Telegram-Daten geprüft. Telegram bestimmt die sichtbaren Reaktionsidentitäten. Öffentliche Beiträge sind an Telegram-Limits gebunden. Es werden keine Stars ausgegeben. Mini Apps öffnen über die HTTPS-Adresse aus TDLib im In-App-Browser. Apps mit eigener nativer Telegram-JavaScript-Brücke sind damit nicht vollständig abgedeckt.
 - Große Hochformate erhalten gegenüber dem vorherigen Darstellungsmaß einen zusätzlichen Faktor von 0,8. Breite Banner werden begrenzt. Caption und Zeitangaben nutzen einen deckenden Hintergrund. Getestet wurden unter anderem Größenregeln, lange formatierte Texte und deckende Flächen. Echte Bot-Filmkarten und sämtliche Gerätegrößen stehen noch aus.
 - Connect wird nach bestätigter Telegram-Identität angeboten. Die Freigabe neu gespeicherter Profilgestaltung ist separat wählbar. Der Client verwendet den geschützten Gerätespeicher für gültige Sitzungen. Bei Ablauf fordert er eine neue signierte Bestätigung an. Bestehende Profil- und Gruppendaten werden bei erlaubtem Zugriff geladen.

@@ -519,11 +519,12 @@ class _Home extends State<Home> {
     final result = await popover(context, [
       if (prefs.strip.contains(key))
         ('move', Icons.swap_horiz, tr(context, 'Verschieben', 'Move')),
-      (
-        'read',
-        Icons.done_all,
-        tr(context, 'Alle als gelesen markieren', 'Mark all as read'),
-      ),
+      if (key != 'new')
+        (
+          'read',
+          Icons.done_all,
+          tr(context, 'Alle als gelesen markieren', 'Mark all as read'),
+        ),
     ], at: at);
     if (!mounted) return;
     if (result == 'move') {
@@ -977,26 +978,7 @@ class _Home extends State<Home> {
                 scrollDirection: Axis.horizontal,
                 buildDefaultDragHandles: false,
                 padding: const EdgeInsets.symmetric(horizontal: 6),
-                header: Center(
-                  child: GestureDetector(
-                    onLongPress: () => folderMenu('all', main, null),
-                    child: chip(prefs.folders.first),
-                  ),
-                ),
                 autoScrollerVelocityScalar: 28,
-                footer: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    ActionChip(
-                      label: Text(tr(c, '+ Neu', '+ New')),
-                      onPressed: () => editFolder(),
-                    ),
-                    GestureDetector(
-                      onLongPress: () => folderMenu('archive', archived, null),
-                      child: chip(prefs.folders.last),
-                    ),
-                  ],
-                ),
                 onReorderItem: (a, b) {
                   prefs.moveStrip(a, b);
                   setState(() => moving = null);
@@ -1047,6 +1029,10 @@ class _Home extends State<Home> {
                         builder: (_) {
                           final item = Center(
                             child: switch (key) {
+                              'new' => ActionChip(
+                                label: Text(tr(c, '+ Neu', '+ New')),
+                                onPressed: () => editFolder(),
+                              ),
                               'saved' => ActionChip(
                                 label: Text(tr(c, 'Gespeichert', 'Saved')),
                                 onPressed: saved,

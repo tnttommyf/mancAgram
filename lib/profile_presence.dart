@@ -138,7 +138,8 @@ class _Presence extends State<ProfilePresence> with WidgetsBindingObserver {
                   text,
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    color: Theme.of(c).colorScheme.onSurface,
+                    color: Theme.of(c).colorScheme.primary,
+                    fontSize: 12,
                     shadows: [
                       Shadow(
                         color: Theme.of(c).colorScheme.surface,

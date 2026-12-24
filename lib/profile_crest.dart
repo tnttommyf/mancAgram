@@ -1,8 +1,17 @@
-import 'dart:math' as math;
-
 import 'package:material_ui/material_ui.dart';
 
 import 'finish.dart';
+
+// One coordinate system for all profiles. The 565-unit banner ends at
+// y=106 without a photo and y=188.33 with a 3:1 crop. The seam follows it.
+class ProfileGeometry extends InheritedWidget {
+  final double diameter;
+  const ProfileGeometry(this.diameter, {super.key, required super.child});
+  static double sizeOf(BuildContext c) =>
+      c.dependOnInheritedWidgetOfExactType<ProfileGeometry>()?.diameter ?? 128;
+  @override
+  bool updateShouldNotify(ProfileGeometry old) => old.diameter != diameter;
+}
 
 class ProfileCrest extends StatelessWidget {
   final Widget cover, portrait;
@@ -17,30 +26,37 @@ class ProfileCrest extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (c, b) {
       final scheme = Theme.of(c).colorScheme;
-      final seam = b.maxWidth / 3;
+      final finish = c.dependOnInheritedWidgetOfExactType<Finish>();
+      final u = b.maxWidth / 565;
+      final diameter = (203 * u).clamp(96.0, 170.0);
+      final seam = banner ? b.maxWidth / 3 : 106 * u;
+      final rise = diameter * .38;
+      final accent = finish?.trim.color ?? scheme.primary;
       return Stack(
         alignment: Alignment.topCenter,
-        clipBehavior: Clip.none,
         children: [
-          if (!banner) SizedBox(height: 100, child: cover) else cover,
+          Positioned(top: 0, left: 0, right: 0, height: seam, child: cover),
           Positioned(
-            top: (banner ? math.max(0.0, seam - 45) : 6.0) - 62,
-            left: -8,
-            right: -8,
-            height: 259,
+            top: seam - 40 * u,
+            left: 0,
+            right: 0,
+            height: 85 * u,
             child: IgnorePointer(
               child: CustomPaint(
                 painter: ProfileFilaments(
-                  scheme.primary,
-                  scheme.outline,
+                  accent,
+                  finish?.trim.second ?? scheme.outline,
                   Finish.matte(c),
+                  finish?.trim.light ?? 1,
                 ),
               ),
             ),
           ),
           Padding(
-            padding: EdgeInsets.only(top: banner ? math.max(0, seam - 45) : 6),
-            child: portrait,
+            padding: EdgeInsets.only(
+              top: (seam - rise).clamp(0.0, double.infinity),
+            ),
+            child: ProfileGeometry(diameter, child: portrait),
           ),
         ],
       );
@@ -48,151 +64,104 @@ class ProfileCrest extends StatelessWidget {
   );
 }
 
-// Highlights are sampled on the same curves as the metal, never animated.
 class ProfileFilaments extends CustomPainter {
   final Color accent, metal;
   final bool matte;
-  const ProfileFilaments(this.accent, this.metal, this.matte);
+  final double light;
+  const ProfileFilaments(this.accent, this.metal, this.matte, [this.light = 1]);
   @override
   void paint(Canvas canvas, Size size) {
-    // 359 x 780 reference coordinates; the portrait starts at y=62.
     canvas.save();
-    canvas.scale(size.width / 359, 1);
-    const area = Rect.fromLTWH(0, 0, 359, 259);
-    final dark = accent.computeLuminance() > .28;
-    final alloy = Color.lerp(accent, Colors.black, dark ? .62 : .22)!;
-    final white = Color.lerp(accent, Colors.white, .87)!;
-    void ribbon(Path path, Color tint, double position, double power) {
-      final line = path.computeMetrics().first;
-      final point = line.getTangentForOffset(line.length * position)!.position;
-
-      for (final (thickness, alpha) in [
-        (15.0, .065),
-        (5.0, .21),
-        (1.35, .98),
-        (.52, 1.0),
-      ]) {
-        final brush = Paint()
+    canvas.scale(size.width / 565);
+    const bounds = Rect.fromLTWH(0, 0, 565, 85);
+    final shine = Color.lerp(accent, Colors.white, .69)!;
+    final alloy = Color.lerp(metal, accent, .6)!;
+    final power = (matte ? .58 : 1.0) * light.clamp(0.0, 1.0);
+    // Paired left trough and right crest, anchored to the edge of the banner.
+    for (final (start, low, peak, end, thickness) in const [
+      (24.0, 63.0, 3.0, 26.0, .62),
+      (32.0, 65.0, 8.0, 29.0, 1.05),
+      (37.0, 67.0, 11.0, 31.0, .76),
+      (44.0, 69.0, 16.0, 35.0, 1.7),
+      (57.0, 71.0, 25.0, 44.0, .68),
+    ]) {
+      final line = Path()
+        ..moveTo(0, start)
+        ..cubicTo(53, low + 19, 111, low + 4, 191, 44 + (start - 37) * .13)
+        ..cubicTo(244, 36, 322, 62, 384, 49 + (start - 37) * .1)
+        ..cubicTo(443, 39, 469, peak - 11, 565, end);
+      canvas.drawPath(
+        line,
+        Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = thickness;
-        if (thickness > 2) {
-          brush.maskFilter = MaskFilter.blur(BlurStyle.normal, thickness * .46);
-        }
-        brush.shader = LinearGradient(
-          colors: [tint, white, tint, alloy, tint, white, tint]
-              .map(
-                (v) => v.withValues(alpha: alpha * power * (matte ? .43 : 1)),
-              )
-              .toList(),
-        ).createShader(area);
-        canvas.drawPath(path, brush);
-      }
+          ..strokeWidth = thickness
+          ..shader = LinearGradient(
+            colors:
+                [
+                      alloy,
+                      shine,
+                      accent,
+                      shine,
+                      metal,
+                      shine,
+                      accent,
+                      shine,
+                      alloy,
+                    ]
+                    .map(
+                      (v) => v.withValues(
+                        alpha:
+                            (.45 + power * .47) * (thickness < 1 ? .85 : 1.0),
+                      ),
+                    )
+                    .toList(),
+          ).createShader(bounds),
+      );
+    }
+    for (final (x, y, r) in const [
+      (50.0, 45.0, 13.0),
+      (155.0, 65.0, 9.0),
+      (418.0, 48.0, 6.0),
+      (463.0, 41.0, 10.0),
+      (546.0, 3.0, 8.0),
+    ]) {
       canvas.save();
-      canvas.translate(point.dx, point.dy);
-      if (!matte && power > .8) {
-        final halo = Rect.fromCircle(center: Offset.zero, radius: 10);
-        canvas.drawOval(
-          halo,
-          Paint()
-            ..shader = RadialGradient(
-              colors: [
-                white,
-                tint.withValues(alpha: .55),
-                tint.withValues(alpha: 0),
-              ],
-              stops: const [0, .16, 1],
-            ).createShader(halo),
-        );
-      }
-      canvas.rotate(-line.getTangentForOffset(line.length * position)!.angle);
-      canvas.scale(1, .078);
-      final rect = Rect.fromCircle(center: Offset.zero, radius: 31 * power);
+      canvas.translate(x, y);
+      final rect = Rect.fromCircle(center: Offset.zero, radius: r * 1.35);
       canvas.drawOval(
         rect,
         Paint()
           ..shader = RadialGradient(
             colors: [
-              white,
-              tint.withValues(alpha: matte ? .27 : .84),
-              tint.withValues(alpha: 0),
+              shine.withValues(alpha: power * .88),
+              accent.withValues(alpha: power * .24),
+              accent.withValues(alpha: 0),
             ],
-            stops: const [0, .17, 1],
           ).createShader(rect),
+      );
+      final star = Path()
+        ..moveTo(0, -r)
+        ..lineTo(.84, -.84)
+        ..lineTo(r, 0)
+        ..lineTo(.84, .84)
+        ..lineTo(0, r)
+        ..lineTo(-.84, .84)
+        ..lineTo(-r, 0)
+        ..lineTo(-.84, -.84)
+        ..close();
+      canvas.drawPath(
+        star,
+        Paint()..color = shine.withValues(alpha: power.toDouble()),
       );
       canvas.restore();
     }
-
-    // Upper glint, twin strands meeting the portrait and the return
-    // curves below the status. Keep their anchor points independent of hue.
-    for (final d in [-4.0, 0.0, 2.0]) {
-      ribbon(
-        Path()
-          ..moveTo(0, 143 + d)
-          ..cubicTo(47, 108 + d, 65, 56 + d, 162, 36 + d)
-          ..quadraticBezierTo(190, 29 + d, 221, 31 + d),
-        metal,
-        .5,
-        d == 0 ? 1 : .27,
-      );
-    }
-    for (final d in [-10.0, -5.0, -2.0, 0.0, 3.0, 6.0, 11.0]) {
-      ribbon(
-        Path()
-          ..moveTo(0, 167 + d)
-          ..cubicTo(39, 146 + d * .4, 66, 182 + d * .9, 139, 177 + d * .25)
-          ..quadraticBezierTo(181, 170, 213, 176)
-          ..cubicTo(282, 187 + d * .4, 310, 106 + d, 359, 143 + d),
-        d < 0 ? metal : accent,
-        d < 0 ? .86 : .082,
-        d == 0
-            ? 1
-            : d.abs() == 3
-            ? .7
-            : .25,
-      );
-    }
-    canvas.saveLayer(const Rect.fromLTWH(-5, 145, 370, 125), Paint());
-    for (final d in [-13.0, -6.0, -2.0, 0.0, 4.0, 11.0]) {
-      ribbon(
-        Path()
-          ..moveTo(0, 192 + d)
-          ..cubicTo(14, 242 + d, 85, 251 + d * .4, 164, 252 + d * .14)
-          ..cubicTo(264, 254 + d * .1, 327, 246 + d, 359, 171 + d),
-        accent,
-        d < 0 ? .93 : .17,
-        d == 0 ? 1 : .25,
-      );
-      ribbon(
-        Path()
-          ..moveTo(0, 239 + d)
-          ..cubicTo(35, 222 - d, 74, 249 + d, 128, 250)
-          ..cubicTo(244, 254, 309, 207 + d, 359, 210 - d),
-        d == 0 ? accent : metal,
-        .12,
-        d == 0 ? .93 : .13,
-      );
-    }
-    canvas.drawRect(
-      area,
-      Paint()
-        ..blendMode = BlendMode.dstIn
-        ..shader = const LinearGradient(
-          colors: [
-            Colors.white,
-            Colors.white,
-            Colors.white12,
-            Colors.white12,
-            Colors.white,
-            Colors.white,
-          ],
-          stops: [0, .16, .29, .71, .88, 1],
-        ).createShader(area),
-    );
-    canvas.restore();
     canvas.restore();
   }
 
   @override
   bool shouldRepaint(ProfileFilaments old) =>
-      old.accent != accent || old.metal != metal || old.matte != matte;
+      old.accent != accent ||
+      old.metal != metal ||
+      old.matte != matte ||
+      old.light != light;
 }

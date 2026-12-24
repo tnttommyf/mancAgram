@@ -19,7 +19,7 @@ class ActionPair extends StatelessWidget {
           onTap: a.tap,
           borderRadius: BorderRadius.circular(20),
           child: Container(
-            constraints: const BoxConstraints(minHeight: 37),
+            constraints: const BoxConstraints(minHeight: 41),
             alignment: Alignment.center,
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
             child: Row(
@@ -28,7 +28,7 @@ class ActionPair extends StatelessWidget {
                 Icon(
                   a.icon,
                   color: safety ? Colors.redAccent : scheme.primary,
-                  size: 21,
+                  size: 18,
                 ),
                 const SizedBox(width: 5),
                 Flexible(
@@ -37,7 +37,7 @@ class ActionPair extends StatelessWidget {
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: scheme.onSurface,
-                      fontSize: 14,
+                      fontSize: 12,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -69,8 +69,6 @@ class ActionPair extends StatelessWidget {
   }
 }
 
-const portraitSize = 114.0;
-
 class ProfilePortrait extends StatelessWidget {
   final Widget child;
   const ProfilePortrait(this.child, {super.key});
@@ -81,7 +79,8 @@ class ProfilePortrait extends StatelessWidget {
         c.dependOnInheritedWidgetOfExactType<Finish>()?.trim ?? defaultTrim;
     final metal = trim.color ?? scheme.primary,
         glint = Color.lerp(metal, Colors.white, .86 * trim.light.clamp(0, 1))!;
-    final edge = trim.second ?? scheme.outline;
+    final edge =
+        trim.second ?? Color.lerp(scheme.outline, scheme.onSurface, .56)!;
     return DecoratedBox(
       decoration: BoxDecoration(
         shape: BoxShape.circle,
@@ -111,7 +110,7 @@ class ProfilePortrait extends StatelessWidget {
       ),
       child: Padding(
         padding: EdgeInsets.all(
-          trim.enabled ? (trim.width * 1.6).clamp(.65, 1.65) : 0,
+          trim.enabled ? (trim.width * 3.65).clamp(.8, 5.0) : 0,
         ),
         child: ThinPortrait(child: child),
       ),
@@ -128,9 +127,9 @@ class ProfileBackdrop extends StatelessWidget {
     final s = t.colorScheme;
     final ground = Color.alphaBlend(t.scaffoldBackgroundColor, s.surface);
     final base = t.brightness == Brightness.dark
-        ? Color.lerp(ground, Colors.black, .76)!
+        ? Color.lerp(ground, Colors.black, .53)!
         : ground;
-    final edge = Color.lerp(base, s.primary, .062)!;
+    final edge = Color.lerp(base, s.primary, .08)!;
     return ProfileFinish(
       child: DecoratedBox(
         decoration: BoxDecoration(
@@ -143,77 +142,14 @@ class ProfileBackdrop extends StatelessWidget {
               base,
               Color.lerp(base, s.outline, .075)!,
               base,
-              Color.lerp(base, s.primary, .062)!,
+              Color.lerp(base, s.primary, .08)!,
               base,
               edge,
             ],
           ),
         ),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            Positioned(
-              bottom: 0,
-              left: 0,
-              right: 0,
-              height: 136,
-              child: IgnorePointer(
-                child: CustomPaint(
-                  painter: _Arc(s.primary, s.outline, Finish.matte(c)),
-                ),
-              ),
-            ),
-            child,
-          ],
-        ),
+        child: child,
       ),
     );
   }
-}
-
-class _Arc extends CustomPainter {
-  final Color a, b;
-  final bool matte;
-  const _Arc(this.a, this.b, this.matte);
-  @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width, h = size.height;
-    for (final d in [-12.0, -6.0, 0.0, 4.0, 14.0]) {
-      final line = Path()
-        ..moveTo(0, h * .88 + d)
-        ..cubicTo(w * .31, h * .13 - d, w * .64, h * 1.36 + d, w, h * .4 - d);
-      canvas.drawPath(
-        line,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = d == 0 ? 1.35 : .55
-          ..shader = LinearGradient(
-            colors:
-                [
-                      a,
-                      Color.lerp(a, Colors.white, .7)!,
-                      a,
-                      b,
-                      Color.lerp(b, Colors.white, .8)!,
-                      b,
-                    ]
-                    .map(
-                      (v) => v.withValues(
-                        alpha: matte
-                            ? 0.3
-                            : d == 0
-                            ? 0.93
-                            : .55,
-                      ),
-                    )
-                    .toList(),
-            stops: const [0, .13, .26, .62, .78, 1],
-          ).createShader(Offset.zero & size),
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_Arc old) =>
-      old.a != a || old.b != b || old.matte != matte;
 }

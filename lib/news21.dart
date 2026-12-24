@@ -1,4 +1,5 @@
 import 'lang21.dart';
+import 'football_translation.dart';
 import 'actions.dart' show Recipients;
 import 'composer.dart' show formatted;
 import 'home_button.dart';
@@ -170,10 +171,23 @@ List<Json> press(String source, String xml, bool crime) {
       cat = 4;
     }
     final photo = feedPhoto(n, url);
+    final body = crime
+        ? ''
+        : n.childElements
+                  .where((e) => ['encoded', 'content'].contains(e.name.local))
+                  .map(
+                    (e) => e.innerText
+                        .replaceAll(RegExp('<[^>]*>'), ' ')
+                        .replaceAll(RegExp(r'\s+'), ' ')
+                        .trim(),
+                  )
+                  .firstOrNull ??
+              '';
     rows.add({
       'image': ?photo,
       'title': title,
       'summary': summary,
+      if (body.isNotEmpty && body != summary && body != title) 'body': body,
       'source': source,
       'url': url.toString(),
       'time': dt.millisecondsSinceEpoch,
@@ -199,8 +213,7 @@ class _News extends State<NewsCentre> {
   late final s = widget.s;
   late final p = s.preferences;
   late final key = widget.kind;
-  String get language =>
-      p.options['${key}Language'] ?? (crime ? 'de' : 'original');
+  String get language => p.options['${key}Language'] ?? 'de';
   bool saved = false;
   int tab = 0, league = 0, revision = 0;
   List<Json> rows = [], sport = [];
@@ -534,7 +547,16 @@ class _News extends State<NewsCentre> {
                     lead: i == 0,
                     category: cats[r['cat']],
                     onChange: () => setState(() {}),
-                    key: ValueKey('${r["url"]}-$language'),
+                    key: crime
+                        ? ValueKey('${r["url"]}-$language')
+                        : ValueKey((
+                            r['url'],
+                            language,
+                            r['title'],
+                            r['summary'],
+                            r['body'],
+                            revision,
+                          )),
                   );
                 }
                 final r = sport[i];
@@ -608,8 +630,12 @@ class Article extends StatefulWidget {
 
 class _Article extends State<Article> {
   late final r = widget.data;
-  late final text = '${r["title"]}\n${r["summary"]}'.trim();
-  late final translation = widget.lang == 'original' || widget.lang == r['lang']
+  late final text = widget.crime
+      ? '${r["title"]}\n${r["summary"]}'.trim()
+      : footballText(r);
+  late final translation = !widget.crime
+      ? footballTranslation(widget.s.api, r, widget.lang)
+      : widget.lang == 'original' || widget.lang == r['lang']
       ? Future.value(text)
       : widget.s.api
             .call('translateText', {

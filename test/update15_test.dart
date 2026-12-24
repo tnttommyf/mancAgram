@@ -66,18 +66,21 @@ void main() {
         raw = json;
       }, {});
       final item = p.add('Music')..pins.add(5);
-      p.moveStrip(5, 0);
-      p.moveStrip(3, 1);
-      p.moveStrip(2, 3);
+      p.moveStrip(6, 1);
+      p.moveStrip(4, 2);
+      p.moveStrip(3, 4);
       await p.pending;
       final restored = Preferences((_) async {}, jsonDecode(raw));
       expect(restored.strip, [
+        'all',
         item.key,
         'boxing',
         'saved',
         'private',
         'football',
         'crime',
+        'new',
+        'archive',
       ]);
       expect(restored.folders[2].pins, [5]);
       expect(restored.folders.first.key, 'all');

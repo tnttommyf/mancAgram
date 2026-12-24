@@ -1,4 +1,5 @@
 import 'profile_glass.dart';
+import 'profile_crest.dart';
 import 'profile_share.dart';
 import 'gallery.dart';
 import 'stories.dart';
@@ -186,6 +187,7 @@ class OwnHeader extends StatelessWidget {
         items.add(info['photo'] ?? person['profile_photo']);
       }
       final Json? pub = info['public_photo'];
+      final portraitSize = ProfileGeometry.sizeOf(c) - 4;
       return ProfileControls(
         count: items.length,
         build: (pages) => ProfilePortrait(
@@ -219,35 +221,34 @@ class OwnHeader extends StatelessWidget {
                           ),
                   ),
                 ),
-                Positioned(
-                  bottom: 0,
-                  right: 0,
-                  child: Tooltip(
-                    message: tr(
-                      c,
-                      'Öffentliches Ersatzbild',
-                      'Public fallback photo',
-                    ),
-                    child: GestureDetector(
-                      onTap: () => view(c, ifPublic(pub), 0, true),
-                      child: CircleAvatar(
-                        radius: 21,
-                        backgroundColor: Theme.of(c).colorScheme.surface,
-                        child: pub == null
-                            ? const Icon(Icons.public)
-                            : ClipOval(
-                                child: Lens(
-                                  RemoteImage(
-                                    s,
-                                    pub['sizes'].first['photo'],
-                                    size: 38,
-                                  ),
-                                ),
+                if (pub != null)
+                  Positioned(
+                    bottom: 0,
+                    right: 0,
+                    child: Tooltip(
+                      message: tr(
+                        c,
+                        'Öffentliches Ersatzbild',
+                        'Public fallback photo',
+                      ),
+                      child: GestureDetector(
+                        onTap: () => view(c, ifPublic(pub), 0, true),
+                        child: CircleAvatar(
+                          radius: portraitSize * .14,
+                          backgroundColor: Theme.of(c).colorScheme.surface,
+                          child: ClipOval(
+                            child: Lens(
+                              RemoteImage(
+                                s,
+                                pub['sizes'].first['photo'],
+                                size: portraitSize * .26,
                               ),
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                ),
               ],
             ),
           ),

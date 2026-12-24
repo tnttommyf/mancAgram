@@ -160,7 +160,7 @@ class _Content extends State<ProfileContent> {
       slivers: [
         PinnedHeaderSliver(
           child: ColoredBox(
-            color: Theme.of(c).colorScheme.surface.withValues(alpha: .98),
+            color: Theme.of(c).scaffoldBackgroundColor.withValues(alpha: .97),
             child: LayoutBuilder(
               builder: (c, box) {
                 final scheme = Theme.of(c).colorScheme;
@@ -172,7 +172,7 @@ class _Content extends State<ProfileContent> {
                   Icons.groups,
                 ];
                 const style = TextStyle(
-                  fontSize: 11,
+                  fontSize: 10,
                   fontWeight: FontWeight.w700,
                 );
                 final widths = labels.map((label) {
@@ -225,7 +225,7 @@ class _Content extends State<ProfileContent> {
                                         minWidth: widths[i] + spare,
                                       ),
                                       padding: const EdgeInsets.symmetric(
-                                        vertical: 8,
+                                        vertical: 6,
                                         horizontal: 4,
                                       ),
                                       child: Column(

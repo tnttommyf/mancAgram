@@ -94,10 +94,10 @@ class Glass extends StatelessWidget {
                 end: Alignment.bottomCenter,
                 colors:
                     [
-                          Color.lerp(bg, accent, .19)!,
+                          Color.lerp(bg, accent, .085)!,
                           dark ? Color.lerp(bg, Colors.black, .79)! : bg,
                           dark ? Color.lerp(base, Colors.black, .67)! : base,
-                          Color.lerp(base, accent, .09)!,
+                          Color.lerp(base, accent, .052)!,
                         ]
                         .map(
                           (v) => v.withValues(
@@ -845,14 +845,28 @@ class ProfileEdge extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
-    final line = (width * 1.6).clamp(.45, 3.0);
+    final line = (width * 2.16).clamp(.45, 3.0);
     final path = RRect.fromRectAndRadius(
       rect,
       Radius.circular(radius),
     ).deflate(line / 2);
     final glint = Color.lerp(a, Colors.white, .93 * light.clamp(0, 1))!;
     final gradient = SweepGradient(
-      colors: [b, a, glint, b, a, glint, a, b, glint, b, a, glint, b],
+      colors: [
+        b,
+        a,
+        glint,
+        b,
+        a,
+        glint,
+        a,
+        b,
+        glint,
+        b,
+        a,
+        glint,
+        b,
+      ].map((v) => Color.lerp(v, Color.lerp(b, glint, .65), .74)!).toList(),
       stops: const [0, .07, .19, .28, .39, .45, .53, .61, .72, .81, .9, .97, 1],
     );
     final paint = Paint()
@@ -866,7 +880,7 @@ class ProfileEdge extends CustomPainter {
           ..style = PaintingStyle.stroke
           ..strokeWidth = line * 2.7
           ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3)
-          ..color = a.withValues(alpha: .42 * light.clamp(0, 1)),
+          ..color = a.withValues(alpha: .17 * light.clamp(0, 1)),
       );
     }
     canvas.drawRRect(path, paint);

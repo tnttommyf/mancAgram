@@ -515,6 +515,27 @@ class PortraitLight extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final r = Offset.zero & size;
+    canvas.save();
+    canvas.translate(size.width * .37, size.height * .21);
+    canvas.rotate(-.43);
+    final spot = Rect.fromCenter(
+      center: Offset.zero,
+      width: size.width * .54,
+      height: size.height * .16,
+    );
+    canvas.drawOval(
+      spot,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Colors.white.withValues(alpha: .42),
+            Colors.white.withValues(alpha: .015),
+          ],
+        ).createShader(spot),
+    );
+    canvas.restore();
     canvas.drawCircle(
       r.center,
       size.shortestSide / 2,

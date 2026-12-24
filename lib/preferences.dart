@@ -139,23 +139,26 @@ class Preferences extends ChangeNotifier {
       ...folders.skip(2).take(folders.length - 3).map((f) => f.key),
     };
     final saved = options['strip'];
-    if (saved is List &&
-        saved.contains('boxing') &&
-        !saved.contains('football') &&
-        !saved.contains('crime')) {
-      final migrated = List.of(saved)
-        ..insertAll(saved.indexOf('boxing') + 1, ['football', 'crime']);
-      return [
-        for (final key in migrated.whereType<String>())
-          if (keys.remove(key)) key,
-        ...keys,
-      ];
+    final previous = saved is List
+        ? saved.whereType<String>().toList()
+        : <String>[];
+    if (previous.contains('boxing') &&
+        !previous.contains('football') &&
+        !previous.contains('crime')) {
+      previous.insertAll(previous.indexOf('boxing') + 1, ['football', 'crime']);
     }
+    // Older versions stored only the movable middle section.
+    final full =
+        previous.contains('all') ||
+        previous.contains('archive') ||
+        previous.contains('new');
+    if (full) keys.addAll(['all', 'new', 'archive']);
     return [
-      if (saved is List)
-        for (final key in saved.whereType<String>())
-          if (keys.remove(key)) key,
+      if (!full) 'all',
+      for (final key in previous)
+        if (keys.remove(key)) key,
       ...keys,
+      if (!full) ...['new', 'archive'],
     ];
   }
 
