@@ -1,3 +1,4 @@
+import 'protected_story_ios.dart';
 import 'story_reply.dart';
 import 'story_guard.dart';
 import 'glass_sheet.dart';
@@ -1025,7 +1026,16 @@ class _StoryMedia extends StatefulWidget {
   final Json? file;
   final bool video;
   final void Function(VideoPlayerController?)? ready;
-  const _StoryMedia(this.s, this.file, this.video, {this.ready});
+  final ValueListenable<bool>? protectedPlaying;
+  final ValueChanged<double>? protectedProgress;
+  const _StoryMedia(
+    this.s,
+    this.file,
+    this.video, {
+    this.ready,
+    this.protectedPlaying,
+    this.protectedProgress,
+  });
   @override
   State<_StoryMedia> createState() => _StoryMediaState();
 }
@@ -1057,7 +1067,7 @@ class _StoryMediaState extends State<_StoryMedia> {
       final f = File(local['path']);
       if (!await f.exists()) throw StateError('Story');
       if (!mounted) return;
-      if (widget.video) {
+      if (widget.video && !Platform.isIOS) {
         final v = player = VideoPlayerController.file(f);
         await v.initialize().timeout(const Duration(seconds: 15));
         if (!mounted) return;
@@ -1103,6 +1113,14 @@ class _StoryMediaState extends State<_StoryMedia> {
       ? retry()
       : path == null
       ? const Center(child: CircularProgressIndicator())
+      : Platform.isIOS
+      ? ProtectedStoryMedia(
+          path: path!,
+          video: widget.video,
+          playing: widget.protectedPlaying,
+          progress: widget.protectedProgress,
+          onReady: () => widget.ready?.call(null),
+        )
       : player == null && widget.ready != null
       ? Image.file(
           File(path!),

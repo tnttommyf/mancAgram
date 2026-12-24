@@ -1,5 +1,6 @@
 import Photos
 import AVFoundation
+import CoreImage
 import AudioToolbox
 import Flutter
 import UIKit
@@ -137,6 +138,7 @@ import UserNotifications
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     guard let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "LocalArtwork") else { return }
+    registrar.register(StoryMediaFactory(registrar.messenger()), withId: "com.mancagram.app/secure-story")
     for name in [UIScreen.capturedDidChangeNotification, UIScene.willDeactivateNotification, UIApplication.didEnterBackgroundNotification, UIApplication.willResignActiveNotification, UIApplication.didBecomeActiveNotification, UIScene.didActivateNotification] {
       NotificationCenter.default.addObserver(self, selector: #selector(updateStoryProtection(_:)), name: name, object: nil)
     }
@@ -386,5 +388,185 @@ final class PhotoLibrary18 {
         }
       }
     }
+  }
+}
+
+// Flutter draws controls only. Never composite story pixels into a Flutter texture.
+private final class StoryMediaFactory: NSObject, FlutterPlatformViewFactory {
+  let messenger: FlutterBinaryMessenger
+  init(_ messenger: FlutterBinaryMessenger) { self.messenger = messenger; super.init() }
+  func create(withFrame frame: CGRect, viewIdentifier id: Int64, arguments: Any?) -> FlutterPlatformView {
+    StorySurface(frame, FlutterMethodChannel(name: "com.mancagram.app/secure-story/\(id)", binaryMessenger: messenger))
+  }
+}
+
+private final class StoryCanvas: UIView {
+  override class var layerClass: AnyClass { AVSampleBufferDisplayLayer.self }
+  var display: AVSampleBufferDisplayLayer { layer as! AVSampleBufferDisplayLayer }
+}
+
+private final class StorySurface: NSObject, FlutterPlatformView {
+  private let canvas: StoryCanvas
+  private let channel: FlutterMethodChannel
+  private var player: AVPlayer?
+  private var output: AVPlayerItemVideoOutput?
+  private var timer: Timer?
+  private var first = true
+  private var playing = false
+  private var ended = false
+  private var stopped = false
+  private var lastProgress = -1.0
+  private static let context = CIContext(options: [.cacheIntermediates: false])
+
+  func view() -> UIView { canvas }
+
+  init(_ frame: CGRect, _ channel: FlutterMethodChannel) {
+    canvas = StoryCanvas(frame: frame)
+    self.channel = channel
+    super.init()
+    canvas.backgroundColor = .black
+    canvas.display.preventsCapture = true
+    canvas.display.videoGravity = .resizeAspect
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard let self = self else { result(nil); return }
+      switch call.method {
+      case "load": self.load(call.arguments as? [String: Any] ?? [:])
+      case "play":
+        self.playing = call.arguments as? Bool == true
+        self.sync()
+      case "stop": self.stop()
+      default: result(FlutterMethodNotImplemented); return
+      }
+      result(nil)
+    }
+    NotificationCenter.default.addObserver(self, selector: #selector(sync), name: UIApplication.didBecomeActiveNotification, object: nil)
+    NotificationCenter.default.addObserver(self, selector: #selector(pause), name: UIApplication.willResignActiveNotification, object: nil)
+  }
+
+  private func load(_ args: [String: Any]) {
+    guard !stopped, canvas.display.preventsCapture else { fail(); return }
+    let file = (args["path"] as? String).map { URL(fileURLWithPath: $0) }
+    if args["video"] as? Bool == true {
+      guard let url = file else { fail(); return }
+      let asset = AVURLAsset(url: url)
+      let item = AVPlayerItem(asset: asset)
+      item.videoComposition = AVMutableVideoComposition(propertiesOf: asset)
+      let sink = AVPlayerItemVideoOutput(pixelBufferAttributes: [
+        kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
+      ])
+      item.add(sink)
+      output = sink
+      player = AVPlayer(playerItem: item)
+      NotificationCenter.default.addObserver(self, selector: #selector(finished), name: .AVPlayerItemDidPlayToEndTime, object: item)
+      NotificationCenter.default.addObserver(self, selector: #selector(fail), name: .AVPlayerItemFailedToPlayToEndTime, object: item)
+      let poll = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in self?.tick() }
+      timer = poll
+      RunLoop.main.add(poll, forMode: .common)
+      // Decode the first frame even if the viewer is currently paused.
+      if UIApplication.shared.applicationState == .active { player?.play() }
+      return
+    }
+    let bytes = (args["bytes"] as? FlutterStandardTypedData)?.data
+    DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+      let buffer = StorySurface.photo(file, bytes)
+      DispatchQueue.main.async {
+        guard let self = self, !self.stopped else { return }
+        guard let buffer = buffer else { self.fail(); return }
+        self.show(buffer)
+      }
+    }
+  }
+
+  private static func photo(_ file: URL?, _ bytes: Data?) -> CVPixelBuffer? {
+    let opts: [CIImageOption: Any] = [.applyOrientationProperty: true]
+    guard let image = file.flatMap({ CIImage(contentsOf: $0, options: opts) })
+      ?? bytes.flatMap({ CIImage(data: $0, options: opts) }) else { return nil }
+    let extent = image.extent
+    guard !extent.isEmpty, extent.width.isFinite, extent.height.isFinite else { return nil }
+    let scale = min(1, 4096 / max(extent.width, extent.height))
+    let source = image.transformed(by: CGAffineTransform(translationX: -extent.minX, y: -extent.minY))
+      .transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+    var pixels: CVPixelBuffer?
+    let attrs = [kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any]()] as CFDictionary
+    guard CVPixelBufferCreate(nil, Int(source.extent.width.rounded()), Int(source.extent.height.rounded()),
+                              kCVPixelFormatType_32BGRA, attrs, &pixels) == kCVReturnSuccess,
+          let buffer = pixels else { return nil }
+    context.render(source, to: buffer)
+    return buffer
+  }
+
+  @objc private func pause() { player?.pause() }
+  @objc private func sync() {
+    guard !stopped else { return }
+    if canvas.display.requiresFlushToResumeDecoding { fail(); return }
+    if (playing || first) && UIApplication.shared.applicationState == .active {
+      if ended { player?.seek(to: .zero); ended = false; lastProgress = -1 }
+      player?.play()
+    } else { pause() }
+  }
+  @objc private func finished() {
+    if first { fail(); return }
+    ended = true
+    playing = false
+    channel.invokeMethod("progress", arguments: 1.0)
+  }
+  private func tick() {
+    guard let item = player?.currentItem, let sink = output, !ended else { return }
+    if item.status == .failed || canvas.display.status == .failed { fail(); return }
+    let time = item.currentTime()
+    if sink.hasNewPixelBuffer(forItemTime: time),
+       let pixels = sink.copyPixelBuffer(forItemTime: time, itemTimeForDisplay: nil) {
+      show(pixels)
+    }
+    let d = item.duration.seconds
+    if !first && playing && d.isFinite && d > 0 && time.seconds - lastProgress >= 0.04 {
+      lastProgress = time.seconds
+      channel.invokeMethod("progress", arguments: min(0.99999, max(0, lastProgress / d)))
+    }
+  }
+
+  private func show(_ buffer: CVPixelBuffer) {
+    let layer = canvas.display
+    guard layer.preventsCapture && layer.status != .failed else { fail(); return }
+    guard layer.isReadyForMoreMediaData else { return }
+    var format: CMVideoFormatDescription?
+    var sample: CMSampleBuffer?
+    var timing = CMSampleTimingInfo(duration: .invalid, presentationTimeStamp: .zero, decodeTimeStamp: .invalid)
+    guard CMVideoFormatDescriptionCreateForImageBuffer(allocator: kCFAllocatorDefault,
+      imageBuffer: buffer, formatDescriptionOut: &format) == noErr, let desc = format,
+      CMSampleBufferCreateReadyWithImageBuffer(allocator: kCFAllocatorDefault, imageBuffer: buffer,
+        formatDescription: desc, sampleTiming: &timing, sampleBufferOut: &sample) == noErr,
+      let frame = sample else { fail(); return }
+    if let attachments = CMSampleBufferGetSampleAttachmentsArray(frame, createIfNecessary: true) {
+      let dict = unsafeBitCast(CFArrayGetValueAtIndex(attachments, 0), to: CFMutableDictionary.self)
+      CFDictionarySetValue(dict, Unmanaged.passUnretained(kCMSampleAttachmentKey_DisplayImmediately).toOpaque(),
+                           Unmanaged.passUnretained(kCFBooleanTrue).toOpaque())
+    }
+    layer.enqueue(frame)
+    if layer.status == .failed { fail(); return }
+    if first {
+      first = false
+      sync()
+      channel.invokeMethod("ready", arguments: nil)
+    }
+  }
+
+  @objc private func fail() {
+    guard !stopped else { return }
+    stop()
+    channel.invokeMethod("failed", arguments: nil)
+  }
+  private func stop() {
+    stopped = true
+    NotificationCenter.default.removeObserver(self)
+    timer?.invalidate()
+    player?.pause()
+    player = nil
+    output = nil
+    canvas.display.flushAndRemoveImage()
+  }
+  deinit {
+    stop()
+    channel.setMethodCallHandler(nil)
   }
 }

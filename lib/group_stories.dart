@@ -1,3 +1,4 @@
+import 'protected_story_ios.dart';
 import 'story_guard.dart';
 import 'glass_sheet.dart';
 
@@ -384,6 +385,7 @@ class _Player extends State<_Playback> {
           return bytes;
         }
         folder = dir;
+        if (Platform.isIOS) return bytes;
         final controller = player = VideoPlayerController.file(file);
         await controller.initialize().timeout(const Duration(seconds: 15));
         if (mounted) await controller.play();
@@ -394,7 +396,7 @@ class _Player extends State<_Playback> {
         rethrow;
       }
     } else {
-      if (!mounted) return bytes;
+      if (!mounted || Platform.isIOS) return bytes;
       await precacheImage(MemoryImage(bytes), context, onError: (e, st) {});
     }
     return bytes;
@@ -489,7 +491,7 @@ class _Player extends State<_Playback> {
           if (!s.hasData) {
             return const Center(child: CircularProgressIndicator());
           }
-          if (!scheduled) {
+          if (!scheduled && !Platform.isIOS) {
             scheduled = true;
             WidgetsBinding.instance.addPostFrameCallback((_) => mark());
           }
@@ -497,7 +499,16 @@ class _Player extends State<_Playback> {
             children: [
               Expanded(
                 child: Center(
-                  child: player == null
+                  child: Platform.isIOS
+                      ? ProtectedStoryMedia(
+                          path: folder == null
+                              ? null
+                              : '${folder!.path}/clip.mp4',
+                          bytes: folder == null ? s.requireData : null,
+                          video: folder != null,
+                          onReady: mark,
+                        )
+                      : player == null
                       ? Image.memory(s.requireData, fit: BoxFit.contain)
                       : GestureDetector(
                           onTap: () => player!.value.isPlaying

@@ -233,6 +233,7 @@ class _AutoStoryState extends State<_AutoStory>
         ..addStatusListener((v) {
           if (v == AnimationStatus.completed) leave('next');
         });
+  final protectedPlaying = ValueNotifier(false);
   VideoPlayerController? movie;
   bool ready = false, held = false, background = false, leaving = false;
   double drag = 0;
@@ -294,6 +295,10 @@ class _AutoStoryState extends State<_AutoStory>
 
   void sync() {
     if (!ready || leaving) return;
+    if (Platform.isIOS && widget.video) {
+      protectedPlaying.value = !(held || background || interacting);
+      return;
+    }
     if (held || background || interacting) {
       clock.stop();
       movie?.pause();
@@ -318,6 +323,7 @@ class _AutoStoryState extends State<_AutoStory>
       return;
     }
     leaving = true;
+    protectedPlaying.value = false;
     clock.stop();
     movie?.pause();
     Navigator.pop(context, action);
@@ -333,6 +339,7 @@ class _AutoStoryState extends State<_AutoStory>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     movie?.removeListener(tick);
+    protectedPlaying.dispose();
     clock.dispose();
     super.dispose();
   }
@@ -367,7 +374,18 @@ class _AutoStoryState extends State<_AutoStory>
     child: Stack(
       fit: StackFit.expand,
       children: [
-        _StoryMedia(widget.s, widget.file, widget.video, ready: loaded),
+        _StoryMedia(
+          widget.s,
+          widget.file,
+          widget.video,
+          ready: loaded,
+          protectedPlaying: protectedPlaying,
+          protectedProgress: (value) {
+            if (mounted && ready && !leaving && protectedPlaying.value) {
+              clock.value = value;
+            }
+          },
+        ),
         Positioned(
           top: MediaQuery.paddingOf(c).top + 1,
           left: 8,
