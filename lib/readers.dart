@@ -1,3 +1,5 @@
+import 'glass_sheet.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'appearance.dart';
@@ -27,9 +29,9 @@ Future<void> showReaders(
     'messageVoiceNote',
     'messageVideoNote',
   ].contains(m['content']?['@type']);
-  await showModalBottomSheet<void>(
+  await glassSheet<void>(
     context: c,
-    backgroundColor: Colors.transparent,
+    framed: true,
     isScrollControlled: true,
     useSafeArea: true,
     builder: (c) => SafeArea(
@@ -70,16 +72,19 @@ Future<void> showReaders(
                 return Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    ListTile(
-                      title: Text(
-                        [
-                          tr(c, 'Gelesen von', 'Read by'),
-                          if (snapshot.hasData) entries.length,
-                        ].join(' · '),
-                      ),
-                      trailing: IconButton(
-                        icon: const Icon(Icons.close),
-                        onPressed: () => Navigator.pop(c),
+                    sheetOption(
+                      ListTile(
+                        leading: Icon(Icons.visibility_outlined),
+                        title: Text(
+                          [
+                            tr(c, 'Gelesen von', 'Read by'),
+                            if (snapshot.hasData) entries.length,
+                          ].join(' · '),
+                        ),
+                        trailing: IconButton(
+                          icon: const Icon(Icons.close),
+                          onPressed: () => Navigator.pop(c),
+                        ),
                       ),
                     ),
                     if (note.isNotEmpty)
@@ -101,21 +106,25 @@ Future<void> showReaders(
                             final data = s.sender(who);
                             final date = v['view_date'];
                             final name = display(data);
-                            return ListTile(
-                              leading: Avatar(s, data, size: 40),
-                              title: Text(
-                                name.isEmpty
-                                    ? tr(
-                                        c,
-                                        'Name nicht verfügbar',
-                                        'Name unavailable',
+                            return sheetOption(
+                              ListTile(
+                                leading: Avatar(s, data, size: 40),
+                                title: Text(
+                                  name.isEmpty
+                                      ? tr(
+                                          c,
+                                          'Name nicht verfügbar',
+                                          'Name unavailable',
+                                        )
+                                      : name,
+                                ),
+                                subtitle: date is int && date > 0
+                                    ? Text(
+                                        '${day(c, date)} · ${clock(c, date)}',
                                       )
-                                    : name,
+                                    : null,
+                                onTap: () => showUser(c, s, who),
                               ),
-                              subtitle: date is int && date > 0
-                                  ? Text('${day(c, date)} · ${clock(c, date)}')
-                                  : null,
-                              onTap: () => showUser(c, s, who),
                             );
                           },
                         ),

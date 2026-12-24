@@ -1,3 +1,4 @@
+import 'glass_sheet.dart';
 import 'profile_glass.dart';
 import 'profile_crest.dart';
 import 'profile_share.dart';
@@ -38,9 +39,9 @@ BoxDecoration finish(String name) => BoxDecoration(
 Future<void> pickPalette(BuildContext c, Session s) async {
   final service = ProfileShare(s);
   var name = s.preferences.options['profilePalette'] as String? ?? '';
-  final selected = await showModalBottomSheet<String>(
+  final selected = await glassSheet<String>(
     context: c,
-    showDragHandle: true,
+
     isScrollControlled: true,
     builder: (ctx) => StatefulBuilder(
       builder: (c, change) => SafeArea(
@@ -85,18 +86,20 @@ Future<void> pickPalette(BuildContext c, Session s) async {
                 child: ListView(
                   children: [
                     for (final k in palettes.keys)
-                      ListTile(
-                        dense: true,
-                        leading: ClipOval(
-                          child: Container(
-                            width: 32,
-                            height: 32,
-                            decoration: finish(k),
+                      sheetOption(
+                        ListTile(
+                          dense: true,
+                          leading: ClipOval(
+                            child: Container(
+                              width: 32,
+                              height: 32,
+                              decoration: finish(k),
+                            ),
                           ),
+                          title: Text(k),
+                          trailing: name == k ? const Icon(Icons.check) : null,
+                          onTap: () => change(() => name = k),
                         ),
-                        title: Text(k),
-                        trailing: name == k ? const Icon(Icons.check) : null,
-                        onTap: () => change(() => name = k),
                       ),
                   ],
                 ),
@@ -416,12 +419,12 @@ class ManagedGroups extends StatelessWidget {
 
   Future<void> section(BuildContext c, bool own) async {
     final role = own ? tr(c, 'Inhaber', 'Owner') : 'Admin';
-    final chat = await showModalBottomSheet<Json>(
+    final chat = await glassSheet<Json>(
       context: c,
-      showDragHandle: false,
+
       isScrollControlled: true,
       useSafeArea: true,
-      backgroundColor: Colors.transparent,
+      framed: true,
       builder: (sheet) {
         final colors = Theme.of(sheet).colorScheme;
         return SafeArea(

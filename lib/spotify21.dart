@@ -1,3 +1,5 @@
+import 'glass_sheet.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'session.dart';
@@ -7,7 +9,7 @@ import 'telegram.dart';
 import 'main.dart' show confirm;
 
 Future<Json?> chooseTrack(BuildContext c, Session s, int chat) =>
-    showModalBottomSheet<Json>(
+    glassSheet<Json>(
       context: c,
       isScrollControlled: true,
       builder: (_) => TrackPicker(s, chat),

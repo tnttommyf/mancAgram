@@ -1,3 +1,4 @@
+import 'glass_sheet.dart';
 import 'home_button.dart';
 
 import 'dart:io';
@@ -168,7 +169,7 @@ class _Privacy extends State<Privacy> {
   }
 
   Future<void> choose() async {
-    final id = await showModalBottomSheet<int>(
+    final id = await glassSheet<int>(
       context: context,
       builder: (ctx) {
         final people = widget.session.users.values
@@ -184,10 +185,13 @@ class _Privacy extends State<Privacy> {
             itemCount: people.length,
             itemBuilder: (_, i) {
               final u = people[i];
-              return ListTile(
-                title: Text('${u['first_name']} ${u['last_name']}'),
-                subtitle: Text('${u['id']}'),
-                onTap: () => Navigator.pop(ctx, u['id']),
+              return sheetOption(
+                ListTile(
+                  leading: Icon(Icons.person_outline),
+                  title: Text('${u['first_name']} ${u['last_name']}'),
+                  subtitle: Text('${u['id']}'),
+                  onTap: () => Navigator.pop(ctx, u['id']),
+                ),
               );
             },
           ),

@@ -1,3 +1,5 @@
+import 'glass_sheet.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'appearance.dart';
@@ -182,7 +184,7 @@ Future<void> chatDropdown(
         });
       });
     case 'sound':
-      await showModalBottomSheet<void>(
+      await glassSheet<void>(
         context: c,
         isScrollControlled: true,
         builder: (_) => SafeArea(
@@ -207,7 +209,7 @@ Future<void> chatDropdown(
         p.resetChat(id);
       }
     case 'theme':
-      await showModalBottomSheet<void>(
+      await glassSheet<void>(
         context: c,
         builder: (sheet) => SafeArea(
           child: ListView(
@@ -234,43 +236,45 @@ Future<void> chatDropdown(
                 ),
               ),
               for (final skin in groupSkins(s))
-                ListTile(
-                  leading: SizedBox(
-                    width: 44,
-                    height: 54,
-                    child: skin.art == null
-                        ? ColoredBox(color: Color(skin.surface))
-                        : SceneArt(skin, p, preview: true),
-                  ),
-                  title: Text(skin.name),
-                  trailing: (assigned(s, id) ?? p.skin) == skin
-                      ? const Icon(Icons.check)
-                      : null,
-                  onTap: () async {
-                    try {
-                      if (personal) {
-                        p.setPrivateDesign(id, skin.key);
-                      } else if (channel) {
-                        p.set('channelSkin-$id', skin.key);
-                      } else {
-                        await assign(s, chat, skin);
-                      }
-                      if (sheet.mounted &&
-                          ModalRoute.of(sheet)?.isCurrent == true) {
-                        Navigator.pop(sheet);
-                      }
-                    } catch (_) {
-                      if (c.mounted) {
-                        ScaffoldMessenger.of(c).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              t('Keine Berechtigung', 'Permission denied'),
+                sheetOption(
+                  ListTile(
+                    leading: SizedBox(
+                      width: 44,
+                      height: 54,
+                      child: skin.art == null
+                          ? ColoredBox(color: Color(skin.surface))
+                          : SceneArt(skin, p, preview: true),
+                    ),
+                    title: Text(skin.name),
+                    trailing: (assigned(s, id) ?? p.skin) == skin
+                        ? const Icon(Icons.check)
+                        : null,
+                    onTap: () async {
+                      try {
+                        if (personal) {
+                          p.setPrivateDesign(id, skin.key);
+                        } else if (channel) {
+                          p.set('channelSkin-$id', skin.key);
+                        } else {
+                          await assign(s, chat, skin);
+                        }
+                        if (sheet.mounted &&
+                            ModalRoute.of(sheet)?.isCurrent == true) {
+                          Navigator.pop(sheet);
+                        }
+                      } catch (_) {
+                        if (c.mounted) {
+                          ScaffoldMessenger.of(c).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                t('Keine Berechtigung', 'Permission denied'),
+                              ),
                             ),
-                          ),
-                        );
+                          );
+                        }
                       }
-                    }
-                  },
+                    },
+                  ),
                 ),
             ],
           ),

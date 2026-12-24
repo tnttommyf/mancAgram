@@ -1,3 +1,5 @@
+import 'glass_sheet.dart';
+
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
@@ -204,7 +206,7 @@ class DesignEditor extends State<DesignStage> {
               }.contains(v['type']?['@type']),
         )
         .toList();
-    return showModalBottomSheet<Set<int>>(
+    return glassSheet<Set<int>>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -215,15 +217,17 @@ class DesignEditor extends State<DesignStage> {
             child: Glass(
               Column(
                 children: [
-                  CheckboxListTile(
-                    title: Text(t('Alle auswählen', 'Select all')),
-                    value: rows.isNotEmpty && selected.length == rows.length,
-                    onChanged: (v) => update(() {
-                      selected.clear();
-                      if (v == true) {
-                        selected.addAll(rows.map((r) => r['id'] as int));
-                      }
-                    }),
+                  sheetOption(
+                    CheckboxListTile(
+                      title: Text(t('Alle auswählen', 'Select all')),
+                      value: rows.isNotEmpty && selected.length == rows.length,
+                      onChanged: (v) => update(() {
+                        selected.clear();
+                        if (v == true) {
+                          selected.addAll(rows.map((r) => r['id'] as int));
+                        }
+                      }),
+                    ),
                   ),
                   Expanded(
                     child: ListView.builder(
@@ -231,17 +235,19 @@ class DesignEditor extends State<DesignStage> {
                       itemBuilder: (_, i) {
                         final chat = rows[i];
                         final int id = chat['id'];
-                        return CheckboxListTile(
-                          secondary: Avatar(real, chat),
-                          title: Text(display(chat)),
-                          value: selected.contains(id),
-                          onChanged: (v) => update(() {
-                            if (v == true) {
-                              selected.add(id);
-                            } else {
-                              selected.remove(id);
-                            }
-                          }),
+                        return sheetOption(
+                          CheckboxListTile(
+                            secondary: Avatar(real, chat),
+                            title: Text(display(chat)),
+                            value: selected.contains(id),
+                            onChanged: (v) => update(() {
+                              if (v == true) {
+                                selected.add(id);
+                              } else {
+                                selected.remove(id);
+                              }
+                            }),
+                          ),
                         );
                       },
                     ),

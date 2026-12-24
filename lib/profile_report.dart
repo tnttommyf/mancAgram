@@ -1,3 +1,5 @@
+import 'glass_sheet.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'appearance.dart';
@@ -47,9 +49,9 @@ Future<int?> reportEvidence(BuildContext c, Session s, int id) async {
               ),
     ]);
     if (!c.mounted) return null;
-    final selection = await showModalBottomSheet<int>(
+    final selection = await glassSheet<int>(
       context: c,
-      backgroundColor: Colors.transparent,
+      framed: true,
       builder: (d) => SafeArea(
         child: Glass(
           ListView(
@@ -65,24 +67,33 @@ Future<int?> reportEvidence(BuildContext c, Session s, int id) async {
                 style: Theme.of(d).textTheme.titleMedium,
               ),
               for (final m in options.whereType<Json>())
-                ListTile(
-                  title: Text(
-                    summary(m),
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
+                sheetOption(
+                  ListTile(
+                    leading: Icon(Icons.flag_outlined),
+                    title: Text(
+                      summary(m),
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    subtitle: Text(
+                      '${day(d, m['date'])} · ${clock(d, m['date'])}',
+                    ),
+                    onTap: () => Navigator.pop(d, m['id']),
                   ),
-                  subtitle: Text(
-                    '${day(d, m['date'])} · ${clock(d, m['date'])}',
-                  ),
-                  onTap: () => Navigator.pop(d, m['id']),
                 ),
-              ListTile(
-                title: Text(tr(d, 'Ältere Nachrichten', 'Older messages')),
-                onTap: () => Navigator.pop(d, 0),
+              sheetOption(
+                ListTile(
+                  leading: Icon(Icons.flag_outlined),
+                  title: Text(tr(d, 'Ältere Nachrichten', 'Older messages')),
+                  onTap: () => Navigator.pop(d, 0),
+                ),
               ),
-              ListTile(
-                title: Text(tr(d, 'Abbrechen', 'Cancel')),
-                onTap: () => Navigator.pop(d),
+              sheetOption(
+                ListTile(
+                  leading: Icon(Icons.flag_outlined),
+                  title: Text(tr(d, 'Abbrechen', 'Cancel')),
+                  onTap: () => Navigator.pop(d),
+                ),
               ),
             ],
           ),

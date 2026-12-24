@@ -81,18 +81,37 @@ class Session extends ChangeNotifier {
     if (changed) preferences.changed();
   }
 
-  Future<void> activePages() async {
-    try {
-      for (int i = 0; i < 100 && initialized; i++) {
-        final before = activeStories.length;
-        final r = await api.call('loadActiveStories', {
-          'story_list': {'@type': 'storyListMain'},
-        });
-        if (r['@type'] != 'ok' || activeStories.length == before) break;
+  Future<void>? _loadingStories;
+  Future<void> activePages() =>
+      _loadingStories ??= _pages().whenComplete(() => _loadingStories = null);
+  Future<void> _pages() async {
+    for (final list in ['storyListMain', 'storyListArchive']) {
+      // Updates arrive asynchronously and can follow the Ok response.
+      try {
+        while (initialized) {
+          final result = await api
+              .call('loadActiveStories', {
+                'story_list': {'@type': list},
+              })
+              .timeout(const Duration(seconds: 15));
+          if (result['@type'] != 'ok') break;
+          await Future<void>.delayed(const Duration(milliseconds: 80));
+        }
+      } catch (_) {
+        // TDLib signals end of list with 404. Retry on the next visit.
       }
-    } catch (_) {
-      /* TDLib returns 404 at end of list. */
     }
+  }
+
+  void recordActive(Json a) {
+    final id = a['chat_id'] as int;
+    if ((a['stories'] as List? ?? []).isEmpty) {
+      activeStories.remove(id);
+    } else {
+      activeStories[id] = a;
+    }
+    storySource = id;
+    storyEvents.value++;
   }
 
   final users = <int, Json>{};
@@ -424,16 +443,25 @@ class Session extends ChangeNotifier {
             onRequest?.call(this, id, added);
           }
         }
+      case 'updateStoryDeleted':
+        final poster = u['story_poster_chat_id'];
+        final old = activeStories[poster];
+        if (old != null) {
+          final remaining = [
+            for (final entry in old['stories'])
+              if (entry['story_id'] != u['story_id']) entry,
+          ];
+          if (remaining.isEmpty) {
+            activeStories.remove(poster);
+          } else {
+            activeStories[poster] = {...old, 'stories': remaining};
+          }
+          storySource = poster;
+          storyEvents.value++;
+        }
       case 'updateChatActiveStories':
         if (initialized) onStories?.call(this, u['active_stories']);
-        final a = u['active_stories'];
-        if ((a['stories'] as List? ?? []).isEmpty) {
-          activeStories.remove(a['chat_id']);
-        } else {
-          activeStories[a['chat_id']] = a;
-        }
-        storySource = a["chat_id"];
-        storyEvents.value++;
+        recordActive(u['active_stories']);
       case 'updateStoryPostSucceeded':
       case 'updateStoryPostFailed':
         if (u['story']['poster_chat_id'] == me?['id']) {

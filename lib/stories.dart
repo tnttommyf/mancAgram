@@ -1,8 +1,10 @@
+import 'glass_sheet.dart';
 import 'media_privacy.dart';
 import 'gallery.dart' show best;
 import 'home_button.dart';
 
 import 'dart:io';
+import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as img;
@@ -20,6 +22,8 @@ import 'main.dart' show confirm, ask;
 import 'session.dart';
 import 'telegram.dart';
 import 'timeline.dart';
+
+part 'story_hub.dart';
 
 Json audience(bool everyone, Set<int> ids) {
   if (everyone) {
@@ -58,12 +62,14 @@ class Stories extends StatefulWidget {
   final bool add;
   final int? poster;
   final bool direct;
+  final List<int>? playlist;
   const Stories(
     this.session,
     this.add, {
     super.key,
     this.poster,
     this.direct = false,
+    this.playlist,
   });
   @override
   State<Stories> createState() => _Stories();
@@ -72,7 +78,7 @@ class Stories extends StatefulWidget {
 class _Stories extends State<Stories> {
   late final s = widget.session;
   late final api = s.api;
-  late final int id = widget.poster ?? s.me!['id'];
+  late int id = widget.poster ?? s.me!['id'];
   bool get own => id == s.me!['id'];
   bool busy = false;
   String? error;
@@ -242,10 +248,12 @@ class _Stories extends State<Stories> {
     if (!mounted) {
       return;
     }
-    final video = await choose<bool>(
+    final video = await glassChoice<bool>(
       context,
       t('Story hinzufügen', 'Add Story'),
-      {false: t('Foto', 'Photo'), true: 'Video · MP4 HEVC 720 × 1280 · ≤ 60 s'},
+      {false: t('Foto', 'Photo'), true: 'Video'},
+      icons: const {false: Icons.photo_outlined, true: Icons.videocam_outlined},
+      details: const {true: 'MP4 HEVC · 720 × 1280 · ≤ 60 s'},
     );
     if (video == null || !mounted) {
       return;
@@ -379,18 +387,21 @@ class _Stories extends State<Stories> {
         return;
       }
       offset = result['next_offset'] ?? '';
-      final more = await showModalBottomSheet<bool>(
+      final more = await glassSheet<bool>(
         context: context,
-        showDragHandle: true,
+
         builder: (c) => SafeArea(
           child: ListenableBuilder(
             listenable: s,
             builder: (_, _) => ListView(
               shrinkWrap: true,
               children: [
-                ListTile(
-                  title: Text(
-                    '${t("Zuschauer und Interaktionen", "Viewers and interactions")} · ${result["total_count"]}',
+                sheetOption(
+                  ListTile(
+                    leading: Icon(Icons.visibility_outlined),
+                    title: Text(
+                      '${t("Zuschauer und Interaktionen", "Viewers and interactions")} · ${result["total_count"]}',
+                    ),
                   ),
                 ),
                 for (final item in result['interactions']) actor(item),
@@ -432,7 +443,40 @@ class _Stories extends State<Stories> {
     );
   }
 
+  late int cursor = widget.playlist?.indexOf(id) ?? 0;
+  int direction = 0;
   Future<void> playActive() async {
+    final list = widget.playlist;
+    if (list != null) {
+      while (mounted && cursor >= 0 && cursor < list.length) {
+        id = list[cursor];
+        final a = await load();
+        if (!mounted) return;
+        final ids = [
+          for (final v in a['stories'])
+            if (v['is_live'] != true) v['story_id'] as int,
+        ];
+        final first = ids.indexWhere((v) => v > (a['max_read_story_id'] ?? 0));
+        int pos = direction < 0
+            ? ids.length - 1
+            : first < 0
+            ? 0
+            : first;
+        while (mounted && pos >= 0 && pos < ids.length) {
+          direction = 0;
+          await view(ids[pos], ids);
+          if (!mounted) return;
+          if (direction == 0) {
+            Navigator.pop(context);
+            return;
+          }
+          pos += direction;
+        }
+        cursor += direction < 0 ? -1 : 1;
+      }
+      if (mounted) Navigator.pop(context);
+      return;
+    }
     final a = await load().timeout(const Duration(seconds: 20));
     final ids = [for (final item in a['stories']) item['story_id'] as int];
     if (!mounted) return;
@@ -461,7 +505,12 @@ class _Stories extends State<Stories> {
     }
     final content = data['content'];
     final caption = data['caption']?['text'] ?? '';
-    await api.call('openStory', args).timeout(const Duration(seconds: 15));
+    final hub = widget.playlist != null;
+    Future<Json>? opened;
+    Future<Json> mark() => opened ??= api
+        .call('openStory', args)
+        .timeout(const Duration(seconds: 15));
+    if (!hub) await mark();
     String? action;
     try {
       if (!mounted) {
@@ -472,14 +521,31 @@ class _Stories extends State<Stories> {
       final counts = data['interaction_info'];
       action = await Navigator.push<String>(
         context,
-        MaterialPageRoute(
-          builder: (c) => Scaffold(
+        PageRouteBuilder(
+          transitionDuration: hub
+              ? Duration.zero
+              : const Duration(milliseconds: 200),
+          reverseTransitionDuration: hub
+              ? Duration.zero
+              : const Duration(milliseconds: 200),
+          pageBuilder: (c, _, _) => Scaffold(
             backgroundColor: Colors.black,
             body: Stack(
               fit: StackFit.expand,
               children: [
-                _StoryMedia(s, file, photo == null),
-                if (pos >= 0)
+                if (hub)
+                  _AutoStory(
+                    s,
+                    id,
+                    file,
+                    photo == null,
+                    pos,
+                    sequence.length,
+                    mark,
+                  )
+                else
+                  _StoryMedia(s, file, photo == null),
+                if (!hub && pos >= 0)
                   Positioned.fill(
                     child: GestureDetector(
                       behavior: HitTestBehavior.translucent,
@@ -498,6 +564,18 @@ class _Stories extends State<Stories> {
                       Row(
                         children: [
                           const Glass(BackButton()),
+                          if (hub)
+                            Expanded(
+                              child: Text(
+                                display(_poster(s, id)),
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
                           if (pos > 0)
                             IconButton(
                               icon: const Icon(
@@ -609,12 +687,33 @@ class _Stories extends State<Stories> {
         ),
       );
     } finally {
-      await api.call('closeStory', args).timeout(const Duration(seconds: 8));
+      if (opened != null) {
+        Future<void> close() async {
+          try {
+            await opened;
+          } catch (_) {
+            return;
+          }
+          await api
+              .call('closeStory', args)
+              .timeout(const Duration(seconds: 8));
+        }
+
+        if (hub) {
+          unawaited(close().catchError((_) {}));
+        } else {
+          await close();
+        }
+      }
     }
     if (!mounted) {
       return;
     }
     if (action == 'next' || action == 'previous') {
+      if (hub) {
+        direction = action == 'next' ? 1 : -1;
+        return;
+      }
       await view(sequence[pos + (action == 'next' ? 1 : -1)], sequence);
       return;
     }
@@ -919,7 +1018,8 @@ class _StoryMedia extends StatefulWidget {
   final Session s;
   final Json? file;
   final bool video;
-  const _StoryMedia(this.s, this.file, this.video);
+  final void Function(VideoPlayerController?)? ready;
+  const _StoryMedia(this.s, this.file, this.video, {this.ready});
   @override
   State<_StoryMedia> createState() => _StoryMediaState();
 }
@@ -956,7 +1056,8 @@ class _StoryMediaState extends State<_StoryMedia> {
         await v.initialize().timeout(const Duration(seconds: 15));
         if (!mounted) return;
         await v.setVolume(1);
-        if (mounted) await v.play();
+        if (mounted && widget.ready == null) await v.play();
+        if (mounted) widget.ready?.call(v);
       }
       if (mounted) setState(() => path = f.path);
     } catch (_) {
@@ -996,6 +1097,20 @@ class _StoryMediaState extends State<_StoryMedia> {
       ? retry()
       : path == null
       ? const Center(child: CircularProgressIndicator())
+      : player == null && widget.ready != null
+      ? Image.file(
+          File(path!),
+          fit: BoxFit.contain,
+          errorBuilder: (_, _, _) => retry(),
+          frameBuilder: (_, child, frame, _) {
+            if (frame == 0) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) widget.ready?.call(null);
+              });
+            }
+            return child;
+          },
+        )
       : player == null
       ? InteractiveViewer(
           child: Image.file(
@@ -1007,13 +1122,15 @@ class _StoryMediaState extends State<_StoryMedia> {
       : Center(
           child: AspectRatio(
             aspectRatio: player!.value.aspectRatio,
-            child: GestureDetector(
-              onTap: () {
-                final v = player!;
-                v.value.isPlaying ? v.pause() : v.play();
-              },
-              child: VideoPlayer(player!),
-            ),
+            child: widget.ready != null
+                ? VideoPlayer(player!)
+                : GestureDetector(
+                    onTap: () {
+                      final v = player!;
+                      v.value.isPlaying ? v.pause() : v.play();
+                    },
+                    child: VideoPlayer(player!),
+                  ),
           ),
         );
 }

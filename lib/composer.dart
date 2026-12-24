@@ -1,3 +1,4 @@
+import 'glass_sheet.dart';
 import 'bot_commands.dart';
 import 'spotify21.dart';
 import 'mentions.dart';
@@ -1350,36 +1351,38 @@ class _Picker extends State<Picker> {
 
   Future<void> manage() async {
     try {
-      await showModalBottomSheet(
+      await glassSheet(
         context: context,
-        showDragHandle: true,
+
         builder: (ctx) => StatefulBuilder(
           builder: (c, update) => Column(
             children: [
-              ListTile(
-                leading: const Icon(Icons.add),
-                title: Text(tr(c, 'Paket hinzufügen', 'Add sticker set')),
-                onTap: () async {
-                  final name = await ask(c, tr(c, 'Paketname', 'Set name'));
-                  if (name == null || name.isEmpty) return;
-                  await widget.s.guard(() async {
-                    final pack = await api.call('searchStickerSet', {
-                      'name': name
-                          .split('?')
-                          .first
-                          .split('/')
-                          .where((v) => v.isNotEmpty)
-                          .last,
-                      'ignore_cache': true,
+              sheetOption(
+                ListTile(
+                  leading: const Icon(Icons.add),
+                  title: Text(tr(c, 'Paket hinzufügen', 'Add sticker set')),
+                  onTap: () async {
+                    final name = await ask(c, tr(c, 'Paketname', 'Set name'));
+                    if (name == null || name.isEmpty) return;
+                    await widget.s.guard(() async {
+                      final pack = await api.call('searchStickerSet', {
+                        'name': name
+                            .split('?')
+                            .first
+                            .split('/')
+                            .where((v) => v.isNotEmpty)
+                            .last,
+                        'ignore_cache': true,
+                      });
+                      await api.call('changeStickerSet', {
+                        'set_id': pack['id'],
+                        'is_installed': true,
+                        'is_archived': false,
+                      });
                     });
-                    await api.call('changeStickerSet', {
-                      'set_id': pack['id'],
-                      'is_installed': true,
-                      'is_archived': false,
-                    });
-                  });
-                  if (c.mounted) Navigator.pop(c);
-                },
+                    if (c.mounted) Navigator.pop(c);
+                  },
+                ),
               ),
               Expanded(
                 child: ReorderableListView(
@@ -1396,24 +1399,26 @@ class _Picker extends State<Picker> {
                   },
                   children: [
                     for (final p in packs)
-                      ListTile(
-                        key: ValueKey(p['id']),
-                        title: Text(p['title']),
-                        leading: IconButton(
-                          icon: const Icon(Icons.remove_circle_outline),
-                          onPressed: () async {
-                            if (await confirm(c, '${p["title"]} − ?')) {
-                              await widget.s.guard(() async {
-                                await api.call('changeStickerSet', {
-                                  'set_id': p['id'],
-                                  'is_installed': false,
-                                  'is_archived': false,
+                      sheetOption(
+                        ListTile(
+                          title: Text(p['title']),
+                          leading: IconButton(
+                            icon: const Icon(Icons.remove_circle_outline),
+                            onPressed: () async {
+                              if (await confirm(c, '${p["title"]} − ?')) {
+                                await widget.s.guard(() async {
+                                  await api.call('changeStickerSet', {
+                                    'set_id': p['id'],
+                                    'is_installed': false,
+                                    'is_archived': false,
+                                  });
                                 });
-                              });
-                              if (c.mounted) Navigator.pop(c);
-                            }
-                          },
+                                if (c.mounted) Navigator.pop(c);
+                              }
+                            },
+                          ),
                         ),
+                        key: ValueKey(p['id']),
                       ),
                   ],
                 ),

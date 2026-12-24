@@ -1,3 +1,5 @@
+import 'glass_sheet.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
@@ -230,7 +232,7 @@ class _PhotoGrid extends State<PhotoGrid> {
   }
 
   Future<void> addEmoji() async {
-    final e = await showModalBottomSheet<String>(
+    final e = await glassSheet<String>(
       context: context,
       builder: (ctx) => SafeArea(
         child: EmojiLibrary(

@@ -1,3 +1,4 @@
+import 'glass_sheet.dart';
 import 'profile_share.dart';
 import 'group_stories.dart';
 import 'public21.dart';
@@ -30,25 +31,7 @@ bool manager(Json? status) =>
 bool allowed(Json? status, String key) =>
     owner(status) || (manager(status) && status?['rights']?[key] == true);
 Future<T?> choose<T>(BuildContext c, String title, Map<T, String> items) =>
-    showModalBottomSheet<T>(
-      context: c,
-      showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            ListTile(
-              title: Text(title, style: Theme.of(c).textTheme.titleMedium),
-            ),
-            for (final e in items.entries)
-              ListTile(
-                title: Text(e.value),
-                onTap: () => Navigator.pop(ctx, e.key),
-              ),
-          ],
-        ),
-      ),
-    );
+    glassChoice(c, title, items);
 Future<void> report(
   BuildContext c,
   Session s,
@@ -304,9 +287,9 @@ class _GroupProfile extends State<GroupProfile> {
     MaterialPageRoute(builder: (_) => MemberSearch(api, id, initial: uid)),
   );
   Future<void> more() async {
-    final cmd = await showModalBottomSheet<String>(
+    final cmd = await glassSheet<String>(
       context: context,
-      showDragHandle: true,
+
       builder: (ctx) => SafeArea(
         child: ListView(
           shrinkWrap: true,
@@ -321,12 +304,22 @@ class _GroupProfile extends State<GroupProfile> {
                 'report': t('Gruppe melden', 'Report group'),
               'leave': t('Gruppe verlassen', 'Leave group'),
             }.entries)
-              ListTile(
-                title: Text(e.value),
-                textColor: ['report', 'leave'].contains(e.key)
-                    ? Colors.red
-                    : null,
-                onTap: () => Navigator.pop(ctx, e.key),
+              sheetOption(
+                ListTile(
+                  leading: Icon(switch (e.key) {
+                    'link' => Icons.link,
+                    'folder' => Icons.create_new_folder_outlined,
+                    'search' => Icons.search,
+                    'report' => Icons.flag_outlined,
+                    'leave' => Icons.logout,
+                    _ => Icons.translate,
+                  }),
+                  title: Text(e.value),
+                  textColor: ['report', 'leave'].contains(e.key)
+                      ? Colors.red
+                      : null,
+                  onTap: () => Navigator.pop(ctx, e.key),
+                ),
               ),
           ],
         ),
@@ -388,9 +381,9 @@ class _GroupProfile extends State<GroupProfile> {
       'can_manage_tags': t('Titel', 'Tags'),
       'can_send_welcome_messages': t('Begrüßungen', 'Welcome messages'),
     };
-    return showModalBottomSheet<Json>(
+    return glassSheet<Json>(
       context: context,
-      showDragHandle: true,
+
       builder: (ctx) => StatefulBuilder(
         builder: (c, update) => SafeArea(
           child: ListView(
@@ -403,10 +396,12 @@ class _GroupProfile extends State<GroupProfile> {
                               e.key == 'can_send_welcome_messages' &&
                               can(e.key)
                     : original.containsKey(e.key)))
-                  SwitchListTile(
-                    title: Text(e.value),
-                    value: data[e.key] == true,
-                    onChanged: (v) => update(() => data[e.key] = v),
+                  sheetOption(
+                    SwitchListTile(
+                      title: Text(e.value),
+                      value: data[e.key] == true,
+                      onChanged: (v) => update(() => data[e.key] = v),
+                    ),
                   ),
               FilledButton(
                 onPressed: () => Navigator.pop(ctx, data),

@@ -1,3 +1,5 @@
+import 'glass_sheet.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'appearance.dart';
@@ -209,17 +211,19 @@ class _Search extends State<Search> {
           }
           author = list.length == 1
               ? list.first['id']
-              : await showModalBottomSheet<int>(
+              : await glassSheet<int>(
                   context: context,
                   builder: (c) => ListView(
                     shrinkWrap: true,
                     children: [
                       for (final u in list)
-                        ListTile(
-                          leading: Avatar(widget.session, u),
-                          title: Text(display(u)),
-                          subtitle: Text(username(u) ?? ''),
-                          onTap: () => Navigator.pop(c, u['id']),
+                        sheetOption(
+                          ListTile(
+                            leading: Avatar(widget.session, u),
+                            title: Text(display(u)),
+                            subtitle: Text(username(u) ?? ''),
+                            onTap: () => Navigator.pop(c, u['id']),
+                          ),
                         ),
                     ],
                   ),

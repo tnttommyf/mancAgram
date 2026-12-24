@@ -1,4 +1,6 @@
+import 'glass_sheet.dart';
 import 'catalog.dart';
+import 'stories.dart' show StoryButton;
 import 'global_search.dart';
 import 'reaction_people.dart';
 import 'profile_share.dart' show ProfileShare, prepareConnect;
@@ -188,9 +190,9 @@ Future<bool> confirm(BuildContext c, String text) async =>
       ),
     ) ??
     false;
-void accountMenu(BuildContext c) => showModalBottomSheet(
+void accountMenu(BuildContext c) => glassSheet(
   context: c,
-  showDragHandle: true,
+
   builder: (ctx) => SafeArea(
     child: ListenableBuilder(
       listenable: accounts,
@@ -198,53 +200,57 @@ void accountMenu(BuildContext c) => showModalBottomSheet(
         shrinkWrap: true,
         children: [
           for (final s in accounts.sessions.values)
-            ListTile(
-              selected: s == accounts.current,
-              title: Text(
-                s.me == null
-                    ? '${tr(c, "Konto", "Account")} ${s.slot + 1}'
-                    : name(s.me!),
-              ),
-              leading: Badge(
-                isLabelVisible: s.unread > 0,
-                label: Text('${s.unread}'),
-                child: const Icon(Icons.person),
-              ),
-              onTap: () {
-                Navigator.pop(ctx);
-                accounts.select(s.slot);
-              },
-              trailing: IconButton(
-                icon: const Icon(Icons.logout),
-                onPressed: () async {
-                  if (!await confirm(
-                    c,
-                    tr(
-                      c,
-                      'Konto abmelden und lokale Daten entfernen?',
-                      'Log out and remove local data?',
-                    ),
-                  )) {
-                    return;
-                  }
-                  if (ctx.mounted) Navigator.pop(ctx);
-                  await accounts.current.guard(() => accounts.remove(s.slot));
+            sheetOption(
+              ListTile(
+                selected: s == accounts.current,
+                title: Text(
+                  s.me == null
+                      ? '${tr(c, "Konto", "Account")} ${s.slot + 1}'
+                      : name(s.me!),
+                ),
+                leading: Badge(
+                  isLabelVisible: s.unread > 0,
+                  label: Text('${s.unread}'),
+                  child: const Icon(Icons.person),
+                ),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  accounts.select(s.slot);
                 },
+                trailing: IconButton(
+                  icon: const Icon(Icons.logout),
+                  onPressed: () async {
+                    if (!await confirm(
+                      c,
+                      tr(
+                        c,
+                        'Konto abmelden und lokale Daten entfernen?',
+                        'Log out and remove local data?',
+                      ),
+                    )) {
+                      return;
+                    }
+                    if (ctx.mounted) Navigator.pop(ctx);
+                    await accounts.current.guard(() => accounts.remove(s.slot));
+                  },
+                ),
               ),
             ),
           if (accounts.sessions.length < 6)
-            ListTile(
-              leading: const Icon(Icons.add),
-              title: Text(tr(c, 'Konto hinzufügen', 'Add account')),
-              onTap: () {
-                Navigator.pop(ctx);
-                accounts.select(
-                  List.generate(
-                    6,
-                    (i) => i,
-                  ).firstWhere((i) => !accounts.sessions.containsKey(i)),
-                );
-              },
+            sheetOption(
+              ListTile(
+                leading: const Icon(Icons.add),
+                title: Text(tr(c, 'Konto hinzufügen', 'Add account')),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  accounts.select(
+                    List.generate(
+                      6,
+                      (i) => i,
+                    ).firstWhere((i) => !accounts.sessions.containsKey(i)),
+                  );
+                },
+              ),
             ),
         ],
       ),
@@ -327,9 +333,9 @@ class _Home extends State<Home> {
     }
   }
 
-  void manage(Folder f) => showModalBottomSheet(
+  void manage(Folder f) => glassSheet(
     context: context,
-    showDragHandle: true,
+
     builder: (c) {
       final list = prefs.folders;
       final i = prefs.strip.indexOf(f.key);
@@ -337,45 +343,54 @@ class _Home extends State<Home> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ListTile(
-              title: Text(tr(c, 'Umbenennen', 'Rename')),
-              onTap: () {
-                Navigator.pop(c);
-                editFolder(f);
-              },
+            sheetOption(
+              ListTile(
+                leading: Icon(Icons.tune),
+                title: Text(tr(c, 'Umbenennen', 'Rename')),
+                onTap: () {
+                  Navigator.pop(c);
+                  editFolder(f);
+                },
+              ),
             ),
             for (final d in [-1, 1])
               if (i + d >= 0 && i + d < prefs.strip.length)
-                ListTile(
-                  title: Text(
-                    d < 0
-                        ? tr(c, 'Nach links', 'Move left')
-                        : tr(c, 'Nach rechts', 'Move right'),
+                sheetOption(
+                  ListTile(
+                    leading: Icon(Icons.tune),
+                    title: Text(
+                      d < 0
+                          ? tr(c, 'Nach links', 'Move left')
+                          : tr(c, 'Nach rechts', 'Move right'),
+                    ),
+                    onTap: () {
+                      Navigator.pop(c);
+                      prefs.moveStrip(i, i + d);
+                    },
                   ),
-                  onTap: () {
-                    Navigator.pop(c);
-                    prefs.moveStrip(i, i + d);
-                  },
                 ),
-            ListTile(
-              textColor: Colors.red,
-              title: Text(tr(c, 'Ordner löschen', 'Delete folder')),
-              onTap: () async {
-                Navigator.pop(c);
-                if (await confirm(
-                      context,
-                      tr(
+            sheetOption(
+              ListTile(
+                leading: Icon(Icons.tune),
+                textColor: Colors.red,
+                title: Text(tr(c, 'Ordner löschen', 'Delete folder')),
+                onTap: () async {
+                  Navigator.pop(c);
+                  if (await confirm(
                         context,
-                        'Nur den Ordner löschen?',
-                        'Delete folder only?',
-                      ),
-                    ) &&
-                    mounted) {
-                  if (selected == f) selected = null;
-                  list.remove(f);
-                  prefs.changed();
-                }
-              },
+                        tr(
+                          context,
+                          'Nur den Ordner löschen?',
+                          'Delete folder only?',
+                        ),
+                      ) &&
+                      mounted) {
+                    if (selected == f) selected = null;
+                    list.remove(f);
+                    prefs.changed();
+                  }
+                },
+              ),
             ),
           ],
         ),
@@ -594,7 +609,7 @@ class _Home extends State<Home> {
         'Sprache',
         'Language',
         Icons.translate,
-        () => showModalBottomSheet(
+        () => glassSheet(
           context: c,
           builder: (ctx) => SafeArea(
             child: ListView(
@@ -602,18 +617,22 @@ class _Home extends State<Home> {
               children: [
                 for (final entry in {'system': 'System', ...languages}.entries)
                   Glass(
-                    ListTile(
-                      title: Text(entry.value),
-                      trailing: (prefs.options['lang'] ?? 'system') == entry.key
-                          ? const Icon(Icons.check)
-                          : null,
-                      onTap: () {
-                        Navigator.pop(ctx);
-                        prefs.set(
-                          'lang',
-                          entry.key == 'system' ? null : entry.key,
-                        );
-                      },
+                    sheetOption(
+                      ListTile(
+                        leading: Icon(Icons.tune),
+                        title: Text(entry.value),
+                        trailing:
+                            (prefs.options['lang'] ?? 'system') == entry.key
+                            ? const Icon(Icons.check)
+                            : null,
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          prefs.set(
+                            'lang',
+                            entry.key == 'system' ? null : entry.key,
+                          );
+                        },
+                      ),
                     ),
                   ),
               ],
@@ -923,6 +942,29 @@ class _Home extends State<Home> {
                         },
                       ),
                       radius: 24,
+                    ),
+                  ),
+                  Positioned.fill(
+                    child: LayoutBuilder(
+                      builder: (c, b) {
+                        final tall = artwork && b.maxHeight >= 146;
+                        return Align(
+                          alignment: artwork
+                              ? Alignment.centerRight
+                              : Alignment.topRight,
+                          child: Padding(
+                            padding: EdgeInsets.only(
+                              top: artwork ? 0 : 1,
+                              right: tall
+                                  ? 4
+                                  : artwork
+                                  ? 54
+                                  : 102,
+                            ),
+                            child: StoryButton(session),
+                          ),
+                        );
+                      },
                     ),
                   ),
                   Positioned(
@@ -1669,9 +1711,9 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
     data['code'] ??= target ?? 'en';
     data['enabled'] ??= target != null;
     data['auto'] ??= false;
-    await showModalBottomSheet<void>(
+    await glassSheet<void>(
       context: context,
-      backgroundColor: Colors.transparent,
+      framed: true,
       builder: (ctx) => StatefulBuilder(
         builder: (c, update) {
           String t(String de, String en) => tr(c, de, en);
@@ -1694,58 +1736,64 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    SwitchListTile(
-                      title: Text(t('Übersetzung', 'Translation')),
-                      value: data['enabled'],
-                      onChanged: (v) => apply('enabled', v),
-                    ),
-                    ListTile(
-                      leading: const Icon(Icons.language),
-                      title: Text(t('Zielsprache', 'Target language')),
-                      trailing: DropdownButton<String>(
-                        value: data['code'],
-                        items: [
-                          for (final v in <String>{
-                            data['code'],
-                            'de',
-                            'en',
-                            'fr',
-                            'it',
-                            'es',
-                            'tr',
-                            'ar',
-                            'nl',
-                            'pl',
-                            'ru',
-                            'uk',
-                            'pt',
-                            'sv',
-                            'el',
-                            'ja',
-                            'zh',
-                            'ko',
-                          })
-                            DropdownMenuItem(
-                              value: v,
-                              child: Text(v.toUpperCase()),
-                            ),
-                        ],
-                        onChanged: (v) {
-                          if (v != null) apply('code', v);
-                        },
+                    sheetOption(
+                      SwitchListTile(
+                        title: Text(t('Übersetzung', 'Translation')),
+                        value: data['enabled'],
+                        onChanged: (v) => apply('enabled', v),
                       ),
                     ),
-                    SwitchListTile(
-                      title: Text(
-                        t(
-                          'Eingehende Nachrichten automatisch übersetzen',
-                          'Automatically translate incoming messages',
+                    sheetOption(
+                      ListTile(
+                        leading: const Icon(Icons.language),
+                        title: Text(t('Zielsprache', 'Target language')),
+                        trailing: DropdownButton<String>(
+                          value: data['code'],
+                          items: [
+                            for (final v in <String>{
+                              data['code'],
+                              'de',
+                              'en',
+                              'fr',
+                              'it',
+                              'es',
+                              'tr',
+                              'ar',
+                              'nl',
+                              'pl',
+                              'ru',
+                              'uk',
+                              'pt',
+                              'sv',
+                              'el',
+                              'ja',
+                              'zh',
+                              'ko',
+                            })
+                              DropdownMenuItem(
+                                value: v,
+                                child: Text(v.toUpperCase()),
+                              ),
+                          ],
+                          onChanged: (v) {
+                            if (v != null) apply('code', v);
+                          },
                         ),
                       ),
-                      value: data['auto'],
-                      onChanged: data['enabled'] == true
-                          ? (v) => apply('auto', v)
-                          : null,
+                    ),
+                    sheetOption(
+                      SwitchListTile(
+                        title: Text(
+                          t(
+                            'Eingehende Nachrichten automatisch übersetzen',
+                            'Automatically translate incoming messages',
+                          ),
+                        ),
+                        value: data['auto'],
+                        onChanged: data['enabled'] == true
+                            ? (v) => apply('auto', v)
+                            : null,
+                      ),
                     ),
                     TextButton.icon(
                       icon: const Icon(Icons.undo),
@@ -2474,7 +2522,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
         }
       default:
         final emoji = action == 'r+'
-            ? await showModalBottomSheet<String>(
+            ? await glassSheet<String>(
                 context: context,
                 builder: (ctx) => SafeArea(
                   child: Glass(
@@ -3368,11 +3416,9 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                                                         Icons.people_outline,
                                                       ),
                                                       onPressed: () =>
-                                                          showModalBottomSheet(
+                                                          glassSheet(
                                                             context: c,
-                                                            backgroundColor:
-                                                                Colors
-                                                                    .transparent,
+                                                            framed: true,
                                                             builder: (_) =>
                                                                 ReactionPeople(
                                                                   widget

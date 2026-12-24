@@ -1,3 +1,5 @@
+import 'glass_sheet.dart';
+
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
@@ -432,9 +434,9 @@ class _Player extends State<_Playback> {
       if (items.length < 100) break;
     }
     if (!mounted) return;
-    await showModalBottomSheet<void>(
+    await glassSheet<void>(
       context: context,
-      backgroundColor: Colors.transparent,
+      framed: true,
       builder: (c) => Glass(
         ListView(
           children: [
@@ -442,9 +444,12 @@ class _Player extends State<_Playback> {
               tr(c, 'Aufrufe · ${viewers.length}', 'Views · ${viewers.length}'),
             ),
             for (final v in viewers)
-              ListTile(
-                title: Text(displayName(v['uid'])),
-                trailing: Text(v['reaction'] ?? ''),
+              sheetOption(
+                ListTile(
+                  leading: Icon(Icons.auto_stories_outlined),
+                  title: Text(displayName(v['uid'])),
+                  trailing: Text(v['reaction'] ?? ''),
+                ),
               ),
           ],
         ),

@@ -1,3 +1,4 @@
+import 'glass_sheet.dart';
 import 'catalog_owner.dart';
 import 'profile_report.dart';
 import 'profile_glass.dart';
@@ -840,7 +841,7 @@ class _Profile extends State<Profile> {
                                           throw StateError('Admin required');
                                         }
                                         if (!c.mounted) return;
-                                        await showModalBottomSheet(
+                                        await glassSheet(
                                           context: c,
                                           builder: (ctx) => ListenableBuilder(
                                             listenable: widget.session,
@@ -857,39 +858,50 @@ class _Profile extends State<Profile> {
                                                 child: ListView(
                                                   shrinkWrap: true,
                                                   children: [
-                                                    ListTile(
-                                                      title: Text(
-                                                        '${entries.length - 1} ${tr(c, "Änderungen", "changes")}',
-                                                      ),
-                                                      subtitle: Text(
-                                                        tr(
-                                                          c,
-                                                          'Lokal beobachtet · maximal 90 Tage',
-                                                          'Observed locally · up to 90 days',
+                                                    sheetOption(
+                                                      ListTile(
+                                                        leading: Icon(
+                                                          Icons.person_outline,
+                                                        ),
+                                                        title: Text(
+                                                          '${entries.length - 1} ${tr(c, "Änderungen", "changes")}',
+                                                        ),
+                                                        subtitle: Text(
+                                                          tr(
+                                                            c,
+                                                            'Lokal beobachtet · maximal 90 Tage',
+                                                            'Observed locally · up to 90 days',
+                                                          ),
                                                         ),
                                                       ),
                                                     ),
                                                     for (final row
                                                         in entries.reversed)
                                                       Glass(
-                                                        ListTile(
-                                                          title: Text(
-                                                            row['label'],
+                                                        sheetOption(
+                                                          ListTile(
+                                                            leading: Icon(
+                                                              Icons
+                                                                  .person_outline,
+                                                            ),
+                                                            title: Text(
+                                                              row['label'],
+                                                            ),
+                                                            subtitle: Text(
+                                                              '${row == entries.first ? tr(c, "Beginn · ", "Start · ") : ""}${DateTime.fromMillisecondsSinceEpoch(row["at"]).toString().substring(0, 16)}',
+                                                            ),
+                                                            trailing:
+                                                                row ==
+                                                                    entries.last
+                                                                ? Text(
+                                                                    tr(
+                                                                      c,
+                                                                      'Aktuell',
+                                                                      'Current',
+                                                                    ),
+                                                                  )
+                                                                : null,
                                                           ),
-                                                          subtitle: Text(
-                                                            '${row == entries.first ? tr(c, "Beginn · ", "Start · ") : ""}${DateTime.fromMillisecondsSinceEpoch(row["at"]).toString().substring(0, 16)}',
-                                                          ),
-                                                          trailing:
-                                                              row ==
-                                                                  entries.last
-                                                              ? Text(
-                                                                  tr(
-                                                                    c,
-                                                                    'Aktuell',
-                                                                    'Current',
-                                                                  ),
-                                                                )
-                                                              : null,
                                                         ),
                                                       ),
                                                   ],

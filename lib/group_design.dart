@@ -1,3 +1,4 @@
+import 'glass_sheet.dart';
 import 'catalog.dart';
 import 'profile_share.dart';
 import 'design_draft.dart';
@@ -183,9 +184,9 @@ class _GroupDesigns extends State<GroupDesigns> {
   Future<void> chooseGroup(Skin skin) async {
     final group =
         target ??
-        await showModalBottomSheet<Json>(
+        await glassSheet<Json>(
           context: context,
-          showDragHandle: true,
+
           isScrollControlled: true,
           builder: (c) => SafeArea(
             child: ConstrainedBox(
@@ -214,34 +215,41 @@ class _GroupDesigns extends State<GroupDesigns> {
                     ),
                     if (widget.personal) ...[
                       for (final chat in s.chats.values.where(isPersonal))
-                        ListTile(
-                          leading: Avatar(s, chat),
-                          title: Text(chat['title']),
-                          onTap: () => Navigator.pop(c, chat),
-                        ),
-                    ] else
-                      for (final own in [true, false]) ...[
-                        ListTile(
-                          title: Text(
-                            own
-                                ? tr(
-                                    c,
-                                    'Meine Gruppen · Inhaber',
-                                    'My Groups · Owner',
-                                  )
-                                : tr(
-                                    c,
-                                    'Meine Admin-Gruppen · Administrator',
-                                    'My Admin Groups · Administrator',
-                                  ),
-                          ),
-                          trailing: Text('${managed(s, own).length}'),
-                        ),
-                        for (final (chat, _) in managed(s, own))
+                        sheetOption(
                           ListTile(
                             leading: Avatar(s, chat),
                             title: Text(chat['title']),
                             onTap: () => Navigator.pop(c, chat),
+                          ),
+                        ),
+                    ] else
+                      for (final own in [true, false]) ...[
+                        sheetOption(
+                          ListTile(
+                            leading: Icon(Icons.palette_outlined),
+                            title: Text(
+                              own
+                                  ? tr(
+                                      c,
+                                      'Meine Gruppen · Inhaber',
+                                      'My Groups · Owner',
+                                    )
+                                  : tr(
+                                      c,
+                                      'Meine Admin-Gruppen · Administrator',
+                                      'My Admin Groups · Administrator',
+                                    ),
+                            ),
+                            trailing: Text('${managed(s, own).length}'),
+                          ),
+                        ),
+                        for (final (chat, _) in managed(s, own))
+                          sheetOption(
+                            ListTile(
+                              leading: Avatar(s, chat),
+                              title: Text(chat['title']),
+                              onTap: () => Navigator.pop(c, chat),
+                            ),
                           ),
                       ],
                   ],
