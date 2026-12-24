@@ -11,7 +11,10 @@ import 'timeline.dart';
 class ProfileContent extends StatefulWidget {
   final Session s;
   final int uid;
-  const ProfileContent(this.s, this.uid, {super.key});
+  final int? _savedPage;
+  const ProfileContent(this.s, this.uid, {super.key}) : _savedPage = null;
+  const ProfileContent.saved(this.s, this.uid, {required bool files, super.key})
+    : _savedPage = files ? 1 : 0;
   @override
   State<ProfileContent> createState() => _Content();
 }
@@ -26,6 +29,7 @@ class _Content extends State<ProfileContent> {
   @override
   void initState() {
     super.initState();
+    page = widget._savedPage ?? 0;
     load();
   }
 
@@ -45,6 +49,7 @@ class _Content extends State<ProfileContent> {
 
   Future<void> load() async {
     if (busy || !more || !mounted) return;
+    if (widget._savedPage != null && s.me?["id"] != widget.uid) return;
     final token = generation;
     setState(() {
       busy = true;
@@ -159,128 +164,131 @@ class _Content extends State<ProfileContent> {
     final margin = (MediaQuery.sizeOf(c).width * .024).clamp(8.0, 46.0);
     return SliverMainAxisGroup(
       slivers: [
-        SliverLayoutBuilder(
-          builder: (context, constraints) {
-            // Keep the tab strip clear of the overlay toolbar once pinned.
-            final top = MediaQuery.paddingOf(context).top;
-            final offset = constraints.scrollOffset.clamp(0.0, top);
-            return PinnedHeaderSliver(
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(margin, offset, margin, 0),
-                child: LayoutBuilder(
-                  builder: (c, box) {
-                    final scheme = Theme.of(c).colorScheme;
-                    const icons = [
-                      Icons.photo_library_outlined,
-                      Icons.insert_drive_file_outlined,
-                      Icons.link_rounded,
-                      Icons.music_note,
-                      Icons.groups,
-                    ];
-                    final style = TextStyle(
-                      fontSize: (MediaQuery.sizeOf(c).width * .022).clamp(
-                        8.7,
-                        11.0,
-                      ),
-                      fontWeight: FontWeight.w700,
-                    );
-                    final widths = labels.map((label) {
-                      final painter = TextPainter(
-                        text: TextSpan(
-                          text: label,
-                          style: DefaultTextStyle.of(c).style.merge(style),
+        if (widget._savedPage == null)
+          SliverLayoutBuilder(
+            builder: (context, constraints) {
+              // Keep the tab strip clear of the overlay toolbar once pinned.
+              final top = MediaQuery.paddingOf(context).top;
+              final offset = constraints.scrollOffset.clamp(0.0, top);
+              return PinnedHeaderSliver(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(margin, offset, margin, 0),
+                  child: LayoutBuilder(
+                    builder: (c, box) {
+                      final scheme = Theme.of(c).colorScheme;
+                      const icons = [
+                        Icons.photo_library_outlined,
+                        Icons.insert_drive_file_outlined,
+                        Icons.link_rounded,
+                        Icons.music_note,
+                        Icons.groups,
+                      ];
+                      final style = TextStyle(
+                        fontSize: (MediaQuery.sizeOf(c).width * .022).clamp(
+                          8.7,
+                          11.0,
                         ),
-                        textDirection: Directionality.of(c),
-                        textScaler: MediaQuery.textScalerOf(c),
-                      )..layout();
-                      final width = (painter.width.ceilToDouble() + 8).clamp(
-                        42.0,
-                        double.infinity,
+                        fontWeight: FontWeight.w700,
                       );
-                      painter.dispose();
-                      return width;
-                    }).toList();
-                    final spare =
-                        (box.maxWidth - widths.reduce((a, b) => a + b) - 36)
-                            .clamp(0.0, double.infinity) /
-                        5;
-                    return SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: IntrinsicHeight(
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            for (int i = 0; i < labels.length; i++)
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 2,
-                                  vertical: 5,
-                                ),
-                                child: Semantics(
-                                  selected: page == i,
-                                  button: true,
-                                  child: DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      borderRadius: BorderRadius.circular(18),
-                                      color: page == i ? scheme.primary : null,
-                                    ),
-                                    child: Glass(
-                                      InkWell(
-                                        onTap: () => change(i),
-                                        child: Container(
-                                          constraints: BoxConstraints(
-                                            minWidth: widths[i] + spare,
-                                          ),
-                                          padding: const EdgeInsets.symmetric(
-                                            vertical: 4,
-                                            horizontal: 2,
-                                          ),
-                                          child: Column(
-                                            mainAxisAlignment:
-                                                MainAxisAlignment.center,
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Icon(
-                                                icons[i],
-                                                color: page == i
-                                                    ? scheme.onPrimary
-                                                    : scheme.primary,
-                                                size: 15,
-                                              ),
-                                              const SizedBox(height: 2),
-                                              Text(
-                                                labels[i],
-                                                style: style.copyWith(
+                      final widths = labels.map((label) {
+                        final painter = TextPainter(
+                          text: TextSpan(
+                            text: label,
+                            style: DefaultTextStyle.of(c).style.merge(style),
+                          ),
+                          textDirection: Directionality.of(c),
+                          textScaler: MediaQuery.textScalerOf(c),
+                        )..layout();
+                        final width = (painter.width.ceilToDouble() + 8).clamp(
+                          42.0,
+                          double.infinity,
+                        );
+                        painter.dispose();
+                        return width;
+                      }).toList();
+                      final spare =
+                          (box.maxWidth - widths.reduce((a, b) => a + b) - 36)
+                              .clamp(0.0, double.infinity) /
+                          5;
+                      return SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: IntrinsicHeight(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              for (int i = 0; i < labels.length; i++)
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 2,
+                                    vertical: 5,
+                                  ),
+                                  child: Semantics(
+                                    selected: page == i,
+                                    button: true,
+                                    child: DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        borderRadius: BorderRadius.circular(18),
+                                        color: page == i
+                                            ? scheme.primary
+                                            : null,
+                                      ),
+                                      child: Glass(
+                                        InkWell(
+                                          onTap: () => change(i),
+                                          child: Container(
+                                            constraints: BoxConstraints(
+                                              minWidth: widths[i] + spare,
+                                            ),
+                                            padding: const EdgeInsets.symmetric(
+                                              vertical: 4,
+                                              horizontal: 2,
+                                            ),
+                                            child: Column(
+                                              mainAxisAlignment:
+                                                  MainAxisAlignment.center,
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Icon(
+                                                  icons[i],
                                                   color: page == i
                                                       ? scheme.onPrimary
-                                                      : scheme.onSurface,
+                                                      : scheme.primary,
+                                                  size: 15,
                                                 ),
-                                                softWrap: false,
-                                              ),
-                                            ],
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  labels[i],
+                                                  style: style.copyWith(
+                                                    color: page == i
+                                                        ? scheme.onPrimary
+                                                        : scheme.onSurface,
+                                                  ),
+                                                  softWrap: false,
+                                                ),
+                                              ],
+                                            ),
                                           ),
                                         ),
+                                        metal: page == i,
+                                        color: page == i
+                                            ? scheme.primary
+                                            : scheme.surface,
+                                        opacity: .99,
+                                        radius: 18,
                                       ),
-                                      metal: page == i,
-                                      color: page == i
-                                          ? scheme.primary
-                                          : scheme.surface,
-                                      opacity: .99,
-                                      radius: 18,
                                     ),
                                   ),
                                 ),
-                              ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
-                    );
-                  },
+                      );
+                    },
+                  ),
                 ),
-              ),
-            );
-          },
-        ),
+              );
+            },
+          ),
         SliverPadding(
           padding: EdgeInsets.fromLTRB(margin, 3, margin, 7),
           sliver: page == 0

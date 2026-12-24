@@ -1,3 +1,5 @@
+import 'emoji_library.dart';
+import 'glass_sheet.dart';
 import 'home_button.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -51,6 +53,30 @@ class _EditProfile extends State<EditProfile> {
   late final fields = values.map(
     (k, v) => MapEntry(k, TextEditingController(text: v)),
   );
+  late final String originalEmoji =
+      widget.session.preferences.options['ownBioEmoji'] as String? ?? '';
+  late String bioEmoji = originalEmoji;
+  Future<void> pickBioEmoji() async {
+    FocusScope.of(context).unfocus();
+    final selected = await glassSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
+          child: SizedBox(
+            height: MediaQuery.sizeOf(ctx).height * .42,
+            child: EmojiLibrary(
+              widget.session.preferences,
+              (emoji) => Navigator.pop(ctx, emoji),
+            ),
+          ),
+        ),
+      ),
+    );
+    if (mounted && selected != null) setState(() => bioEmoji = selected);
+  }
+
   int? bioLimit;
   @override
   void initState() {
@@ -151,6 +177,15 @@ class _EditProfile extends State<EditProfile> {
         await api.call('setBirthdate', {'birthdate': birth});
         values['date'] = data['date']!;
       }
+      if (bioEmoji != originalEmoji &&
+          widget.person['id'] == widget.session.me?['id']) {
+        final prefs = widget.session.preferences;
+        prefs.set('ownBioEmoji', bioEmoji);
+        await prefs.pending;
+        if (prefs.failed) {
+          throw StateError('Bio-Emoji · Speichern fehlgeschlagen');
+        }
+      }
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) {
@@ -177,6 +212,7 @@ class _EditProfile extends State<EditProfile> {
         actions: [
           HomeButton(
             dirty: () =>
+                bioEmoji != originalEmoji ||
                 fields.entries.any((e) => e.value.text != values[e.key]),
           ),
           Glass(
@@ -206,7 +242,7 @@ class _EditProfile extends State<EditProfile> {
               'username': tr(c, 'Benutzername', 'Username'),
               'bio': tr(c, 'Biografie', 'Bio'),
               'date': tr(c, 'Geburtstag', 'Birthday'),
-            }.entries)
+            }.entries) ...[
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: TextField(
@@ -228,6 +264,39 @@ class _EditProfile extends State<EditProfile> {
                   ),
                 ),
               ),
+              if (item.key == 'bio')
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Glass(
+                    ListTile(
+                      key: const ValueKey('own-bio-emoji'),
+                      leading: bioEmoji.isEmpty
+                          ? const Icon(Icons.emoji_emotions_outlined)
+                          : Text(
+                              bioEmoji,
+                              style: const TextStyle(
+                                fontSize: 24,
+                                fontFamilyFallback: [
+                                  'Apple Color Emoji',
+                                  'Noto Color Emoji',
+                                ],
+                              ),
+                            ),
+                      title: Text(tr(c, 'Bio-Emoji', 'Bio emoji')),
+                      onTap: busy ? null : pickBioEmoji,
+                      trailing: bioEmoji.isEmpty
+                          ? const Icon(Icons.chevron_right)
+                          : IconButton(
+                              tooltip: tr(c, 'Emoji entfernen', 'Remove emoji'),
+                              onPressed: busy
+                                  ? null
+                                  : () => setState(() => bioEmoji = ''),
+                              icon: const Icon(Icons.close),
+                            ),
+                    ),
+                  ),
+                ),
+            ],
           ],
         ),
       ),

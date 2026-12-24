@@ -301,20 +301,143 @@ class _Profile extends State<Profile> {
     }
   }
 
-  Widget sectionTitle(BuildContext c, String text) => Padding(
-    padding: const EdgeInsets.fromLTRB(6, 2, 6, 5),
-    child: Align(
-      alignment: AlignmentDirectional.centerStart,
-      child: Text(
-        text,
-        style: Theme.of(c).textTheme.titleMedium?.copyWith(
-          fontWeight: FontWeight.w700,
-          color: Theme.of(c).colorScheme.primary,
-        ),
-      ),
-    ),
-  );
   int statusRevision = 0;
+
+  Widget ownInformation(BuildContext c, Json u, String? handle, Json info) {
+    final phone = (u['phone_number'] as String? ?? '').trim();
+    final text = info['bio']?['text'] as String? ?? '';
+    final emoji =
+        widget.session.preferences.options['ownBioEmoji'] as String? ?? '';
+    Widget tile(IconData icon, String name, String value, {String? label}) =>
+        Expanded(
+          child: Glass(
+            InkWell(
+              onTap: value.isEmpty ? null : () => copyValue(c, value),
+              onLongPress: icon == Icons.alternate_email
+                  ? () => widget.session.guard(() => qr(handle))
+                  : null,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 4,
+                  vertical: 10,
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    MetalIcon(icon, size: 23),
+                    const SizedBox(height: 5),
+                    Text(
+                      value.isEmpty ? '—' : label ?? value,
+                      semanticsLabel: '$name $value',
+                      textAlign: TextAlign.center,
+                      textDirection: TextDirection.ltr,
+                      softWrap: true,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 12,
+                        height: 1.2,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            radius: 17,
+            metal: true,
+          ),
+        );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              tile(
+                Icons.phone_outlined,
+                tr(c, 'Telefonnummer', 'Phone'),
+                phone.isEmpty ? '' : '+$phone',
+              ),
+              const SizedBox(width: 6),
+              tile(
+                Icons.badge_outlined,
+                'Telegram ID',
+                '$uid',
+                label: 'ID: $uid',
+              ),
+              const SizedBox(width: 6),
+              tile(
+                Icons.alternate_email,
+                tr(c, 'Benutzername', 'Username'),
+                handle == null ? '' : '@$handle',
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        Glass(
+          Padding(
+            padding: const EdgeInsets.fromLTRB(13, 6, 11, 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    if (emoji.isNotEmpty) ...[
+                      Text(
+                        emoji,
+                        style: const TextStyle(
+                          fontSize: 22,
+                          fontFamilyFallback: [
+                            'Apple Color Emoji',
+                            'Noto Color Emoji',
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                    ],
+                    const Expanded(
+                      child: Text(
+                        'Bio',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 17,
+                        ),
+                      ),
+                    ),
+                    if (text.isNotEmpty)
+                      IconButton(
+                        tooltip: tr(c, 'Bio kopieren', 'Copy bio'),
+                        icon: const MetalIcon(Icons.copy, size: 17),
+                        onPressed: () => copyValue(c, text),
+                      ),
+                    IconButton(
+                      tooltip: tr(c, 'QR-Code', 'QR code'),
+                      icon: const MetalIcon(Icons.qr_code_rounded, size: 19),
+                      onPressed: () => widget.session.guard(() => qr(handle)),
+                    ),
+                  ],
+                ),
+                if (text.isNotEmpty)
+                  LinkedText(
+                    widget.session,
+                    text,
+                    entities: info['bio']['entities'] ?? [],
+                    bio: true,
+                    style: Theme.of(c).textTheme.bodyMedium
+                        ?.copyWith(fontSize: 15, height: 1.35),
+                  ),
+              ],
+            ),
+          ),
+          radius: 21,
+          opacity: .83,
+        ),
+        const SizedBox(height: 10),
+      ],
+    );
+  }
+
   Widget detailsBar(BuildContext c, Json u, String? handle, bool own) {
     final phone = own && (u['phone_number'] ?? '').isNotEmpty;
     final accent = Theme.of(c).colorScheme.primary;
@@ -615,7 +738,10 @@ class _Profile extends State<Profile> {
         final own = uid == widget.session.me!['id'];
         final handle = username(u);
         final public = firstObject(info['public_photo']?['sizes'])?['photo'];
-        final margin = (MediaQuery.sizeOf(c).width * .062).clamp(12.0, 48.0);
+        final margin = (MediaQuery.sizeOf(c).width * (own ? .038 : .062)).clamp(
+          12.0,
+          48.0,
+        );
         return CustomScrollView(
           slivers: [
             SliverToBoxAdapter(
@@ -776,7 +902,7 @@ class _Profile extends State<Profile> {
                         ),
                       ),
                     ),
-                    if (handle != null)
+                    if (!own && handle != null)
                       Center(
                         child: Padding(
                           padding: const EdgeInsets.symmetric(vertical: 2),
@@ -816,6 +942,119 @@ class _Profile extends State<Profile> {
                     ),
                     const SizedBox(height: 3),
                     if (own) ...[
+                      const SizedBox(height: 6),
+                      ownInformation(c, u, handle, info),
+                      ProfileSetting(
+                        tr(c, 'Privatsphäre', 'Privacy'),
+                        Icons.shield_outlined,
+                        () => Navigator.push(
+                          c,
+                          MaterialPageRoute(
+                            builder: (ctx) => Scaffold(
+                              appBar: AppBar(
+                                title: Text(tr(ctx, 'Privatsphäre', 'Privacy')),
+                              ),
+                              body: SafeArea(
+                                child: ListView(
+                                  padding: const EdgeInsets.all(14),
+                                  children: [
+                                    for (final item in [
+                                      (
+                                        'Online-Status',
+                                        'Last seen',
+                                        'userPrivacySettingShowStatus',
+                                        Icons.schedule,
+                                      ),
+                                      (
+                                        'Profilverlinkung',
+                                        'Forwarded messages',
+                                        'userPrivacySettingShowLinkInForwardedMessages',
+                                        Icons.link,
+                                      ),
+                                      (
+                                        'Gruppeneinladungen',
+                                        'Group invites',
+                                        'userPrivacySettingAllowChatInvites',
+                                        Icons.group_add_outlined,
+                                      ),
+                                    ])
+                                      ProfileSetting(
+                                        tr(c, item.$1, item.$2),
+                                        item.$4,
+                                        () async {
+                                          await Navigator.push(
+                                            ctx,
+                                            MaterialPageRoute(
+                                              builder: (_) => Privacy(
+                                                widget.session,
+                                                item.$3,
+                                                tr(c, item.$1, item.$2),
+                                              ),
+                                            ),
+                                          );
+                                          if (mounted &&
+                                              item.$3 == statusPrivacy) {
+                                            setState(() => statusRevision++);
+                                          }
+                                        },
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      for (final files in [false, true])
+                        ProfileSetting(
+                          files
+                              ? tr(c, 'Dateien', 'Files')
+                              : tr(c, 'Medien', 'Media'),
+                          files
+                              ? Icons.folder_outlined
+                              : Icons.photo_library_outlined,
+                          () {
+                            if (widget.session.me?['id'] != uid) return;
+                            Navigator.push(
+                              c,
+                              MaterialPageRoute(
+                                builder: (ctx) => Scaffold(
+                                  appBar: AppBar(
+                                    title: Text(
+                                      files
+                                          ? tr(ctx, 'Dateien', 'Files')
+                                          : tr(ctx, 'Medien', 'Media'),
+                                    ),
+                                  ),
+                                  body: SafeArea(
+                                    child: CustomScrollView(
+                                      slivers: [
+                                        ProfileContent.saved(
+                                          widget.session,
+                                          uid,
+                                          files: files,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      if (dashboardAllowed(widget.session))
+                        ProfileSetting(
+                          'Owner Dashboard',
+                          Icons.insights,
+                          () => Navigator.push(
+                            c,
+                            MaterialPageRoute(
+                              builder: (_) => OwnerPanel(widget.session),
+                            ),
+                          ),
+                        ),
+                      if (dashboardAllowed(widget.session))
+                        OwnerCatalogLinks(widget.session),
                       IntrinsicHeight(
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -872,6 +1111,7 @@ class _Profile extends State<Profile> {
                         ),
                       ),
                       const SizedBox(height: 6),
+                      ManagedGroups(widget.session),
                     ] else ...[
                       ListenableBuilder(
                         listenable: widget.session,
@@ -990,69 +1230,11 @@ class _Profile extends State<Profile> {
                         },
                       ),
                       const SizedBox(height: 6),
-                    ],
-                    Panel([
-                      detailsBar(c, u, handle, own),
-                      if (info['bio']?['text']?.isNotEmpty == true)
-                        bio(c, info),
-                    ]),
-                    if (own) ...[
-                      sectionTitle(c, tr(c, 'Privatsphäre', 'Privacy')),
-                      for (final item in [
-                        (
-                          'Online-Status',
-                          'Last seen',
-                          'userPrivacySettingShowStatus',
-                          Icons.schedule,
-                        ),
-                        (
-                          'Profilverlinkung',
-                          'Forwarded messages',
-                          'userPrivacySettingShowLinkInForwardedMessages',
-                          Icons.link,
-                        ),
-                        (
-                          'Gruppeneinladungen',
-                          'Group invites',
-                          'userPrivacySettingAllowChatInvites',
-                          Icons.group_add_outlined,
-                        ),
-                      ])
-                        ProfileSetting(
-                          tr(c, item.$1, item.$2),
-                          item.$4,
-                          () async {
-                            await Navigator.push(
-                              c,
-                              MaterialPageRoute(
-                                builder: (_) => Privacy(
-                                  widget.session,
-                                  item.$3,
-                                  tr(c, item.$1, item.$2),
-                                ),
-                              ),
-                            );
-                            if (mounted && item.$3 == statusPrivacy) {
-                              setState(() => statusRevision++);
-                            }
-                          },
-                        ),
-                      sectionTitle(c, tr(c, "Verwaltung", "Management")),
-                      if (dashboardAllowed(widget.session))
-                        ProfileSetting(
-                          'Owner Dashboard',
-                          Icons.insights,
-                          () => Navigator.push(
-                            c,
-                            MaterialPageRoute(
-                              builder: (_) => OwnerPanel(widget.session),
-                            ),
-                          ),
-                        ),
-                      if (dashboardAllowed(widget.session))
-                        OwnerCatalogLinks(widget.session),
-                      ManagedGroups(widget.session),
-                    ] else ...[
+                      Panel([
+                        detailsBar(c, u, handle, own),
+                        if (info['bio']?['text']?.isNotEmpty == true)
+                          bio(c, info),
+                      ]),
                       if ((widget.session.observed[uid] ?? <int>{}).any(
                         (g) =>
                             widget.session.privileged(g) &&
