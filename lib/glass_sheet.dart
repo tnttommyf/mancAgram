@@ -116,3 +116,119 @@ Future<T?> glassChoice<T>(
     ),
   ),
 );
+
+// Retain Flutter's focus traversal, alert semantics, keyboard insets,
+// scrollable contents and action overflow layout. Only replace the shell.
+Widget _window(Widget built) {
+  if (built is! Dialog || built.child == null) return built;
+  return Dialog(
+    semanticsRole: built.semanticsRole,
+    insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
+    backgroundColor: Colors.transparent,
+    surfaceTintColor: Colors.transparent,
+    elevation: 0,
+    shape: const RoundedRectangleBorder(),
+    child: Glass(built.child!, radius: 26),
+  );
+}
+
+class GlassAlert extends AlertDialog {
+  GlassAlert({
+    super.key,
+    super.title,
+    Widget? content,
+    List<Widget>? actions,
+    super.scrollable,
+    Color? backgroundColor,
+  }) : super(
+         content: content == null || backgroundColor == null
+             ? content
+             : ColoredBox(color: backgroundColor, child: content),
+         actions: actions
+             ?.map((a) => Glass(a, radius: 20, metal: a is FilledButton))
+             .toList(),
+         actionsAlignment: MainAxisAlignment.end,
+         actionsOverflowButtonSpacing: 6,
+         buttonPadding: const EdgeInsets.symmetric(horizontal: 4),
+       );
+  @override
+  Widget build(BuildContext context) => _window(super.build(context));
+}
+
+class GlassChoices extends SimpleDialog {
+  const GlassChoices({super.key, super.title, super.children});
+  @override
+  Widget build(BuildContext context) => _window(super.build(context));
+}
+
+class GlassDropdown<T> extends StatelessWidget {
+  final List<DropdownMenuItem<T>> items;
+  final T? value;
+  final ValueChanged<T?>? onChanged;
+  final bool isExpanded;
+  const GlassDropdown({
+    super.key,
+    required this.items,
+    this.value,
+    required this.onChanged,
+    this.isExpanded = false,
+  });
+  @override
+  Widget build(BuildContext context) {
+    final label =
+        items.where((e) => e.value == value).firstOrNull?.child ??
+        const SizedBox.shrink();
+    return Glass(
+      InkWell(
+        onTap: onChanged == null
+            ? null
+            : () async {
+                final item = await glassSheet<DropdownMenuItem<T>>(
+                  context: context,
+                  builder: (c) => SafeArea(
+                    child: ListView(
+                      shrinkWrap: true,
+                      children: [
+                        for (final option in items)
+                          sheetOption(
+                            ListTile(
+                              title: option.child,
+                              leading: MetalIcon(
+                                option.value == value
+                                    ? Icons.check_circle
+                                    : Icons.radio_button_unchecked,
+                              ),
+                              enabled: option.enabled,
+                              onTap: () {
+                                option.onTap?.call();
+                                Navigator.pop(c, option);
+                              },
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                );
+                if (context.mounted && item != null) {
+                  onChanged?.call(item.value);
+                }
+              },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          child: Row(
+            mainAxisSize: isExpanded ? MainAxisSize.max : MainAxisSize.min,
+            children: [
+              Flexible(
+                fit: isExpanded ? FlexFit.tight : FlexFit.loose,
+                child: label,
+              ),
+              const SizedBox(width: 4),
+              const MetalIcon(Icons.expand_more, size: 17),
+            ],
+          ),
+        ),
+      ),
+      radius: 18,
+    );
+  }
+}

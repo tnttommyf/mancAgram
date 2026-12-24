@@ -1,3 +1,4 @@
+import 'glass_sheet.dart';
 import 'dart:async';
 
 import 'profile_style.dart';
@@ -333,7 +334,7 @@ Future<bool> profileAccess(BuildContext c, ProfileShare service) async {
   bool publish = false;
   final ok = await showDialog<bool>(
     context: c,
-    builder: (d) => AlertDialog(
+    builder: (d) => GlassAlert(
       title: Text(
         tr(c, 'Profilgestaltung verbinden', 'Connect profile styling'),
       ),

@@ -1,3 +1,4 @@
+import 'glass_sheet.dart';
 import 'catalog.dart';
 import 'design_draft.dart';
 
@@ -189,7 +190,7 @@ class _Cut extends State<CutDialog> {
   double top = .16;
   RangeValues base = const RangeValues(.65, .86);
   @override
-  Widget build(BuildContext c) => AlertDialog(
+  Widget build(BuildContext c) => GlassAlert(
     title: const Text('Lisa · 05_Lisa.jpg'),
     content: SizedBox(
       width: 330,

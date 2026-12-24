@@ -48,7 +48,15 @@ Trim trimOf(Preferences p) {
   );
 }
 
-class Finish extends InheritedWidget {
+class Finish extends InheritedTheme {
+  @override
+  Widget wrap(BuildContext context, Widget child) => Finish(
+    soft: soft,
+    trim: trim,
+    transparency: transparency,
+    bubbles: bubbles,
+    child: child,
+  );
   final Trim trim;
   final bool soft, bubbles;
   final double transparency;

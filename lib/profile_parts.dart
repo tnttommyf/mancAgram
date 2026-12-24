@@ -1,3 +1,4 @@
+import 'glass_sheet.dart';
 import 'finish.dart';
 import 'profile.dart' show Profile;
 
@@ -451,7 +452,7 @@ Future<void> followLink(BuildContext c, Session s, String raw) async {
     }
     final accepted = await showDialog<bool>(
       context: c,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => GlassAlert(
         title: Text(preview['title']),
         content: SingleChildScrollView(
           child: Column(

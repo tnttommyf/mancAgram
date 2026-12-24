@@ -48,20 +48,20 @@ class Glass extends StatelessWidget {
     final edge = this.edge && trim.enabled;
     final profile =
         c.dependOnInheritedWidgetOfExactType<ProfileFinish>() != null;
-    if (profile && !bubble && ModalRoute.of(c) is! PopupRoute) {
+    final overlay = ModalRoute.of(c) is PopupRoute;
+    if ((profile || overlay) && !bubble) {
       return ProfileSurface(
         child,
         radius: radius,
-        opacity: opacity,
+        overlay: overlay,
+        opacity: overlay ? 1 : opacity,
         edge: edge,
         highlight: metal,
         color: color,
       );
     }
     final styled = profile && ProfileStyle.of(c) != null;
-    final alpha = !bubble && ModalRoute.of(c) is PopupRoute
-        ? .975
-        : bubble
+    final alpha = bubble
         ? opacity
         : (1 - (finish?.transparency ?? .45)) *
               (opacity + (1 - opacity) * (1 - (finish?.transparency ?? .45)));

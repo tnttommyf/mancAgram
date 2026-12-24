@@ -282,7 +282,7 @@ class _Profile extends State<Profile> {
     if (mounted) {
       await showDialog(
         context: context,
-        builder: (_) => AlertDialog(
+        builder: (_) => GlassAlert(
           backgroundColor: Colors.white,
           content: SizedBox.square(
             dimension: 210,
@@ -1234,7 +1234,7 @@ class _SecurityList extends State<SecurityList> {
                         onPressed: () async {
                           final yes = await showDialog<bool>(
                             context: c,
-                            builder: (ctx) => AlertDialog(
+                            builder: (ctx) => GlassAlert(
                               title: Text(
                                 tr(ctx, 'Sitzung beenden?', 'End session?'),
                               ),

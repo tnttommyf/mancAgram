@@ -120,7 +120,7 @@ class _Privacy extends State<Privacy> {
   Future<bool> confirm(String text) async =>
       await showDialog<bool>(
         context: context,
-        builder: (ctx) => AlertDialog(
+        builder: (ctx) => GlassAlert(
           title: Text(text),
           actions: [
             TextButton(

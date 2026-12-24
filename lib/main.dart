@@ -150,7 +150,7 @@ String name(Json user) => [
 Future<String?> ask(BuildContext c, String label, [String value = '']) async {
   return showDialog<String>(
     context: c,
-    builder: (ctx) => AlertDialog(
+    builder: (ctx) => GlassAlert(
       title: Text(label),
       content: TextFormField(
         initialValue: value,
@@ -175,7 +175,7 @@ Future<String?> ask(BuildContext c, String label, [String value = '']) async {
 Future<bool> confirm(BuildContext c, String text) async =>
     await showDialog<bool>(
       context: c,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => GlassAlert(
         title: Text(text),
         actions: [
           TextButton(
@@ -1754,7 +1754,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                       ListTile(
                         leading: const Icon(Icons.language),
                         title: Text(t('Zielsprache', 'Target language')),
-                        trailing: DropdownButton<String>(
+                        trailing: GlassDropdown<String>(
                           value: data['code'],
                           items: [
                             for (final v in <String>{
@@ -2210,7 +2210,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
     final protect = widget.chat['has_protected_content'] == false;
     final accepted = await showDialog<bool>(
       context: context,
-      builder: (c) => AlertDialog(
+      builder: (c) => GlassAlert(
         title: Text(
           tr(c, 'Telegram-Inhaltsschutz', 'Telegram content protection'),
         ),

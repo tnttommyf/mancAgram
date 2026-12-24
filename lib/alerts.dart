@@ -1,3 +1,4 @@
+import 'glass_sheet.dart';
 import 'requests.dart';
 import 'sounds.dart';
 export 'sounds.dart' show bridge;
@@ -751,7 +752,7 @@ class AlertSettings extends StatelessWidget {
       final key = admin ? 'alarmTone' : 'chatTone';
       return ListTile(
         title: Text(t('Ton', 'Sound')),
-        trailing: DropdownButton<String>(
+        trailing: GlassDropdown<String>(
           value: o[key] ?? (admin ? 'pulse' : 'default'),
           items: [
             for (final v in toneNames)
@@ -1019,7 +1020,7 @@ class AlertSettings extends StatelessWidget {
                               return ListTile(
                                 leading: Avatar(s, chat),
                                 title: Text(chat['title']),
-                                trailing: DropdownButton<String>(
+                                trailing: GlassDropdown<String>(
                                   value: o[k]?.toString() ?? 'auto',
                                   items: [
                                     for (final item in [

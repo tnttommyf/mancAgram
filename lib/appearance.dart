@@ -1,3 +1,4 @@
+import 'glass_sheet.dart';
 import 'catalog.dart';
 import 'design_draft.dart';
 import 'lang21.dart';
@@ -440,7 +441,7 @@ class Appearance extends StatelessWidget {
                   onTap: () async {
                     final value = await showDialog<String>(
                       context: c,
-                      builder: (ctx) => SimpleDialog(
+                      builder: (ctx) => GlassChoices(
                         title: Text(entry.value),
                         children: [
                           Padding(

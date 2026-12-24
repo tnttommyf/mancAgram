@@ -1,3 +1,4 @@
+import 'glass_sheet.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -142,7 +143,7 @@ Future<void> checkProfileSharing(BuildContext c, ProfileShare service) async {
   final revision = o['profileBannerRevision'];
   final accepted = await showDialog<bool>(
     context: c,
-    builder: (d) => AlertDialog(
+    builder: (d) => GlassAlert(
       title: Text(
         tr(d, 'Profilgestaltung teilen?', 'Share profile appearance?'),
       ),

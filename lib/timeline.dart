@@ -1,3 +1,4 @@
+import 'glass_sheet.dart';
 import 'history.dart' show username;
 import 'user_link.dart';
 import 'documents.dart';
@@ -314,7 +315,7 @@ class _RichMessage extends State<RichMessage> {
           }
           final ok = await showDialog<bool>(
             context: c,
-            builder: (ctx) => AlertDialog(
+            builder: (ctx) => GlassAlert(
               title: Text(uri.host),
               content: Text(uri.toString()),
               actions: [

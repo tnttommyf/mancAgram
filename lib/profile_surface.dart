@@ -6,7 +6,7 @@ import 'finish.dart';
 class ProfileSurface extends StatelessWidget {
   final Widget child;
   final double radius, opacity;
-  final bool edge, highlight;
+  final bool edge, highlight, overlay;
   final Color? color;
   const ProfileSurface(
     this.child, {
@@ -15,6 +15,7 @@ class ProfileSurface extends StatelessWidget {
     required this.opacity,
     required this.edge,
     required this.highlight,
+    this.overlay = false,
     this.color,
   });
   @override
@@ -36,9 +37,11 @@ class ProfileSurface extends StatelessWidget {
     final glow = soft ? 0.0 : t.light;
 
     final strength = (1 - (finish?.transparency ?? .45)).clamp(0.0, 1.0);
-    final density = 1 - (1 - strength) * (1 - strength) * (1 - strength);
+    final density = overlay
+        ? .99
+        : 1 - (1 - strength) * (1 - strength) * (1 - strength);
     final base =
-        (s.brightness == Brightness.dark && !active
+        (s.brightness == Brightness.dark && !active && !overlay
                 ? Color.lerp(surface, Colors.black, .46)!
                 : surface)
             .withValues(alpha: (density * (.88 + .12 * opacity)).clamp(0, 1));
@@ -47,7 +50,7 @@ class ProfileSurface extends StatelessWidget {
     return CustomPaint(
       foregroundPainter: edge ? _Lip(a, b, rim, radius, glow, highlight) : null,
       child: Padding(
-        padding: EdgeInsets.all(rim),
+        padding: EdgeInsets.all(overlay ? 0 : rim),
         child: DecoratedBox(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular((radius - rim).clamp(0, 100)),

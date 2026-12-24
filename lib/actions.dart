@@ -1,6 +1,8 @@
 import 'timeline.dart';
 import 'glass.dart';
 
+import 'glass_sheet.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'appearance.dart';
@@ -249,14 +251,15 @@ class _EventLog extends State<EventLog> {
       appBar: AppBar(
         title: Text(tr(c, 'Letzte Aktionen', 'Recent Actions')),
         actions: [
-          PopupMenuButton<String>(
+          IconButton(
             icon: const Icon(Icons.tune),
-            initialValue: filter ?? '',
-            itemBuilder: (_) => [
-              for (final e in labels.entries)
-                PopupMenuItem(value: e.key, child: Text(e.value)),
-            ],
-            onSelected: (v) {
+            onPressed: () async {
+              final v = await glassChoice(
+                context,
+                tr(context, 'Letzte Aktionen', 'Recent Actions'),
+                labels,
+              );
+              if (!mounted || v == null) return;
               filter = v.isEmpty ? null : v;
               load(reset: true);
             },

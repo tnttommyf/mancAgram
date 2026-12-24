@@ -78,7 +78,7 @@ Future<Object?> attachmentSheet(
           child: DraggableScrollableSheet(
             controller: drag,
             expand: false,
-            initialChildSize: typing ? .97 : .56,
+            initialChildSize: typing ? .97 : .60,
             minChildSize: typing ? .97 : .24,
             maxChildSize: .97,
             builder: (sheet, controller) => ClipRRect(
@@ -125,6 +125,11 @@ Future<Object?> attachmentSheet(
                         Expanded(
                           child: PhotoGrid(
                             typing: typing,
+                            expand: () {
+                              if (drag.isAttached && drag.size < .78) {
+                                drag.jumpTo(.78);
+                              }
+                            },
                             timer,
                             controller: controller,
                             images: photos,
@@ -136,58 +141,77 @@ Future<Object?> attachmentSheet(
                             top: false,
                             child: Padding(
                               padding: const EdgeInsets.fromLTRB(5, 2, 5, 5),
-                              child: Glass(
-                                SingleChildScrollView(
-                                  scrollDirection: Axis.horizontal,
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      for (final row in [
-                                        if (photos || videos)
-                                          (
-                                            'gallery',
-                                            Icons.photo_library_outlined,
-                                            tr(ctx, 'Galerie', 'Gallery'),
-                                          ),
-                                        if (documents)
-                                          (
-                                            'file',
-                                            Icons.insert_drive_file_outlined,
-                                            tr(ctx, 'Dateien', 'Files'),
-                                          ),
-                                        if (polls)
-                                          (
-                                            'poll',
-                                            Icons.poll_outlined,
-                                            tr(ctx, 'Umfrage', 'Poll'),
-                                          ),
+                              child: SingleChildScrollView(
+                                scrollDirection: Axis.horizontal,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    for (final row in [
+                                      if (photos || videos)
                                         (
-                                          'spotify',
-                                          Icons.music_note,
-                                          'Spotify',
+                                          'gallery',
+                                          Icons.photo_library_outlined,
+                                          tr(ctx, 'Galerie', 'Gallery'),
                                         ),
-                                      ])
-                                        TextButton(
-                                          onPressed: () => row.$1 == 'gallery'
-                                              ? (controller.hasClients
-                                                    ? controller.jumpTo(0)
-                                                    : null)
-                                              : Navigator.pop(ctx, row.$1),
-                                          child: Column(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              MetalIcon(row.$2, size: 19),
-                                              Text(
-                                                row.$3,
-                                                style: const TextStyle(
-                                                  fontSize: 11,
-                                                ),
+                                      if (documents)
+                                        (
+                                          'file',
+                                          Icons.insert_drive_file_outlined,
+                                          tr(ctx, 'Dateien', 'Files'),
+                                        ),
+                                      if (polls)
+                                        (
+                                          'poll',
+                                          Icons.poll_outlined,
+                                          tr(ctx, 'Umfrage', 'Poll'),
+                                        ),
+                                      ('spotify', Icons.music_note, 'Spotify'),
+                                    ])
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 3,
+                                        ),
+                                        child: Glass(
+                                          TextButton(
+                                            style: TextButton.styleFrom(
+                                              side: BorderSide.none,
+                                              backgroundColor:
+                                                  Colors.transparent,
+                                              minimumSize: Size(
+                                                (MediaQuery.sizeOf(sheet)
+                                                            .width -
+                                                        40) /
+                                                    4,
+                                                46,
                                               ),
-                                            ],
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 7,
+                                                  ),
+                                            ),
+                                            onPressed: () => row.$1 == 'gallery'
+                                                ? (controller.hasClients
+                                                      ? controller.jumpTo(0)
+                                                      : null)
+                                                : Navigator.pop(ctx, row.$1),
+                                            child: Column(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                MetalIcon(row.$2, size: 19),
+                                                Text(
+                                                  row.$3,
+                                                  style: const TextStyle(
+                                                    fontSize: 11,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
                                           ),
+                                          radius: 19,
+                                          metal: row.$1 == "gallery",
                                         ),
-                                    ],
-                                  ),
+                                      ),
+                                  ],
                                 ),
                               ),
                             ),
@@ -208,11 +232,13 @@ Future<Object?> attachmentSheet(
 class PhotoGrid extends StatefulWidget {
   final bool timer;
   final bool typing;
+  final VoidCallback? expand;
   final ScrollController? controller;
   final bool images, videos;
   const PhotoGrid(
     this.timer, {
     this.typing = false,
+    this.expand,
     super.key,
     this.controller,
     this.images = true,
@@ -343,14 +369,19 @@ class _PhotoGrid extends State<PhotoGrid> {
     primary: false,
     appBar: AppBar(
       automaticallyImplyLeading: false,
-      toolbarHeight: 44,
+      toolbarHeight: 50,
+      backgroundColor: Colors.transparent,
+      surfaceTintColor: Colors.transparent,
 
-      title: folder == null ? Text(t('Galerie', 'Gallery')) : null,
+      title: Text(
+        t('Galerie', 'Gallery'),
+        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+      ),
       actions: [
         if (folder != null)
           SizedBox(
             width: MediaQuery.sizeOf(context).width * .55,
-            child: DropdownButton<AssetPathEntity>(
+            child: GlassDropdown<AssetPathEntity>(
               isExpanded: true,
               value: folder,
               items: [
@@ -381,242 +412,296 @@ class _PhotoGrid extends State<PhotoGrid> {
     body: SafeArea(
       top: false,
       bottom: false,
-      child: Column(
-        children: [
-          if (busy || sending) const LinearProgressIndicator(),
-          if (denied)
-            Flexible(
-              child: SingleChildScrollView(
-                child: Wrap(
-                  children: [
-                    TextButton(
-                      onPressed: () => photosBridge.invokeMethod('settings'),
-                      child: Text(
-                        t('Fotozugriff erlauben', 'Allow photo access'),
+      child: LayoutBuilder(
+        builder: (_, bounds) => Column(
+          children: [
+            if (busy || sending) const LinearProgressIndicator(),
+            if (denied)
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Wrap(
+                    children: [
+                      TextButton(
+                        onPressed: () => photosBridge.invokeMethod('settings'),
+                        child: Text(
+                          t('Fotozugriff erlauben', 'Allow photo access'),
+                        ),
                       ),
-                    ),
-                    TextButton(
-                      onPressed: load,
-                      child: Text(t('Erneut laden', 'Reload')),
-                    ),
-                  ],
+                      TextButton(
+                        onPressed: load,
+                        child: Text(t('Erneut laden', 'Reload')),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
-          if (error)
-            TextButton(onPressed: load, child: Text(t('Wiederholen', 'Retry'))),
-          if (!more && photos.isEmpty) Text(t('Keine Medien', 'No media')),
-          Expanded(
-            child: NotificationListener<ScrollNotification>(
-              onNotification: (n) {
-                if (n.metrics.extentAfter < 400 && !busy && !error && more) {
-                  WidgetsBinding.instance.addPostFrameCallback((_) {
-                    if (mounted) load();
-                  });
-                }
-                return false;
-              },
-              child: GridView.builder(
-                controller: widget.controller,
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
-                key: ValueKey(folder?.id),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 3,
-                  crossAxisSpacing: 3,
-                  mainAxisSpacing: 3,
-                ),
-                itemCount: photos.length,
-                itemBuilder: (_, i) {
-                  final photo = photos[i],
-                      checked = selected.containsKey(photo.id);
-                  return GestureDetector(
-                    onTap: sending
-                        ? null
-                        : () => setState(() {
-                            if (checked) {
-                              selected.remove(photo.id);
-                            } else {
-                              selected[photo.id] = photo;
-                            }
-                            if (selected.values.any((e) => e.video)) {
-                              original = false;
-                              ttl = 0;
-                            }
-                            if (selected.length != 1) ttl = 0;
-                          }),
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(12),
-                          child: PhotoTile(photo, key: ValueKey(photo.id)),
-                        ),
-                        if (photo.video)
-                          const Positioned(
-                            left: 5,
-                            bottom: 5,
-                            child: Icon(
-                              Icons.play_circle_fill,
-                              color: Colors.white,
-                            ),
-                          ),
-                        if (checked)
-                          ColoredBox(
-                            color: Theme.of(context).colorScheme.primary
-                                .withValues(alpha: .21),
-                          ),
-                        Positioned(
-                          right: 4,
-                          top: 4,
-                          child: Glass(
-                            Padding(
-                              padding: const EdgeInsets.all(4),
-                              child: checked
-                                  ? const MetalIcon(
-                                      Icons.check_rounded,
-                                      size: 22,
-                                    )
-                                  : const SizedBox.square(dimension: 22),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
+            if (error)
+              TextButton(
+                onPressed: load,
+                child: Text(t('Wiederholen', 'Retry')),
+              ),
+            if (!more && photos.isEmpty) Text(t('Keine Medien', 'No media')),
+            Expanded(
+              child: NotificationListener<ScrollNotification>(
+                onNotification: (n) {
+                  if (n.metrics.extentAfter < 400 && !busy && !error && more) {
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (mounted) load();
+                    });
+                  }
+                  return false;
                 },
-              ),
-            ),
-          ),
-          if (selected.isNotEmpty)
-            Flexible(
-              child: SingleChildScrollView(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(6, 5, 6, 6),
-                  child: Glass(
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(10, 9, 10, 6),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
+                child: GridView.builder(
+                  controller: widget.controller,
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 5,
+                  ),
+                  key: ValueKey(folder?.id),
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 3,
+                    crossAxisSpacing: 5,
+                    mainAxisSpacing: 5,
+                  ),
+                  itemCount: photos.length,
+                  itemBuilder: (_, i) {
+                    final photo = photos[i],
+                        checked = selected.containsKey(photo.id);
+                    return GestureDetector(
+                      onTap: sending
+                          ? null
+                          : () => setState(() {
+                              if (checked) {
+                                selected.remove(photo.id);
+                              } else {
+                                if (selected.isEmpty) widget.expand?.call();
+                                selected[photo.id] = photo;
+                              }
+                              if (selected.values.any((e) => e.video)) {
+                                original = false;
+                                ttl = 0;
+                              }
+                              if (selected.length != 1) ttl = 0;
+                            }),
+                      child: Stack(
+                        fit: StackFit.expand,
                         children: [
-                          SizedBox(
-                            height: 52,
-                            child: ListView(
-                              scrollDirection: Axis.horizontal,
-                              children: [
-                                for (final f in selected.values)
-                                  GestureDetector(
-                                    onTap: sending
-                                        ? null
-                                        : () => setState(() {
-                                            selected.remove(f.id);
-                                          }),
-                                    child: SizedBox.square(
-                                      dimension: 52,
-                                      child: Stack(
-                                        fit: StackFit.expand,
-                                        children: [
-                                          ClipRRect(
-                                            borderRadius: BorderRadius.circular(
-                                              10,
-                                            ),
-                                            child: PhotoTile(
-                                              f,
-                                              key: ValueKey(f.id),
-                                            ),
-                                          ),
-                                          const Align(
-                                            alignment: Alignment.topRight,
-                                            child: Icon(
-                                              Icons.cancel,
-                                              size: 18,
-                                              color: Colors.white,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: PhotoTile(photo, key: ValueKey(photo.id)),
                           ),
-                          SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            child: Row(
-                              spacing: 6,
-                              children: [
-                                if (!selected.values.any((e) => e.video))
-                                  FilterChip(
-                                    label: Text(
-                                      t('Originalqualität', 'Original quality'),
-                                    ),
-                                    selected: original,
-                                    onSelected: (v) => setState(() {
-                                      original = v;
-                                      if (v) {
-                                        ttl = 0;
-                                        spoiler = false;
-                                      }
-                                    }),
-                                  ),
-                                if (!original)
-                                  FilterChip(
-                                    label: const Text('Spoiler'),
-                                    selected: spoiler,
-                                    onSelected: (v) => setState(() {
-                                      spoiler = v;
-                                      if (v) ttl = 0;
-                                    }),
-                                  ),
-                                if (!original &&
-                                    widget.timer &&
-                                    !selected.values.any((e) => e.video) &&
-                                    selected.length == 1)
-                                  DropDownTimer(
-                                    ttl,
-                                    (v) => setState(() {
-                                      ttl = v;
-                                      if (v != 0) spoiler = false;
-                                    }),
-                                  ),
-                                if (selected.length > 1 &&
-                                    selected.length <= 10)
-                                  FilterChip(
-                                    label: const Text('Album'),
-                                    selected: album,
-                                    onSelected: (v) =>
-                                        setState(() => album = v),
-                                  ),
-                              ],
+                          if (photo.video)
+                            const Positioned(
+                              left: 5,
+                              bottom: 5,
+                              child: Icon(
+                                Icons.play_circle_fill,
+                                color: Colors.white,
+                              ),
                             ),
-                          ),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: FutureBuilder<List<int>>(
-                                  future: Future.wait(
-                                    selected.values.map((e) => e.fileSize),
-                                  ),
-                                  builder: (_, v) => Text(
-                                    v.hasData
-                                        ? ' ${(v.data!.fold<int>(0, (n, b) => n + b) / 1048576).toStringAsFixed(2)} MB'
-                                        : '',
-                                  ),
+                          if (checked)
+                            DecoratedBox(
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(12),
+                                color: Theme.of(context).colorScheme.primary
+                                    .withValues(alpha: .21),
+                                border: Border.all(
+                                  width: 2,
+                                  color: Theme.of(context).colorScheme.primary,
                                 ),
                               ),
-                              Text(
-                                '${t("Senden", "Send")} · ${selected.length}',
-                              ),
-                            ],
+                            ),
+                          Positioned(
+                            right: 5,
+                            top: 5,
+                            child: CircleAvatar(
+                              radius: 13,
+                              backgroundColor: checked
+                                  ? Theme.of(context).colorScheme.primary
+                                  : Theme.of(context).colorScheme.surface
+                                        .withValues(alpha: .85),
+                              child: checked
+                                  ? Text(
+                                      '${selected.keys.toList().indexOf(photo.id) + 1}',
+                                      style: TextStyle(
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .onPrimary,
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 12,
+                                      ),
+                                    )
+                                  : Icon(
+                                      Icons.circle_outlined,
+                                      size: 23,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurface,
+                                    ),
+                            ),
                           ),
                         ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+            if (selected.isNotEmpty)
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: bounds.maxHeight * .55),
+                child: SingleChildScrollView(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(6, 5, 6, 6),
+                    child: Glass(
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: SizedBox(
+                                    height: 42,
+                                    child: ListView(
+                                      scrollDirection: Axis.horizontal,
+                                      children: [
+                                        for (final f in selected.values)
+                                          GestureDetector(
+                                            onTap: sending
+                                                ? null
+                                                : () => setState(() {
+                                                    selected.remove(f.id);
+                                                  }),
+                                            child: Padding(
+                                              padding: const EdgeInsets.only(
+                                                right: 5,
+                                              ),
+                                              child: SizedBox.square(
+                                                dimension: 42,
+                                                child: Stack(
+                                                  fit: StackFit.expand,
+                                                  children: [
+                                                    ClipRRect(
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                            10,
+                                                          ),
+                                                      child: PhotoTile(
+                                                        f,
+                                                        key: ValueKey(f.id),
+                                                      ),
+                                                    ),
+                                                    const Align(
+                                                      alignment:
+                                                          Alignment.topRight,
+                                                      child: Icon(
+                                                        Icons.cancel,
+                                                        size: 18,
+                                                        color: Colors.white,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: [
+                                    Text(
+                                      '${t("Senden", "Send")} · ${selected.length}',
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    FutureBuilder<List<int>>(
+                                      future: Future.wait(
+                                        selected.values.map((e) => e.fileSize),
+                                      ),
+                                      builder: (_, v) => Text(
+                                        v.hasData
+                                            ? '${(v.data!.fold<int>(0, (n, b) => n + b) / 1048576).toStringAsFixed(2)} MB'
+                                            : '',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: Row(
+                                spacing: 6,
+                                children: [
+                                  if (!selected.values.any((e) => e.video))
+                                    _MediaOption(
+                                      label: Text(
+                                        t(
+                                          'Originalqualität',
+                                          'Original quality',
+                                        ),
+                                      ),
+                                      selected: original,
+                                      onSelected: (v) => setState(() {
+                                        original = v;
+                                        if (v) {
+                                          ttl = 0;
+                                          spoiler = false;
+                                        }
+                                      }),
+                                    ),
+                                  if (!original)
+                                    _MediaOption(
+                                      label: const Text('Spoiler'),
+                                      selected: spoiler,
+                                      onSelected: (v) => setState(() {
+                                        spoiler = v;
+                                        if (v) ttl = 0;
+                                      }),
+                                    ),
+                                  if (!original &&
+                                      widget.timer &&
+                                      !selected.values.any((e) => e.video) &&
+                                      selected.length == 1)
+                                    DropDownTimer(
+                                      ttl,
+                                      (v) => setState(() {
+                                        ttl = v;
+                                        if (v != 0) spoiler = false;
+                                      }),
+                                    ),
+                                  if (selected.length > 1 &&
+                                      selected.length <= 10)
+                                    _MediaOption(
+                                      label: const Text('Album'),
+                                      selected: album,
+                                      onSelected: (v) =>
+                                          setState(() => album = v),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     ),
     bottomNavigationBar: selected.isEmpty
@@ -640,6 +725,15 @@ class _PhotoGrid extends State<PhotoGrid> {
                           minLines: 1,
                           maxLines: 3,
                           decoration: InputDecoration(
+                            filled: false,
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            hintStyle: Theme.of(context).textTheme.bodySmall,
+                            hintMaxLines: 2,
+                            contentPadding: const EdgeInsets.symmetric(
+                              vertical: 12,
+                            ),
                             isDense: true,
                             hintText: t(
                               'Bildbeschreibung hinzufügen …',
@@ -663,11 +757,56 @@ class _PhotoGrid extends State<PhotoGrid> {
                       icon: const MetalIcon(Icons.send, size: 24),
                     ),
                     radius: 26,
+                    metal: true,
                   ),
                 ],
               ),
             ),
           ),
+  );
+}
+
+class _MediaOption extends StatelessWidget {
+  final Text label;
+  final bool selected;
+  final ValueChanged<bool> onSelected;
+  const _MediaOption({
+    required this.label,
+    required this.selected,
+    required this.onSelected,
+  });
+  @override
+  Widget build(BuildContext context) => Semantics(
+    selected: selected,
+    button: true,
+    child: Glass(
+      InkWell(
+        onTap: () => onSelected(!selected),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              MetalIcon(
+                selected ? Icons.check_circle : Icons.radio_button_unchecked,
+                size: 16,
+              ),
+              const SizedBox(width: 4),
+              DefaultTextStyle.merge(
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurface,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+                child: label,
+              ),
+            ],
+          ),
+        ),
+      ),
+      metal: selected,
+      radius: 20,
+    ),
   );
 }
 

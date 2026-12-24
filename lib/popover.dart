@@ -35,35 +35,42 @@ Future<String?> popover(
                     padding: const EdgeInsets.all(6),
                     children: [
                       for (final item in items)
-                        InkWell(
-                          onTap: () => Navigator.pop(ctx, item.$1),
-                          child: SizedBox(
-                            height: 48,
-                            child: Row(
-                              children: [
-                                const SizedBox(width: 9),
-                                MetalIcon(item.$2),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: ListenableBuilder(
-                                    listenable:
-                                        changes ??
-                                        const AlwaysStoppedAnimation(0),
-                                    builder: (_, _) => Text(
-                                      item.$1 == 'read' && readLabel != null
-                                          ? readLabel()
-                                          : item.$3,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w600,
-                                        fontSize: 14,
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 3),
+                          child: Glass(
+                            InkWell(
+                              onTap: () => Navigator.pop(ctx, item.$1),
+                              child: SizedBox(
+                                height: 42,
+                                child: Row(
+                                  children: [
+                                    const SizedBox(width: 9),
+                                    MetalIcon(item.$2),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: ListenableBuilder(
+                                        listenable:
+                                            changes ??
+                                            const AlwaysStoppedAnimation(0),
+                                        builder: (_, _) => Text(
+                                          item.$1 == 'read' && readLabel != null
+                                              ? readLabel()
+                                              : item.$3,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w600,
+                                            fontSize: 14,
+                                          ),
+                                        ),
                                       ),
                                     ),
-                                  ),
+                                  ],
                                 ),
-                              ],
+                              ),
                             ),
+                            radius: 18,
+                            metal: true,
                           ),
                         ),
                     ],

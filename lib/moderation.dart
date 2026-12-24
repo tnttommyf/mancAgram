@@ -1,3 +1,4 @@
+import 'glass_sheet.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'session.dart';
@@ -208,7 +209,7 @@ Future<void> removeMessages(
   final ok = await showDialog<bool>(
     context: c,
     builder: (ctx) => StatefulBuilder(
-      builder: (_, update) => AlertDialog(
+      builder: (_, update) => GlassAlert(
         title: Text(
           '${t("Für alle löschen", "Delete for everyone")} · ${ids.length}',
         ),

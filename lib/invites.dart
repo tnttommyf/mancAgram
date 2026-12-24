@@ -1,3 +1,4 @@
+import 'glass_sheet.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -120,7 +121,7 @@ class _Manager extends State<InviteManager> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => StatefulBuilder(
-        builder: (_, update) => AlertDialog(
+        builder: (_, update) => GlassAlert(
           scrollable: true,
           title: Text(t('Einladungslink', 'Invite link')),
           content: Column(
@@ -140,7 +141,7 @@ class _Manager extends State<InviteManager> {
                 onChanged: (v) => update(() => approve = v),
               ),
               if (!approve)
-                DropdownButton<int>(
+                GlassDropdown<int>(
                   isExpanded: true,
                   value: limit,
                   onChanged: (v) => update(() => limit = v!),
@@ -154,7 +155,7 @@ class _Manager extends State<InviteManager> {
                       ),
                   ],
                 ),
-              DropdownButton<int>(
+              GlassDropdown<int>(
                 isExpanded: true,
                 value: minutes,
                 onChanged: (v) => update(() => minutes = v!),
@@ -276,8 +277,8 @@ class _Manager extends State<InviteManager> {
                       icon: const Icon(Icons.qr_code),
                       onPressed: () => showDialog(
                         context: context,
-                        builder: (_) => Dialog(
-                          child: QrImageView(
+                        builder: (_) => GlassAlert(
+                          content: QrImageView(
                             data: link,
                             size: 260,
                             backgroundColor: Colors.white,

@@ -1,3 +1,4 @@
+import 'glass_sheet.dart';
 import 'sounds.dart';
 import 'finish.dart';
 import 'home_button.dart';
@@ -304,7 +305,7 @@ Future<void> remind(BuildContext c, Session s, Json row) async {
     helpText: tr(c, 'Start in deiner Ortszeit', 'Start in your local time'),
   );
   if (time == null || !c.mounted) return;
-  final minutes = await showModalBottomSheet<int>(
+  final minutes = await glassSheet<int>(
     context: c,
     builder: (ctx) => SafeArea(
       child: ListView(

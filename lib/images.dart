@@ -1,3 +1,4 @@
+import 'glass_sheet.dart';
 import 'package:video_player/video_player.dart';
 
 import 'photo_grid.dart';
@@ -208,7 +209,7 @@ class DropDownTimer extends StatelessWidget {
   final ValueChanged<int> update;
   const DropDownTimer(this.ttl, this.update, {super.key});
   @override
-  Widget build(BuildContext c) => DropdownButton<int>(
+  Widget build(BuildContext c) => GlassDropdown<int>(
     value: ttl,
     onChanged: (v) => update(v!),
     items: [

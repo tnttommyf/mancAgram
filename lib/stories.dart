@@ -157,7 +157,7 @@ class _Stories extends State<Stories> {
     final result = await showDialog<Json>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (c, change) => AlertDialog(
+        builder: (c, change) => GlassAlert(
           title: Text(t('Sichtbarkeit', 'Audience')),
           content: SizedBox(
             width: 330,
