@@ -1,3 +1,4 @@
+import 'profile_glass.dart';
 import 'profile_share.dart';
 import 'gallery.dart';
 import 'stories.dart';
@@ -190,9 +191,9 @@ class OwnHeader extends StatelessWidget {
       final Json? pub = info['public_photo'];
       return ProfileControls(
         count: items.length,
-        build: (pages) => MetalRing(
+        build: (pages) => ProfilePortrait(
           SizedBox.square(
-            dimension: 110,
+            dimension: portraitSize,
             child: Stack(
               children: [
                 _OwnStoryPhoto(
@@ -202,7 +203,7 @@ class OwnHeader extends StatelessWidget {
                     child: items.isEmpty
                         ? GestureDetector(
                             onTap: openStory ?? () => view(c, items, 0, false),
-                            child: Avatar(s, person, size: 110),
+                            child: Avatar(s, person, size: portraitSize),
                           )
                         : PageView.builder(
                             controller: pages,
@@ -211,7 +212,11 @@ class OwnHeader extends StatelessWidget {
                               onTap:
                                   openStory ?? () => view(c, items, i, false),
                               child: Lens(
-                                RemoteImage(s, best(items[i])!, size: 110),
+                                RemoteImage(
+                                  s,
+                                  best(items[i])!,
+                                  size: portraitSize,
+                                ),
                               ),
                             ),
                           ),

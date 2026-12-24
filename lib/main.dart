@@ -2599,6 +2599,14 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
       if (!mounted) {
         return;
       }
+      final updatedRole = requestRoleUpdate(widget.chat, u);
+      if (updatedRole != null) {
+        final permitted = allowed(updatedRole, 'can_invite_users');
+        if (permitted != approveRequests) {
+          setState(() => approveRequests = permitted);
+          if (permitted) unawaited(syncRequests(widget.session, id));
+        }
+      }
       final m = u['message'];
       if (m != null && m is! Json) {
         return;
@@ -3150,44 +3158,10 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                 builder: (c, _) => header(c),
               ),
             if (approveRequests && picked.isEmpty)
-              ListenableBuilder(
-                listenable: widget.session,
-                builder: (c, _) {
-                  final count =
-                      widget
-                          .session
-                          .chats[id]?['pending_join_requests']?['total_count'] ??
-                      0;
-                  if (count == 0) return const SizedBox.shrink();
-                  return Glass(
-                    InkWell(
-                      onTap: () => requestsPage(c, widget.session, id),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 7,
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.person_add_alt_1, size: 17),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                '$count ${tr(c, "offene Beitrittsanfragen", "pending join requests")}',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ),
-                            const Icon(Icons.chevron_right, size: 17),
-                          ],
-                        ),
-                      ),
-                    ),
-                    radius: 18,
-                  );
-                },
+              JoinRequestBar(
+                widget.session,
+                id,
+                key: ValueKey(('pending', id)),
               ),
             if (busy && keys.isEmpty) const LinearProgressIndicator(),
             if (failedLoad)

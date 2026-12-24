@@ -161,42 +161,114 @@ class _Content extends State<ProfileContent> {
         PinnedHeaderSliver(
           child: ColoredBox(
             color: Theme.of(c).colorScheme.surface.withValues(alpha: .98),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  for (int i = 0; i < labels.length; i++)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 3,
-                        vertical: 5,
-                      ),
-                      child: Semantics(
-                        selected: page == i,
-                        child: Glass(
-                          TextButton(
-                            onPressed: () => change(i),
-                            child: Text(
-                              labels[i],
-                              style: TextStyle(
-                                fontWeight: page == i
-                                    ? FontWeight.w800
-                                    : FontWeight.w500,
-                                color: page == i
-                                    ? Theme.of(c).colorScheme.primary
-                                    : Theme.of(c).colorScheme.onSurface,
+            child: LayoutBuilder(
+              builder: (c, box) {
+                final scheme = Theme.of(c).colorScheme;
+                const icons = [
+                  Icons.photo_library_outlined,
+                  Icons.insert_drive_file_outlined,
+                  Icons.link_rounded,
+                  Icons.music_note,
+                  Icons.groups,
+                ];
+                const style = TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                );
+                final widths = labels.map((label) {
+                  final painter = TextPainter(
+                    text: TextSpan(
+                      text: label,
+                      style: DefaultTextStyle.of(c).style.merge(style),
+                    ),
+                    textDirection: Directionality.of(c),
+                    textScaler: MediaQuery.textScalerOf(c),
+                  )..layout();
+                  final width = (painter.width.ceilToDouble() + 14).clamp(
+                    50.0,
+                    double.infinity,
+                  );
+                  painter.dispose();
+                  return width;
+                }).toList();
+                final spare =
+                    (box.maxWidth - widths.reduce((a, b) => a + b) - 20).clamp(
+                      0.0,
+                      double.infinity,
+                    ) /
+                    5;
+                return SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (int i = 0; i < labels.length; i++)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 2,
+                              vertical: 5,
+                            ),
+                            child: Semantics(
+                              selected: page == i,
+                              button: true,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(18),
+                                  color: page == i ? scheme.primary : null,
+                                ),
+                                child: Glass(
+                                  InkWell(
+                                    onTap: () => change(i),
+                                    child: Container(
+                                      constraints: BoxConstraints(
+                                        minWidth: widths[i] + spare,
+                                      ),
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 8,
+                                        horizontal: 4,
+                                      ),
+                                      child: Column(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            icons[i],
+                                            color: page == i
+                                                ? scheme.onPrimary
+                                                : scheme.primary,
+                                            size: 21,
+                                          ),
+                                          const SizedBox(height: 3),
+                                          Text(
+                                            labels[i],
+                                            style: style.copyWith(
+                                              color: page == i
+                                                  ? scheme.onPrimary
+                                                  : scheme.onSurface,
+                                            ),
+                                            softWrap: false,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  metal: page == i,
+                                  color: page == i
+                                      ? scheme.primary
+                                      : scheme.surface,
+                                  opacity: .99,
+                                  radius: 18,
+                                ),
                               ),
                             ),
                           ),
-                          color: page == i
-                              ? Theme.of(c).colorScheme.primary
-                                    .withValues(alpha: .2)
-                              : null,
-                        ),
-                      ),
+                      ],
                     ),
-                ],
-              ),
+                  ),
+                );
+              },
             ),
           ),
         ),

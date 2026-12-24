@@ -54,6 +54,7 @@ Future<void> report(
   Session s,
   int id, {
   List<int> ids = const [],
+  Future<int?> Function()? selectEvidence,
 }) async {
   if (!await confirm(c, tr(c, 'An Telegram melden?', 'Report to Telegram?'))) {
     return;
@@ -79,6 +80,10 @@ Future<void> report(
         if (comment == null) return;
         option = data['option_id'];
         text = comment;
+      case 'reportChatResultMessagesRequired' when selectEvidence != null:
+        final selected = await selectEvidence();
+        if (selected == null) return;
+        ids = [selected];
       case 'reportChatResultOk':
         ScaffoldMessenger.of(c)
             .showSnackBar(SnackBar(content: Text(tr(c, 'Gesendet', 'Sent'))));

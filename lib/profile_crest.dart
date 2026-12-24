@@ -12,14 +12,17 @@ class ProfileCrest extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (c, b) {
       final scheme = Theme.of(c).colorScheme;
-      final edge = Theme.of(c).scaffoldBackgroundColor;
+      final edge = Color.alphaBlend(
+        Theme.of(c).scaffoldBackgroundColor,
+        scheme.surface,
+      );
       final seam = b.maxWidth / 3;
       return Stack(
         alignment: Alignment.topCenter,
         children: [
           cover,
           Positioned(
-            top: seam - 60,
+            top: seam - 36,
             left: 0,
             right: 0,
             height: 84,
@@ -35,7 +38,7 @@ class ProfileCrest extends StatelessWidget {
             ),
           ),
           Padding(
-            padding: EdgeInsets.only(top: math.max(0, seam - 76)),
+            padding: EdgeInsets.only(top: math.max(0, seam - 55)),
             child: portrait,
           ),
         ],
@@ -61,7 +64,16 @@ class ProfileFilaments extends CustomPainter {
       ..lineTo(w, 84)
       ..lineTo(0, 84)
       ..close();
-    canvas.drawPath(body, Paint()..color = base);
+    canvas.drawPath(
+      body,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [base, base, base.withValues(alpha: 0)],
+          stops: const [0, .64, 1],
+        ).createShader(Offset.zero & size),
+    );
     final seam = Offset.zero & size;
     for (final (d, width, color) in [
       (-14.0, .48, metal),

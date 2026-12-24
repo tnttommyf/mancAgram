@@ -1,3 +1,5 @@
+import 'profile_report.dart';
+import 'profile_glass.dart';
 import 'profile_share.dart';
 import 'profile_presence.dart';
 import 'profile_crest.dart';
@@ -17,7 +19,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import 'glass.dart';
 import 'group.dart' show report;
-import 'main.dart' show roomRoute;
+import 'main.dart' show roomRoute, confirm;
 import 'privacy.dart';
 import 'search.dart';
 
@@ -69,44 +71,79 @@ class _Profile extends State<Profile> {
     );
     if (!c.mounted) return;
     if (choice == 'report') {
-      final chat = await api.call('createPrivateChat', args);
-      if (!c.mounted) return;
-      if (chat['can_be_reported'] == true) {
-        await report(c, widget.session, chat['id']);
+      await reportPerson(c);
+    } else if (choice == 'block') {
+      await toggleBlock(c);
+    }
+  }
+
+  bool safetyBusy = false;
+  Future<void> toggleBlock(BuildContext c) async {
+    if (safetyBusy || uid == widget.session.me?['id']) return;
+    safetyBusy = true;
+    try {
+      final blocked = widget.session.isBlocked(uid);
+      if (!blocked &&
+          !await confirm(c, tr(c, 'Benutzer blockieren?', 'Block user?'))) {
+        return;
+      }
+      if (!c.mounted ||
+          !share.valid ||
+          widget.session.isBlocked(uid) != blocked) {
+        return;
+      }
+      await block(widget.session, user(uid), !blocked);
+    } finally {
+      safetyBusy = false;
+    }
+  }
+
+  Future<void> reportPerson(BuildContext c) async {
+    if (safetyBusy || uid == widget.session.me?['id']) return;
+    safetyBusy = true;
+    try {
+      final chat = await api.call('createPrivateChat', {
+        ...args,
+        'force': false,
+      });
+      if (!c.mounted || !share.valid) return;
+      if (chat['can_be_reported'] == true ||
+          const {
+            'chatActionBarReportSpam',
+            'chatActionBarReportAddBlock',
+          }.contains(chat['action_bar']?['@type'])) {
+        await report(
+          c,
+          widget.session,
+          chat['id'],
+          selectEvidence: () => reportEvidence(c, widget.session, chat['id']),
+        );
+      } else if (chat['last_message'] != null) {
+        final selected = await reportEvidence(c, widget.session, chat['id']);
+        if (c.mounted && selected != null && share.valid) {
+          await report(
+            c,
+            widget.session,
+            chat['id'],
+            ids: [selected],
+            selectEvidence: () => reportEvidence(c, widget.session, chat['id']),
+          );
+        }
       } else {
         ScaffoldMessenger.of(c).showSnackBar(
           SnackBar(
             content: Text(
               tr(
                 c,
-                'Telegram erlaubt diese Meldung nicht',
-                'Reporting unavailable',
+                'Telegram erlaubt hier keine direkte Profilmeldung. Einzelne Nachrichten können je nach Berechtigung im Chat gemeldet werden.',
+                'Telegram does not allow a direct profile report here. Individual messages may be reportable in the chat.',
               ),
             ),
           ),
         );
       }
-    } else if (choice == 'block') {
-      final accepted = await showDialog<bool>(
-        context: c,
-        builder: (ctx) => AlertDialog(
-          title: Text(tr(ctx, 'Benutzer blockieren?', 'Block user?')),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(tr(ctx, 'Abbrechen', 'Cancel')),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('OK'),
-            ),
-          ],
-        ),
-      );
-      if (accepted == true) {
-        await block(widget.session, user(uid), true);
-        if (c.mounted) Navigator.pop(c);
-      }
+    } finally {
+      safetyBusy = false;
     }
   }
 
@@ -317,7 +354,7 @@ class _Profile extends State<Profile> {
         return profileSurface(
           prefs,
           color as String?,
-          Builder(builder: (c) => page(c, snapshot.data)),
+          Builder(builder: (c) => ProfileBackdrop(page(c, snapshot.data))),
         );
       },
     ),
@@ -353,6 +390,7 @@ class _Profile extends State<Profile> {
   }
 
   Widget page(BuildContext context, Json? look) => Scaffold(
+    backgroundColor: Colors.transparent,
     appBar: AppBar(
       backgroundColor: Colors.transparent,
       leading: const Center(child: Glass(BackButton())),
@@ -418,30 +456,6 @@ class _Profile extends State<Profile> {
                           ),
                         ),
                       ),
-                    if (!own && widget.session.isBlocked(uid))
-                      Glass(
-                        ListTile(
-                          leading: const Icon(Icons.block, color: Colors.red),
-                          title: Text(
-                            tr(c, 'Von dir blockiert', 'Blocked by you'),
-                            style: const TextStyle(
-                              color: Colors.red,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          subtitle: Text(
-                            tr(c, 'Blockierung aufheben', 'Unblock'),
-                          ),
-                          onTap: () async {
-                            await block(widget.session, user(uid), false);
-                            if (mounted) {
-                              setState(() {
-                                details = fetchDetails();
-                              });
-                            }
-                          },
-                        ),
-                      ),
                     ProfileCrest(
                       ProfileBanner(
                         uid,
@@ -480,9 +494,9 @@ class _Profile extends State<Profile> {
                                 }
                                 return ProfileControls(
                                   count: items.length,
-                                  build: (pages) => MetalRing(
+                                  build: (pages) => ProfilePortrait(
                                     SizedBox.square(
-                                      dimension: 110,
+                                      dimension: portraitSize,
                                       child: Stack(
                                         fit: StackFit.expand,
                                         children: [
@@ -491,7 +505,7 @@ class _Profile extends State<Profile> {
                                                 ? Avatar(
                                                     widget.session,
                                                     u,
-                                                    size: 110,
+                                                    size: portraitSize,
                                                   )
                                                 : PageView.builder(
                                                     controller: pages,
@@ -716,7 +730,45 @@ class _Profile extends State<Profile> {
                         ),
                       ),
 
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 7),
+                      ListenableBuilder(
+                        listenable: widget.session,
+                        builder: (c, _) {
+                          final blocked = widget.session.isBlocked(uid);
+                          return Column(
+                            children: [
+                              if (blocked)
+                                Text(
+                                  tr(c, 'Von dir blockiert', 'Blocked by you'),
+                                  style: const TextStyle(
+                                    color: Colors.redAccent,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ActionPair(
+                                (
+                                  label: blocked
+                                      ? tr(c, 'Blockierung aufheben', 'Unblock')
+                                      : tr(c, 'Blockieren', 'Block'),
+                                  icon: blocked ? Icons.lock_open : Icons.block,
+                                  tap: () => widget.session.guard(
+                                    () => toggleBlock(c),
+                                  ),
+                                ),
+                                (
+                                  label: tr(c, 'Melden', 'Report'),
+                                  icon: Icons.warning_amber_rounded,
+                                  tap: () => widget.session.guard(
+                                    () => reportPerson(c),
+                                  ),
+                                ),
+                                safety: true,
+                              ),
+                            ],
+                          );
+                        },
+                      ),
+                      const SizedBox(height: 8),
                       Panel([
                         detailsBar(c, u, handle, own),
                         if (info['bio']?['text']?.isNotEmpty == true)

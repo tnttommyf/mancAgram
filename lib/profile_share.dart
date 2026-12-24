@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'appearance.dart';
 import 'preferences.dart';
+import 'finish.dart';
 import 'session.dart';
 import 'skins.dart';
 import 'telegram.dart';
@@ -220,7 +221,7 @@ Widget profileSurface(Preferences p, String? key, Widget child) {
         0xffeeeeee,
       ),
     ),
-    child: child,
+    child: Finish.from(local, child),
   );
 }
 

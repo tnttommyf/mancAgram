@@ -200,12 +200,84 @@ class LinkedText extends StatelessWidget {
     final targets = <(LinkPart, LinkPart)>[];
     int extra = 0;
     final spans = <TextSpan>[];
+    void addRange(
+      int start,
+      int end, {
+      bool link = false,
+      String extraText = '',
+    }) {
+      if (end <= start) return;
+      final points = {start, end};
+      final styles = <(int, int, String)>[];
+      if (bio) {
+        for (final e in entities.whereType<Json>()) {
+          final offset = e['offset'],
+              length = e['length'],
+              type = e['type']?['@type'];
+          if (offset is! int ||
+              length is! int ||
+              type is! String ||
+              length <= 0 ||
+              offset < 0 ||
+              offset + length > text.length) {
+            continue;
+          }
+          final stop = offset + length;
+          if (stop <= start || offset >= end) continue;
+          styles.add((offset, stop, type));
+          points.add(offset.clamp(start, end));
+          points.add(stop.clamp(start, end));
+        }
+      }
+      final cuts = points.toList()..sort();
+      for (var i = 1; i < cuts.length; i++) {
+        final a = cuts[i - 1], b = cuts[i];
+        final active = {
+          for (final (lo, hi, type) in styles)
+            if (lo <= a && b <= hi) type,
+        };
+        final lines = [
+          if (link || active.contains('textEntityTypeUnderline'))
+            TextDecoration.underline,
+          if (active.contains('textEntityTypeStrikethrough'))
+            TextDecoration.lineThrough,
+        ];
+        spans.add(
+          TextSpan(
+            text: text.substring(a, b) + (b == end ? extraText : ''),
+            style: TextStyle(
+              color: link ? Theme.of(c).colorScheme.primary : null,
+              fontWeight: link
+                  ? (bio ? FontWeight.w800 : FontWeight.w600)
+                  : active.contains('textEntityTypeBold')
+                  ? FontWeight.w800
+                  : null,
+              fontStyle: active.contains('textEntityTypeItalic')
+                  ? FontStyle.italic
+                  : null,
+              fontFamily:
+                  active.any(
+                    const {
+                      'textEntityTypeCode',
+                      'textEntityTypePre',
+                      'textEntityTypePreCode',
+                    }.contains,
+                  )
+                  ? 'monospace'
+                  : null,
+              decoration: lines.isEmpty ? null : TextDecoration.combine(lines),
+            ),
+          ),
+        );
+      }
+    }
+
     var last = 0;
     for (final item in ranges) {
       if (item.start < last) {
         continue;
       }
-      spans.add(TextSpan(text: text.substring(last, item.start)));
+      addRange(last, item.start);
       final label = text.substring(item.start, item.end);
       final suffix = bio && label != item.link ? ' (${item.link})' : '';
       targets.add((
@@ -217,19 +289,10 @@ class LinkedText extends StatelessWidget {
         item,
       ));
       extra += suffix.length;
-      spans.add(
-        TextSpan(
-          text: label + suffix,
-          style: TextStyle(
-            color: Theme.of(c).colorScheme.primary,
-            fontWeight: bio ? FontWeight.w800 : FontWeight.w600,
-            decoration: TextDecoration.underline,
-          ),
-        ),
-      );
+      addRange(item.start, item.end, link: true, extraText: suffix);
       last = item.end;
     }
-    spans.add(TextSpan(text: text.substring(last)));
+    addRange(last, text.length);
     final key = GlobalKey();
     LinkPart? hit(Offset global) {
       final box = key.currentContext?.findRenderObject() as RenderParagraph?;
