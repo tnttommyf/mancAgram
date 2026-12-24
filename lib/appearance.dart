@@ -349,7 +349,7 @@ class Appearance extends StatelessWidget {
       return Scaffold(
         appBar: AppBar(
           actions: const [HomeButton()],
-          title: Text(tr(c, 'Banner & Farben', 'Banner & colors')),
+          title: Text(tr(c, 'Bannerfarben und Schrift', 'Banner colors and font')),
         ),
         body: DesignBody(
           ListView(
@@ -380,19 +380,6 @@ class Appearance extends StatelessWidget {
                   title: Text(tr(c, 'Motiv des Designs', 'Use design artwork')),
                   value: o['specialHeader'] != false,
                   onChanged: (v) => prefs.set('specialHeader', v),
-                ),
-              for (final entry in banners.entries)
-                ListTile(
-                  leading: Image.asset(entry.key, width: 90),
-                  title: Text(entry.value),
-                  selected:
-                      prefs.banner == entry.key &&
-                      (prefs.skin.art == null || o['specialHeader'] == false),
-                  onTap: () {
-                    prefs.set('banner', entry.key);
-                    prefs.set('specialHeader', false);
-                    prefs.derive();
-                  },
                 ),
               ListTile(
                 leading: const Icon(Icons.photo),

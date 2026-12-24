@@ -1,3 +1,4 @@
+import 'bot_commands.dart';
 import 'spotify21.dart';
 import 'mentions.dart';
 
@@ -614,6 +615,23 @@ class _Composer extends State<Composer> {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (!recording &&
+                  !widget.editing &&
+                  !panel &&
+                  commandQuery(v) &&
+                  widget.chat['permissions']?['can_send_basic_messages'] !=
+                      false)
+                CommandSuggestions(s.api, widget.chat, word, (command) {
+                  if (widget.input.text != word || widget.busy || working) {
+                    return;
+                  }
+                  final text = '$command ';
+                  widget.input.value = TextEditingValue(
+                    text: text,
+                    selection: TextSelection.collapsed(offset: text.length),
+                  );
+                  focus.requestFocus();
+                }, key: ValueKey((s, id)))
+              else if (!recording &&
                   widget.input is EntityInput &&
                   const {
                     'chatTypeBasicGroup',

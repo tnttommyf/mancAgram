@@ -1,6 +1,4 @@
 import 'history.dart' show username;
-import 'skins.dart';
-import 'group_design.dart' show assigned;
 import 'user_link.dart';
 import 'documents.dart';
 import 'preferences.dart';
@@ -93,16 +91,46 @@ double? emojiSize(Json? data) {
       : 40;
 }
 
+class CaptionSurface extends StatelessWidget {
+  final Preferences preferences;
+  final bool own;
+  final Widget child;
+  const CaptionSurface(this.preferences, this.own, this.child, {super.key});
+  static Color ground(BuildContext c, Preferences prefs, bool own) =>
+      bubbleColor(c, prefs, own).withValues(alpha: 1);
+  @override
+  Widget build(BuildContext context) {
+    final bg = ground(context, preferences, own);
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(14)),
+      ),
+      padding: const EdgeInsets.fromLTRB(11, 7, 10, 6),
+      child: DefaultTextStyle.merge(
+        style: TextStyle(
+          color: readable(bg, preferences.color('font')),
+          fontWeight: FontWeight.w600,
+        ),
+        child: child,
+      ),
+    );
+  }
+}
+
 class RichMessage extends StatefulWidget {
   final Json text;
   final Session? session;
   final ValueChanged<Offset>? onMessageHold;
   final int? photoChat;
+  final bool photoOwn;
   const RichMessage(
     this.text, {
     this.session,
     this.onMessageHold,
     this.photoChat,
+    this.photoOwn = false,
     super.key,
   });
   @override
@@ -141,32 +169,14 @@ class _RichMessage extends State<RichMessage> {
     var linkColor = theme.colorScheme.primary;
     if (session != null && id != null) {
       final p = session.preferences.forChat(id);
-      final skin = assigned(session, id) ?? p.skin;
-      final base =
-          (p.options['wallpaper'] != null ? p.color('room') : null) ??
-          skin.tone(skin.background, theme.brightness, base: true);
-      final shade =
-          (p.options['wallpaperShade'] as num?) ??
-          (theme.brightness == Brightness.dark ? 42 : 25);
-      final strength = (p.options['wallpaperStrength'] as num?) ?? 100;
-      final ground = Color.alphaBlend(
-        Colors.black.withValues(
-          alpha: (shade * strength / 10000).clamp(0, 1).toDouble(),
-        ),
-        base,
-      );
+      final ground = CaptionSurface.ground(c, p, widget.photoOwn);
       final ink = readable(ground, p.color('font'));
       linkColor = readable(ground, theme.colorScheme.primary);
-      final shadow = readable(ink, null).withValues(alpha: .82);
       caption = TextStyle(
         color: ink,
-        fontWeight: FontWeight.w500,
-        height: 1.32,
+        fontWeight: FontWeight.w600,
+        height: 1.35,
         fontSize: (p.options['size'] as num? ?? 16).clamp(10, 40).toDouble(),
-        shadows: [
-          Shadow(color: shadow, blurRadius: 2, offset: const Offset(0, .6)),
-          Shadow(color: shadow, blurRadius: 1.5),
-        ],
       );
     }
     if (entities.isEmpty) return Text(text, style: caption);
@@ -877,6 +887,51 @@ class MessageRow extends StatelessWidget {
     final label = accountLabel(c, session, sender);
     final show = !own && showSender && who != null;
     final scale = emojiSize(m["content"]);
+    final hasCaption =
+        m['content']['@type'] == 'messagePhoto' &&
+        (m['content']['caption']?['text'] ?? '').isNotEmpty;
+    final size = MediaQuery.sizeOf(c);
+    var photoWidth = size.width * .88;
+    if (hasCaption || m['content']['@type'] == 'messagePhoto') {
+      final sizes =
+          (m['content']['photo']?['sizes'] as List? ?? [])
+              .whereType<Json>()
+              .toList()
+            ..sort(
+              (a, b) => (a['width'] as int? ?? 0).compareTo(b['width'] ?? 0),
+            );
+      final full = sizes.lastOrNull;
+      final num w = full?['width'] ?? 0, h = full?['height'] ?? 0;
+      if (w > 0 && h > w) {
+        photoWidth =
+            photoWidth.clamp(0.0, size.height * .83 * w / h) * photoScale(w, h);
+      }
+    }
+    final footer = Wrap(
+      alignment: WrapAlignment.end,
+      crossAxisAlignment: WrapCrossAlignment.end,
+      spacing: 6,
+      children: [
+        if (scale == null)
+          content
+        else
+          Text(summary(m), style: TextStyle(fontSize: scale, height: 1.16)),
+        ?reactions,
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              ((m['edit_date'] ?? 0) > 0
+                      ? tr(c, 'Bearbeitet · ', 'Edited · ')
+                      : '') +
+                  clock(c, m['date']),
+              style: const TextStyle(fontSize: 10),
+            ),
+            if (own) Delivery(m, session.chats[m['chat_id']]),
+          ],
+        ),
+      ],
+    );
     final admin = session.administrators[m['chat_id']]?[who?['user_id']];
     final custom = (admin?['custom_title'] as String? ?? '').trim();
     final tag = custom.isNotEmpty
@@ -913,9 +968,9 @@ class MessageRow extends StatelessWidget {
           Flexible(
             child: ConstrainedBox(
               constraints: BoxConstraints(
-                maxWidth:
-                    MediaQuery.sizeOf(c).width *
-                    (m['content']['@type'] == 'messagePhoto' ? .88 : .76),
+                maxWidth: m['content']['@type'] == 'messagePhoto'
+                    ? photoWidth
+                    : size.width * .76,
               ),
               child: Bubble(
                 m['chat_id'] is int &&
@@ -1005,34 +1060,14 @@ class MessageRow extends StatelessWidget {
                         onPhoto: onPhoto,
                       ),
                     ),
-                    Wrap(
-                      alignment: WrapAlignment.end,
-                      crossAxisAlignment: WrapCrossAlignment.end,
-                      spacing: 6,
-                      children: [
-                        if (scale == null)
-                          content
-                        else
-                          Text(
-                            summary(m),
-                            style: TextStyle(fontSize: scale, height: 1.16),
-                          ),
-                        ?reactions,
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              ((m['edit_date'] ?? 0) > 0
-                                      ? tr(c, 'Bearbeitet · ', 'Edited · ')
-                                      : '') +
-                                  clock(c, m['date']),
-                              style: const TextStyle(fontSize: 10),
-                            ),
-                            if (own) Delivery(m, session.chats[m['chat_id']]),
-                          ],
-                        ),
-                      ],
-                    ),
+                    if (hasCaption)
+                      CaptionSurface(
+                        session.preferences.forChat(m['chat_id']),
+                        own,
+                        footer,
+                      )
+                    else
+                      footer,
                   ],
                 ),
                 bare:

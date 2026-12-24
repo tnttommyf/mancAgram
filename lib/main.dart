@@ -1627,6 +1627,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
         text,
         session: widget.session,
         photoChat: data['@type'] == 'messagePhoto' ? id : null,
+        photoOwn: m['is_outgoing'] == true,
         onMessageHold: (point) => run(() => menu(m, point)),
       );
     }

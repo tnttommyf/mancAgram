@@ -227,6 +227,9 @@ class DropDownTimer extends StatelessWidget {
   );
 }
 
+double photoScale(num width, num height) =>
+    width > 0 && height > width && height >= 480 ? .8 : 1;
+
 class ChatPhotoView extends StatefulWidget {
   final Json content;
   final Telegram api;
@@ -304,29 +307,42 @@ class _ChatPhotoView extends State<ChatPhotoView> {
           );
         }
         final f = File(path);
-        return InkWell(
-          onTap:
-              widget.open ??
-              () => showDialog(
-                context: c,
-                builder: (_) => Dialog.fullscreen(
-                  child: Scaffold(
-                    appBar: AppBar(),
-                    body: Center(
-                      child: InteractiveViewer(child: Image.file(f)),
+        final full = variants.last;
+        final scale = photoScale(full['width'] ?? 0, full['height'] ?? 0);
+        return Align(
+          widthFactor: 1,
+          heightFactor: 1,
+          alignment: Alignment.center,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(c).height * .83 * scale,
+            ),
+            child: InkWell(
+              onTap:
+                  widget.open ??
+                  () => showDialog(
+                    context: c,
+                    builder: (_) => Dialog.fullscreen(
+                      child: Scaffold(
+                        appBar: AppBar(),
+                        body: Center(
+                          child: InteractiveViewer(child: Image.file(f)),
+                        ),
+                      ),
                     ),
                   ),
-                ),
+              child: Image.file(
+                f,
+                width: MediaQuery.sizeOf(c).width * .88 * scale,
+                fit: BoxFit.contain,
+                cacheWidth:
+                    (MediaQuery.sizeOf(c).width *
+                            MediaQuery.devicePixelRatioOf(c))
+                        .round()
+                        .clamp(480, 1440),
+                errorBuilder: (_, _, _) => const Icon(Icons.broken_image),
               ),
-          child: Image.file(
-            f,
-            width: MediaQuery.sizeOf(c).width * .88,
-            fit: BoxFit.contain,
-            cacheWidth:
-                (MediaQuery.sizeOf(c).width * MediaQuery.devicePixelRatioOf(c))
-                    .round()
-                    .clamp(480, 1440),
-            errorBuilder: (_, _, _) => const Icon(Icons.broken_image),
+            ),
           ),
         );
       },

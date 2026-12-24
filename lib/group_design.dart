@@ -1,3 +1,4 @@
+import 'profile_share.dart';
 import 'design_draft.dart';
 import 'home_button.dart';
 import 'public21.dart';
@@ -266,7 +267,7 @@ class _GroupDesigns extends State<GroupDesigns> {
           actions: const [HomeButton()],
           title: Text(
             widget.personal
-                ? tr(c, 'Private Chatdesigns', 'Private chat designs')
+                ? tr(c, 'Privatchat-Designs', 'Private chat designs')
                 : tr(c, 'Gruppendesigns', 'Group designs'),
           ),
         ),
@@ -287,8 +288,12 @@ class _GroupDesigns extends State<GroupDesigns> {
                     title: Text(
                       tr(
                         c,
-                        'Öffentliche Entwürfe · Blitz offline',
-                        'Public drafts · Blitz offline',
+                        connected
+                            ? 'Öffentliche Gruppendesigns'
+                            : 'Öffentliche Entwürfe · Blitz offline',
+                        connected
+                            ? 'Public group designs'
+                            : 'Public drafts · Blitz offline',
                       ),
                     ),
                     onTap: () => Navigator.push(

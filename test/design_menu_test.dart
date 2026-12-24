@@ -90,6 +90,8 @@ void main() {
         'Chat backgrounds',
         'Chat Bubble Style',
         'Colors & effects',
+        'Interface Style',
+        'Profile banner',
       ]) {
         expect(find.text(title), findsOneWidget);
       }

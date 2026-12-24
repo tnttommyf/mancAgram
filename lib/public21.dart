@@ -1,3 +1,4 @@
+import 'profile_share.dart';
 import 'app_information.dart';
 
 import 'dart:convert';
@@ -52,25 +53,29 @@ class OwnerPanel extends StatelessWidget {
           ? ListView(
               padding: const EdgeInsets.all(14),
               children: [
-                Glass(
-                  ListTile(
-                    leading: const Icon(Icons.cloud_off),
-                    title: Text(
-                      tr(c, 'Blitz nicht verbunden', 'Blitz disconnected'),
-                    ),
-                  ),
-                ),
-                for (final row in [
-                  ('Downloads', 'Downloads'),
-                  ('iOS · Android', 'iOS · Android'),
-                ])
+                if (connected)
+                  _OwnerStatus(s)
+                else ...[
                   Glass(
                     ListTile(
-                      leading: const Icon(Icons.insights),
-                      title: Text(tr(c, row.$1, row.$2)),
-                      trailing: const Text('—'),
+                      leading: const Icon(Icons.cloud_off),
+                      title: Text(
+                        tr(c, 'Blitz nicht verbunden', 'Blitz disconnected'),
+                      ),
                     ),
                   ),
+                  for (final row in [
+                    ('Downloads', 'Downloads'),
+                    ('iOS · Android', 'iOS · Android'),
+                  ])
+                    Glass(
+                      ListTile(
+                        leading: const Icon(Icons.insights),
+                        title: Text(tr(c, row.$1, row.$2)),
+                        trailing: const Text('—'),
+                      ),
+                    ),
+                ],
                 const AppInformation(owner: true),
               ],
             )
@@ -113,8 +118,8 @@ class PublicGroups extends StatelessWidget {
           Text(
             tr(
               c,
-              'Öffentliche Gruppenprofile · Nur lokale Entwürfe. Blitz ist noch nicht verbunden.',
-              'Public group profiles · Local drafts only. Blitz disconnected.',
+              connected ? 'Öffentliche Gruppenprofile · Nur für Inhaber' : 'Öffentliche Gruppenprofile · Nur lokale Entwürfe. Blitz ist noch nicht verbunden.',
+              connected ? 'Public group profiles · Owners only' : 'Public group profiles · Local drafts only. Blitz disconnected.',
             ),
           ),
           for (final (chat, _) in managed(s, true))
@@ -344,13 +349,39 @@ class _LookEditor extends State<LookEditor> {
                 ),
             ],
           ),
+          if (connected)
+            Glass(
+              ListTile(
+                leading: const Icon(Icons.public),
+                title: Text(
+                  tr(
+                    c,
+                    'Gruppendesign veröffentlichen',
+                    'Publish group design',
+                  ),
+                ),
+                onTap: () => s.guard(() async {
+                  final service = ProfileShare(s);
+                  if (!await profileAccess(c, service)) return;
+                  if (!await verifyRole(s, id)) {
+                    throw StateError('Owner required');
+                  }
+                  await service.api('PUT', '/v1/groups/$id/design', {
+                    'frame': frame,
+                    'profile': profile,
+                    'tint': tint,
+                  });
+                  if (c.mounted) Navigator.pop(c);
+                }),
+              ),
+            ),
           Glass(
             ListTile(
               leading: const Icon(Icons.save_outlined),
               title: Text(tr(c, 'Entwurf lokal speichern', 'Save local draft')),
-              subtitle: Text(
-                tr(c, 'Blitz nicht verbunden', 'Blitz disconnected'),
-              ),
+              subtitle: connected
+                  ? null
+                  : Text(tr(c, 'Blitz nicht verbunden', 'Blitz disconnected')),
               onTap: () => s.guard(() async {
                 if (!await verifyRole(s, id)) {
                   throw StateError('Owner required');
@@ -559,4 +590,78 @@ class FilmBorder extends CustomPainter {
     c.drawCircle(Offset.zero, 3, p);
     c.restore();
   }
+}
+
+class _OwnerStatus extends StatefulWidget {
+  final Session s;
+  const _OwnerStatus(this.s);
+  @override
+  State<_OwnerStatus> createState() => _OwnerState();
+}
+
+class _OwnerState extends State<_OwnerStatus> {
+  late final service = ProfileShare(widget.s);
+  late Future<Json>? request = service.allowed ? load() : null;
+  Future<Json> load() async {
+    final data = await service.api('GET', '/v1/owner');
+    if (!dashboardAllowed(widget.s) ||
+        data['viewer'] != service.viewer ||
+        data['connected'] != true) {
+      throw StateError('identity');
+    }
+    return data;
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<Json>(
+    future: request,
+    builder: (c, s) {
+      final stats =
+          s.connectionState == ConnectionState.done &&
+              service.allowed &&
+              dashboardAllowed(widget.s)
+          ? s.data
+          : null;
+      return Column(
+        children: [
+          Glass(
+            ListTile(
+              leading: Icon(stats == null ? Icons.cloud_off : Icons.cloud_done),
+              title: Text(
+                stats != null
+                    ? tr(c, 'Blitz verbunden', 'Blitz connected')
+                    : s.connectionState == ConnectionState.waiting
+                    ? tr(c, 'Verbindung wird geprüft', 'Checking connection')
+                    : tr(c, 'Blitz nicht verbunden', 'Blitz disconnected'),
+              ),
+              trailing: IconButton(
+                icon: const Icon(Icons.refresh),
+                onPressed: () async {
+                  if (await profileAccess(c, service) && mounted) {
+                    setState(() => request = load());
+                  }
+                },
+              ),
+            ),
+          ),
+          Glass(
+            ListTile(
+              leading: const Icon(Icons.download),
+              title: const Text('Downloads'),
+              trailing: Text('${stats?['downloads'] ?? '—'}'),
+            ),
+          ),
+          Glass(
+            ListTile(
+              leading: const Icon(Icons.insights),
+              title: const Text('iOS · Android'),
+              trailing: Text(
+                "${stats?['ios'] ?? '—'} · ${stats?['android'] ?? '—'}",
+              ),
+            ),
+          ),
+        ],
+      );
+    },
+  );
 }

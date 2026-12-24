@@ -308,7 +308,7 @@ class _Profile extends State<Profile> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: prefs,
     builder: (c, _) => FutureBuilder<Json>(
-      future: remote,
+      future: currentLook(),
       builder: (c, snapshot) {
         final own = uid == widget.session.me?['id'];
         final color = own
@@ -323,7 +323,18 @@ class _Profile extends State<Profile> {
     ),
   );
   late final share = ProfileShare(widget.session);
+  late Object? revision = prefs.options['profileBannerRevision'];
   late Future<Json>? remote = share.allowed ? loadLook() : null;
+  Future<Json>? currentLook() {
+    if (!share.allowed) return null;
+    if (uid == share.viewer &&
+        revision != prefs.options['profileBannerRevision']) {
+      revision = prefs.options['profileBannerRevision'];
+      remote = loadLook();
+    }
+    return remote ??= loadLook();
+  }
+
   Future<Json> loadLook() async {
     final prior = prefs.options['profilePalette'];
     final result = await share.request(uid);
@@ -435,7 +446,12 @@ class _Profile extends State<Profile> {
                       ProfileBanner(
                         uid,
                         own,
-                        look,
+                        own &&
+                                (look == null ||
+                                    (look['banner'] == null &&
+                                        prefs.options['sharedBanner'] != true))
+                            ? null
+                            : look,
                         session: widget.session,
                         key: ValueKey((
                           uid,

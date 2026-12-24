@@ -1,3 +1,4 @@
+import 'profile_share.dart';
 import 'profile_banner.dart';
 import 'design_draft.dart';
 import 'public21.dart';
@@ -61,7 +62,7 @@ List<DesignLink> designLinks(BuildContext c, Session s) {
       () => designEdit(c, s, (s) => GroupDesigns(s)),
     ),
     (
-      'Private Chatdesigns',
+      'Privatchat-Designs',
       'Private chat designs',
       Icons.person_outline,
       () => designEdit(c, s, (s) => GroupDesigns(s, personal: true)),
@@ -104,8 +105,8 @@ List<DesignLink> designLinks(BuildContext c, Session s) {
       () => pickPalette(c, s),
     ),
     (
-      'Banner-Einstellungen, Farben & Schrift',
-      'Banner settings, colors & font',
+      'Bannerfarben und Schrift',
+      'Banner colors and font',
       Icons.palette,
       () => designEdit(c, s, (s) => Appearance(s.preferences, s.slot)),
     ),
@@ -140,8 +141,10 @@ List<DesignLink> designLinks(BuildContext c, Session s) {
       () => designEdit(c, s, (s) => MaterialSettings(s)),
     ),
     (
-      'Öffentliche Gruppenentwürfe · Blitz offline',
-      'Public drafts · Blitz offline',
+      connected
+          ? 'Öffentliche Gruppendesigns'
+          : 'Öffentliche Gruppenentwürfe · Blitz offline',
+      connected ? 'Public group designs' : 'Public drafts · Blitz offline',
       Icons.groups_2,
       () => show(PublicGroups(s)),
     ),
@@ -175,7 +178,7 @@ String designTerms(DesignLink e) => switch (e.$1) {
   'Oberflächenstil' => 'Luxury 3D Soft Glass',
   'Chat-Hintergründe' => 'Chat-Hintergrund Chat wallpaper',
   'Chat-Darstellung' => 'Nachrichtendichte Message density',
-  'Banner-Einstellungen, Farben & Schrift' => 'Darstellung Appearance Hell Dunkel System Light Dark Mode Schriftgröße Akzent Accent Automatische Farben',
+  'Bannerfarben und Schrift' => 'Darstellung Appearance Hell Dunkel System Light Dark Mode Schriftgröße Akzent Accent Automatische Farben',
   'Sprechblasen' => 'Chat Bubble Colors Nachrichtenblasen',
   _ => '',
 };
@@ -251,7 +254,7 @@ class DesignMenu extends StatelessWidget {
               children: [
                 if (!glassOnly && sectionId == 0)
                   section([
-                    for (final i in [0, 4, 5, 6, 8, 2, entries.length - 2])
+                    for (final i in [0, 4, 5, 6, 8, 2, 3, entries.length - 2])
                       if (i == 0 || i == 2)
                         row((
                           i == 0 ? 'App-Designs' : 'Farben & Effekte',
@@ -272,11 +275,12 @@ class DesignMenu extends StatelessWidget {
                   ]),
                 if (sectionId == 1)
                   section([
-                    for (final i in [0, 1, 2, 3, 7, 9, 10, 12]) row(entries[i]),
+                    for (final i in [0, 1, 2]) row(entries[i]),
                   ]),
                 if (sectionId == 2)
                   section([
-                    for (final i in [11, 13, 14, 15, 16, 17]) row(entries[i]),
+                    for (final i in [7, 9, 10, 12, 11, 13, 14, 15, 16, 17])
+                      row(entries[i]),
                   ]),
                 if (glassOnly)
                   section([

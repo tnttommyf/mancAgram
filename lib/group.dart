@@ -1,4 +1,6 @@
+import 'profile_share.dart';
 import 'group_stories.dart';
+import 'public21.dart';
 import 'stories.dart';
 import 'admins.dart';
 import 'invites.dart';
@@ -797,153 +799,201 @@ class _GroupProfile extends State<GroupProfile> {
     });
   }
 
+  late final service = ProfileShare(s);
+  late Future<Json>? design = !channel && service.allowed
+      ? service.api('GET', '/v1/groups/$id/design')
+      : null;
   @override
-  Widget build(BuildContext context) => GroupSurface(
-    s,
-    id,
-    ListenableBuilder(
-      listenable: s,
-      builder: (c, _) {
-        final muted = (chat['notification_settings']?['mute_for'] ?? 0) > 0;
-        final count =
-            info['member_count'] ??
-            group['member_count'] ??
-            info['members']?.length;
-        final online = s.online[id];
-        final labels = [
-          t('Mitglieder', 'Members'),
-          t('Medien', 'Media'),
-          t('Dateien', 'Files'),
-          t('Musik', 'Music'),
-          t('Sprache', 'Voice'),
-          'Links',
-          'GIFs',
-        ];
-        return Scaffold(
-          body: SafeArea(
-            child: NotificationListener<ScrollNotification>(
-              onNotification: (n) {
-                if (n.depth == 0 &&
-                    n.metrics.axis == Axis.vertical &&
-                    n.metrics.extentAfter < 240 &&
-                    hasMore &&
-                    !busy &&
-                    error == null) {
-                  load(append: true);
-                }
-                return false;
-              },
-              child: ListView(
-                padding: const EdgeInsets.all(12),
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Glass(BackButton()),
-                      if (manager(role))
-                        Glass(
-                          IconButton(
-                            icon: const Icon(Icons.edit_outlined),
-                            onPressed: () => run(edit),
-                          ),
+  Widget build(BuildContext context) => FutureBuilder<Json>(
+    future: design,
+    builder: (c, snapshot) {
+      final look = snapshot.data?['look'] as Json?;
+      if (look == null ||
+          !service.allowed ||
+          !frames.containsKey(look['frame']) ||
+          !frames.containsKey(look['profile']) ||
+          !frames.containsValue(look['tint'])) {
+        return page(null);
+      }
+      final accent = Color(frames[look['profile']]!);
+      final tint = Color(look['tint']);
+      final theme = Theme.of(c);
+      return Theme(
+        data: theme.copyWith(
+          colorScheme: ColorScheme.fromSeed(
+            seedColor: accent,
+            brightness: Brightness.dark,
+          ),
+          scaffoldBackgroundColor: Colors.transparent,
+        ),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: RadialGradient(
+              radius: 1,
+              colors: [
+                Color.lerp(Colors.black, tint, .48)!,
+                Color.lerp(Colors.black, accent, .14)!,
+              ],
+            ),
+          ),
+          child: page(look['frame']),
+        ),
+      );
+    },
+  );
+  Widget page(String? frame) {
+    Widget wrap(Widget child) =>
+        frame == null ? GroupSurface(s, id, child) : child;
+    return wrap(content(frame));
+  }
+
+  Widget content(String? frame) => ListenableBuilder(
+    listenable: s,
+    builder: (c, _) {
+      final muted = (chat['notification_settings']?['mute_for'] ?? 0) > 0;
+      final count =
+          info['member_count'] ??
+          group['member_count'] ??
+          info['members']?.length;
+      final online = s.online[id];
+      final labels = [
+        t('Mitglieder', 'Members'),
+        t('Medien', 'Media'),
+        t('Dateien', 'Files'),
+        t('Musik', 'Music'),
+        t('Sprache', 'Voice'),
+        'Links',
+        'GIFs',
+      ];
+      return Scaffold(
+        body: SafeArea(
+          child: NotificationListener<ScrollNotification>(
+            onNotification: (n) {
+              if (n.depth == 0 &&
+                  n.metrics.axis == Axis.vertical &&
+                  n.metrics.extentAfter < 240 &&
+                  hasMore &&
+                  !busy &&
+                  error == null) {
+                load(append: true);
+              }
+              return false;
+            },
+            child: ListView(
+              padding: const EdgeInsets.all(12),
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Glass(BackButton()),
+                    if (manager(role))
+                      Glass(
+                        IconButton(
+                          icon: const Icon(Icons.edit_outlined),
+                          onPressed: () => run(edit),
                         ),
+                      ),
+                  ],
+                ),
+                Center(
+                  child: GestureDetector(
+                    onTap: chat['photo'] == null
+                        ? null
+                        : () => gallery(c, s, [
+                            info['photo'] ?? chat['photo'],
+                          ], group: id),
+                    child: MetalRing(Avatar(s, chat, size: 136)),
+                  ),
+                ),
+                Text(
+                  chat['title'],
+                  textAlign: TextAlign.center,
+                  style: Theme.of(c).textTheme.headlineSmall,
+                ),
+                Center(
+                  child: Text(
+                    [
+                      if (count != null) '$count ${labels.first}',
+                      if (online != null) '$online online',
+                    ].join(' · '),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    IconButton(
+                      tooltip: muted
+                          ? t('Ton ein', 'Unmute')
+                          : t('Stumm', 'Mute'),
+                      icon: Icon(
+                        muted
+                            ? Icons.notifications_off_outlined
+                            : Icons.notifications_outlined,
+                      ),
+                      onPressed: () => run(() async {
+                        final settings = (await api.call('getChat', {
+                          'chat_id': id,
+                        }))['notification_settings'];
+                        await api.call('setChatNotificationSettings', {
+                          'chat_id': id,
+                          'notification_settings': {
+                            ...settings as Json,
+                            'use_default_mute_for': false,
+                            'mute_for': muted ? 0 : 2147483647,
+                          },
+                        });
+                      }),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.search),
+                      onPressed: search,
+                    ),
+                    if (manager(role) && gid != null)
+                      IconButton(
+                        icon: const Icon(Icons.history),
+                        tooltip: 'Log',
+                        onPressed: log,
+                      ),
+                    if (manager(role) && !channel)
+                      IconButton(
+                        icon: const Icon(Icons.person_search),
+                        onPressed: () => messages(),
+                      ),
+                    IconButton(
+                      icon: const Icon(Icons.more_horiz),
+                      onPressed: () => run(more),
+                    ),
+                  ].map((button) => Glass(button)).toList(),
+                ),
+                const SizedBox(height: 8),
+                Glass(
+                  Column(
+                    children: [
+                      ListTile(
+                        title: Text('ID · $id'),
+                        subtitle: link.isEmpty ? null : LinkedText(s, link),
+                        trailing: IconButton(
+                          icon: const Icon(Icons.copy),
+                          onPressed: () =>
+                              Clipboard.setData(ClipboardData(text: '$id')),
+                        ),
+                      ),
                     ],
                   ),
-                  Center(
-                    child: GestureDetector(
-                      onTap: chat['photo'] == null
-                          ? null
-                          : () => gallery(c, s, [
-                              info['photo'] ?? chat['photo'],
-                            ], group: id),
-                      child: MetalRing(Avatar(s, chat, size: 136)),
-                    ),
-                  ),
-                  Text(
-                    chat['title'],
-                    textAlign: TextAlign.center,
-                    style: Theme.of(c).textTheme.headlineSmall,
-                  ),
-                  Center(
-                    child: Text(
-                      [
-                        if (count != null) '$count ${labels.first}',
-                        if (online != null) '$online online',
-                      ].join(' · '),
-                    ),
-                  ),
+                  radius: 20,
+                ),
+                if (description.isNotEmpty) ...[
                   const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    alignment: WrapAlignment.center,
-                    children: [
-                      IconButton(
-                        tooltip: muted
-                            ? t('Ton ein', 'Unmute')
-                            : t('Stumm', 'Mute'),
-                        icon: Icon(
-                          muted
-                              ? Icons.notifications_off_outlined
-                              : Icons.notifications_outlined,
-                        ),
-                        onPressed: () => run(() async {
-                          final settings = (await api.call('getChat', {
-                            'chat_id': id,
-                          }))['notification_settings'];
-                          await api.call('setChatNotificationSettings', {
-                            'chat_id': id,
-                            'notification_settings': {
-                              ...settings as Json,
-                              'use_default_mute_for': false,
-                              'mute_for': muted ? 0 : 2147483647,
-                            },
-                          });
-                        }),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.search),
-                        onPressed: search,
-                      ),
-                      if (manager(role) && gid != null)
-                        IconButton(
-                          icon: const Icon(Icons.history),
-                          tooltip: 'Log',
-                          onPressed: log,
-                        ),
-                      if (manager(role) && !channel)
-                        IconButton(
-                          icon: const Icon(Icons.person_search),
-                          onPressed: () => messages(),
-                        ),
-                      IconButton(
-                        icon: const Icon(Icons.more_horiz),
-                        onPressed: () => run(more),
-                      ),
-                    ].map((button) => Glass(button)).toList(),
-                  ),
-                  const SizedBox(height: 8),
-                  Glass(
-                    Column(
-                      children: [
-                        ListTile(
-                          title: Text('ID · $id'),
-                          subtitle: link.isEmpty ? null : LinkedText(s, link),
-                          trailing: IconButton(
-                            icon: const Icon(Icons.copy),
-                            onPressed: () =>
-                                Clipboard.setData(ClipboardData(text: '$id')),
-                          ),
-                        ),
-                      ],
-                    ),
-                    radius: 20,
-                  ),
-                  if (description.isNotEmpty) ...[
-                    const SizedBox(height: 10),
-                    Glass(
+                  CustomPaint(
+                    foregroundPainter: frame == null ? null : FilmBorder(frame),
+                    child: Glass(
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 14, 16),
+                        padding: frame == null
+                            ? const EdgeInsets.fromLTRB(16, 8, 14, 16)
+                            : const EdgeInsets.fromLTRB(22, 18, 22, 50),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
@@ -1017,145 +1067,158 @@ class _GroupProfile extends State<GroupProfile> {
                       radius: 22,
                       opacity: .99,
                     ),
-                  ],
-                  const SizedBox(height: 10),
-                  Panel([
-                    OptionRow(
-                      t('Medien, Links und Dateien', 'Media, links and files'),
-                      Icons.collections_rounded,
-                      5,
-                      () => section(1),
-                    ),
-                    OptionRow(
-                      t('Angeheftete Nachrichten', 'Pinned messages'),
-                      Icons.push_pin_rounded,
-                      2,
-                      () => search('Pinned'),
-                    ),
-                    OptionRow(
-                      labels.first,
-                      Icons.people_alt_rounded,
-                      1,
-                      () => section(0),
-                      count: count?.toString(),
-                    ),
-                    if (gid != null)
-                      Glass(
-                        ListTile(
-                          leading: const Icon(Icons.auto_stories),
-                          title: const Text('Telegram Stories'),
-                          onTap: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => Stories(s, false, poster: id),
-                            ),
-                          ),
-                          trailing: can("can_post_stories")
-                              ? IconButton(
-                                  icon: const Icon(Icons.add),
-                                  onPressed: () => Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) =>
-                                          Stories(s, true, poster: id),
-                                    ),
-                                  ),
-                                )
-                              : null,
-                        ),
-                      ),
-                    if (!channel && can("can_post_stories"))
-                      GroupStoryPanel(s, id),
-                    if (manager(role))
-                      OptionRow(
-                        t('Gruppeneinstellungen', 'Group settings'),
-                        Icons.settings,
-                        3,
-                        () => run(edit),
-                      ),
-                    OptionRow(
-                      t('Administratoren', 'Administrators'),
-                      Icons.shield,
-                      4,
-                      administrators,
-                      count: info['administrator_count']?.toString(),
-                    ),
-                  ]),
-                  SingleChildScrollView(
-                    key: tabs,
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        for (int i = 0; i < labels.length; i++)
-                          ChoiceChip(
-                            label: Text(labels[i]),
-                            selected: tab == i,
-                            showCheckmark: false,
-                            onSelected: (_) {
-                              tab = i;
-                              admins = false;
-                              query = '';
-                              load();
-                            },
-                          ),
-                      ],
-                    ),
                   ),
-                  Row(
+                ],
+                const SizedBox(height: 10),
+                Panel([
+                  OptionRow(
+                    t('Medien, Links und Dateien', 'Media, links and files'),
+                    Icons.collections_rounded,
+                    5,
+                    () => section(1),
+                  ),
+                  OptionRow(
+                    t('Angeheftete Nachrichten', 'Pinned messages'),
+                    Icons.push_pin_rounded,
+                    2,
+                    () => search('Pinned'),
+                  ),
+                  OptionRow(
+                    labels.first,
+                    Icons.people_alt_rounded,
+                    1,
+                    () => section(0),
+                    count: count?.toString(),
+                  ),
+                  if (gid != null)
+                    Glass(
+                      ListTile(
+                        leading: const Icon(Icons.auto_stories),
+                        title: const Text('Telegram Stories'),
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => Stories(s, false, poster: id),
+                          ),
+                        ),
+                        trailing: can("can_post_stories")
+                            ? IconButton(
+                                icon: const Icon(Icons.add),
+                                onPressed: () => Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) =>
+                                        Stories(s, true, poster: id),
+                                  ),
+                                ),
+                              )
+                            : null,
+                      ),
+                    ),
+                  if (!channel && (connected || can("can_post_stories")))
+                    GroupStoryPanel(
+                      s,
+                      id,
+                      onConnect: () {
+                        if (mounted) {
+                          setState(
+                            () => design = service.api(
+                              'GET',
+                              '/v1/groups/$id/design',
+                            ),
+                          );
+                        }
+                      },
+                    ),
+                  if (manager(role))
+                    OptionRow(
+                      t('Gruppeneinstellungen', 'Group settings'),
+                      Icons.settings,
+                      3,
+                      () => run(edit),
+                    ),
+                  OptionRow(
+                    t('Administratoren', 'Administrators'),
+                    Icons.shield,
+                    4,
+                    administrators,
+                    count: info['administrator_count']?.toString(),
+                  ),
+                ]),
+                SingleChildScrollView(
+                  key: tabs,
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
                     children: [
-                      Expanded(
-                        child: SearchBar(
-                          key: ValueKey('$tab-$admins'),
-                          hintText: admins ? 'Admins' : t('Suche', 'Search'),
-                          onSubmitted: (value) {
-                            query = value;
+                      for (int i = 0; i < labels.length; i++)
+                        ChoiceChip(
+                          label: Text(labels[i]),
+                          selected: tab == i,
+                          showCheckmark: false,
+                          onSelected: (_) {
+                            tab = i;
+                            admins = false;
+                            query = '';
                             load();
                           },
                         ),
-                      ),
-                      if (can('can_invite_users') && tab == 0)
-                        IconButton(
-                          icon: const Icon(Icons.person_add_alt),
-                          onPressed: () => run(add),
-                        ),
                     ],
                   ),
-                  if (busy) const LinearProgressIndicator(),
-                  if (error != null)
-                    TextButton.icon(
-                      icon: const Icon(Icons.refresh),
-                      label: Text(
-                        t(
-                          "Laden fehlgeschlagen · Wiederholen",
-                          "Loading failed · Retry",
-                        ),
+                ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: SearchBar(
+                        key: ValueKey('$tab-$admins'),
+                        hintText: admins ? 'Admins' : t('Suche', 'Search'),
+                        onSubmitted: (value) {
+                          query = value;
+                          load();
+                        },
                       ),
-                      onPressed: refresh,
-                    )
-                  else if (rows.isEmpty && !busy)
-                    Text(t('Keine sichtbaren Einträge', 'No visible entries')),
-                  for (final row in rows)
-                    if (tab == 0)
-                      memberTile(row)
-                    else
-                      ListTile(
-                        title: Text(summary(row)),
-                        subtitle: Text(day(c, row['date'])),
-                        leading: thumb(row),
-                        onTap: () => showContext(c, s, row),
-                      ),
-                  if (hasMore && !busy)
-                    TextButton(
-                      onPressed: () => load(append: true),
-                      child: Text(t("Mehr", "More")),
                     ),
-                ],
-              ),
+                    if (can('can_invite_users') && tab == 0)
+                      IconButton(
+                        icon: const Icon(Icons.person_add_alt),
+                        onPressed: () => run(add),
+                      ),
+                  ],
+                ),
+                if (busy) const LinearProgressIndicator(),
+                if (error != null)
+                  TextButton.icon(
+                    icon: const Icon(Icons.refresh),
+                    label: Text(
+                      t(
+                        "Laden fehlgeschlagen · Wiederholen",
+                        "Loading failed · Retry",
+                      ),
+                    ),
+                    onPressed: refresh,
+                  )
+                else if (rows.isEmpty && !busy)
+                  Text(t('Keine sichtbaren Einträge', 'No visible entries')),
+                for (final row in rows)
+                  if (tab == 0)
+                    memberTile(row)
+                  else
+                    ListTile(
+                      title: Text(summary(row)),
+                      subtitle: Text(day(c, row['date'])),
+                      leading: thumb(row),
+                      onTap: () => showContext(c, s, row),
+                    ),
+                if (hasMore && !busy)
+                  TextButton(
+                    onPressed: () => load(append: true),
+                    child: Text(t("Mehr", "More")),
+                  ),
+              ],
             ),
           ),
-        );
-      },
-    ),
+        ),
+      );
+    },
   );
   Widget? thumb(Json m) {
     final d = m['content'];

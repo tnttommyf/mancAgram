@@ -41,6 +41,7 @@ Future<void> saveBanner(ProfileShare service, Uint8List? bytes) async {
     await pending.rename(file.path);
   }
   if (service.valid) {
+    if (connected) service.prefs.set('sharedBanner', true);
     service.prefs.set(
       'profileBannerRevision',
       DateTime.now().microsecondsSinceEpoch,
@@ -223,7 +224,9 @@ class _Editor extends State<BannerEditor> {
     final data = share.allowed
         ? (await share.request(share.viewer))['banner']
         : null;
-    current = share.allowed
+    current =
+        share.allowed &&
+            (data != null || share.prefs.options['sharedBanner'] == true)
         ? (data == null ? null : base64Decode(data))
         : await localBanner(share.viewer);
     exists = current != null;
@@ -325,8 +328,33 @@ class _Editor extends State<BannerEditor> {
                   child: Avatar(widget.session, widget.session.me, size: 110),
                 ),
               ),
+            if (share.allowed)
+              Glass(
+                SwitchListTile(
+                  title: Text(
+                    tr(
+                      c,
+                      'Profilfarben und Banner teilen',
+                      'Share profile colors and banner',
+                    ),
+                  ),
+                  value: share.prefs.options['profilePrivate'] != true,
+                  onChanged: busy
+                      ? null
+                      : (on) => run(() async {
+                          await share.request(share.viewer, {
+                            'visibility': on ? 'connected' : 'self',
+                          });
+                          if (share.valid) {
+                            share.prefs.set('profilePrivate', !on);
+                          }
+                        }),
+                ),
+              ),
             Text(
-              connected
+              connected && share.prefs.options['profilePrivate'] == true
+                  ? tr(c, 'Nur für dich sichtbar', 'Visible only to you')
+                  : connected
                   ? tr(
                       c,
                       'Für andere verbundene Nutzer sichtbar',

@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -15,6 +16,16 @@ const endpoint = String.fromEnvironment('PROFILE_ORIGIN');
 const bot = int.fromEnvironment('PROFILE_BOT_ID');
 bool get connected => endpoint.startsWith('https://') && bot > 0;
 
+typedef _Token = ({String token, int expires});
+
+class _Connection {
+  _Token? token;
+  Future<_Token>? pending;
+  final profiles = <int, ({String tag, Json data})>{};
+}
+
+final _accounts = Expando<_Connection>();
+
 class ProfileShare {
   final Session session;
   final int viewer;
@@ -28,12 +39,16 @@ class ProfileShare {
       identical(session.preferences, prefs);
   bool get allowed =>
       connected && valid && prefs.options['profileAccess'] == true;
-  Future<Json> request(int target, [Json? patch]) async {
-    if (!allowed || target <= 0 || (patch != null && target != viewer)) {
-      throw StateError('profile');
+  _Connection get _state => _accounts[prefs] ??= _Connection();
+  Uri get base {
+    final origin = Uri.parse(endpoint);
+    if (!allowed || origin.origin != endpoint || origin.userInfo.isNotEmpty) {
+      throw StateError('origin');
     }
-    final base = Uri.parse(endpoint);
-    if (base.origin != endpoint) throw StateError('origin');
+    return origin;
+  }
+
+  Future<_Token> _login() async {
     final launch = await session.api
         .call('getMainWebApp', {
           'chat_id': 0,
@@ -50,31 +65,133 @@ class ProfileShare {
     if (link.origin != base.origin || !allowed) throw StateError('origin');
     final proof = Uri.splitQueryString(link.fragment)['tgWebAppData'];
     if (proof == null || proof.isEmpty) throw StateError('proof');
+    final response = await _send(
+      'POST',
+      '/v1/session',
+      payload: {'init': proof},
+    );
+    final result = jsonDecode(utf8.decode(response.bytes));
+    if (!allowed || result['viewer'] != viewer) throw StateError('identity');
+    return (
+      token: result['token'] as String,
+      expires: result['expires'] as int,
+    );
+  }
+
+  Future<_Token> _ticket() async {
+    final cached = _state.token;
+    if (cached != null &&
+        cached.expires > DateTime.now().millisecondsSinceEpoch ~/ 1000 + 15) {
+      return cached;
+    }
+    try {
+      return _state.token = await (_state.pending ??= _login());
+    } finally {
+      _state.pending = null;
+    }
+  }
+
+  Future<({Uint8List bytes, String? tag, int code})> _send(
+    String verb,
+    String path, {
+    Object? payload,
+    String? tag,
+    bool retry = true,
+  }) async {
+    if (!allowed || !path.startsWith('/v1/')) throw StateError('access');
+    final url = base.resolve(path);
+    if (url.origin != base.origin) throw StateError('address');
+    final auth = path == '/v1/session' && verb == 'POST'
+        ? null
+        : await _ticket();
+    if (!allowed) throw StateError('account');
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
     try {
-      final r = await client.postUrl(base.resolve('/v1/profile'));
+      final r = await client.openUrl(verb, url);
       r.followRedirects = false;
-      r.headers.contentType = ContentType.json;
-      r.add(
-        utf8.encode(
-          jsonEncode({'init': proof, 'target': target, 'patch': ?patch}),
-        ),
+      if (auth != null) r.headers.set('Authorization', 'Bearer ${auth.token}');
+      if (tag != null) r.headers.set('If-None-Match', tag);
+      final raw = payload is Uint8List;
+      final data = payload == null
+          ? <int>[]
+          : raw
+          ? payload
+          : utf8.encode(jsonEncode(payload));
+      r.headers.contentType = raw ? ContentType.binary : ContentType.json;
+      r.contentLength = data.length;
+      if (data.isNotEmpty) r.add(data);
+      final res = await r.close().timeout(Duration(seconds: raw ? 130 : 32));
+      if (!allowed) throw StateError('account');
+      if (res.statusCode == 401 && auth != null && retry) {
+        if (_state.token == auth) _state.token = null;
+        return await _send(
+          verb,
+          path,
+          payload: payload,
+          tag: tag,
+          retry: false,
+        );
+      }
+      if (res.statusCode != 200 && !(res.statusCode == 304 && tag != null)) {
+        throw StateError('mancAgram Connect (${res.statusCode})');
+      }
+      final bytes = BytesBuilder(copy: false);
+      await for (final part in res.timeout(const Duration(seconds: 15))) {
+        if (bytes.length + part.length >
+            (path.endsWith('/media') ? 16777216 : 1200000)) {
+          throw StateError('size');
+        }
+        bytes.add(part);
+      }
+      if (!allowed) throw StateError('account');
+      return (
+        bytes: bytes.takeBytes(),
+        tag: res.headers.value('etag'),
+        code: res.statusCode,
       );
-      final response = await r.close().timeout(const Duration(seconds: 12));
-      if (response.statusCode != 200) throw StateError('request');
-      final bytes = <int>[];
-      await for (final part in response.timeout(const Duration(seconds: 10))) {
-        if (bytes.length + part.length > 1200000) throw StateError('oversize');
-        bytes.addAll(part);
-      }
-      final data = jsonDecode(utf8.decode(bytes)) as Json;
-      if (!allowed || data['viewer'] != viewer || data['target'] != target) {
-        throw StateError('identity');
-      }
-      return data;
     } finally {
       client.close(force: true);
     }
+  }
+
+  Future<Json> api(String verb, String path, [Object? payload]) async {
+    final res = await _send(verb, path, payload: payload);
+    return jsonDecode(utf8.decode(res.bytes)) as Json;
+  }
+
+  Future<Uint8List> media(String id) async =>
+      (await _send('GET', '/v1/stories/$id/media')).bytes;
+  Future<Json> request(int target, [Json? patch]) async {
+    if (!allowed || target <= 0 || (patch != null && target != viewer)) {
+      throw StateError('profile');
+    }
+    if (patch != null) {
+      final result = await api('PATCH', '/v1/profile', {
+        if (prefs.options['profilePrivate'] == true) 'visibility': 'self',
+        ...patch,
+      });
+      _state.profiles.remove(target);
+      return result;
+    }
+    final cached = _state.profiles[target];
+    final res = await _send('GET', '/v1/profiles/$target', tag: cached?.tag);
+    if (res.code == 304) return cached!.data;
+    final data = jsonDecode(utf8.decode(res.bytes)) as Json;
+    if (data['viewer'] != viewer || data['target'] != target) {
+      throw StateError('identity');
+    }
+    if (target == viewer &&
+        data['visibility'] != null &&
+        prefs.options['profilePrivate'] != (data['visibility'] == 'self')) {
+      prefs.set('profilePrivate', data['visibility'] == 'self');
+    }
+    if (res.tag != null) {
+      if (_state.profiles.length >= 6) {
+        _state.profiles.remove(_state.profiles.keys.first);
+      }
+      _state.profiles[target] = (tag: res.tag!, data: data);
+    }
+    return data;
   }
 }
 
@@ -119,8 +236,8 @@ Future<bool> profileAccess(BuildContext c, ProfileShare service) async {
       content: Text(
         tr(
           c,
-          'Für gemeinsame Profilfarben und Banner bestätigt Telegram dein Konto beim Profildienst. Er verarbeitet deine Telegram-Identität und die ID des aufgerufenen Profils. Gespeicherte Farben und Banner sind für andere verbundene Nutzer sichtbar.',
-          'Telegram confirms your account to the profile service. It processes your Telegram identity and the viewed profile ID. Saved colors and banners are visible to other connected users.',
+          'Für gemeinsame Profilfarben und Banner bestätigt Telegram dein Konto beim Profildienst. Er verarbeitet deine Telegram-Identität und die ID des aufgerufenen Profils. Neu gespeicherte Farben und Banner sind für verbundene Nutzer sichtbar, sofern du sie nicht unter Profilbanner verbirgst. Bei Gruppen werden Gruppen-ID und Rechte geprüft. Story-Aufrufe und Reaktionen sind für berechtigte Verwalter sichtbar.',
+          'Telegram confirms your account to the profile service. It processes your Telegram identity and the viewed profile ID. Newly saved colors and banners are visible to connected users unless hidden under Profile banner. Group IDs and roles are checked. Authorized managers see story views and reactions.',
         ),
       ),
       actions: [
