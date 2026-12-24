@@ -1,10 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'glass.dart';
+import 'session.dart';
 import 'history.dart' show username;
 import 'telegram.dart';
 
-typedef BotChoice = ({String text, String description});
+typedef BotChoice = ({String text, String description, Json bot});
 
 bool commandQuery(TextEditingValue v) =>
     v.composing.isCollapsed &&
@@ -39,6 +40,7 @@ Future<List<BotChoice>> availableCommands(Telegram api, Json chat) async {
         final value = '/$command${groupCommands == null ? '' : '@$name'}';
         found[value] = (
           text: value,
+          bot: u,
           description: (item['description'] ?? '') as String,
         );
       }
@@ -73,8 +75,10 @@ class CommandSuggestions extends StatefulWidget {
     this.chat,
     this.query,
     this.select, {
+    required this.session,
     super.key,
   });
+  final Session session;
   final Telegram api;
   final Json chat;
   final String query;
@@ -98,30 +102,112 @@ class _CommandSuggestions extends State<CommandSuggestions> {
           )
           .toList();
       if (results.isEmpty) return const SizedBox.shrink();
+      final colors = Theme.of(c).colorScheme;
+      final multi = snapshot.data!.map((e) => e.bot['id']).toSet().length > 1;
+      final screen = MediaQuery.sizeOf(c);
+      final available = screen.height - MediaQuery.viewInsetsOf(c).bottom;
       return TextFieldTapRegion(
-        child: Glass(
-          ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.sizeOf(c).height * .17,
-            ),
-            child: ListView.builder(
-              primary: false,
-              shrinkWrap: true,
-              padding: EdgeInsets.zero,
-              itemCount: results.length,
-              itemBuilder: (c, i) {
-                final b = results[i];
-                return ListTile(
-                  dense: true,
-                  title: Text(
-                    b.text,
-                    style: const TextStyle(fontWeight: FontWeight.bold),
+        child: Padding(
+          padding: EdgeInsets.only(
+            left: screen.width * .12,
+            right: 8,
+            bottom: 3,
+          ),
+          child: Glass(
+            ClipRRect(
+              borderRadius: BorderRadius.circular(18),
+              child: ColoredBox(
+                color: colors.surface.withValues(alpha: .9),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: (available * .31).clamp(48.0, 230.0),
                   ),
-                  subtitle: b.description.isEmpty ? null : Text(b.description),
-                  onTap: () => widget.select(b.text),
-                );
-              },
+                  child: ListView.separated(
+                    key: ValueKey(widget.query),
+                    primary: false,
+                    shrinkWrap: true,
+                    padding: EdgeInsets.zero,
+                    itemCount: results.length,
+                    separatorBuilder: (_, _) => Divider(
+                      indent: 48,
+                      height: 1,
+                      thickness: .5,
+                      color: colors.onSurface.withValues(alpha: .14),
+                    ),
+                    itemBuilder: (c, i) {
+                      final b = results[i];
+                      final name = multi ? b.text : b.text.split('@').first;
+                      return Semantics(
+                        button: true,
+                        label: '${b.text} ${b.description}',
+                        excludeSemantics: true,
+                        onTap: () => widget.select(b.text),
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => widget.select(b.text),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            child: Row(
+                              children: [
+                                Avatar(widget.session, b.bot, size: 32),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: LayoutBuilder(
+                                    builder: (c, box) => Row(
+                                      children: [
+                                        ConstrainedBox(
+                                          constraints: BoxConstraints(
+                                            maxWidth: box.maxWidth * .72,
+                                          ),
+                                          child: Text(
+                                            name,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 14,
+                                              color: colors.onSurface,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Expanded(
+                                          child: Text(
+                                            b.description,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 13,
+                                              color: colors.onSurface
+                                                  .withValues(alpha: .8),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                Icon(
+                                  Icons.south_west_rounded,
+                                  size: 17,
+                                  color: colors.onSurface.withValues(alpha: .7),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
             ),
+            radius: 19,
+            metal: true,
           ),
         ),
       );

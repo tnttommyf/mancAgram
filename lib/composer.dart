@@ -621,17 +621,24 @@ class _Composer extends State<Composer> {
                   commandQuery(v) &&
                   widget.chat['permissions']?['can_send_basic_messages'] !=
                       false)
-                CommandSuggestions(s.api, widget.chat, word, (command) {
-                  if (widget.input.text != word || widget.busy || working) {
-                    return;
-                  }
-                  final text = '$command ';
-                  widget.input.value = TextEditingValue(
-                    text: text,
-                    selection: TextSelection.collapsed(offset: text.length),
-                  );
-                  focus.requestFocus();
-                }, key: ValueKey((s, id)))
+                CommandSuggestions(
+                  s.api,
+                  widget.chat,
+                  word,
+                  (command) {
+                    if (widget.input.text != word || widget.busy || working) {
+                      return;
+                    }
+                    final text = '$command ';
+                    widget.input.value = TextEditingValue(
+                      text: text,
+                      selection: TextSelection.collapsed(offset: text.length),
+                    );
+                    focus.requestFocus();
+                  },
+                  session: s,
+                  key: ValueKey((s, id)),
+                )
               else if (!recording &&
                   widget.input is EntityInput &&
                   const {
@@ -639,7 +646,13 @@ class _Composer extends State<Composer> {
                     'chatTypeSupergroup',
                   }.contains(widget.chat['type']?['@type']) &&
                   widget.chat['type']?['is_channel'] != true)
-                Suggestions(s, id, widget.input as EntityInput),
+                Suggestions(
+                  s,
+                  id,
+                  widget.input as EntityInput,
+                  supergroup: widget.chat['type']?['supergroup_id'],
+                  key: ValueKey((s, id)),
+                ),
               if (emojis.isNotEmpty && !recording && !widget.editing)
                 Glass(
                   SizedBox(

@@ -42,10 +42,12 @@ import UserNotifications
     for cover in storyCovers { cover.removeFromSuperview() }
     storyCovers.removeAll()
     guard storyViews > 0 else { return }
-    let resign = note?.name == UIApplication.willResignActiveNotification
+    let resign = note?.name == UIApplication.willResignActiveNotification ||
+      note?.name == UIScene.willDeactivateNotification ||
+      note?.name == UIApplication.didEnterBackgroundNotification
     for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
       if resign || scene.screen.isCaptured || scene.activationState != .foregroundActive {
-        for window in scene.windows where window.rootViewController is FlutterViewController {
+        for window in scene.windows where !window.isHidden && window.rootViewController != nil {
           let cover = UIView(frame: window.bounds)
           cover.backgroundColor = .black
           cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -135,7 +137,7 @@ import UserNotifications
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     guard let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "LocalArtwork") else { return }
-    for name in [UIScreen.capturedDidChangeNotification, UIApplication.willResignActiveNotification, UIApplication.didBecomeActiveNotification, UIScene.didActivateNotification] {
+    for name in [UIScreen.capturedDidChangeNotification, UIScene.willDeactivateNotification, UIApplication.didEnterBackgroundNotification, UIApplication.willResignActiveNotification, UIApplication.didBecomeActiveNotification, UIScene.didActivateNotification] {
       NotificationCenter.default.addObserver(self, selector: #selector(updateStoryProtection(_:)), name: name, object: nil)
     }
     FlutterMethodChannel(name: "com.mancagram.app/story-protection", binaryMessenger: registrar.messenger())
@@ -197,7 +199,7 @@ import UserNotifications
         self.tonePlayer?.stop()
         self.tonePlayer = nil
         if call.method == "stopTone" { result(nil); return }
-        if let name = call.arguments as? String, ["chime","pulse","pearl","velvet","orbit","bell","echo","ring"].contains(name),
+        if let name = call.arguments as? String, ["chime","pulse","pearl","velvet","orbit","bell","echo","ring","crystal","drop","wood"].contains(name),
            let url = Bundle.main.url(forResource: name, withExtension: "wav") {
           self.tonePlayer = try? AVAudioPlayer(contentsOf: url)
           self.tonePlayer?.numberOfLoops = 0

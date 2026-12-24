@@ -570,3 +570,143 @@ class ManagedGroups extends StatelessWidget {
     Navigator.push(c, roomRoute(s, chat, language: tr(c, 'de', 'en')));
   }
 }
+
+Future<List<Json>> statusChoices(Session s) async {
+  final ids = <String>{};
+  for (final method in [
+    'getRecentEmojiStatuses',
+    'getDefaultEmojiStatuses',
+    'getThemedEmojiStatuses',
+  ]) {
+    try {
+      final result = await s.api
+          .call(method, {})
+          .timeout(const Duration(seconds: 5));
+      for (final status
+          in (result['emoji_statuses'] as List? ?? const [])
+              .whereType<Json>()) {
+        final id = status['type']?['custom_emoji_id'];
+        if (id != null) ids.add(id.toString());
+      }
+      for (final id in (result['custom_emoji_ids'] as List? ?? const [])) {
+        ids.add(id.toString());
+      }
+    } catch (_) {
+      continue;
+    }
+  }
+  if (ids.isEmpty) return [];
+  final result = await s.api.call('getCustomEmojiStickers', {
+    'custom_emoji_ids': ids.take(100).toList(),
+  });
+  return (result['stickers'] as List)
+      .whereType<Json>()
+      .where(
+        (s) => ids.contains(s['full_type']?['custom_emoji_id']?.toString()),
+      )
+      .toList();
+}
+
+Future<bool> chooseStatus(BuildContext c, Session s, Json person) async {
+  final userId = person['id'];
+  if (userId == null || s.me?['id'] != userId) return false;
+  final premium = person['is_premium'] == true;
+  final choices = premium ? statusChoices(s) : null;
+  final result = await glassSheet<String>(
+    context: c,
+    isScrollControlled: true,
+    builder: (d) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            title: Text(tr(d, 'Emoji-Status', 'Emoji status')),
+            trailing: IconButton(
+              icon: const Icon(Icons.close),
+              onPressed: () => Navigator.pop(d),
+            ),
+          ),
+          if (!premium)
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: Text(
+                tr(
+                  d,
+                  'Telegram setzt für den Emoji-Status Telegram Premium voraus.',
+                  'Telegram requires Telegram Premium for emoji status.',
+                ),
+              ),
+            )
+          else ...[
+            SizedBox(
+              height: MediaQuery.sizeOf(d).height * .38,
+              child: FutureBuilder<List<Json>>(
+                future: choices,
+                builder: (d, snap) {
+                  if (snap.connectionState != ConnectionState.done) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  final items = snap.data ?? [];
+                  if (items.isEmpty) {
+                    return Center(
+                      child: Text(
+                        tr(
+                          d,
+                          'Keine Status-Emojis verfügbar',
+                          'No status emojis available',
+                        ),
+                      ),
+                    );
+                  }
+                  return GridView.extent(
+                    maxCrossAxisExtent: 68,
+                    children: [
+                      for (final item in items)
+                        Glass(
+                          InkWell(
+                            onTap: () => Navigator.pop(
+                              d,
+                              item['full_type']['custom_emoji_id'].toString(),
+                            ),
+                            child: Center(
+                              child: IgnorePointer(
+                                child: StickerTile(s, item, size: 36),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  );
+                },
+              ),
+            ),
+            if (person['emoji_status'] != null)
+              Glass(
+                ListTile(
+                  leading: const Icon(Icons.clear),
+                  title: Text(tr(d, 'Status entfernen', 'Remove status')),
+                  onTap: () => Navigator.pop(d, ''),
+                ),
+              ),
+          ],
+        ],
+      ),
+    ),
+  );
+  if (result == null || !premium || !c.mounted || s.me?['id'] != userId) {
+    return false;
+  }
+  await s.api.call('setEmojiStatus', {
+    'emoji_status': result.isEmpty
+        ? null
+        : {
+            '@type': 'emojiStatus',
+            'type': {
+              '@type': 'emojiStatusTypeCustomEmoji',
+              'custom_emoji_id': result,
+            },
+            'expiration_date': 0,
+          },
+  });
+  return true;
+}

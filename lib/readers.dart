@@ -141,3 +141,34 @@ Future<void> showReaders(
     ),
   );
 }
+
+Future<void> showReadDate(BuildContext c, Session s, Json m) async {
+  final answer = await s.api.call('getMessageReadDate', {
+    'chat_id': m['chat_id'],
+    'message_id': m['id'],
+  });
+  if (!c.mounted) return;
+  final date = answer['read_date'];
+  final label = switch (answer['@type']) {
+    'messageReadDateRead' when date is int && date > 0 =>
+      "${tr(c, 'Gelesen', 'Read')} · ${day(c, date)} · ${clock(c, date)}",
+    'messageReadDateUnread' => tr(c, 'Noch nicht gelesen', 'Not yet read'),
+    'messageReadDateTooOld' => tr(c, 'Nachricht zu alt', 'Message too old'),
+    'messageReadDateMyPrivacyRestricted' ||
+    'messageReadDateUserPrivacyRestricted' => tr(
+      c,
+      'Lesezeit durch Privatsphäre verborgen',
+      'Read time hidden by privacy settings',
+    ),
+    _ => tr(c, 'Lesezeit nicht verfügbar', 'Read time unavailable'),
+  };
+  await showDialog<void>(
+    context: c,
+    builder: (d) => GlassAlert(
+      title: Text(label),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(d), child: const Text('OK')),
+      ],
+    ),
+  );
+}

@@ -1,4 +1,5 @@
 import 'glass_sheet.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'session.dart';
@@ -15,6 +16,7 @@ Future<String?> actionMenu(
   List<String> reactions = const ['🤣', '❤️', '👍', '🔥', '💋', '👀', '👎'],
 ]) {
   const symbols = {
+    'readDate': Icons.schedule,
     'viewers': Icons.visibility,
     'reply': Icons.reply,
     'copy': Icons.copy,

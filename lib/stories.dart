@@ -27,6 +27,38 @@ import 'timeline.dart';
 
 part 'story_hub.dart';
 
+Future<void> publishTelegramStory(
+  Telegram api,
+  int id,
+  Json settings,
+  String caption,
+  String path, {
+  required bool video,
+  required double seconds,
+}) async {
+  final key = video ? 'video' : 'photo';
+  await api.call('postStory', {
+    // Permanent for every Telegram photo and video, regardless of audience.
+    'protect_content': true,
+    'chat_id': id,
+    'content': {
+      '@type': video ? 'inputStoryContentVideo' : 'inputStoryContentPhoto',
+      key: {'@type': 'inputFileLocal', 'path': path},
+      'added_sticker_file_ids': [],
+      if (video) ...{
+        'duration': seconds,
+        'cover_frame_timestamp': 0.0,
+        'is_animation': false,
+      },
+    },
+    'caption': formatted(caption),
+    'privacy_settings': settings,
+    'album_ids': [],
+    'active_period': 86400,
+    'is_posted_to_chat_page': false,
+  });
+}
+
 Json audience(bool everyone, Set<int> ids) {
   if (everyone) {
     return {
@@ -316,26 +348,16 @@ class _Stories extends State<Stories> {
       path = '${temp.path}/image.jpg';
       await File(path).writeAsBytes(jpg);
     }
-    final key = video ? 'video' : 'photo';
-    await api.call('postStory', {
-      'protect_content': true,
-      'chat_id': id,
-      'content': {
-        '@type': video ? 'inputStoryContentVideo' : 'inputStoryContentPhoto',
-        key: {'@type': 'inputFileLocal', 'path': path},
-        'added_sticker_file_ids': [],
-        if (video) ...{
-          'duration': seconds,
-          'cover_frame_timestamp': 0.0,
-          'is_animation': false,
-        },
-      },
-      'caption': formatted(caption),
-      'privacy_settings': settings,
-      'album_ids': [],
-      'active_period': 86400,
-      'is_posted_to_chat_page': false,
-    });
+    if (!mounted) return;
+    await publishTelegramStory(
+      api,
+      id,
+      settings,
+      caption,
+      path,
+      video: video,
+      seconds: seconds,
+    );
     remember(settings);
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(

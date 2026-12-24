@@ -258,6 +258,75 @@ void accountMenu(BuildContext c) => glassSheet(
   ),
 );
 
+bool canRemoveChat(Json chat, bool both, int? self) => both
+    ? (chat['type']?['@type']) == 'chatTypePrivate' &&
+          self != null &&
+          chat['type']['user_id'] is int &&
+          chat['type']['user_id'] != self &&
+          chat['can_be_deleted_for_all_users'] == true
+    : chat['can_be_deleted_only_for_self'] == true;
+
+Future<bool?> chooseRemoval(BuildContext c, Json chat, int? self) =>
+    glassSheet<bool>(
+      context: c,
+      builder: (d) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                title: Text(
+                  "${tr(d, 'Chat löschen', 'Delete chat')} · ${chat['title']}",
+                ),
+                subtitle: Text(
+                  tr(
+                    d,
+                    'Der gesamte Verlauf wird unwiderruflich gelöscht.',
+                    'The entire history will be permanently deleted.',
+                  ),
+                ),
+              ),
+              for (final both in [false, true])
+                if (canRemoveChat(chat, both, self))
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 7),
+                    child: Glass(
+                      ListTile(
+                        key: ValueKey('delete-chat-$both'),
+                        leading: Icon(
+                          both ? Icons.delete_forever : Icons.delete_outline,
+                          color: Colors.redAccent,
+                        ),
+                        title: Text(
+                          both
+                              ? tr(d, 'Für beide löschen', 'Delete for both')
+                              : tr(
+                                  d,
+                                  'Nur für mich löschen',
+                                  'Delete only for me',
+                                ),
+                          style: const TextStyle(
+                            color: Colors.redAccent,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        onTap: () => Navigator.pop(d, both),
+                      ),
+                    ),
+                  ),
+              Glass(
+                ListTile(
+                  leading: const Icon(Icons.close),
+                  title: Text(tr(d, 'Abbrechen', 'Cancel')),
+                  onTap: () => Navigator.pop(d),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
 class Home extends StatefulWidget {
   const Home({super.key});
   @override
@@ -444,6 +513,13 @@ class _Home extends State<Home> {
           muted ? Icons.volume_up : Icons.volume_off,
           muted ? t('Ton aktivieren', 'Unmute') : t('Stummschalten', 'Mute'),
         ),
+        if (canRemoveChat(chat, false, session.me?['id']) ||
+            canRemoveChat(chat, true, session.me?['id']))
+          (
+            'deleteChat',
+            Icons.delete_outline,
+            t('Chat löschen', 'Delete chat'),
+          ),
       ],
       at: rowPoint,
       changes: session,
@@ -453,6 +529,22 @@ class _Home extends State<Home> {
     );
     if (!mounted) return;
     switch (action) {
+      case 'deleteChat':
+        final revoke = await chooseRemoval(context, chat, session.me?['id']);
+        if (revoke == null || !mounted) return;
+        await session.guard(() async {
+          final fresh = await session.api.call('getChat', {'chat_id': id});
+          if (!mounted ||
+              fresh['id'] != id ||
+              !canRemoveChat(fresh, revoke, session.me?['id'])) {
+            throw StateError('Telegram · permission');
+          }
+          await session.api.call('deleteChatHistory', {
+            'chat_id': id,
+            'remove_from_chat_list': true,
+            'revoke': revoke,
+          });
+        });
       case 'pin':
         if (f.togglePin(id)) {
           prefs.changed();
@@ -536,6 +628,12 @@ class _Home extends State<Home> {
     final result = await popover(context, [
       if (prefs.strip.contains(key))
         ('move', Icons.swap_horiz, tr(context, 'Verschieben', 'Move')),
+      if (key != 'all')
+        (
+          'hide',
+          Icons.visibility_off_outlined,
+          tr(context, 'Ausblenden', 'Hide'),
+        ),
       if (key != 'new')
         (
           'read',
@@ -544,6 +642,10 @@ class _Home extends State<Home> {
         ),
     ], at: at);
     if (!mounted) return;
+    if (result == 'hide') {
+      hideFolder(key, true);
+      return;
+    }
     if (result == 'move') {
       setState(() => moving = key);
       return;
@@ -573,6 +675,51 @@ class _Home extends State<Home> {
     });
   }
 
+  void hideFolder(String key, bool hide) {
+    final hidden = prefs.hiddenTabs;
+    if (hide) {
+      hidden.add(key);
+    } else {
+      hidden.remove(key);
+    }
+    setState(() {
+      if (centre == key) centre = null;
+      if (selected?.key == key) selected = null;
+      moving = null;
+      prefs.set('hiddenTabs', hidden.toList());
+    });
+  }
+
+  void visibilityMenu() => glassSheet(
+    context: context,
+    builder: (d) => ListenableBuilder(
+      listenable: prefs,
+      builder: (c, _) => ListView(
+        shrinkWrap: true,
+        children: [
+          ListTile(title: Text(tr(c, 'Sichtbare Ordner', 'Visible folders'))),
+          for (final key in prefs.strip)
+            if (key != 'all')
+              Glass(
+                SwitchListTile(
+                  value: !prefs.hiddenTabs.contains(key),
+                  title: Text(switch (key) {
+                    'boxing' => 'Boxing',
+                    'football' => 'Football',
+                    'crime' => 'True Crime',
+                    'archive' => tr(c, 'Archiv', 'Archive'),
+                    'new' => tr(c, 'Neu', 'New'),
+                    'saved' => tr(c, 'Gespeichertes', 'Saved Messages'),
+                    'private' => tr(c, 'Privat', 'Private'),
+                    _ => prefs.folders.firstWhere((f) => f.key == key).title,
+                  }),
+                  onChanged: (on) => hideFolder(key, !on),
+                ),
+              ),
+        ],
+      ),
+    ),
+  );
   Widget settings(BuildContext c) {
     final entries = <(String, String, IconData, VoidCallback)>[
       ('Designs', 'Designs', Icons.auto_awesome, openDesigns),
@@ -641,6 +788,12 @@ class _Home extends State<Home> {
             ),
           ),
         ),
+      ),
+      (
+        'Sichtbare Ordner',
+        'Visible folders',
+        Icons.folder_open,
+        visibilityMenu,
       ),
       ('Konten', 'Accounts', Icons.manage_accounts, () => accountMenu(c)),
       ('Gespeichertes', 'Saved Messages', Icons.bookmark, saved),
@@ -816,7 +969,7 @@ class _Home extends State<Home> {
               m['title'].toString().toLowerCase().contains(query.toLowerCase()),
         )
         .toList();
-    final order = prefs.strip;
+    final order = prefs.visibleStrip;
     final skin = prefs.skin;
     final artwork = skin.art != null && prefs.options['specialHeader'] != false;
     final image = prefs.image(prefs.banner);
@@ -1024,7 +1177,7 @@ class _Home extends State<Home> {
                 padding: const EdgeInsets.symmetric(horizontal: 6),
                 autoScrollerVelocityScalar: 28,
                 onReorderItem: (a, b) {
-                  prefs.moveStrip(a, b);
+                  prefs.moveVisible(a, b);
                   setState(() => moving = null);
                 },
                 proxyDecorator: (child, i, animation) => ScaleTransition(
@@ -1555,7 +1708,8 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
   }
 
   Future<void> reportVisible() async {
-    if (!opened ||
+    if (unreadBoundary != null ||
+        !opened ||
         resolvingMention ||
         locating ||
         initialJump ||
@@ -2064,7 +2218,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
             icon: const Icon(Icons.person_search),
             onPressed: () => Navigator.push(
               c,
-              MaterialPageRoute(builder: (_) => MemberSearch(api, id)),
+              MaterialPageRoute(builder: (_) => MemberSearch(s, id)),
             ),
           ),
         ),
@@ -2141,64 +2295,58 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                 ],
               ),
             ),
-            if (compact && pinned != null)
-              Glass(
-                SizedBox(
-                  height: 32,
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: TextButton.icon(
-                          icon: const Icon(Icons.push_pin, size: 14),
-                          label: Text(
-                            summary(pinned),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          onPressed: () => findOriginal(pinned!['id']),
-                          onLongPress: () => search('Pinned'),
-                        ),
+            if (pinned != null)
+              Row(
+                children: [
+                  if (!compact &&
+                      photo != null &&
+                      pinned!['content']['has_spoiler'] != true &&
+                      pinned!['content']['is_secret'] != true)
+                    GestureDetector(
+                      onTap: visiblePhoto(pinned!)
+                          ? () => album(
+                              c,
+                              s,
+                              messages.values,
+                              pinned!,
+                              forward: (mid) => forward([mid]),
+                            )
+                          : null,
+                      child: RemoteImage(s, photo, size: 32),
+                    ),
+                  Expanded(
+                    child: TextButton.icon(
+                      onPressed: () => findOriginal(pinned!['id']),
+                      onLongPress: () => search('Pinned'),
+                      icon: Icon(Icons.push_pin, size: compact ? 14 : 15),
+                      label: Text(
+                        compact
+                            ? summary(pinned)
+                            : '${tr(c, "Angeheftet", "Pinned")} · ${summary(pinned)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                    ],
+                    ),
                   ),
-                ),
-              )
-            else if (pinned != null)
-              Glass(
-                Row(
-                  children: [
-                    if (photo != null &&
-                        pinned!['content']['has_spoiler'] != true &&
-                        pinned!['content']['is_secret'] != true)
-                      GestureDetector(
-                        onTap: visiblePhoto(pinned!)
-                            ? () => album(
-                                c,
-                                s,
-                                messages.values,
-                                pinned!,
-                                forward: (mid) => forward([mid]),
-                              )
-                            : null,
-                        child: RemoteImage(s, photo, size: 32),
-                      ),
-                    Expanded(
-                      child: TextButton.icon(
-                        onPressed: () => findOriginal(pinned!['id']),
-                        icon: const Icon(Icons.push_pin, size: 15),
-                        label: Text(
-                          '${tr(c, "Angeheftet", "Pinned")} · ${summary(pinned)}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
+                  IconButton(
+                    key: const ValueKey('pinned-list'),
+                    tooltip: tr(
+                      c,
+                      'Angeheftete Nachrichten',
+                      'Pinned messages',
                     ),
-                    IconButton(
-                      icon: const Icon(Icons.list),
-                      onPressed: () => search('Pinned'),
+                    style: IconButton.styleFrom(
+                      side: BorderSide.none,
+                      backgroundColor: Colors.transparent,
+                      minimumSize: Size(44, compact ? 32 : 44),
+                      padding: EdgeInsets.zero,
+                      foregroundColor: Theme.of(c).colorScheme.primary,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
-                  ],
-                ),
+                    icon: const Icon(Icons.list),
+                    onPressed: () => search('Pinned'),
+                  ),
+                ],
               ),
           ],
         ),
@@ -2393,6 +2541,10 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
     if (!mounted) return;
     final text = m['content']['@type'] == 'messageText';
     final choices = <String, String>{
+      if (m['is_outgoing'] == true &&
+          props['can_get_read_date'] == true &&
+          widget.chat['type']?['@type'] == 'chatTypePrivate')
+        'readDate': tr(context, 'Lesezeit anzeigen', 'Show read time'),
       if (readerMenu(widget.chat['type'], m) &&
           props['can_get_viewers'] == true &&
           (members ?? 0) > 0 &&
@@ -2454,6 +2606,8 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
     );
     if (action == null || !mounted) return;
     switch (action) {
+      case 'readDate':
+        await showReadDate(context, widget.session, m);
       case 'viewers':
         await showReaders(
           context,
@@ -2646,6 +2800,15 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
     if (widget.mention || widget.reaction) {
       unawaited(nextMention(heart: widget.reaction));
     }
+    final openingChat = widget.session.chats[id] ?? widget.chat;
+    if (widget.highlight == null &&
+        !widget.fromAlert &&
+        !widget.mention &&
+        !widget.reaction &&
+        (openingChat['unread_count'] ?? 0) > 0 &&
+        openingChat['last_read_inbox_message_id'] is int) {
+      unreadBoundary = openingChat['last_read_inbox_message_id'];
+    }
     final last = widget.highlight;
     if (last != null) {
       jumpTarget = last;
@@ -2687,7 +2850,10 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
           removed.add(u['old_message_id']);
           messages[m['id']] = m;
         case 'updateNewMessage':
-          if (m['is_outgoing'] == true) {
+          if (m['is_outgoing'] == true &&
+              unreadBoundary == null &&
+              !locating &&
+              !initialJump) {
             latest();
           } else if (showLatest && !messages.containsKey(m['id'])) {
             buffered.add(m['id']);
@@ -2922,6 +3088,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
   void latest() {
     if (!mounted) return;
     setState(() {
+      unreadBoundary = null;
       buffered.clear();
       showLatest = false;
       initialJump = false;
@@ -2959,6 +3126,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
       return;
     }
     setState(() {
+      unreadBoundary = null;
       jumpTarget = mid;
       locating = true;
       initialJump = false;
@@ -2967,6 +3135,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
     scheduleFill();
   }
 
+  int? unreadBoundary;
   bool locating = false, initialJump = false;
   bool pendingFill = false;
   void scheduleFill() {
@@ -3038,7 +3207,8 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
       }
       unavailable();
     }
-    if (!done && (locating || pos.extentAfter < 180)) {
+    if (!done &&
+        (unreadBoundary != null || locating || pos.extentAfter < 180)) {
       load();
     }
   }
@@ -3129,6 +3299,21 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
         done = true;
       }
       historyLoaded = true;
+      final boundary = unreadBoundary;
+      if (boundary != null &&
+          (done || messages.keys.any((mid) => mid <= boundary))) {
+        unreadBoundary = null;
+        final candidates = messages.keys.where(
+          (mid) =>
+              mid > boundary &&
+              messages[mid]?['is_outgoing'] != true &&
+              !buffered.contains(mid),
+        );
+        if (candidates.isNotEmpty) {
+          jumpTarget = candidates.reduce(math.min);
+          locating = true;
+        }
+      }
       scheduleFill();
     } catch (_) {
       failedLoad = true;
@@ -3279,6 +3464,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                     NotificationListener<ScrollStartNotification>(
                       onNotification: (n) {
                         if (n.dragDetails != null) {
+                          unreadBoundary = null;
                           initialJump = false;
                           locating = false;
                         }
@@ -3543,7 +3729,10 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                         ),
                       ),
                     if (!failedLoad &&
-                        (locating || initialJump || resolvingMention))
+                        (unreadBoundary != null ||
+                            locating ||
+                            initialJump ||
+                            resolvingMention))
                       const Positioned(
                         top: 0,
                         left: 0,
@@ -3611,10 +3800,10 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
 }
 
 class MemberSearch extends StatefulWidget {
-  final Telegram api;
+  final Session session;
   final int group;
   final int? initial;
-  const MemberSearch(this.api, this.group, {this.initial, super.key});
+  const MemberSearch(this.session, this.group, {this.initial, super.key});
   @override
   State<MemberSearch> createState() => _MemberSearch();
 }
@@ -3643,13 +3832,19 @@ class _MemberSearch extends State<MemberSearch> {
       }
     });
     try {
-      final page = await widget.api.memberMessages(
+      final page = await widget.session.api.memberMessages(
         widget.group,
         query,
         cursor: cursor,
       );
-      items.addAll((page['messages'] as List).cast<Json>());
+      final seen = items.map((m) => m['id']).toSet();
+      items.addAll(
+        (page['messages'] as List).whereType<Json>().where(
+          (m) => m['chat_id'] == widget.group && seen.add(m['id']),
+        ),
+      );
       next = page['next_from_message_id'] ?? 0;
+      if (next == cursor) next = 0;
     } catch (e) {
       error = e.toString();
     }
@@ -3685,13 +3880,41 @@ class _MemberSearch extends State<MemberSearch> {
           Expanded(
             child: ListView.builder(
               itemCount: items.length,
-              itemBuilder: (c, i) => ListTile(
-                title: Text(body(items[i])),
-                subtitle: Text(
-                  DateTime.fromMillisecondsSinceEpoch(items[i]['date'] * 1000)
-                      .toString(),
-                ),
-              ),
+              itemBuilder: (c, i) {
+                final s = widget.session,
+                    m = items[i],
+                    chat = s.chats[widget.group];
+                final formatted =
+                    m['content']?['text'] ?? m['content']?['caption'];
+                return InkWell(
+                  onTap: chat == null
+                      ? null
+                      : () => Navigator.push(
+                          c,
+                          roomRoute(s, chat, highlight: m['id']),
+                        ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 3,
+                    ),
+                    child: Column(
+                      children: [
+                        if (i == 0 ||
+                            day(c, m['date']) != day(c, items[i - 1]['date']))
+                          Text(day(c, m['date'])),
+                        MessageRow(
+                          s,
+                          m,
+                          formatted is Json
+                              ? RichMessage(formatted, session: s)
+                              : Text(summary(m)),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
             ),
           ),
           if (next != 0)

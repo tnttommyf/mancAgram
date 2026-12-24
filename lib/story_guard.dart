@@ -9,15 +9,19 @@ import 'appearance.dart';
 // Keep protection until the route is disposed, including its exit transition.
 class StoryGuard extends StatefulWidget {
   final Widget child;
-  const StoryGuard(this.child, {super.key});
+  final bool forceProtection;
+  const StoryGuard(this.child, {super.key, this.forceProtection = false});
   @override
   State<StoryGuard> createState() => _Guard();
 }
 
 class _Guard extends State<StoryGuard> {
   static const channel = MethodChannel('com.mancagram.app/story-protection');
-  final native = Platform.isIOS || Platform.isAndroid;
+  late final native =
+      Platform.isIOS || Platform.isAndroid || widget.forceProtection;
   bool active = false, failed = false;
+  Future<void> leave() =>
+      channel.invokeMethod<void>('leave').catchError((_) {});
   @override
   void initState() {
     super.initState();
@@ -27,7 +31,11 @@ class _Guard extends State<StoryGuard> {
   Future<void> start() async {
     try {
       await channel.invokeMethod<void>('enter');
-      if (mounted) setState(() => active = true);
+      if (!mounted) {
+        await leave();
+        return;
+      }
+      setState(() => active = true);
     } catch (_) {
       if (mounted) setState(() => failed = true);
     }
@@ -35,9 +43,7 @@ class _Guard extends State<StoryGuard> {
 
   @override
   void dispose() {
-    if (native) {
-      unawaited(channel.invokeMethod<void>('leave').catchError((_) {}));
-    }
+    if (native && active) unawaited(leave());
     super.dispose();
   }
 

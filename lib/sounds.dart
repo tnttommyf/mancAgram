@@ -20,6 +20,9 @@ const toneNames = [
   'bell',
   'echo',
   'ring',
+  'crystal',
+  'drop',
+  'wood',
 ];
 String toneLabel(String name) =>
     name == 'default' ? 'System' : name[0].toUpperCase() + name.substring(1);

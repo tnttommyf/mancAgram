@@ -83,8 +83,15 @@ class _Profile extends State<Profile> {
         refreshing = true;
         try {
           final previous = remote;
+          final displayed = await previous?.onError(
+            (_, _) => <String, dynamic>{},
+          );
+          if (!mounted || !share.allowed) return;
           final data = await loadLook();
-          if (mounted && share.allowed && identical(previous, remote)) {
+          if (mounted &&
+              share.allowed &&
+              identical(previous, remote) &&
+              !identical(displayed, data)) {
             setState(() => remote = Future.value(data));
           }
         } catch (_) {
@@ -453,6 +460,7 @@ class _Profile extends State<Profile> {
           return styledProfile(
             profileStyle(prefs, Theme.of(c).brightness),
             body,
+            personal: true,
           );
         }
         return profileSurface(prefs, snapshot.data?['palette'], body);
@@ -628,7 +636,10 @@ class _Profile extends State<Profile> {
                   portrait: own
                       ? OwnHeader(widget.session, u, info, photos, managePhoto)
                       : null,
-                  key: ValueKey((uid, prefs.options['profileBannerRevision'])),
+                  key: ValueKey((
+                    uid,
+                    own ? prefs.options['profileBannerRevision'] : null,
+                  )),
                 ),
                 own
                     ? OwnHeader(widget.session, u, info, photos, managePhoto)
@@ -717,28 +728,53 @@ class _Profile extends State<Profile> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Flexible(
-                          child: Text(
-                            accountLabel(c, widget.session, u),
-                            textAlign: TextAlign.center,
-                            style: Theme.of(c).textTheme.titleLarge?.copyWith(
-                              fontWeight: FontWeight.w800,
-                              color: Theme.of(c).colorScheme.primary,
-                              fontSize: 17,
-                              height: 1.06,
-                            ),
+                    Semantics(
+                      button: own,
+                      child: GestureDetector(
+                        onTap: !own
+                            ? null
+                            : () => widget.session.guard(() async {
+                                if (await chooseStatus(c, widget.session, u) &&
+                                    mounted) {
+                                  setState(() => details = fetchDetails());
+                                }
+                              }),
+                        child: Tooltip(
+                          message: own
+                              ? tr(
+                                  c,
+                                  'Emoji-Status ändern',
+                                  'Change emoji status',
+                                )
+                              : '',
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  accountLabel(c, widget.session, u),
+                                  textAlign: TextAlign.center,
+                                  style: Theme.of(c).textTheme.titleLarge
+                                      ?.copyWith(
+                                        fontWeight: FontWeight.w800,
+                                        color: Theme.of(c).colorScheme.primary,
+                                        fontSize: 17,
+                                        height: 1.06,
+                                      ),
+                                ),
+                              ),
+                              if (u['emoji_status'] != null)
+                                IgnorePointer(
+                                  child: StatusSticker(
+                                    widget.session,
+                                    u['emoji_status'],
+                                    key: ValueKey(u['emoji_status'].toString()),
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
-                        if (u['emoji_status'] != null)
-                          StatusSticker(
-                            widget.session,
-                            u['emoji_status'],
-                            key: ValueKey(u['emoji_status'].toString()),
-                          ),
-                      ],
+                      ),
                     ),
                     if (handle != null)
                       Center(
@@ -768,99 +804,74 @@ class _Profile extends State<Profile> {
                           ),
                         ),
                       ),
-                    ProfilePresence(
-                      widget.session,
-                      uid,
-                      key: ValueKey((uid, statusRevision)),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 19),
+                      child: Center(
+                        child: ProfilePresence(
+                          widget.session,
+                          uid,
+                          key: ValueKey((uid, statusRevision)),
+                        ),
+                      ),
                     ),
                     const SizedBox(height: 3),
                     if (own) ...[
-                      Panel([
-                        detailsBar(c, u, handle, own),
-                        if (info['bio']?['text']?.isNotEmpty == true)
-                          bio(c, info),
-                      ]),
-                      sectionTitle(c, tr(c, 'Mein Profil', 'My Profile')),
-                      ProfileSetting(
-                        tr(c, 'Profil bearbeiten', 'Edit profile'),
-                        Icons.edit_rounded,
-                        () => widget.session.guard(edit),
-                      ),
-                      ProfileSetting(
-                        tr(c, 'Profilbilder', 'Profile pictures'),
-                        Icons.photo_library_outlined,
-                        () => managePhoto(),
-                      ),
-                      ProfileSetting(
-                        tr(c, 'Profilbanner einstellen', 'Set profile banner'),
-                        Icons.panorama_outlined,
-                        () => Navigator.push(
-                          c,
-                          MaterialPageRoute(
-                            builder: (_) => BannerEditor(widget.session),
-                          ),
-                        ),
-                      ),
-                      sectionTitle(c, tr(c, 'Privatsphäre', 'Privacy')),
-                      for (final item in [
-                        (
-                          'Online-Status',
-                          'Last seen',
-                          'userPrivacySettingShowStatus',
-                          Icons.schedule,
-                        ),
-                        (
-                          'Profilverlinkung',
-                          'Forwarded messages',
-                          'userPrivacySettingShowLinkInForwardedMessages',
-                          Icons.link,
-                        ),
-                        (
-                          'Gruppeneinladungen',
-                          'Group invites',
-                          'userPrivacySettingAllowChatInvites',
-                          Icons.group_add_outlined,
-                        ),
-                      ])
-                        ProfileSetting(
-                          tr(c, item.$1, item.$2),
-                          item.$4,
-                          () async {
-                            await Navigator.push(
-                              c,
-                              MaterialPageRoute(
-                                builder: (_) => Privacy(
-                                  widget.session,
-                                  item.$3,
-                                  tr(c, item.$1, item.$2),
-                                ),
+                      IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(
+                              child: ProfileSetting(
+                                tr(c, 'Profil bearbeiten', 'Edit profile'),
+                                Icons.edit_rounded,
+                                () => widget.session.guard(edit),
+                                compact: false,
                               ),
-                            );
-                            if (mounted && item.$3 == statusPrivacy) {
-                              setState(() => statusRevision++);
-                            }
-                          },
-                        ),
-                      ProfileSetting(
-                        tr(c, 'Story hinzufügen', 'Add Story'),
-                        Icons.add_a_photo_outlined,
-                        () => openStories(c, widget.session, true),
-                      ),
-                      sectionTitle(c, tr(c, "Verwaltung", "Management")),
-                      if (dashboardAllowed(widget.session))
-                        ProfileSetting(
-                          'Owner Dashboard',
-                          Icons.insights,
-                          () => Navigator.push(
-                            c,
-                            MaterialPageRoute(
-                              builder: (_) => OwnerPanel(widget.session),
                             ),
-                          ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: ProfileSetting(
+                                tr(c, 'Profilbilder', 'Profile pictures'),
+                                Icons.photo_library_outlined,
+                                () => managePhoto(),
+                                compact: false,
+                              ),
+                            ),
+                          ],
                         ),
-                      if (dashboardAllowed(widget.session))
-                        OwnerCatalogLinks(widget.session),
-                      ManagedGroups(widget.session),
+                      ),
+                      const SizedBox(height: 6),
+                      IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(
+                              child: ProfileSetting(
+                                tr(c, 'Profilbanner', 'Set profile banner'),
+                                Icons.panorama_outlined,
+                                () => Navigator.push(
+                                  c,
+                                  MaterialPageRoute(
+                                    builder: (_) =>
+                                        BannerEditor(widget.session),
+                                  ),
+                                ),
+                                compact: true,
+                              ),
+                            ),
+                            const SizedBox(width: 9),
+                            Expanded(
+                              child: ProfileSetting(
+                                tr(c, 'Story hinzufügen', 'Add Story'),
+                                Icons.add_a_photo_outlined,
+                                () => openStories(c, widget.session, true),
+                                compact: true,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 6),
                     ] else ...[
                       ListenableBuilder(
                         listenable: widget.session,
@@ -873,38 +884,11 @@ class _Profile extends State<Profile> {
                             String text,
                             Future<void> Function() onTap,
                           ) => Expanded(
-                            child: Glass(
-                              InkWell(
-                                onTap: () => widget.session.guard(onTap),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 2,
-                                  ),
-                                  child: Column(
-                                    children: [
-                                      Icon(
-                                        icon,
-                                        size: 18,
-                                        color: Theme.of(c).colorScheme.primary,
-                                      ),
-                                      Text(
-                                        text,
-                                        textAlign: TextAlign.center,
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.w600,
-                                          fontSize: 11,
-                                          height: 1.26,
-                                          color: Theme.of(c)
-                                              .colorScheme
-                                              .onSurface,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              radius: 18,
-                              metal: true,
+                            child: profileActionCell(
+                              c,
+                              icon,
+                              text,
+                              () => widget.session.guard(onTap),
                             ),
                           );
                           return Row(
@@ -1006,11 +990,69 @@ class _Profile extends State<Profile> {
                         },
                       ),
                       const SizedBox(height: 6),
-                      Panel([
-                        detailsBar(c, u, handle, own),
-                        if (info['bio']?['text']?.isNotEmpty == true)
-                          bio(c, info),
-                      ]),
+                    ],
+                    Panel([
+                      detailsBar(c, u, handle, own),
+                      if (info['bio']?['text']?.isNotEmpty == true)
+                        bio(c, info),
+                    ]),
+                    if (own) ...[
+                      sectionTitle(c, tr(c, 'Privatsphäre', 'Privacy')),
+                      for (final item in [
+                        (
+                          'Online-Status',
+                          'Last seen',
+                          'userPrivacySettingShowStatus',
+                          Icons.schedule,
+                        ),
+                        (
+                          'Profilverlinkung',
+                          'Forwarded messages',
+                          'userPrivacySettingShowLinkInForwardedMessages',
+                          Icons.link,
+                        ),
+                        (
+                          'Gruppeneinladungen',
+                          'Group invites',
+                          'userPrivacySettingAllowChatInvites',
+                          Icons.group_add_outlined,
+                        ),
+                      ])
+                        ProfileSetting(
+                          tr(c, item.$1, item.$2),
+                          item.$4,
+                          () async {
+                            await Navigator.push(
+                              c,
+                              MaterialPageRoute(
+                                builder: (_) => Privacy(
+                                  widget.session,
+                                  item.$3,
+                                  tr(c, item.$1, item.$2),
+                                ),
+                              ),
+                            );
+                            if (mounted && item.$3 == statusPrivacy) {
+                              setState(() => statusRevision++);
+                            }
+                          },
+                        ),
+                      sectionTitle(c, tr(c, "Verwaltung", "Management")),
+                      if (dashboardAllowed(widget.session))
+                        ProfileSetting(
+                          'Owner Dashboard',
+                          Icons.insights,
+                          () => Navigator.push(
+                            c,
+                            MaterialPageRoute(
+                              builder: (_) => OwnerPanel(widget.session),
+                            ),
+                          ),
+                        ),
+                      if (dashboardAllowed(widget.session))
+                        OwnerCatalogLinks(widget.session),
+                      ManagedGroups(widget.session),
+                    ] else ...[
                       if ((widget.session.observed[uid] ?? <int>{}).any(
                         (g) =>
                             widget.session.privileged(g) &&

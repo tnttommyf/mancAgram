@@ -284,7 +284,7 @@ class _GroupProfile extends State<GroupProfile> {
   );
   void messages([int? uid]) => Navigator.push(
     context,
-    MaterialPageRoute(builder: (_) => MemberSearch(api, id, initial: uid)),
+    MaterialPageRoute(builder: (_) => MemberSearch(s, id, initial: uid)),
   );
   Future<void> more() async {
     final cmd = await glassSheet<String>(

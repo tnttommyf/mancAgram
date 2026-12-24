@@ -102,7 +102,8 @@ class Lens extends StatelessWidget {
   const Lens(this.child, {super.key});
   @override
   Widget build(BuildContext c) {
-    if (!Finish.orbs(c)) {
+    if (!Finish.orbs(c) ||
+        c.dependOnInheritedWidgetOfExactType<ThinPortrait>() != null) {
       return child;
     }
     final soft = Finish.matte(c);
@@ -112,14 +113,7 @@ class Lens extends StatelessWidget {
       children: [
         child,
         Positioned.fill(
-          child: IgnorePointer(
-            child: CustomPaint(
-              painter:
-                  c.dependOnInheritedWidgetOfExactType<ThinPortrait>() == null
-                  ? Orb(accent, soft)
-                  : PortraitLight(accent),
-            ),
-          ),
+          child: IgnorePointer(child: CustomPaint(painter: Orb(accent, soft))),
         ),
       ],
     );
@@ -515,52 +509,4 @@ class OpticalInput extends OutlineInputBorder {
     Rim(accent, 22, 1, trim, soft, highlight).paint(canvas, rect.size);
     canvas.restore();
   }
-}
-
-class PortraitLight extends CustomPainter {
-  final Color color;
-  PortraitLight(this.color);
-  @override
-  void paint(Canvas canvas, Size size) {
-    final r = Offset.zero & size;
-    canvas.save();
-    canvas.translate(size.width * .37, size.height * .21);
-    canvas.rotate(-.43);
-    final spot = Rect.fromCenter(
-      center: Offset.zero,
-      width: size.width * .54,
-      height: size.height * .16,
-    );
-    canvas.drawOval(
-      spot,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            Colors.white.withValues(alpha: .42),
-            Colors.white.withValues(alpha: .015),
-          ],
-        ).createShader(spot),
-    );
-    canvas.restore();
-    canvas.drawCircle(
-      r.center,
-      size.shortestSide / 2,
-      Paint()
-        ..shader = RadialGradient(
-          center: const Alignment(-.28, -.67),
-          radius: .81,
-          colors: [
-            Colors.white.withValues(alpha: .21),
-            Colors.transparent,
-            color.withValues(alpha: .08),
-          ],
-          stops: const [0, .35, 1],
-        ).createShader(r),
-    );
-  }
-
-  @override
-  bool shouldRepaint(PortraitLight old) => old.color != color;
 }

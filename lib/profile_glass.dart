@@ -218,20 +218,71 @@ class ProfileBackdrop extends StatelessWidget {
 }
 
 // The private controls use the same individually framed rows as Stories.
+Widget profileActionCell(
+  BuildContext c,
+  IconData icon,
+  String text,
+  VoidCallback onTap, {
+  bool compact = false,
+}) {
+  final theme = Theme.of(c).colorScheme;
+  final parts = <Widget>[
+    Icon(icon, size: 18, color: theme.primary),
+    if (compact) const SizedBox(width: 5),
+    Flexible(
+      flex: compact ? 1 : 0,
+      child: Text(
+        text,
+        textAlign: TextAlign.center,
+        style: TextStyle(
+          fontWeight: compact ? FontWeight.w700 : FontWeight.w600,
+          fontSize: compact ? 12 : 11,
+          height: 1.26,
+          color: theme.onSurface,
+        ),
+      ),
+    ),
+  ];
+  return Glass(
+    InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          vertical: compact ? 4 : 2,
+          horizontal: compact ? 5 : 0,
+        ),
+        child: Flex(
+          direction: compact ? Axis.horizontal : Axis.vertical,
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: parts,
+        ),
+      ),
+    ),
+    radius: compact ? 20 : 18,
+    metal: !compact,
+  );
+}
+
 class ProfileSetting extends StatelessWidget {
   final String label;
   final IconData icon;
   final VoidCallback onTap;
   final String? count;
+  final bool? compact;
   const ProfileSetting(
     this.label,
     this.icon,
     this.onTap, {
     this.count,
+    this.compact,
     super.key,
   });
   @override
   Widget build(BuildContext context) {
+    if (compact != null) {
+      return profileActionCell(context, icon, label, onTap, compact: compact!);
+    }
     final colors = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.only(bottom: 7),

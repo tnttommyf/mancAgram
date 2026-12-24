@@ -162,6 +162,24 @@ class Preferences extends ChangeNotifier {
     ];
   }
 
+  Set<String> get hiddenTabs => ((options['hiddenTabs'] as List?) ?? const [])
+      .whereType<String>()
+      .where((key) => key != 'all')
+      .toSet();
+  List<String> get visibleStrip {
+    final hidden = hiddenTabs;
+    return strip.where((k) => !hidden.contains(k)).toList();
+  }
+
+  void moveVisible(int from, int to) {
+    final visible = visibleStrip;
+    if (from < 0 || from >= visible.length || to < 0 || to >= visible.length) {
+      return;
+    }
+    final all = strip;
+    moveStrip(all.indexOf(visible[from]), all.indexOf(visible[to]));
+  }
+
   void moveStrip(int from, int to) {
     final order = strip;
     if (from < 0 || from >= order.length || from == to) {

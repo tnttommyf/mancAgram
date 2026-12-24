@@ -114,7 +114,13 @@ void main() {
             .theme(Brightness.dark)
             .copyWith(platform: platform),
         home: Scaffold(
-          body: CommandSuggestions(api, group, q, (e) => choice = e),
+          body: CommandSuggestions(
+            api,
+            group,
+            q,
+            (e) => choice = e,
+            session: Session(0),
+          ),
         ),
       );
       await t.pumpWidget(view('/'));

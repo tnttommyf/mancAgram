@@ -91,7 +91,15 @@ class _Recipients extends State<Recipients> {
 String eventText(BuildContext c, Json a) {
   final type = a['@type'];
   if ((type as String).startsWith('chatEventMemberJoined')) {
-    return tr(c, 'ist beigetreten', 'joined');
+    final invite = a['invite_link'];
+    final via = invite is Json
+        ? [
+            invite['name'],
+            invite['invite_link'],
+          ].whereType<String>().where((s) => s.trim().isNotEmpty).join(' · ')
+        : '';
+    final label = tr(c, 'ist beigetreten', 'joined');
+    return via.isEmpty ? label : '$label · $via';
   }
   return switch (type) {
     'chatEventMessageDeleted' => tr(

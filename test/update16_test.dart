@@ -162,7 +162,7 @@ void main() {
       'title': 'Entry',
       'type': {'@type': 'chatTypePrivate', 'user_id': 2},
       'permissions': {'can_send_basic_messages': true},
-      'unread_count': 30,
+      'unread_count': 50,
       'last_read_inbox_message_id': 10,
     };
     s.chats[2] = chat;
@@ -210,6 +210,16 @@ void main() {
         home: app.Room(s, chat),
       ),
     );
+    await t.pumpAndSettle();
+    expect(
+      find.text('Text 11', findRichText: true).hitTestable(),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Text 60', findRichText: true).hitTestable(),
+      findsNothing,
+    );
+    await t.tap(find.byTooltip('Latest message'));
     await t.pumpAndSettle();
     expect(
       find.text('Text 60', findRichText: true).hitTestable(),

@@ -127,6 +127,10 @@ class MainActivity : AudioServiceFragmentActivity() {
         sample = null
         old?.release()
     }
+    override fun onResume() {
+        super.onResume()
+        if (storyViews > 0) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+    }
     override fun onPause() {
         stopSample()
         super.onPause()
@@ -198,6 +202,10 @@ class MainActivity : AudioServiceFragmentActivity() {
                     "enter" -> {
                         if (storyViews == 0) secureBeforeStory = (window.attributes.flags and flag) != 0
                         window.addFlags(flag)
+                        if ((window.attributes.flags and flag) == 0) {
+                            result.error("PROTECTION", "Screen protection unavailable", null)
+                            return@setMethodCallHandler
+                        }
                         storyViews++
                     }
                     "leave" -> if (storyViews > 0) {
@@ -241,7 +249,7 @@ class MainActivity : AudioServiceFragmentActivity() {
                     stopSample()
                     if (call.method == "tone") {
                         val uri = when (call.arguments) {
-                            "chime","pulse","pearl","velvet","orbit","bell","echo","ring" -> android.net.Uri.parse("android.resource://$packageName/raw/${call.arguments}")
+                            "chime","pulse","pearl","velvet","orbit","bell","echo","ring","crystal","drop","wood" -> android.net.Uri.parse("android.resource://$packageName/raw/${call.arguments}")
                             else -> android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION)
                         }
                         runCatching {
