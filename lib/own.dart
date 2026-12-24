@@ -70,16 +70,14 @@ Future<void> pickPalette(BuildContext c, Session s) async {
                 ),
               ),
               Text(
-                connected
-                    ? tr(
+                !service.allowed
+                    ? tr(c, 'Nur auf diesem Gerät', 'Only on this device')
+                    : service.prefs.options['profilePrivate'] == true
+                    ? tr(c, 'Nur für dich sichtbar', 'Visible only to you')
+                    : tr(
                         c,
                         'Für andere Nutzer sichtbar',
                         'Visible to other users',
-                      )
-                    : tr(
-                        c,
-                        'Nur auf diesem Gerät · Blitz offline',
-                        'Only on this device · Blitz offline',
                       ),
               ),
               Expanded(
@@ -124,8 +122,7 @@ Future<void> pickPalette(BuildContext c, Session s) async {
   if (selected != null) {
     if (!service.valid) return;
     final value = selected.isEmpty ? null : selected;
-    if (connected) {
-      if (!c.mounted || !await profileAccess(c, service)) return;
+    if (service.allowed) {
       try {
         await service.request(service.viewer, {'palette': value});
       } catch (_) {
@@ -146,7 +143,7 @@ Future<void> pickPalette(BuildContext c, Session s) async {
       }
     }
     if (service.valid) {
-      if (connected) service.prefs.options['sharedColor'] = true;
+      if (service.allowed) service.prefs.options['sharedColor'] = true;
       service.prefs.set('profilePalette', value);
     }
   }

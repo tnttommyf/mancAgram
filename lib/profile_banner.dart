@@ -28,7 +28,7 @@ Future<Uint8List?> localBanner(int id) async {
 Future<void> saveBanner(ProfileShare service, Uint8List? bytes) async {
   if (!service.valid) throw StateError('account');
   final file = await _file(service.viewer);
-  if (connected) {
+  if (service.allowed) {
     await service.request(service.viewer, {
       'banner': bytes == null ? null : base64Encode(bytes),
     });
@@ -41,7 +41,7 @@ Future<void> saveBanner(ProfileShare service, Uint8List? bytes) async {
     await pending.rename(file.path);
   }
   if (service.valid) {
-    if (connected) service.prefs.set('sharedBanner', true);
+    if (service.allowed) service.prefs.set('sharedBanner', true);
     service.prefs.set(
       'profileBannerRevision',
       DateTime.now().microsecondsSinceEpoch,
@@ -108,7 +108,6 @@ class _Banner extends State<ProfileBanner> {
                     ),
                   );
                 } else if (action == 'remove') {
-                  if (connected && !await profileAccess(c, service)) return;
                   await session.guard(() => saveBanner(service, null));
                 }
               },
@@ -271,7 +270,6 @@ class _Editor extends State<BannerEditor> {
   }
 
   Future<void> submit(_Crop? painter) async {
-    if (connected && !await profileAccess(context, share)) return;
     if (!mounted) return;
     final data = await painter?.render();
     if (data != null && data.length > 800000) throw StateError('size');
@@ -352,19 +350,15 @@ class _Editor extends State<BannerEditor> {
                 ),
               ),
             Text(
-              connected && share.prefs.options['profilePrivate'] == true
+              share.allowed && share.prefs.options['profilePrivate'] == true
                   ? tr(c, 'Nur für dich sichtbar', 'Visible only to you')
-                  : connected
+                  : share.allowed
                   ? tr(
                       c,
                       'Für andere verbundene Nutzer sichtbar',
                       'Visible to other connected users',
                     )
-                  : tr(
-                      c,
-                      'Nur auf diesem Gerät · Blitz offline',
-                      'Only on this device · Blitz offline',
-                    ),
+                  : tr(c, 'Nur auf diesem Gerät', 'Only on this device'),
               textAlign: TextAlign.center,
             ),
             if (busy) const LinearProgressIndicator(),

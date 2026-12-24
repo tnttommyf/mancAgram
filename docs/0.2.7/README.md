@@ -1,8 +1,8 @@
-# mancAgram 0.2.7 · Prüfbericht vor der Blitz-Anbindung
+# mancAgram 0.2.7 · Prüfbericht zur Blitz-Anbindung
 
-Der Quellstand basiert auf 0.2.6. Es gibt noch keine Freigabe für signierte Installationsdateien.
+Der Quellstand basiert auf 0.2.6. Das Ziel für Connect ist konfiguriert. Der Live-Dienst bestätigte die öffentliche Bot-ID über /healthz und verweigerte den Dashboard-Zugriff ohne Sitzung mit HTTP 401.
 
-Flutter-Analyse ohne Befund. Alle 282 Tests im vollständigen Flutter-Testlauf bestanden, einschließlich der Tests zur Übereinstimmung der Anmeldeoberflächen. Ein echter Anmeldecode wurde dabei nicht angefordert.
+Flutter-Analyse ohne Befund. Vor der Freischaltung bestanden alle 282 Tests im vollständigen Flutter-Testlauf, einschließlich der Tests zur Übereinstimmung der Anmeldeoberflächen. Ein echter Anmeldecode wurde dabei nicht angefordert.
 
 ## App
 
@@ -29,8 +29,8 @@ Zehn paarweise Bildvergleiche bei 375 × 780 logischen Pixeln mit iOS und Androi
 
 Die App bleibt ohne konfigurierte Dienstadresse lokal nutzbar. Die Verbindung ist freiwillig. Der separate Dienst prüft signierte Telegram-Nachweise und Gruppenrechte. Profilfarben und Banner bleiben auf die Profilansicht beschränkt. Gruppenprofile und auf 24 Stunden begrenzte Gruppen-Stories sind von persönlichen Chateinstellungen und regulären Telegram-Stories getrennt. Das Dashboard zeigt nur verfügbare Werte. Downloadzahlen benötigen eine separate, belegbare Datenquelle.
 
-Sieben Backend-Tests mit simulierten Telegram-Antworten liefen erfolgreich. Ein lokaler HTTPS-Test zwischen Flutter und dem Dienst prüfte zwei simulierte Identitäten, Profilfarben, Banner, Aktualisierung und Löschung, Inhaberzugriff, Gruppendesign und den Ablauf mit einer Foto-Story einschließlich Reaktion und Löschung. Der lokale Docker-Bautest verwendete vorab heruntergeladene Abhängigkeiten. Der reguläre Build bei Blitz bleibt offen.
+Sieben Backend-Tests mit simulierten Telegram-Antworten liefen erfolgreich. Ein lokaler HTTPS-Test zwischen Flutter und dem Dienst prüfte zwei simulierte Identitäten, Profilfarben, Banner, Aktualisierung und Löschung, Inhaberzugriff, Gruppendesign und den Ablauf mit einer Foto-Story einschließlich Reaktion und Löschung. Der lokale Docker-Bautest verwendete vorab heruntergeladene Abhängigkeiten. Der bereitgestellte Dienst antwortet über HTTPS. Speicher und Backups auf dem Server wurden nicht unabhängig geprüft.
 
 ## Freigabe
 
-Vor der Freigabe sind die echte HTTPS-Adresse, persistenter Speicher, die BotFather-Konfiguration und ein erfolgreicher Health-Check erforderlich. Danach folgen Zwei-Konten-Tests mit echten Gruppenrollen, Synchronisierung und Widerruf von Profilfreigaben, Fotos und Videos, Ablauf nach 24 Stunden sowie Tests auf iPhone und Android einschließlich Update über die vorhandene Installation. Es wurde kein Blitz-Dienst geändert. Apple Push gehört zu einem separaten Arbeitsschritt.
+Im Profil „Profilgestaltung verbinden“ wählen und zustimmen. Bereits lokale Bilder und Farben werden nicht automatisch veröffentlicht. Die gewünschte Gestaltung nach dem Verbinden erneut speichern und den Freigabeschalter unter Profilbanner prüfen. Reguläre Telegram-Stories verwenden direkt TDLib und benötigen kein Connect-Konto. Noch offen bleiben Zwei-Konten-Tests mit echten Gruppenrollen, Synchronisierung und Widerruf von Profilfreigaben, Fotos und Videos, Ablauf nach 24 Stunden sowie Tests auf iPhone und Android einschließlich Update über die vorhandene Installation. Es wurde kein Blitz-Dienst geändert. Apple Push gehört zu einem separaten Arbeitsschritt.

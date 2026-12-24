@@ -13,8 +13,11 @@ import 'telegram.dart';
 import 'own.dart' show palettes;
 
 // Only public deployment coordinates. No provider secrets belong in Flutter.
-const endpoint = String.fromEnvironment('PROFILE_ORIGIN');
-const bot = int.fromEnvironment('PROFILE_BOT_ID');
+const endpoint = String.fromEnvironment(
+  'PROFILE_ORIGIN',
+  defaultValue: 'https://mancagram-backend.tommyf.prod.page',
+);
+const bot = int.fromEnvironment('PROFILE_BOT_ID', defaultValue: 9189129301);
 bool get connected => endpoint.startsWith('https://') && bot > 0;
 
 typedef _Token = ({String token, int expires});
