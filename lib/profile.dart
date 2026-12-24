@@ -548,10 +548,18 @@ class _Profile extends State<Profile> {
             ),
             child: Row(
               children: [
-                round(
-                  Icons.arrow_back_ios_new_rounded,
-                  MaterialLocalizations.of(c).backButtonTooltip,
-                  () => Navigator.maybePop(c),
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: b.maxWidth * .004),
+                  child: SizedBox.square(
+                    dimension: w,
+                    child: Glass(
+                      BackButton(
+                        color: Theme.of(c).colorScheme.primary,
+                        style: IconButton.styleFrom(iconSize: w * .55),
+                      ),
+                      metal: true,
+                    ),
+                  ),
                 ),
                 const Spacer(),
                 round(
