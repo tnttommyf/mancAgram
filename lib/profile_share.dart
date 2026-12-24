@@ -53,6 +53,26 @@ class ProfileShare {
   }
 
   Future<_Token> _login() async {
+    // An account that has never opened the bot lacks its TDLib access hash.
+    // Resolve the public handle without sending a message or starting a chat.
+    final chat = await session.api
+        .call('searchPublicChat', {'username': 'mancAgramConnectBot'})
+        .timeout(const Duration(seconds: 12));
+    if (!allowed ||
+        chat['type']?['@type'] != 'chatTypePrivate' ||
+        chat['type']?['user_id'] != bot) {
+      throw StateError('Connect bot identity');
+    }
+    final user = await session.api
+        .call('getUser', {'user_id': bot})
+        .timeout(const Duration(seconds: 12));
+    if (!allowed ||
+        user['id'] != bot ||
+        user['type']?['@type'] != 'userTypeBot' ||
+        user['type']?['has_main_web_app'] != true ||
+        (user['restriction_info']?['restriction_reason'] ?? '') != '') {
+      throw StateError('Connect bot unavailable');
+    }
     final launch = await session.api
         .call('getMainWebApp', {
           'chat_id': 0,
