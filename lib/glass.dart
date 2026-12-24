@@ -1,4 +1,5 @@
 import 'catalog.dart';
+import 'profile_surface.dart';
 import 'profile_style.dart';
 import 'design_draft.dart';
 import 'material_settings.dart';
@@ -47,6 +48,16 @@ class Glass extends StatelessWidget {
     final edge = this.edge && trim.enabled;
     final profile =
         c.dependOnInheritedWidgetOfExactType<ProfileFinish>() != null;
+    if (profile && !bubble && ModalRoute.of(c) is! PopupRoute) {
+      return ProfileSurface(
+        child,
+        radius: radius,
+        opacity: opacity,
+        edge: edge,
+        highlight: metal,
+        color: color,
+      );
+    }
     final styled = profile && ProfileStyle.of(c) != null;
     final alpha = !bubble && ModalRoute.of(c) is PopupRoute
         ? .975

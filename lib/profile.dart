@@ -120,13 +120,19 @@ class _Profile extends State<Profile> {
           Icons.flag_outlined,
           tr(c, 'Benutzer melden', 'Report user'),
         ),
+        ('qr', Icons.qr_code_rounded, tr(c, 'QR-Code', 'QR code')),
         if (!widget.session.isBlocked(uid))
           ('block', Icons.block, tr(c, 'Blockieren', 'Block user')),
       ],
       at: Offset(MediaQuery.sizeOf(c).width, MediaQuery.paddingOf(c).top + 54),
     );
     if (!c.mounted) return;
-    if (choice == 'report') {
+    if (choice == 'qr') {
+      await widget.session.guard(() async {
+        final user = (await details).first;
+        if (mounted) await qr(username(user));
+      });
+    } else if (choice == 'report') {
       await reportPerson(c);
     } else if (choice == 'block') {
       await toggleBlock(c);
@@ -308,53 +314,65 @@ class _Profile extends State<Profile> {
       child: InkWell(
         onTap: () => copyValue(c, copy),
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 2),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Row(
             children: [
-              Icon(icon, size: 14, color: accent),
-              const SizedBox(height: 4),
-              Text(
-                value,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
+              Icon(icon, size: 17, color: accent),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  value,
+                  style: TextStyle(
+                    fontSize: phone ? 11 : 13,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
+              Icon(Icons.copy, size: 16, color: accent),
             ],
           ),
         ),
       ),
     );
-    return Row(
-      children: [
-        if (phone)
-          field(
-            Icons.phone_outlined,
-            '+${u["phone_number"]}',
-            '+${u["phone_number"]}',
-          ),
-        if (phone) const SizedBox(height: 36, child: VerticalDivider(width: 6)),
-        field(Icons.copy_rounded, 'ID: $uid', '$uid'),
-        IconButton(
-          tooltip: tr(c, 'QR-Code', 'QR code'),
-          onPressed: () => widget.session.guard(() => qr(handle)),
-          icon: Icon(Icons.qr_code_rounded, color: accent),
-        ),
-      ],
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      child: Row(
+        children: [
+          if (phone) ...[
+            field(
+              Icons.phone_outlined,
+              '+${u["phone_number"]}',
+              '+${u["phone_number"]}',
+            ),
+            const SizedBox(width: 7),
+          ],
+          field(Icons.badge_outlined, 'ID: $uid', '$uid'),
+          if (own)
+            IconButton(
+              tooltip: tr(c, 'QR-Code', 'QR code'),
+              onPressed: () => widget.session.guard(() => qr(handle)),
+              icon: Icon(Icons.qr_code_rounded, color: accent, size: 17),
+            ),
+        ],
+      ),
     );
   }
 
   Widget bio(BuildContext c, Json info) {
     final String text = info['bio']['text'];
     return Padding(
-      padding: const EdgeInsets.fromLTRB(13, 0, 8, 11),
+      padding: const EdgeInsets.fromLTRB(11, 0, 7, 6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
+              Icon(
+                Icons.description_outlined,
+                color: Theme.of(c).colorScheme.primary,
+                size: 17,
+              ),
+              const SizedBox(width: 8),
               const Expanded(
                 child: Text(
                   'Bio',
@@ -363,10 +381,15 @@ class _Profile extends State<Profile> {
               ),
               IconButton(
                 constraints: const BoxConstraints.tightFor(
-                  height: 42,
-                  width: 36,
+                  height: 26,
+                  width: 27,
                 ),
-                icon: const Icon(Icons.copy, size: 15),
+                padding: EdgeInsets.zero,
+                icon: Icon(
+                  Icons.copy,
+                  color: Theme.of(c).colorScheme.primary,
+                  size: 16,
+                ),
                 onPressed: () => copyValue(c, text),
               ),
             ],
@@ -376,6 +399,8 @@ class _Profile extends State<Profile> {
             text,
             entities: info['bio']['entities'] ?? [],
             bio: true,
+            style: Theme.of(c).textTheme.bodyMedium
+                ?.copyWith(fontSize: 12, height: 1.25),
           ),
         ],
       ),
@@ -482,34 +507,83 @@ class _Profile extends State<Profile> {
 
   Widget page(BuildContext context, Json? look) => Scaffold(
     backgroundColor: Colors.transparent,
+    extendBodyBehindAppBar: true,
     appBar: AppBar(
-      backgroundColor: Colors.transparent,
+      toolbarHeight: (MediaQuery.sizeOf(context).width * .105).clamp(38, 52),
+      automaticallyImplyLeading: false,
+      backgroundColor: WidgetStateColor.resolveWith(
+        (states) => states.contains(WidgetState.scrolledUnder)
+            ? Theme.of(context).colorScheme.surface
+            : Colors.transparent,
+      ),
       scrolledUnderElevation: 0,
-      leading: const Center(child: Glass(BackButton())),
-      actions: [
-        const HomeButton(),
-        if (uid == widget.session.me?['id'])
-          Glass(
-            IconButton(
-              tooltip: tr(context, 'Bearbeiten', 'Edit'),
-              icon: const Icon(Icons.edit_outlined),
-              onPressed: () => widget.session.guard(edit),
+      elevation: 0,
+      titleSpacing: 0,
+      title: LayoutBuilder(
+        builder: (c, b) {
+          final w = (b.maxWidth * .085).clamp(28.0, 42.0);
+          Widget round(IconData icon, String label, VoidCallback tap) =>
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: b.maxWidth * .004),
+                child: SizedBox.square(
+                  dimension: w,
+                  child: Glass(
+                    IconButton(
+                      tooltip: label,
+                      icon: Icon(
+                        icon,
+                        size: w * .55,
+                        color: Theme.of(c).colorScheme.primary,
+                      ),
+                      onPressed: tap,
+                    ),
+                    metal: true,
+                  ),
+                ),
+              );
+          return Padding(
+            padding: EdgeInsets.only(
+              left: b.maxWidth * .09,
+              right: b.maxWidth * .063,
             ),
-          ),
-        Glass(
-          IconButton(
-            icon: const Icon(Icons.search),
-            onPressed: () => widget.session.guard(() => find()),
-          ),
-        ),
-        if (uid != widget.session.me?['id'])
-          Glass(
-            IconButton(
-              icon: const Icon(Icons.more_vert),
-              onPressed: () => widget.session.guard(() => actions(context)),
+            child: Row(
+              children: [
+                round(
+                  Icons.arrow_back_ios_new_rounded,
+                  MaterialLocalizations.of(c).backButtonTooltip,
+                  () => Navigator.maybePop(c),
+                ),
+                const Spacer(),
+                round(
+                  Icons.home_rounded,
+                  tr(c, 'Zur Chatübersicht', 'Home'),
+                  () {
+                    homeSignal.value++;
+                    Navigator.of(c).popUntil((route) => route.isFirst);
+                  },
+                ),
+                round(
+                  Icons.search,
+                  tr(c, 'Suchen', 'Search'),
+                  () => widget.session.guard(() => find()),
+                ),
+                if (uid == widget.session.me?['id'])
+                  round(
+                    Icons.edit_outlined,
+                    tr(c, 'Bearbeiten', 'Edit'),
+                    () => widget.session.guard(edit),
+                  )
+                else
+                  round(
+                    Icons.more_vert,
+                    tr(c, 'Mehr', 'More'),
+                    () => widget.session.guard(() => actions(context)),
+                  ),
+              ],
             ),
-          ),
-      ],
+          );
+        },
+      ),
     ),
     body: FutureBuilder<List<Json>>(
       future: details,
@@ -521,128 +595,116 @@ class _Profile extends State<Profile> {
         final own = uid == widget.session.me!['id'];
         final handle = username(u);
         final public = firstObject(info['public_photo']?['sizes'])?['photo'];
+        final margin = (MediaQuery.sizeOf(c).width * .082).clamp(12.0, 48.0);
         return CustomScrollView(
           slivers: [
             SliverToBoxAdapter(
+              child: SizedBox(height: MediaQuery.viewPaddingOf(context).top),
+            ),
+            SliverToBoxAdapter(
+              child: ProfileCrest(
+                ProfileBanner(
+                  uid,
+                  own,
+                  own &&
+                          (look == null ||
+                              (look['banner'] == null &&
+                                  prefs.options['sharedBanner'] != true))
+                      ? null
+                      : look,
+                  session: widget.session,
+                  portrait: own
+                      ? OwnHeader(widget.session, u, info, photos, managePhoto)
+                      : null,
+                  key: ValueKey((uid, prefs.options['profileBannerRevision'])),
+                ),
+                own
+                    ? OwnHeader(widget.session, u, info, photos, managePhoto)
+                    : FutureBuilder<Json>(
+                        future: photos,
+                        builder: (c, snap) {
+                          final items = (snap.data?['photos'] as List? ?? [])
+                              .whereType<Json>()
+                              .toList();
+                          final fallback = info['photo'] ?? u['profile_photo'];
+                          if (items.isEmpty && fallback is Json) {
+                            items.add(fallback);
+                          }
+                          final portraitSize = ProfileGeometry.sizeOf(c) - 4;
+                          return ProfileControls(
+                            count: items.length,
+                            build: (pages) => ProfilePortrait(
+                              SizedBox.square(
+                                dimension: portraitSize,
+                                child: Stack(
+                                  fit: StackFit.expand,
+                                  children: [
+                                    ClipOval(
+                                      child: items.isEmpty
+                                          ? Avatar(
+                                              widget.session,
+                                              u,
+                                              size: portraitSize,
+                                            )
+                                          : PageView.builder(
+                                              controller: pages,
+                                              itemCount: items.length,
+                                              itemBuilder: (_, i) =>
+                                                  GestureDetector(
+                                                    onTap: () => gallery(
+                                                      c,
+                                                      widget.session,
+                                                      items,
+                                                      start: i,
+                                                    ),
+                                                    child: Lens(
+                                                      photo(items[i]),
+                                                    ),
+                                                  ),
+                                            ),
+                                    ),
+                                    if (public != null)
+                                      Positioned(
+                                        bottom: 0,
+                                        right: 0,
+                                        child: GestureDetector(
+                                          onTap: () => gallery(
+                                            c,
+                                            widget.session,
+                                            [info['public_photo'] as Json],
+                                            start: 0,
+                                          ),
+                                          child: ClipOval(
+                                            child: Lens(
+                                              RemoteImage(
+                                                widget.session,
+                                                public,
+                                                size: 38,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                banner:
+                    look?['banner'] != null ||
+                    (own &&
+                        (prefs.options['hasLocalBanner'] ?? existingBanner) ==
+                            true),
+              ),
+            ),
+            SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                padding: EdgeInsets.fromLTRB(margin, 0, margin, 3),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    ProfileCrest(
-                      ProfileBanner(
-                        uid,
-                        own,
-                        own &&
-                                (look == null ||
-                                    (look['banner'] == null &&
-                                        prefs.options['sharedBanner'] != true))
-                            ? null
-                            : look,
-                        session: widget.session,
-                        portrait: own
-                            ? OwnHeader(
-                                widget.session,
-                                u,
-                                info,
-                                photos,
-                                managePhoto,
-                              )
-                            : null,
-                        key: ValueKey((
-                          uid,
-                          prefs.options['profileBannerRevision'],
-                        )),
-                      ),
-                      own
-                          ? OwnHeader(
-                              widget.session,
-                              u,
-                              info,
-                              photos,
-                              managePhoto,
-                            )
-                          : FutureBuilder<Json>(
-                              future: photos,
-                              builder: (_, snap) {
-                                final items =
-                                    (snap.data?['photos'] as List? ?? [])
-                                        .whereType<Json>()
-                                        .toList();
-                                final fallback =
-                                    info['photo'] ?? u['profile_photo'];
-                                if (items.isEmpty && fallback is Json) {
-                                  items.add(fallback);
-                                }
-                                final portraitSize =
-                                    ProfileGeometry.sizeOf(c) - 4;
-                                return ProfileControls(
-                                  count: items.length,
-                                  build: (pages) => ProfilePortrait(
-                                    SizedBox.square(
-                                      dimension: portraitSize,
-                                      child: Stack(
-                                        fit: StackFit.expand,
-                                        children: [
-                                          ClipOval(
-                                            child: items.isEmpty
-                                                ? Avatar(
-                                                    widget.session,
-                                                    u,
-                                                    size: portraitSize,
-                                                  )
-                                                : PageView.builder(
-                                                    controller: pages,
-                                                    itemCount: items.length,
-                                                    itemBuilder: (_, i) =>
-                                                        GestureDetector(
-                                                          onTap: () => gallery(
-                                                            c,
-                                                            widget.session,
-                                                            items,
-                                                            start: i,
-                                                          ),
-                                                          child: Lens(
-                                                            photo(items[i]),
-                                                          ),
-                                                        ),
-                                                  ),
-                                          ),
-                                          if (public != null)
-                                            Positioned(
-                                              bottom: 0,
-                                              right: 0,
-                                              child: GestureDetector(
-                                                onTap: () =>
-                                                    gallery(c, widget.session, [
-                                                      info['public_photo']
-                                                          as Json,
-                                                    ], start: 0),
-                                                child: ClipOval(
-                                                  child: Lens(
-                                                    RemoteImage(
-                                                      widget.session,
-                                                      public,
-                                                      size: 38,
-                                                    ),
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                      banner:
-                          look?['banner'] != null ||
-                          (own &&
-                              (prefs.options['hasLocalBanner'] ??
-                                      existingBanner) ==
-                                  true),
-                    ),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
@@ -653,8 +715,8 @@ class _Profile extends State<Profile> {
                             style: Theme.of(c).textTheme.titleLarge?.copyWith(
                               fontWeight: FontWeight.w800,
                               color: Theme.of(c).colorScheme.primary,
-                              fontSize: 22,
-                              height: 1.23,
+                              fontSize: 20,
+                              height: 1.02,
                             ),
                           ),
                         ),
@@ -669,20 +731,22 @@ class _Profile extends State<Profile> {
                     if (handle != null)
                       Center(
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 5),
+                          padding: const EdgeInsets.symmetric(vertical: 2),
                           child: Glass(
                             InkWell(
                               onTap: () => copyValue(c, '@$handle'),
+                              onLongPress: () =>
+                                  widget.session.guard(() => qr(handle)),
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 32,
-                                  vertical: 5,
+                                  horizontal: 21,
+                                  vertical: .7,
                                 ),
                                 child: Text(
                                   '@$handle',
                                   style: const TextStyle(
                                     fontSize: 12,
-                                    height: 1.25,
+                                    height: 1.15,
                                   ),
                                   textAlign: TextAlign.center,
                                 ),
@@ -697,7 +761,7 @@ class _Profile extends State<Profile> {
                       uid,
                       key: ValueKey((uid, statusRevision)),
                     ),
-                    const SizedBox(height: 11),
+                    const SizedBox(height: 3),
                     if (own) ...[
                       Panel([
                         detailsBar(c, u, handle, own),
@@ -803,37 +867,112 @@ class _Profile extends State<Profile> {
                         OwnerCatalogLinks(widget.session),
                       ManagedGroups(widget.session),
                     ] else ...[
-                      Glass(
-                        ListTile(
-                          minTileHeight: 43,
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 13,
-                          ),
-                          minLeadingWidth: 18,
-                          horizontalTitleGap: 12,
-                          leading: const MetalIcon(Icons.send),
-                          title: Text(
-                            tr(c, 'Nachricht schreiben', 'Write message'),
-                          ),
-                          onTap: () => widget.session.guard(() async {
-                            final chat = await widget.session.api.call(
-                              'createPrivateChat',
-                              {'user_id': uid, 'force': false},
-                            );
-                            if (c.mounted && chat['id'] is int) {
-                              Navigator.push(
-                                c,
-                                roomRoute(
-                                  widget.session,
-                                  widget.session.chats[chat['id']] ?? chat,
+                      ListenableBuilder(
+                        listenable: widget.session,
+                        builder: (c, _) {
+                          final muted = widget.session.chatMuted(
+                            widget.session.chats[uid] ?? {},
+                          );
+                          Widget action(
+                            IconData icon,
+                            String text,
+                            Future<void> Function() onTap,
+                          ) => Expanded(
+                            child: Glass(
+                              InkWell(
+                                onTap: () => widget.session.guard(onTap),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 2,
+                                  ),
+                                  child: Column(
+                                    children: [
+                                      Icon(
+                                        icon,
+                                        size: 18,
+                                        color: Theme.of(c).colorScheme.primary,
+                                      ),
+                                      Text(
+                                        text,
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 11,
+                                          height: 1.26,
+                                          color: Theme.of(c)
+                                              .colorScheme
+                                              .onSurface,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                              );
-                            }
-                          }),
-                        ),
+                              ),
+                              radius: 18,
+                              metal: true,
+                            ),
+                          );
+                          return Row(
+                            children: [
+                              action(
+                                Icons.forum_rounded,
+                                tr(c, 'Nachricht', 'Write message'),
+                                () async {
+                                  final chat = await api.call(
+                                    'createPrivateChat',
+                                    {'user_id': uid, 'force': false},
+                                  );
+                                  if (c.mounted && chat['id'] is int) {
+                                    Navigator.push(
+                                      c,
+                                      roomRoute(
+                                        widget.session,
+                                        widget.session.chats[chat['id']] ??
+                                            chat,
+                                      ),
+                                    );
+                                  }
+                                },
+                              ),
+                              const SizedBox(width: 8),
+                              action(
+                                muted
+                                    ? Icons.notifications_off_rounded
+                                    : Icons.notifications_rounded,
+                                muted
+                                    ? tr(c, 'Ton an', 'Unmute')
+                                    : tr(c, 'Stumm', 'Mute'),
+                                () async {
+                                  final chat = await api.call(
+                                    'createPrivateChat',
+                                    {'user_id': uid, 'force': false},
+                                  );
+                                  final settings =
+                                      chat['notification_settings'];
+                                  if (settings is! Json) {
+                                    throw StateError('Telegram · settings');
+                                  }
+                                  await api.call(
+                                    'setChatNotificationSettings',
+                                    {
+                                      'chat_id': chat['id'],
+                                      'notification_settings': {
+                                        ...settings,
+                                        'use_default_mute_for': false,
+                                        'mute_for':
+                                            widget.session.chatMuted(chat)
+                                            ? 0
+                                            : 2147483647,
+                                      },
+                                    },
+                                  );
+                                },
+                              ),
+                            ],
+                          );
+                        },
                       ),
-
-                      const SizedBox(height: 7),
+                      const SizedBox(height: 6),
                       ListenableBuilder(
                         listenable: widget.session,
                         builder: (c, _) {
@@ -871,7 +1010,7 @@ class _Profile extends State<Profile> {
                           );
                         },
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 6),
                       Panel([
                         detailsBar(c, u, handle, own),
                         if (info['bio']?['text']?.isNotEmpty == true)
@@ -882,103 +1021,118 @@ class _Profile extends State<Profile> {
                             widget.session.privileged(g) &&
                             NameLog(prefs).get(g, uid).isNotEmpty,
                       ))
-                        Glass(
-                          ExpansionTile(
-                            leading: const MetalIcon(Icons.history),
-                            title: const Text('User History'),
-                            children: [
-                              for (final g
-                                  in widget.session.observed[uid] ?? <int>{})
-                                if (widget.session.privileged(g) &&
-                                    NameLog(prefs).get(g, uid).isNotEmpty)
-                                  Glass(
-                                    ListTile(
-                                      leading: const Icon(Icons.history),
-                                      title: Text(
-                                        display(widget.session.chats[g]),
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 7),
+                          child: Glass(
+                            ExpansionTile(
+                              dense: true,
+                              minTileHeight: 30,
+                              tilePadding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                              ),
+                              shape: const Border(),
+                              collapsedShape: const Border(),
+                              leading: const MetalIcon(Icons.history),
+                              title: const Text(
+                                'User History',
+                                style: TextStyle(fontSize: 14),
+                              ),
+                              children: [
+                                for (final g
+                                    in widget.session.observed[uid] ?? <int>{})
+                                  if (widget.session.privileged(g) &&
+                                      NameLog(prefs).get(g, uid).isNotEmpty)
+                                    Glass(
+                                      ListTile(
+                                        leading: const Icon(Icons.history),
+                                        title: Text(
+                                          display(widget.session.chats[g]),
+                                        ),
+                                        onTap: () => widget.session.guard(() async {
+                                          if (!await verifyRole(
+                                            widget.session,
+                                            g,
+                                            creator: false,
+                                          )) {
+                                            throw StateError('Admin required');
+                                          }
+                                          if (!c.mounted) return;
+                                          await glassSheet(
+                                            context: c,
+                                            builder: (ctx) => ListenableBuilder(
+                                              listenable: widget.session,
+                                              builder: (c, _) {
+                                                final entries = NameLog(prefs)
+                                                    .get(g, uid);
+                                                if (!widget.session.privileged(
+                                                      g,
+                                                    ) ||
+                                                    entries.isEmpty) {
+                                                  return const SizedBox.shrink();
+                                                }
+                                                return SafeArea(
+                                                  child: ListView(
+                                                    shrinkWrap: true,
+                                                    children: [
+                                                      sheetOption(
+                                                        ListTile(
+                                                          leading: Icon(
+                                                            Icons
+                                                                .person_outline,
+                                                          ),
+                                                          title: Text(
+                                                            '${entries.length - 1} ${tr(c, "Änderungen", "changes")}',
+                                                          ),
+                                                          subtitle: Text(
+                                                            tr(
+                                                              c,
+                                                              'Lokal beobachtet · maximal 90 Tage',
+                                                              'Observed locally · up to 90 days',
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      for (final row
+                                                          in entries.reversed)
+                                                        Glass(
+                                                          sheetOption(
+                                                            ListTile(
+                                                              leading: Icon(
+                                                                Icons
+                                                                    .person_outline,
+                                                              ),
+                                                              title: Text(
+                                                                row['label'],
+                                                              ),
+                                                              subtitle: Text(
+                                                                '${row == entries.first ? tr(c, "Beginn · ", "Start · ") : ""}${DateTime.fromMillisecondsSinceEpoch(row["at"]).toString().substring(0, 16)}',
+                                                              ),
+                                                              trailing:
+                                                                  row ==
+                                                                      entries
+                                                                          .last
+                                                                  ? Text(
+                                                                      tr(
+                                                                        c,
+                                                                        'Aktuell',
+                                                                        'Current',
+                                                                      ),
+                                                                    )
+                                                                  : null,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                    ],
+                                                  ),
+                                                );
+                                              },
+                                            ),
+                                          );
+                                        }),
                                       ),
-                                      onTap: () => widget.session.guard(() async {
-                                        if (!await verifyRole(
-                                          widget.session,
-                                          g,
-                                          creator: false,
-                                        )) {
-                                          throw StateError('Admin required');
-                                        }
-                                        if (!c.mounted) return;
-                                        await glassSheet(
-                                          context: c,
-                                          builder: (ctx) => ListenableBuilder(
-                                            listenable: widget.session,
-                                            builder: (c, _) {
-                                              final entries = NameLog(prefs)
-                                                  .get(g, uid);
-                                              if (!widget.session.privileged(
-                                                    g,
-                                                  ) ||
-                                                  entries.isEmpty) {
-                                                return const SizedBox.shrink();
-                                              }
-                                              return SafeArea(
-                                                child: ListView(
-                                                  shrinkWrap: true,
-                                                  children: [
-                                                    sheetOption(
-                                                      ListTile(
-                                                        leading: Icon(
-                                                          Icons.person_outline,
-                                                        ),
-                                                        title: Text(
-                                                          '${entries.length - 1} ${tr(c, "Änderungen", "changes")}',
-                                                        ),
-                                                        subtitle: Text(
-                                                          tr(
-                                                            c,
-                                                            'Lokal beobachtet · maximal 90 Tage',
-                                                            'Observed locally · up to 90 days',
-                                                          ),
-                                                        ),
-                                                      ),
-                                                    ),
-                                                    for (final row
-                                                        in entries.reversed)
-                                                      Glass(
-                                                        sheetOption(
-                                                          ListTile(
-                                                            leading: Icon(
-                                                              Icons
-                                                                  .person_outline,
-                                                            ),
-                                                            title: Text(
-                                                              row['label'],
-                                                            ),
-                                                            subtitle: Text(
-                                                              '${row == entries.first ? tr(c, "Beginn · ", "Start · ") : ""}${DateTime.fromMillisecondsSinceEpoch(row["at"]).toString().substring(0, 16)}',
-                                                            ),
-                                                            trailing:
-                                                                row ==
-                                                                    entries.last
-                                                                ? Text(
-                                                                    tr(
-                                                                      c,
-                                                                      'Aktuell',
-                                                                      'Current',
-                                                                    ),
-                                                                  )
-                                                                : null,
-                                                          ),
-                                                        ),
-                                                      ),
-                                                  ],
-                                                ),
-                                              );
-                                            },
-                                          ),
-                                        );
-                                      }),
                                     ),
-                                  ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       if (!own &&
@@ -988,8 +1142,16 @@ class _Profile extends State<Profile> {
                               widget.session.activeStories.containsKey(uid)))
                         Glass(
                           ListTile(
-                            minTileHeight: 43,
-                            title: const Text('Stories'),
+                            dense: true,
+                            minTileHeight: 30,
+                            visualDensity: VisualDensity.compact,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                            ),
+                            title: const Text(
+                              'Stories',
+                              style: TextStyle(fontSize: 14),
+                            ),
                             leading: const Icon(Icons.auto_stories),
                             onTap: () => Navigator.push(
                               c,

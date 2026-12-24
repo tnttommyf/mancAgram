@@ -91,7 +91,6 @@ class _Banner extends State<ProfileBanner> {
             ? session?.preferences.options['bannerPosition']
             : null,
       );
-      final scheme = Theme.of(c).colorScheme;
       final canEdit =
           widget.own && session != null && session.me?['id'] == widget.id;
       if (session == null && data == null) return const SizedBox.shrink();
@@ -159,31 +158,7 @@ class _Banner extends State<ProfileBanner> {
               },
         child: data != null
             ? AspectRatio(aspectRatio: 3, child: BannerFrame(data, position))
-            : SizedBox(
-                child: AspectRatio(
-                  aspectRatio: 3,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: RadialGradient(
-                        radius: 1.75,
-                        center: const Alignment(0, -.35),
-                        colors: [
-                          Color.lerp(scheme.surface, scheme.primary, .64)!,
-                          Color.lerp(scheme.surface, scheme.primary, .14)!,
-                          Color.lerp(
-                            scheme.surface,
-                            scheme.brightness == Brightness.dark
-                                ? Colors.black
-                                : Colors.white,
-                            .61,
-                          )!,
-                        ],
-                        stops: const [0, .49, 1],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+            : const SizedBox.expand(),
       );
     },
   );

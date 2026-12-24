@@ -125,6 +125,13 @@ class _Presence extends State<ProfilePresence> with WidgetsBindingObserver {
         : Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
+              if ((!own || show) &&
+                  person?['status']?['@type'] == 'userStatusOnline' &&
+                  (person?['status']?['expires'] ?? 0) >
+                      DateTime.now().millisecondsSinceEpoch ~/ 1000) ...[
+                const Icon(Icons.circle, color: Colors.green, size: 11),
+                const SizedBox(width: 5),
+              ],
               if (own && !show) ...[
                 Icon(
                   Icons.visibility_off_outlined,
@@ -138,7 +145,7 @@ class _Presence extends State<ProfilePresence> with WidgetsBindingObserver {
                   text,
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    color: Theme.of(c).colorScheme.primary,
+                    color: Theme.of(c).colorScheme.onSurface,
                     fontSize: 12,
                     shadows: [
                       Shadow(

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'finish.dart';
 import 'profile_style.dart';
+import 'profile_crest.dart';
 import 'papers.dart';
 import 'glass.dart';
 
@@ -21,9 +22,12 @@ class ActionPair extends StatelessWidget {
           onTap: a.tap,
           borderRadius: BorderRadius.circular(20),
           child: Container(
-            constraints: const BoxConstraints(minHeight: 41),
+            constraints: BoxConstraints(minHeight: safety ? 26 : 41),
             alignment: Alignment.center,
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
+            padding: EdgeInsets.symmetric(
+              horizontal: safety ? 5 : 6,
+              vertical: safety ? 4 : 7,
+            ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
@@ -48,7 +52,7 @@ class ActionPair extends StatelessWidget {
             ),
           ),
         ),
-        metal: true,
+        metal: !safety,
         opacity: .98,
         radius: 20,
         color: Color.lerp(
@@ -79,6 +83,7 @@ class ProfilePortrait extends StatelessWidget {
     final scheme = Theme.of(c).colorScheme;
     final trim =
         c.dependOnInheritedWidgetOfExactType<Finish>()?.trim ?? defaultTrim;
+    final inProfile = ProfileStyle.of(c) != null;
     final metal = trim.color ?? scheme.primary,
         glint = Color.lerp(metal, Colors.white, .86 * trim.light.clamp(0, 1))!;
     final edge =
@@ -104,7 +109,9 @@ class ProfilePortrait extends StatelessWidget {
         ),
         boxShadow: [
           BoxShadow(
-            color: metal.withValues(alpha: .21),
+            color: metal.withValues(
+              alpha: inProfile ? (trim.enabled ? .53 * trim.light : 0) : .21,
+            ),
             blurRadius: 10,
             spreadRadius: 1,
           ),
@@ -112,7 +119,9 @@ class ProfilePortrait extends StatelessWidget {
       ),
       child: Padding(
         padding: EdgeInsets.all(
-          trim.enabled ? (trim.width * 3.65).clamp(.8, 5.0) : 0,
+          trim.enabled
+              ? (trim.width * (inProfile ? 1.94 : 3.65)).clamp(.8, 5.0)
+              : 0,
         ),
         child: ThinPortrait(child: child),
       ),
@@ -129,7 +138,9 @@ class ProfileBackdrop extends StatelessWidget {
     final s = t.colorScheme;
     final style = ProfileStyle.of(c);
     if (style != null) {
-      final base = t.scaffoldBackgroundColor;
+      final base = t.brightness == Brightness.dark
+          ? Color.lerp(t.scaffoldBackgroundColor, Colors.black, .35)!
+          : t.scaffoldBackgroundColor;
       final accent = Color.lerp(s.primary, s.outline, .32)!;
       final art =
           style.skin.art != null &&
@@ -150,22 +161,39 @@ class ProfileBackdrop extends StatelessWidget {
                     Color.lerp(
                       base,
                       accent,
-                      .37,
+                      .11,
                     )!.withValues(alpha: art ? 0.28 : 1),
-                    s.surface.withValues(alpha: art ? 0.48 : 1),
+                    Color.lerp(
+                      base,
+                      s.surface,
+                      .18,
+                    )!.withValues(alpha: art ? 0.48 : 1),
                     Color.lerp(
                       base,
                       accent,
-                      .16,
+                      .055,
                     )!.withValues(alpha: art ? 0.73 : 1),
                     Color.lerp(
-                      s.surface,
+                      base,
                       accent,
-                      .22,
+                      .09,
                     )!.withValues(alpha: art ? 0.52 : 1),
                     base.withValues(alpha: art ? 0.24 : 1),
                   ],
                   stops: const [0, .24, .49, .73, 1],
+                ),
+              ),
+            ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: IgnorePointer(
+                child: AspectRatio(
+                  aspectRatio: 945 / 198,
+                  child: CustomPaint(
+                    foregroundPainter: ProfileFilaments.of(c, footer: true),
+                  ),
                 ),
               ),
             ),
