@@ -1,3 +1,5 @@
+import 'package:mancagram/app_information.dart';
+
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -95,7 +97,10 @@ void main() {
       await t.pageBack();
       await t.pumpAndSettle();
       for (final tab in ['Media', 'Files']) {
-        await t.ensureVisible(find.text(tab));
+        await Scrollable.ensureVisible(
+          t.element(find.text(tab)),
+          alignment: .5,
+        );
         await t.pumpAndSettle();
         await t.tap(find.text(tab));
         await t.pumpAndSettle();
@@ -111,6 +116,15 @@ void main() {
         await t.pageBack();
         await t.pumpAndSettle();
       }
+      final scroll = t.state<ScrollableState>(find.byType(Scrollable).first);
+      scroll.position.jumpTo(scroll.position.maxScrollExtent);
+      await t.pumpAndSettle();
+      expect(find.byType(AppInformation), findsOneWidget);
+      expect(find.text('App development'), findsOneWidget);
+      expect(
+        find.textContaining('More than a Messenger.', findRichText: true),
+        findsOneWidget,
+      );
     });
     testWidgets(
       'Bio emoji explicit save, restore, remove without Telegram writes $platform',

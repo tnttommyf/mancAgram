@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'app_information.dart';
 import 'catalog.dart' show catalog, catalogKey;
 import 'glass_sheet.dart';
 import 'profile_style.dart';
@@ -1391,7 +1392,17 @@ class _Profile extends State<Profile> {
                 ),
               ),
             ),
-            if (!own) ProfileContent(widget.session, uid),
+            if (!own)
+              ProfileContent(widget.session, uid)
+            else
+              SliverToBoxAdapter(
+                child: ColoredBox(
+                  color: Theme.of(c).scaffoldBackgroundColor
+                      .withValues(alpha: .92),
+                  // This flag only enables the public App-Entwicklung heading.
+                  child: const AppInformation(owner: true),
+                ),
+              ),
             SliverToBoxAdapter(
               child: SafeArea(
                 top: false,
