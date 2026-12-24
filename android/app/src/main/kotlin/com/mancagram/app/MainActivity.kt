@@ -12,6 +12,8 @@ import java.nio.ByteBuffer
 import kotlin.concurrent.thread
 
 class MainActivity : AudioServiceFragmentActivity() {
+    private var storyViews = 0
+    private var secureBeforeStory = false
     private var accessReply: MethodChannel.Result? = null
     private val requestPhotos = registerForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()
@@ -189,6 +191,23 @@ class MainActivity : AudioServiceFragmentActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         runCatching { clearLegacyCounts() }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.mancagram.app/story-protection")
+            .setMethodCallHandler { call, result ->
+                val flag = android.view.WindowManager.LayoutParams.FLAG_SECURE
+                when (call.method) {
+                    "enter" -> {
+                        if (storyViews == 0) secureBeforeStory = (window.attributes.flags and flag) != 0
+                        window.addFlags(flag)
+                        storyViews++
+                    }
+                    "leave" -> if (storyViews > 0) {
+                        storyViews--
+                        if (storyViews == 0 && !secureBeforeStory) window.clearFlags(flag)
+                    }
+                    else -> { result.notImplemented(); return@setMethodCallHandler }
+                }
+                result.success(null)
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.mancagram.app/info")
             .setMethodCallHandler { call, result ->
                 if (call.method == "version") {

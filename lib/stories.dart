@@ -1,3 +1,5 @@
+import 'story_reply.dart';
+import 'story_guard.dart';
 import 'glass_sheet.dart';
 import 'media_privacy.dart';
 import 'gallery.dart' show best;
@@ -316,6 +318,7 @@ class _Stories extends State<Stories> {
     }
     final key = video ? 'video' : 'photo';
     await api.call('postStory', {
+      'protect_content': true,
       'chat_id': id,
       'content': {
         '@type': video ? 'inputStoryContentVideo' : 'inputStoryContentPhoto',
@@ -519,6 +522,8 @@ class _Stories extends State<Stories> {
       final photo = best(content['photo']);
       final file = photo ?? content['video']?['video'];
       final counts = data['interaction_info'];
+      final playback = GlobalKey<_AutoStoryState>();
+      final reactions = own ? null : availableStoryEmoji(api);
       action = await Navigator.push<String>(
         context,
         PageRouteBuilder(
@@ -528,160 +533,150 @@ class _Stories extends State<Stories> {
           reverseTransitionDuration: hub
               ? Duration.zero
               : const Duration(milliseconds: 200),
-          pageBuilder: (c, _, _) => Scaffold(
-            backgroundColor: Colors.black,
-            body: Stack(
-              fit: StackFit.expand,
-              children: [
-                if (hub)
-                  _AutoStory(
-                    s,
-                    id,
-                    file,
-                    photo == null,
-                    pos,
-                    sequence.length,
-                    mark,
-                  )
-                else
-                  _StoryMedia(s, file, photo == null),
-                if (!hub && pos >= 0)
-                  Positioned.fill(
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.translucent,
-                      onHorizontalDragEnd: (d) {
-                        final v = d.primaryVelocity ?? 0;
-                        if (v < -70 && pos + 1 < sequence.length) {
-                          Navigator.pop(c, 'next');
-                        }
-                        if (v > 70 && pos > 0) Navigator.pop(c, 'previous');
-                      },
-                    ),
-                  ),
-                SafeArea(
-                  child: Column(
-                    children: [
-                      Row(
-                        children: [
-                          const Glass(BackButton()),
-                          if (hub)
-                            Expanded(
-                              child: Text(
-                                display(_poster(s, id)),
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          if (pos > 0)
-                            IconButton(
-                              icon: const Icon(
-                                Icons.chevron_left,
-                                color: Colors.white,
-                              ),
-                              onPressed: () => Navigator.pop(c, 'previous'),
-                            ),
-                          if (pos >= 0 && pos + 1 < sequence.length)
-                            IconButton(
-                              icon: const Icon(
-                                Icons.chevron_right,
-                                color: Colors.white,
-                              ),
-                              onPressed: () => Navigator.pop(c, 'next'),
-                            ),
-                          if (counts != null)
-                            Flexible(
-                              child: Glass(
-                                Padding(
-                                  padding: const EdgeInsets.all(10),
-                                  child: Text(
-                                    '◉ ${counts["view_count"]}   ♥ ${counts["reaction_count"]}',
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
+          pageBuilder: (c, _, _) => StoryGuard(
+            Scaffold(
+              backgroundColor: Colors.black,
+              body: Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (hub)
+                    _AutoStory(
+                      s,
+                      id,
+                      file,
+                      photo == null,
+                      pos,
+                      sequence.length,
+                      mark,
+                      key: playback,
+                    )
+                  else
+                    _StoryMedia(s, file, photo == null),
+                  if (!hub && pos >= 0)
+                    Positioned.fill(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.translucent,
+                        onHorizontalDragEnd: (d) {
+                          final v = d.primaryVelocity ?? 0;
+                          if (v < -70 && pos + 1 < sequence.length) {
+                            Navigator.pop(c, 'next');
+                          }
+                          if (v > 70 && pos > 0) Navigator.pop(c, 'previous');
+                        },
                       ),
-                      const Spacer(),
-                      if (caption.isNotEmpty)
-                        Glass(
-                          Padding(
-                            padding: const EdgeInsets.all(10),
-                            child: Text(
-                              caption,
-                              maxLines: 4,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ),
-                      if (!own)
-                        Glass(
-                          SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            child: Row(
-                              children: [
-                                for (final v in [
-                                  '❤️',
-                                  '🔥',
-                                  '👏',
-                                  '😂',
-                                  '😍',
-                                  '👍',
-                                ])
-                                  TextButton(
-                                    onPressed: () =>
-                                        Navigator.pop(c, 'react:$v'),
+                    ),
+                  SafeArea(
+                    child: Column(
+                      children: [
+                        Row(
+                          children: [
+                            const Glass(BackButton()),
+                            if (hub)
+                              Expanded(
+                                child: Text(
+                                  display(_poster(s, id)),
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            if (pos > 0)
+                              IconButton(
+                                icon: const Icon(
+                                  Icons.chevron_left,
+                                  color: Colors.white,
+                                ),
+                                onPressed: () => Navigator.pop(c, 'previous'),
+                              ),
+                            if (pos >= 0 && pos + 1 < sequence.length)
+                              IconButton(
+                                icon: const Icon(
+                                  Icons.chevron_right,
+                                  color: Colors.white,
+                                ),
+                                onPressed: () => Navigator.pop(c, 'next'),
+                              ),
+                            if (counts != null)
+                              Flexible(
+                                child: Glass(
+                                  Padding(
+                                    padding: const EdgeInsets.all(10),
                                     child: Text(
-                                      v,
-                                      style: TextStyle(
-                                        fontSize: 22,
-                                        decoration:
-                                            data['chosen_reaction_type']?['emoji'] ==
-                                                v
-                                            ? TextDecoration.underline
-                                            : null,
-                                      ),
+                                      '◉ ${counts["view_count"]}   ♥ ${counts["reaction_count"]}',
                                     ),
                                   ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: [
-                            for (final e in {
-                              if (data['can_be_replied'] == true && !own)
-                                'reply': t('Antworten', 'Reply'),
-                              if (data['can_get_interactions'] == true)
-                                'views': t('Zuschauer', 'Viewers'),
-                              if (data['can_be_edited'] == true)
-                                'edit': t('Text bearbeiten', 'Edit caption'),
-                              if (data['can_set_privacy_settings'] == true)
-                                'privacy': t(
-                                  'Sichtbarkeit ändern',
-                                  'Change audience',
-                                ),
-                              if (data['can_be_deleted'] == true)
-                                'delete': t('Löschen', 'Delete'),
-                            }.entries)
-                              Glass(
-                                TextButton(
-                                  onPressed: () => Navigator.pop(c, e.key),
-                                  child: Text(e.value),
                                 ),
                               ),
                           ],
                         ),
-                      ),
-                    ],
+                        const Spacer(),
+                        if (caption.isNotEmpty)
+                          Glass(
+                            Padding(
+                              padding: const EdgeInsets.all(10),
+                              child: Text(
+                                caption,
+                                maxLines: 4,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ),
+                        if (reactions != null)
+                          StoryReactions(
+                            api,
+                            args,
+                            data,
+                            reactions,
+                            (paused) => playback.currentState?.interact(paused),
+                          ),
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: [
+                              if (data['can_be_replied'] == true &&
+                                  !own &&
+                                  id > 0)
+                                StoryReply(
+                                  s,
+                                  id,
+                                  story,
+                                  (paused) =>
+                                      playback.currentState?.interact(paused),
+                                ),
+                              for (final e in {
+                                if (data['can_be_replied'] == true &&
+                                    !own &&
+                                    id < 0)
+                                  'reply': t('Antworten', 'Reply'),
+                                if (data['can_get_interactions'] == true)
+                                  'views': t('Zuschauer', 'Viewers'),
+                                if (data['can_be_edited'] == true)
+                                  'edit': t('Text bearbeiten', 'Edit caption'),
+                                if (data['can_set_privacy_settings'] == true)
+                                  'privacy': t(
+                                    'Sichtbarkeit ändern',
+                                    'Change audience',
+                                  ),
+                                if (data['can_be_deleted'] == true)
+                                  'delete': t('Löschen', 'Delete'),
+                              }.entries)
+                                Glass(
+                                  TextButton(
+                                    onPressed: () => Navigator.pop(c, e.key),
+                                    child: Text(e.value),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -715,17 +710,6 @@ class _Stories extends State<Stories> {
         return;
       }
       await view(sequence[pos + (action == 'next' ? 1 : -1)], sequence);
-      return;
-    }
-    if (action != null && action.startsWith('react:')) {
-      final emoji = action.substring(6);
-      await api.call('setStoryReaction', {
-        ...args,
-        'reaction_type': data['chosen_reaction_type']?['emoji'] == emoji
-            ? null
-            : {'@type': 'reactionTypeEmoji', 'emoji': emoji},
-        'update_recent_reactions': true,
-      });
       return;
     }
     switch (action) {
@@ -1133,4 +1117,122 @@ class _StoryMediaState extends State<_StoryMedia> {
                   ),
           ),
         );
+}
+
+Future<List<String>> availableStoryEmoji(Telegram api) async {
+  try {
+    final r = await api
+        .call('getStoryAvailableReactions', {'row_size': 6})
+        .timeout(const Duration(seconds: 10));
+    if (r['unavailability_reason'] != null) return [];
+    return <String>{
+      for (final key in [
+        'top_reactions',
+        'recent_reactions',
+        'popular_reactions',
+      ])
+        for (final e in r[key] ?? [])
+          if (e['needs_premium'] != true &&
+              e['type']?['@type'] == 'reactionTypeEmoji' &&
+              e['type']['emoji'] is String)
+            e['type']['emoji'] as String,
+    }.toList();
+  } catch (_) {
+    return [];
+  }
+}
+
+class StoryReactions extends StatefulWidget {
+  final Telegram api;
+  final Json args, data;
+  final Future<List<String>> options;
+  final ValueChanged<bool> pause;
+  const StoryReactions(
+    this.api,
+    this.args,
+    this.data,
+    this.options,
+    this.pause, {
+    super.key,
+  });
+  @override
+  State<StoryReactions> createState() => _Reactions();
+}
+
+class _Reactions extends State<StoryReactions> {
+  late String? chosen = widget.data['chosen_reaction_type']?['emoji'];
+  bool sending = false;
+  Future<void> react(String emoji) async {
+    if (sending) return;
+    widget.pause(true);
+    setState(() => sending = true);
+    final next = chosen == emoji ? null : emoji;
+    try {
+      await widget.api
+          .call('setStoryReaction', {
+            ...widget.args,
+            'reaction_type': next == null
+                ? null
+                : {'@type': 'reactionTypeEmoji', 'emoji': next},
+            'update_recent_reactions': true,
+          })
+          .timeout(const Duration(seconds: 12));
+      chosen = next;
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              tr(context, 'Reaktion nicht bestätigt', 'Reaction not confirmed'),
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => sending = false);
+        widget.pause(false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext c) => FutureBuilder<List<String>>(
+    future: widget.options,
+    builder: (c, s) {
+      final list = s.data;
+      if (list == null || list.isEmpty) return const SizedBox.shrink();
+      return Glass(
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final v in list)
+                Semantics(
+                  selected: chosen == v,
+                  button: true,
+                  child: InkWell(
+                    onTap: sending ? null : () => react(v),
+                    child: Container(
+                      alignment: Alignment.center,
+                      width: 48,
+                      height: 46,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: chosen == v
+                            ? Theme.of(c).colorScheme.primary
+                                  .withValues(alpha: .42)
+                            : null,
+                      ),
+                      child: Text(v, style: const TextStyle(fontSize: 22)),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
 }

@@ -35,6 +35,26 @@ import UserNotifications
     super.userNotificationCenter(center, didReceive: response, withCompletionHandler: completionHandler)
   }
   private var tonePlayer: AVAudioPlayer?
+  // UIKit reports ongoing capture, not impending still screenshots.
+  private var storyViews = 0
+  private var storyCovers = [UIView]()
+  @objc private func updateStoryProtection(_ note: Notification? = nil) {
+    for cover in storyCovers { cover.removeFromSuperview() }
+    storyCovers.removeAll()
+    guard storyViews > 0 else { return }
+    let resign = note?.name == UIApplication.willResignActiveNotification
+    for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+      if resign || scene.screen.isCaptured || scene.activationState != .foregroundActive {
+        for window in scene.windows where window.rootViewController is FlutterViewController {
+          let cover = UIView(frame: window.bounds)
+          cover.backgroundColor = .black
+          cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+          window.addSubview(cover)
+          storyCovers.append(cover)
+        }
+      }
+    }
+  }
   private var alerts: FlutterMethodChannel?
   private var pendingRegistration: (String, Any)?
   private func registration(_ method: String, _ value: Any) {
@@ -115,6 +135,20 @@ import UserNotifications
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     guard let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "LocalArtwork") else { return }
+    for name in [UIScreen.capturedDidChangeNotification, UIApplication.willResignActiveNotification, UIApplication.didBecomeActiveNotification, UIScene.didActivateNotification] {
+      NotificationCenter.default.addObserver(self, selector: #selector(updateStoryProtection(_:)), name: name, object: nil)
+    }
+    FlutterMethodChannel(name: "com.mancagram.app/story-protection", binaryMessenger: registrar.messenger())
+      .setMethodCallHandler { [weak self] call, result in
+        guard let self else { result(FlutterMethodNotImplemented); return }
+        switch call.method {
+        case "enter": self.storyViews += 1
+        case "leave": self.storyViews = max(0, self.storyViews - 1)
+        default: result(FlutterMethodNotImplemented); return
+        }
+        self.updateStoryProtection()
+        result(nil)
+      }
     FlutterMethodChannel(name: "com.mancagram.app/info", binaryMessenger: registrar.messenger())
       .setMethodCallHandler { call, result in
         guard call.method == "version" else { result(FlutterMethodNotImplemented); return }

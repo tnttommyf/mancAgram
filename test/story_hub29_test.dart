@@ -95,6 +95,13 @@ void main() {
       await t.tap(find.byKey(const ValueKey('cover-stories')));
       await t.pumpAndSettle();
       expect(find.text('Two'), findsOneWidget);
+      for (final id in [1, 2]) {
+        final avatar = find.descendant(
+          of: find.byKey(ValueKey('story-poster-$id')),
+          matching: find.byType(Avatar),
+        );
+        expect(t.widget<Avatar>(avatar).size, 53);
+      }
       await t.tap(find.byKey(const ValueKey('story-add')));
       await t.pump();
       await t.pump(const Duration(milliseconds: 500));

@@ -121,9 +121,10 @@ class _OverviewState extends State<StoryOverview> {
               padding: const EdgeInsets.all(12),
               itemCount: ids.length,
               gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                maxCrossAxisExtent: 128,
-                mainAxisExtent: 100 + MediaQuery.textScalerOf(c).scale(34),
-                crossAxisSpacing: 5,
+                maxCrossAxisExtent: 104,
+                mainAxisExtent: 74 + MediaQuery.textScalerOf(c).scale(36),
+                crossAxisSpacing: 6,
+                mainAxisSpacing: 6,
               ),
               itemBuilder: (c, index) {
                 final id = ids[index], own = id == me;
@@ -160,7 +161,7 @@ class _OverviewState extends State<StoryOverview> {
                         children: [
                           Padding(
                             padding: const EdgeInsets.all(5),
-                            child: Avatar(s, data, size: 66),
+                            child: Avatar(s, data, size: 53),
                           ),
                           if (own)
                             Positioned(
@@ -170,12 +171,12 @@ class _OverviewState extends State<StoryOverview> {
                                 key: const ValueKey('story-add'),
                                 onTap: add,
                                 child: CircleAvatar(
-                                  radius: 15,
+                                  radius: 12,
                                   backgroundColor: colors.primary,
                                   child: Icon(
                                     Icons.add,
                                     color: colors.onPrimary,
-                                    size: 21,
+                                    size: 17,
                                   ),
                                 ),
                               ),
@@ -218,8 +219,9 @@ class _AutoStory extends StatefulWidget {
     this.video,
     this.index,
     this.count,
-    this.mark,
-  );
+    this.mark, {
+    super.key,
+  });
   @override
   State<_AutoStory> createState() => _AutoStoryState();
 }
@@ -283,9 +285,16 @@ class _AutoStoryState extends State<_AutoStory>
     sync();
   }
 
+  int interactions = 0;
+  bool get interacting => interactions > 0;
+  void interact(bool pause) {
+    interactions += pause ? 1 : -1;
+    sync();
+  }
+
   void sync() {
     if (!ready || leaving) return;
-    if (held || background) {
+    if (held || background || interacting) {
       clock.stop();
       movie?.pause();
     } else if (movie != null) {
@@ -296,7 +305,7 @@ class _AutoStoryState extends State<_AutoStory>
   }
 
   void tick() {
-    if (!mounted || leaving || held || background) return;
+    if (!mounted || leaving || held || background || interacting) return;
     final v = movie!.value;
     if (v.duration.inMilliseconds > 0) {
       clock.value = (v.position.inMilliseconds / v.duration.inMilliseconds)

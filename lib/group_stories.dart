@@ -1,3 +1,4 @@
+import 'story_guard.dart';
 import 'glass_sheet.dart';
 
 import 'dart:async';
@@ -209,7 +210,7 @@ class _Stories extends State<_Feed> {
   Future<void> open(Json item) async {
     await Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => _Playback(service, item)),
+      MaterialPageRoute(builder: (_) => StoryGuard(_Playback(service, item))),
     );
     refresh();
   }
