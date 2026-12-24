@@ -189,6 +189,56 @@ class EventLog extends StatefulWidget {
 
 class _EventLog extends State<EventLog> {
   final events = <Json>[];
+  // Per open event log only. TDLib enforces invite ownership and admin rights.
+  final _linkNames = <String, String>{};
+  final _requestedLinks = <String>{};
+  Json _withInviteName(Json action) {
+    if (action['@type'] != 'chatEventMemberJoinedByInviteLink' &&
+        action['@type'] != 'chatEventMemberJoinedByRequest') {
+      return action;
+    }
+    final invite = action['invite_link'];
+    if (invite is! Json ||
+        (invite['name'] as String? ?? '').trim().isNotEmpty) {
+      return action;
+    }
+    final url = invite['invite_link'];
+    if (url is! String || url.isEmpty) return action;
+    final name = _linkNames[url];
+    if (name != null) {
+      return {
+        ...action,
+        'invite_link': {...invite, 'name': name},
+      };
+    }
+    if (_requestedLinks.add(url)) _requestLinkName(url, revision);
+    return action;
+  }
+
+  Future<void> _requestLinkName(String url, int seq) async {
+    final account = s.me?['id'];
+    if (account == null) return;
+    try {
+      final result = await s.api
+          .call('getChatInviteLink', {
+            'chat_id': widget.group,
+            'invite_link': url,
+          })
+          .timeout(const Duration(seconds: 10));
+      final name = result['name'];
+      if (mounted &&
+          revision == seq &&
+          s.me?['id'] == account &&
+          result['invite_link'] == url &&
+          name is String &&
+          name.trim().isNotEmpty) {
+        setState(() => _linkNames[url] = name.trim());
+      }
+    } catch (_) {
+      // Missing access, hidden or revoked link: keep the original event.
+    }
+  }
+
   bool more = true, busy = false;
   int revision = 0;
   String? error, filter;
@@ -205,6 +255,8 @@ class _EventLog extends State<EventLog> {
     if (reset) {
       revision++;
       events.clear();
+      _requestedLinks.clear();
+      _linkNames.clear();
       more = true;
     } else if (busy || !more) {
       return;
@@ -340,7 +392,7 @@ class _EventLog extends State<EventLog> {
                               );
                       }
                       final e = events[i],
-                          a = e['action'] as Json,
+                          a = _withInviteName(e['action'] as Json),
                           who = e['member_id'] as Json;
                       final person = s.sender(who);
                       final subject =

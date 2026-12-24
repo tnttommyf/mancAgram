@@ -1,4 +1,5 @@
 import 'glass_sheet.dart';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -375,4 +376,204 @@ class _Manager extends State<InviteManager> {
       ),
     ),
   );
+}
+
+// A shortcut inside group settings. The existing manager remains available
+// for approval links, custom limits, revocation and editing.
+class CreateGroupLink extends StatefulWidget {
+  final Session session;
+  final int chat;
+  const CreateGroupLink(this.session, this.chat, {super.key});
+  @override
+  State<CreateGroupLink> createState() => _CreateGroupLink();
+}
+
+class _CreateGroupLink extends State<CreateGroupLink> {
+  String name = '';
+  int minutes = 0;
+  bool single = false, busy = false;
+  String? error, link;
+  late final account = widget.session.me?['id'];
+  Future<void> create() async {
+    if (busy || link != null) return;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    final s = widget.session;
+    try {
+      if (account == null ||
+          s.me?['id'] != account ||
+          !await canApprove(s, widget.chat)) {
+        if (mounted) {
+          setState(
+            () => error = tr(
+              context,
+              'Einladungsrecht fehlt',
+              'Invite permission required',
+            ),
+          );
+        }
+        return;
+      }
+      if (!mounted) return;
+      final result = await s.api
+          .call('createChatInviteLink', {
+            'chat_id': widget.chat,
+            ...linkOptions(
+              name,
+              false,
+              single ? 1 : 0,
+              minutes,
+              DateTime.now().millisecondsSinceEpoch ~/ 1000,
+            ),
+          })
+          .timeout(const Duration(seconds: 20));
+      final url = result['invite_link'];
+      if (url is! String || url.isEmpty) throw StateError('missing link');
+      if (mounted && s.me?['id'] == account) setState(() => link = url);
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => error = tr(
+            context,
+            'Erstellung nicht bestätigt. Bitte zuerst die Einladungslinks prüfen.',
+            'Not confirmed. Check your invite links before retrying.',
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext c) {
+    String t(String de, String en) => tr(c, de, en);
+    final title = t('Link erstellen', 'Create link');
+    return PopScope(
+      canPop: !busy,
+      child: GlassAlert(
+        scrollable: true,
+        title: Text(link == null ? title : t('Link erstellt', 'Link created')),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (link == null) ...[
+              TextFormField(
+                autocorrect: false,
+                enabled: !busy,
+                maxLength: 32,
+                decoration: InputDecoration(
+                  labelText: t('Linkname', 'Link name'),
+                ),
+                onChanged: (v) => name = v,
+              ),
+              Glass(
+                SwitchListTile.adaptive(
+                  key: const ValueKey('single-invite'),
+                  value: single,
+                  onChanged: busy ? null : (v) => setState(() => single = v),
+                  title: Text(t('Nur eine Person', 'One person only')),
+                  subtitle: Text(
+                    single
+                        ? t('1 Person', '1 person')
+                        : t('Unbegrenzt viele', 'Unlimited people'),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                t('Gültigkeit', 'Expires after'),
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final e in {
+                    30: t('30 Minuten', '30 minutes'),
+                    60: t('1 Stunde', '1 hour'),
+                    300: t('5 Stunden', '5 hours'),
+                    0: t('Unbegrenzt', 'Unlimited'),
+                  }.entries)
+                    Glass(
+                      InkWell(
+                        key: ValueKey('expiry-${e.key}'),
+                        onTap: busy
+                            ? null
+                            : () => setState(() => minutes = e.key),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 10,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                minutes == e.key
+                                    ? Icons.radio_button_checked
+                                    : Icons.radio_button_off,
+                                size: 16,
+                                color: Theme.of(c).colorScheme.primary,
+                              ),
+                              const SizedBox(width: 5),
+                              Flexible(child: Text(e.value)),
+                            ],
+                          ),
+                        ),
+                      ),
+                      metal: minutes == e.key,
+                    ),
+                ],
+              ),
+              if (error != null)
+                Text(
+                  error!,
+                  style: TextStyle(color: Theme.of(c).colorScheme.error),
+                ),
+            ] else ...[
+              if (name.trim().isNotEmpty)
+                Text(
+                  name.trim(),
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+              SelectableText(link!),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: busy ? null : () => Navigator.pop(c),
+            child: Text(
+              link == null ? t('Abbrechen', 'Cancel') : t('Fertig', 'Done'),
+            ),
+          ),
+          if (link == null)
+            FilledButton(
+              key: const ValueKey('create-invite'),
+              onPressed: busy ? null : create,
+              child: Text(title),
+            )
+          else
+            FilledButton.icon(
+              icon: const Icon(Icons.copy),
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: link!));
+                if (c.mounted) {
+                  ScaffoldMessenger.of(c).showSnackBar(
+                    SnackBar(content: Text(t('Link kopiert', 'Link copied'))),
+                  );
+                  Navigator.pop(c);
+                }
+              },
+              label: Text(t('Link kopieren', 'Copy link')),
+            ),
+        ],
+      ),
+    );
+  }
 }

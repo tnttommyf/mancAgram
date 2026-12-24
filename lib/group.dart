@@ -574,6 +574,26 @@ class _GroupProfile extends State<GroupProfile> {
                     ),
                   ),
                 ],
+                if (!channel && can('can_invite_users'))
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Glass(
+                      ListTile(
+                        leading: const Icon(Icons.add_link),
+                        title: Text(
+                          t('Link erstellen', 'Create link'),
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => showDialog<void>(
+                          context: c,
+                          barrierDismissible: false,
+                          builder: (_) => CreateGroupLink(s, id),
+                        ),
+                      ),
+                      metal: true,
+                    ),
+                  ),
                 for (final e in <String, (String, dynamic)>{
                   if (gid != null && owner(role))
                     'type': (
