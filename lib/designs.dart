@@ -384,7 +384,9 @@ class SceneArt extends StatelessWidget {
           final natural = skin.originalHeight?.toDouble() ?? 1672.0;
           final width = skin.originalWidth;
           final mark = width * skin.headerRatio;
-          final base = skin.originalHeight == null ? 1012.0 : natural * .59;
+          final base =
+              skin.openField?.$2 ??
+              (skin.originalHeight == null ? 1012.0 : natural * .59);
           final path =
               'assets/scenes/$id-full.${skin.originalHeight == null ? 'webp' : 'jpg'}';
           // Keep both illustrations at one uniform scale. Only the open field

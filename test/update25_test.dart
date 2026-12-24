@@ -80,7 +80,7 @@ void main() {
     },
   );
   test('New cover IDs, restored palettes and chat-only JPGs', () async {
-    final skins = specialSkins.skip(79).toList();
+    final skins = specialSkins.skip(79).take(10).toList();
     expect(skins.length, 10);
     expect(specialSkins.map((e) => e.art).toSet().length, specialSkins.length);
     for (final skin in skins) {

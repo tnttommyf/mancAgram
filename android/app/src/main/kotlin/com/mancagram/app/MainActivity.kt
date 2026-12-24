@@ -189,6 +189,14 @@ class MainActivity : AudioServiceFragmentActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         runCatching { clearLegacyCounts() }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.mancagram.app/info")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "version") {
+                    @Suppress("DEPRECATION")
+                    val version = packageManager.getPackageInfo(packageName, 0).versionName
+                    result.success(version)
+                } else result.notImplemented()
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger,"com.mancagram.app/photos").setMethodCallHandler { call, result -> photos(call,result) }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.mancagram.app/document")
             .setMethodCallHandler { call, result ->

@@ -183,7 +183,7 @@ class Session extends ChangeNotifier {
       'system_language_code': Platform.localeName.split('_').first,
       'system_version': Platform.operatingSystemVersion,
       'device_model': Platform.operatingSystem,
-      'application_version': '0.2.5',
+      'application_version': '0.2.6',
     });
   }
 
@@ -304,7 +304,17 @@ class Session extends ChangeNotifier {
 
   bool frozen = false;
   final readRevision = <int, int>{};
+  final profileEvents = ValueNotifier<Json?>(null);
   void update(Json u) {
+    if (profileEvents.hasListeners &&
+        const {
+          'updateUser',
+          'updateUserStatus',
+          'updateUserPrivacySettingRules',
+        }.contains(u.type)) {
+      profileEvents.value = u;
+      profileEvents.value = null;
+    }
     final c = chats[u['chat_id']];
     switch (u.type) {
       case 'updateFreezeState':

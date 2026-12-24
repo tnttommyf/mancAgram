@@ -11,6 +11,7 @@ import 'package:image_picker/image_picker.dart';
 
 import 'appearance.dart';
 import 'glass.dart';
+import 'popover.dart';
 import 'profile_share.dart';
 import 'session.dart';
 import 'telegram.dart';
@@ -51,7 +52,8 @@ class ProfileBanner extends StatefulWidget {
   final int id;
   final bool own;
   final Json? look;
-  const ProfileBanner(this.id, this.own, this.look, {super.key});
+  final Session? session;
+  const ProfileBanner(this.id, this.own, this.look, {super.key, this.session});
   @override
   State<ProfileBanner> createState() => _Banner();
 }
@@ -68,17 +70,71 @@ class _Banner extends State<ProfileBanner> {
       final data = widget.look != null
           ? (encoded is String ? base64Decode(encoded) : null)
           : s.data;
-      if (data == null) return const SizedBox.shrink();
-      return Padding(
-        padding: const EdgeInsets.only(bottom: 8),
+      final session = widget.session;
+      final scheme = Theme.of(c).colorScheme;
+      final canEdit =
+          widget.own && session != null && session.me?['id'] == widget.id;
+      if (session == null && data == null) return const SizedBox.shrink();
+      return GestureDetector(
+        key: const ValueKey('profile-cover'),
+        behavior: HitTestBehavior.opaque,
+        onLongPressStart: !canEdit
+            ? null
+            : (event) async {
+                final service = ProfileShare(session);
+                final action = await popover(c, [
+                  (
+                    'pick',
+                    Icons.add_photo_alternate_outlined,
+                    data == null
+                        ? tr(c, 'Profilbanner hinzufügen', 'Add profile banner')
+                        : tr(c, 'Profilbanner ändern', 'Change profile banner'),
+                  ),
+                  if (data != null)
+                    (
+                      'remove',
+                      Icons.delete_outline,
+                      tr(c, 'Profilbanner entfernen', 'Remove profile banner'),
+                    ),
+                  ('cancel', Icons.close, tr(c, 'Abbrechen', 'Cancel')),
+                ], at: event.globalPosition);
+                if (!c.mounted || !service.valid) return;
+                if (action == 'pick') {
+                  await Navigator.push(
+                    c,
+                    MaterialPageRoute(
+                      builder: (_) => BannerEditor(session, openGallery: true),
+                    ),
+                  );
+                } else if (action == 'remove') {
+                  if (connected && !await profileAccess(c, service)) return;
+                  await session.guard(() => saveBanner(service, null));
+                }
+              },
         child: ClipRRect(
           borderRadius: BorderRadius.circular(20),
           child: AspectRatio(
             aspectRatio: 3,
-            child: Image.memory(
-              data,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => const SizedBox.shrink(),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  radius: 1.04,
+                  center: const Alignment(0, .35),
+                  colors: [
+                    Color.lerp(scheme.surface, scheme.primary, .63)!,
+                    scheme.surface,
+                    Theme.of(c).scaffoldBackgroundColor,
+                  ],
+                  stops: const [0, .66, 1],
+                ),
+              ),
+              child: data == null
+                  ? null
+                  : Image.memory(
+                      data,
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                    ),
             ),
           ),
         ),
@@ -134,7 +190,8 @@ class _Crop extends CustomPainter {
 
 class BannerEditor extends StatefulWidget {
   final Session session;
-  const BannerEditor(this.session, {super.key});
+  final bool openGallery;
+  const BannerEditor(this.session, {super.key, this.openGallery = false});
   @override
   State<BannerEditor> createState() => _Editor();
 }
@@ -148,7 +205,18 @@ class _Editor extends State<BannerEditor> {
   @override
   void initState() {
     super.initState();
-    run(load);
+    if (widget.openGallery) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          run(() async {
+            await pick();
+            if (mounted && image == null) Navigator.pop(context);
+          });
+        }
+      });
+    } else {
+      run(load);
+    }
   }
 
   Future<void> load() async {

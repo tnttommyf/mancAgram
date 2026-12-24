@@ -88,7 +88,7 @@ void main() {
     'Both finishes apply to every group theme without changing the general skin',
     (t) async {
       final s = TestSession();
-      expect(groupSkins(s).length, 98);
+      expect(groupSkins(s).length, 103);
       final p = s.preferences;
       p.options['skin'] = 'Lisa';
       expect(p.skin.local, false);

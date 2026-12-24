@@ -66,11 +66,11 @@ void main() {
     expect(a.forChat(5).options['wallpaper'], 'Ruby_Roses');
     expect(b.options, isEmpty);
   });
-  test('23 additional uniquely addressable covers with matching dimensions and both finishes', () {
+  test('28 additional uniquely addressable covers with matching dimensions and both finishes', () {
     final images = specialSkins.where(
       (v) => v.originalHeight != null && v.originalWidth > 832,
     );
-    expect(images.length, 23);
+    expect(images.length, 28);
     expect(specialSkins.map((s) => s.name).toSet().length, specialSkins.length);
     for (final skin in images) {
       expect(

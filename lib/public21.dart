@@ -1,3 +1,5 @@
+import 'app_information.dart';
+
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -60,12 +62,7 @@ class OwnerPanel extends StatelessWidget {
                 ),
                 for (final row in [
                   ('Downloads', 'Downloads'),
-                  ('Aktivierungen', 'Activations'),
                   ('iOS · Android', 'iOS · Android'),
-                  ('Heute neu · Aktiv', 'New today · Active'),
-                  ('App-Versionen', 'App versions'),
-                  ('Nutzerentwicklung', 'Growth'),
-                  ('Freiwillige Registrierungen', 'Opt-in registrations'),
                 ])
                   Glass(
                     ListTile(
@@ -74,6 +71,7 @@ class OwnerPanel extends StatelessWidget {
                       trailing: const Text('—'),
                     ),
                   ),
+                const AppInformation(owner: true),
               ],
             )
           : const SizedBox.shrink(),

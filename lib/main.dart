@@ -34,6 +34,8 @@ import 'group.dart';
 import 'composer.dart';
 import 'timeline.dart';
 
+import 'app_information.dart';
+
 import 'dart:async';
 
 import 'package:flutter/services.dart';
@@ -729,6 +731,11 @@ class _Home extends State<Home> {
                       blur: 4,
                     ),
                   ),
+              if (settingsQuery.trim().isEmpty ||
+                  'app-version app version app-entwicklung mancagram'.contains(
+                    settingsQuery.trim(),
+                  ))
+                const AppInformation(),
             ],
           ),
         ),
@@ -835,7 +842,8 @@ class _Home extends State<Home> {
                       width: double.infinity,
                       height: skin.cover20
                           ? math.min(
-                              MediaQuery.sizeOf(c).height * .29,
+                              MediaQuery.sizeOf(c).height *
+                                  (skin.openField == null ? .29 : .34),
                               math.max(
                                 MediaQuery.sizeOf(c).height * .2,
                                 MediaQuery.sizeOf(c).width * skin.headerRatio,

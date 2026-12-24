@@ -180,137 +180,78 @@ class OwnHeader extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: s.preferences,
-    builder: (c, _) => Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      decoration: s.preferences.options['profilePalette'] == null
-          ? BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Theme.of(c).colorScheme.primary.withValues(alpha: .28),
-                  Colors.transparent,
-                ],
-              ),
-            )
-          : finish(s.preferences.options['profilePalette']),
-      padding: EdgeInsets.only(top: 8, bottom: 4),
-      child: Column(
-        children: [
-          FutureBuilder<Json>(
-            future: photos,
-            builder: (c, p) {
-              final items = (p.data?['photos'] as List? ?? [])
-                  .cast<Json>()
-                  .toList();
-              if (items.isEmpty &&
-                  (info['photo'] ?? person['profile_photo']) != null) {
-                items.add(info['photo'] ?? person['profile_photo']);
-              }
-              final Json? pub = info['public_photo'];
-              return ProfileControls(
-                count: items.length,
-                build: (pages) => MetalRing(
-                  SizedBox.square(
-                    dimension: 110,
-                    child: Stack(
-                      children: [
-                        _OwnStoryPhoto(
-                          s,
-                          person['id'],
-                          (openStory) => ClipOval(
-                            child: items.isEmpty
-                                ? GestureDetector(
-                                    onTap:
-                                        openStory ??
-                                        () => view(c, items, 0, false),
-                                    child: Avatar(s, person, size: 110),
-                                  )
-                                : PageView.builder(
-                                    controller: pages,
-                                    itemCount: items.length,
-                                    itemBuilder: (_, i) => GestureDetector(
-                                      onTap:
-                                          openStory ??
-                                          () => view(c, items, i, false),
-                                      child: Lens(
-                                        RemoteImage(
-                                          s,
-                                          best(items[i])!,
-                                          size: 110,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                          ),
-                        ),
-                        Positioned(
-                          bottom: 0,
-                          right: 0,
-                          child: Tooltip(
-                            message: tr(
-                              c,
-                              'Öffentliches Ersatzbild',
-                              'Public fallback photo',
-                            ),
-                            child: GestureDetector(
-                              onTap: () => view(c, ifPublic(pub), 0, true),
-                              child: CircleAvatar(
-                                radius: 21,
-                                backgroundColor: Theme.of(c)
-                                    .colorScheme
-                                    .surface,
-                                child: pub == null
-                                    ? const Icon(Icons.public)
-                                    : ClipOval(
-                                        child: Lens(
-                                          RemoteImage(
-                                            s,
-                                            pub['sizes'].first['photo'],
-                                            size: 38,
-                                          ),
-                                        ),
-                                      ),
+  Widget build(BuildContext context) => FutureBuilder<Json>(
+    future: photos,
+    builder: (c, p) {
+      final items = (p.data?['photos'] as List? ?? []).cast<Json>().toList();
+      if (items.isEmpty && (info['photo'] ?? person['profile_photo']) != null) {
+        items.add(info['photo'] ?? person['profile_photo']);
+      }
+      final Json? pub = info['public_photo'];
+      return ProfileControls(
+        count: items.length,
+        build: (pages) => MetalRing(
+          SizedBox.square(
+            dimension: 110,
+            child: Stack(
+              children: [
+                _OwnStoryPhoto(
+                  s,
+                  person['id'],
+                  (openStory) => ClipOval(
+                    child: items.isEmpty
+                        ? GestureDetector(
+                            onTap: openStory ?? () => view(c, items, 0, false),
+                            child: Avatar(s, person, size: 110),
+                          )
+                        : PageView.builder(
+                            controller: pages,
+                            itemCount: items.length,
+                            itemBuilder: (_, i) => GestureDetector(
+                              onTap:
+                                  openStory ?? () => view(c, items, i, false),
+                              child: Lens(
+                                RemoteImage(s, best(items[i])!, size: 110),
                               ),
                             ),
                           ),
-                        ),
-                      ],
+                  ),
+                ),
+                Positioned(
+                  bottom: 0,
+                  right: 0,
+                  child: Tooltip(
+                    message: tr(
+                      c,
+                      'Öffentliches Ersatzbild',
+                      'Public fallback photo',
+                    ),
+                    child: GestureDetector(
+                      onTap: () => view(c, ifPublic(pub), 0, true),
+                      child: CircleAvatar(
+                        radius: 21,
+                        backgroundColor: Theme.of(c).colorScheme.surface,
+                        child: pub == null
+                            ? const Icon(Icons.public)
+                            : ClipOval(
+                                child: Lens(
+                                  RemoteImage(
+                                    s,
+                                    pub['sizes'].first['photo'],
+                                    size: 38,
+                                  ),
+                                ),
+                              ),
+                      ),
                     ),
                   ),
                 ),
-              );
-            },
-          ),
-          const SizedBox(height: 10),
-          Glass(
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Flexible(
-                    child: Text(
-                      accountLabel(c, s, person),
-                      style: Theme.of(c).textTheme.titleLarge,
-                    ),
-                  ),
-                  if (person['emoji_status'] != null)
-                    StatusSticker(
-                      s,
-                      person['emoji_status'],
-                      key: ValueKey(person['emoji_status'].toString()),
-                    ),
-                ],
-              ),
+              ],
             ),
           ),
-          Text(presence(c, person)),
-        ],
-      ),
-    ),
+        ),
+      );
+    },
   );
   List<Json> ifPublic(Json? p) => [?p];
 }

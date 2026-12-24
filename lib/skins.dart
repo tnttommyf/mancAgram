@@ -54,6 +54,12 @@ class Skin {
     'f82' => 1670,
     'f83' => 1671,
     'f84' => 1670,
+    'f85' => 1672,
+    'f86' => 1672,
+    'f87' => 1670,
+    'f88' => 1672,
+    'f89' => 1671,
+
     _ => null,
   };
   bool get pale => const {
@@ -79,7 +85,18 @@ class Skin {
         : 941;
   }
 
-  double get headerRatio => originalHeight == null
+  // Source rows delimiting the quiet field between the two illustrations.
+  (double, double)? get openField => switch (art) {
+    'f85' => (440, 810),
+    'f86' => (576, 760),
+    'f87' => (505, 780),
+    'f88' => (455, 660),
+    'f89' => (655, 797),
+    _ => null,
+  };
+  double get headerRatio => openField != null
+      ? openField!.$1 / originalWidth
+      : originalHeight == null
       ? (motifHeight ?? 0) / 941
       : originalHeight! * (originalWidth == 832 ? .21 : .20) / originalWidth;
   // Source pixels up to the lower edge of the top illustration (941 x 1672).
@@ -1001,6 +1018,51 @@ const specialSkins = [
     0xff96517f,
     0xff714c64,
     'f84',
+  ),
+  Skin(
+    'Chocolate Bakery',
+    0xff29160f,
+    0xff42271c,
+    0xffffd39b,
+    0xffdca172,
+    0xfff9e0ca,
+    'f85',
+  ),
+  Skin(
+    'Pink Neon Love',
+    0xff130911,
+    0xff311126,
+    0xffff85d6,
+    0xffef449b,
+    0xfff2cae4,
+    'f86',
+  ),
+  Skin(
+    'Black Pink Butterfly',
+    0xff100d12,
+    0xff291521,
+    0xffff76ae,
+    0xffec6ca4,
+    0xfff6cede,
+    'f87',
+  ),
+  Skin(
+    'Rustic Wood',
+    0xff24180e,
+    0xff3d2c1d,
+    0xffffd28a,
+    0xffc89257,
+    0xfff5dfc2,
+    'f88',
+  ),
+  Skin(
+    'Muhammad Ali – The Greatest',
+    0xff100d0b,
+    0xff2d1815,
+    0xfff3ca78,
+    0xffcc8952,
+    0xfff6d7ba,
+    'f89',
   ),
 ];
 

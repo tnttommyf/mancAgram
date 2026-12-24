@@ -115,6 +115,11 @@ import UserNotifications
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     guard let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "LocalArtwork") else { return }
+    FlutterMethodChannel(name: "com.mancagram.app/info", binaryMessenger: registrar.messenger())
+      .setMethodCallHandler { call, result in
+        guard call.method == "version" else { result(FlutterMethodNotImplemented); return }
+        result(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
+      }
     let images = PhotoLibrary18()
     FlutterMethodChannel(name:"com.mancagram.app/photos",binaryMessenger:registrar.messenger()).setMethodCallHandler { call,result in images.handle(call,result: result) }
     FlutterMethodChannel(name: "com.mancagram.app/document", binaryMessenger: registrar.messenger())
