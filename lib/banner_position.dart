@@ -48,7 +48,7 @@ class BannerFrame extends StatelessWidget {
   const BannerFrame(this.bytes, this.position, {super.key});
   @override
   Widget build(BuildContext context) => ClipRRect(
-    borderRadius: BorderRadius.circular(18),
+    borderRadius: BorderRadius.zero,
     child: FractionalTranslation(
       translation: position.offset,
       child: Transform.scale(
@@ -56,7 +56,7 @@ class BannerFrame extends StatelessWidget {
         child: Image.memory(
           bytes,
           gaplessPlayback: true,
-          fit: BoxFit.cover,
+          fit: BoxFit.contain,
           filterQuality: FilterQuality.high,
           errorBuilder: (_, _, _) => const SizedBox.shrink(),
         ),
@@ -145,7 +145,10 @@ class _PositionBanner extends State<PositionBanner> {
                   // Reserve only this frame for direct manipulation. Scroll the actions normally.
                   Offset normalized(Offset value) => Offset(
                     value.dx / b.maxWidth - .5,
-                    value.dy * 3 / b.maxWidth - .5,
+                    (value.dy - ProfileCrest.navigationInset(b.maxWidth)) *
+                            3 /
+                            b.maxWidth -
+                        .5,
                   );
                   void release(PointerEvent e) {
                     if (touches.remove(e.pointer) != null) anchor();

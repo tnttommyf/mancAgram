@@ -71,7 +71,7 @@ class _Profile extends State<Profile> {
   void initState() {
     super.initState();
     if (uid != share.viewer) {
-      refresh = Timer.periodic(const Duration(seconds: 45), (_) async {
+      refresh = Timer.periodic(const Duration(seconds: 15), (_) async {
         if (!mounted ||
             refreshing ||
             !share.allowed ||
@@ -82,8 +82,9 @@ class _Profile extends State<Profile> {
         }
         refreshing = true;
         try {
+          final previous = remote;
           final data = await loadLook();
-          if (mounted && share.allowed) {
+          if (mounted && share.allowed && identical(previous, remote)) {
             setState(() => remote = Future.value(data));
           }
         } catch (_) {
@@ -512,7 +513,7 @@ class _Profile extends State<Profile> {
     backgroundColor: Colors.transparent,
     extendBodyBehindAppBar: true,
     appBar: AppBar(
-      toolbarHeight: (MediaQuery.sizeOf(context).width * .105).clamp(38, 52),
+      toolbarHeight: (MediaQuery.sizeOf(context).width * .09).clamp(36, 52),
       automaticallyImplyLeading: false,
       backgroundColor: WidgetStateColor.resolveWith(
         (states) => states.contains(WidgetState.scrolledUnder)
@@ -524,7 +525,7 @@ class _Profile extends State<Profile> {
       titleSpacing: 0,
       title: LayoutBuilder(
         builder: (c, b) {
-          final w = (b.maxWidth * .085).clamp(28.0, 42.0);
+          final w = (b.maxWidth * .075).clamp(28.0, 42.0);
           Widget round(IconData icon, String label, VoidCallback tap) =>
               Padding(
                 padding: EdgeInsets.symmetric(horizontal: b.maxWidth * .004),
@@ -546,8 +547,8 @@ class _Profile extends State<Profile> {
               );
           return Padding(
             padding: EdgeInsets.only(
-              left: b.maxWidth * .09,
-              right: b.maxWidth * .063,
+              left: b.maxWidth * .045,
+              right: b.maxWidth * .018,
             ),
             child: Row(
               children: [
@@ -606,7 +607,7 @@ class _Profile extends State<Profile> {
         final own = uid == widget.session.me!['id'];
         final handle = username(u);
         final public = firstObject(info['public_photo']?['sizes'])?['photo'];
-        final margin = (MediaQuery.sizeOf(c).width * .082).clamp(12.0, 48.0);
+        final margin = (MediaQuery.sizeOf(c).width * .062).clamp(12.0, 48.0);
         return CustomScrollView(
           slivers: [
             SliverToBoxAdapter(
@@ -726,8 +727,8 @@ class _Profile extends State<Profile> {
                             style: Theme.of(c).textTheme.titleLarge?.copyWith(
                               fontWeight: FontWeight.w800,
                               color: Theme.of(c).colorScheme.primary,
-                              fontSize: 20,
-                              height: 1.02,
+                              fontSize: 17,
+                              height: 1.06,
                             ),
                           ),
                         ),
@@ -1167,6 +1168,17 @@ class _Profile extends State<Profile> {
               ),
             ),
             if (!own) ProfileContent(widget.session, uid),
+            SliverToBoxAdapter(
+              child: SafeArea(
+                top: false,
+                child: AspectRatio(
+                  aspectRatio: 6,
+                  child: CustomPaint(
+                    foregroundPainter: ProfileFilaments.of(c, footer: true),
+                  ),
+                ),
+              ),
+            ),
           ],
         );
       },

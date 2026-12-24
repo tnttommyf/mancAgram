@@ -1,4 +1,5 @@
 import 'glass_sheet.dart';
+
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -54,8 +55,70 @@ Future<void> saveBanner(ProfileShare service, Uint8List? bytes) async {
   }
 }
 
-// A local banner can predate Connect. Only a deliberate share action may
-// publish it. Never replay a local copy during automatic style refresh.
+// One-way migration for a banner saved before Connect. Never widen visibility,
+// restore a deleted upload, or replace a banner from a second device.
+Future<void> syncApprovedBanner(
+  ProfileShare s,
+  Json existing, {
+  Future<Uint8List?> Function(int) read = localBanner,
+}) async {
+  final id = s.viewer;
+  final o = s.prefs.options;
+  final revision = o['profileBannerRevision'];
+  bool approved() =>
+      s.allowed &&
+      s.viewer == id &&
+      o['profileBannerRevision'] == revision &&
+      o['connectPublishConsent'] == true &&
+      o['profilePrivate'] != true &&
+      o['shareReview30'] != true &&
+      o['sharedBanner'] != true &&
+      o['hasLocalBanner'] != false;
+  bool visible(Json data) =>
+      data['visibility'] == 'connected' || data['visibility'] == null;
+  if (!approved() || !visible(existing)) return;
+  var saved = existing;
+  if (saved['banner'] == null) {
+    if (o['pendingPositionHash'] != null) {
+      s.prefs.set('sharedBanner', true);
+      return;
+    }
+    final bytes = await read(id);
+    if (!approved() ||
+        bytes == null ||
+        bytes.isEmpty ||
+        bytes.length > 800000) {
+      return;
+    }
+    final latest = await s.request(id);
+    if (!approved() || !visible(latest) || latest['banner'] != null) return;
+    await s.request(id, {'banner': base64Encode(bytes)});
+    if (!approved()) return;
+    saved = await s.request(id);
+    if (!approved()) return;
+    final hash = saved['bannerHash'];
+    if (saved['banner'] == null || hash is! String || !visible(saved)) {
+      s.prefs.set('sharedBanner', true);
+      return;
+    }
+    s.prefs.set('pendingPositionHash', hash);
+  }
+  final pos = BannerPosition.read(o['bannerPosition']);
+  final hash = saved['bannerHash'];
+  if (hash is String &&
+      hash == o['pendingPositionHash'] &&
+      saved['position'] == null &&
+      (pos.zoom != 1 || pos.offset != Offset.zero)) {
+    await s.request(id, {
+      'position': {...pos.json, 'image': hash},
+    });
+    if (!approved()) return;
+  }
+  o.remove('pendingPositionHash');
+  s.prefs.set('sharedBanner', true);
+  s.prefs.set('profileBannerRevision', DateTime.now().microsecondsSinceEpoch);
+}
+
 Future<void> publishLocalBanner(
   ProfileShare share,
   Uint8List bytes,
@@ -114,17 +177,25 @@ bool needsShareConfirmation(Json o, Json remote, {required bool local}) =>
     o['shareReview30'] != true &&
     o['profilePrivate'] != true &&
     remote['visibility'] != 'self' &&
-    o['connectPublishConsent'] != false &&
-    (o['connectPublishConsent'] == null ||
-        (local && remote['banner'] == null && o['sharedBanner'] != true));
+    o['connectPublishConsent'] == null;
 
 Future<void> checkProfileSharing(BuildContext c, ProfileShare service) async {
   final prefs = service.prefs;
   final o = prefs.options;
+  if (service.allowed &&
+      o['hasLocalBanner'] == null &&
+      o['sharedBanner'] != true &&
+      o['connectPublishConsent'] == true &&
+      o['profilePrivate'] != true) {
+    final found = await localBanner(service.viewer);
+    if (service.allowed && found != null && o['hasLocalBanner'] == null) {
+      prefs.set('hasLocalBanner', true);
+    }
+  }
   if (!service.allowed ||
       o['shareReview30'] == true ||
       o['profilePrivate'] == true ||
-      o['connectPublishConsent'] == false) {
+      o['connectPublishConsent'] != null) {
     return;
   }
   final local = o['sharedBanner'] == true
@@ -321,6 +392,20 @@ class _Banner extends State<ProfileBanner> {
   );
 }
 
+// Start with the entire image. Only explicit zoom may discard content.
+Rect bannerSource(double w, double h, double zoom, double x, double y) {
+  final width = (w > 3 * h ? w : 3 * h) / zoom;
+  if (width <= w && width <= 3 * h) {
+    return cropArea(w, h, (w < 3 * h ? w : 3 * h) / width, x, y);
+  }
+  return Rect.fromLTWH(
+    (w - width) * (width > w ? 0.5 : x),
+    (h - width / 3) * (width / 3 > h ? 0.5 : y),
+    width,
+    width / 3,
+  );
+}
+
 Rect cropArea(double w, double h, double zoom, double x, double y) {
   final width = (w < 3 * h ? w : 3 * h) / zoom;
   return Rect.fromLTWH((w - width) * x, (h - width / 3) * y, width, width / 3);
@@ -340,20 +425,30 @@ Uint8List encodeBanner(Uint8List rgba) => img.encodeJpg(
 class _Crop extends CustomPainter {
   final ui.Image image;
   final Rect crop;
-  _Crop(this.image, this.crop);
+  final Color background;
+  _Crop(this.image, this.crop, this.background);
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.drawRect(Offset.zero & size, Paint()..color = Colors.black);
+    canvas.drawRect(Offset.zero & size, Paint()..color = background);
     canvas.drawImageRect(
       image,
-      crop,
-      Offset.zero & size,
+      crop.intersect(
+        Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+      ),
+      Alignment.center.inscribe(
+        Size(
+          size.width * (image.width / crop.width).clamp(0, 1),
+          size.height * (image.height / crop.height).clamp(0, 1),
+        ),
+        Offset.zero & size,
+      ),
       Paint()..filterQuality = FilterQuality.high,
     );
   }
 
   @override
-  bool shouldRepaint(_Crop old) => image != old.image || crop != old.crop;
+  bool shouldRepaint(_Crop old) =>
+      image != old.image || crop != old.crop || background != old.background;
   Future<Uint8List> render() async {
     final recorder = ui.PictureRecorder();
     paint(Canvas(recorder), const Size(1200, 400));
@@ -478,7 +573,8 @@ class _Editor extends State<BannerEditor> {
         ? null
         : _Crop(
             i,
-            cropArea(i.width.toDouble(), i.height.toDouble(), zoom, x, y),
+            bannerSource(i.width.toDouble(), i.height.toDouble(), zoom, x, y),
+            Theme.of(c).colorScheme.surface,
           );
     Widget action(String label, IconData icon, Future<void> Function() fn) =>
         Padding(

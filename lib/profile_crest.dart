@@ -24,28 +24,42 @@ class ProfileCrest extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (c, b) {
-      final u = b.maxWidth / 945;
-      final diameter = (260 * u).clamp(89.0, 170.0);
-      final top = banner ? b.maxWidth / 3 - diameter * .38 : 32 * u;
+      final width = b.maxWidth;
+      final diameter = (width * .25).clamp(78.0, 170.0);
+      final inset = navigationInset(width);
+      final seam = inset + width / 3;
+      final band = width / 6;
+      final top = seam - diameter * .47;
       return Stack(
-        clipBehavior: Clip.none,
         alignment: Alignment.topCenter,
         children: [
           Positioned(
-            top: 0,
+            top: inset,
             left: 0,
             right: 0,
-            height: banner ? b.maxWidth / 3 : top + diameter * .82,
-            child: cover,
+            height: width / 3,
+            child: ShaderMask(
+              blendMode: BlendMode.dstIn,
+              shaderCallback: (r) => const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Colors.white, Colors.white, Colors.transparent],
+                stops: [0, .83, 1],
+              ).createShader(r),
+              child: cover,
+            ),
           ),
           Positioned(
             left: 0,
             right: 0,
-            // Anchor the two static highlights (y 272 and 278) to the seam.
-            top: banner ? b.maxWidth / 3 - 275 * u : top + diameter - 354 * u,
-            height: 558 * u,
+            top: seam - band / 2,
+            height: band,
             child: IgnorePointer(
-              child: CustomPaint(painter: ProfileFilaments.of(c)),
+              child: RepaintBoundary(
+                child: ClipRect(
+                  child: CustomPaint(painter: ProfileFilaments.of(c)),
+                ),
+              ),
             ),
           ),
           Padding(
@@ -56,6 +70,9 @@ class ProfileCrest extends StatelessWidget {
       );
     },
   );
+
+  static double navigationInset(double width) =>
+      (width * .09).clamp(36.0, 52.0);
 }
 
 class ProfileFilaments extends CustomPainter {
@@ -81,222 +98,192 @@ class ProfileFilaments extends CustomPainter {
       footer,
     );
   }
+  // Coordinates use a 600 x 100 strip. The centre line always coincides
+  // with the bottom edge of the three-to-one artwork.
   @override
   void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
     canvas.save();
-    canvas.scale(size.width / 945);
-    final brightness = (matte ? .27 : 1.0) * light;
-    final primary = accent;
-    final secondary = metal;
-    void lightAt(
-      double x,
-      double y,
-      double w,
-      double h,
-      Color a,
-      double strength,
-    ) {
-      final r = Rect.fromCenter(center: Offset(x, y), width: w, height: h);
+    canvas.clipRect(Offset.zero & size);
+    canvas.scale(size.width / 600, size.height / 100);
+    final shine = light * (matte ? .23 : 1.0);
+    Color lit(Color c, double v) => Color.lerp(c, Colors.white, v * shine)!;
+    final a = accent, b = metal;
+    void strand(
+      Path path,
+      Color color,
+      double width,
+      double opacity, {
+      bool reverse = false,
+    }) {
+      final m = path.computeMetrics().first;
+      final upper = <Offset>[], lower = <Offset>[];
+      for (int i = 0; i <= 320; i++) {
+        final f = i / 320;
+        final tangent = m.getTangentForOffset(f * m.length)!;
+        final normal = Offset(-tangent.vector.dy, tangent.vector.dx);
+        final radius = width * (.12 + .38 * (reverse ? f : 1 - f));
+        upper.add(tangent.position + normal * radius);
+        lower.add(tangent.position - normal * radius);
+      }
+      final shape = Path()..addPolygon([...upper, ...lower.reversed], true);
+      final grad = LinearGradient(
+        colors: [
+          color,
+          lit(color, .94),
+          color,
+          lit(color, .66),
+          color,
+          lit(color, .95),
+          color,
+        ].map((v) => v.withValues(alpha: opacity)).toList(),
+        stops: const [0, .16, .29, .49, .59, .79, 1],
+      );
+      canvas.drawPath(
+        shape,
+        Paint()
+          ..shader = grad.createShader(const Rect.fromLTWH(0, 0, 600, 100)),
+      );
+    }
+
+    void spark(double x, double y, double r, Color color) {
+      if (shine == 0) return;
+      final halo = Rect.fromCircle(center: Offset(x, y), radius: r * 3);
       canvas.drawOval(
-        r,
+        halo,
         Paint()
           ..shader = RadialGradient(
             colors: [
-              Colors.white.withValues(alpha: strength * brightness),
-              a.withValues(alpha: .68 * strength * brightness),
-              a.withValues(alpha: 0),
+              lit(color, 1).withValues(alpha: shine),
+              color.withValues(alpha: shine * .38),
+              color.withValues(alpha: 0),
             ],
-            stops: const [0, .17, 1],
-          ).createShader(r),
+            stops: const [0, .16, 1],
+          ).createShader(halo),
       );
-    }
-
-    void glint(
-      double x,
-      double y,
-      Color a,
-      double angle, {
-      double radius = 55,
-    }) {
-      canvas.save();
-      canvas.translate(x, y);
-      canvas.rotate(angle);
-      lightAt(0, 0, radius * 2, radius * 2, a, .84);
-      canvas.scale(1, .055);
-      lightAt(0, 0, radius * 2.7, radius * 2.7, a, 1);
-      canvas.restore();
-    }
-
-    void ribbon(Path p, Color a, Color b, double width, double alpha) {
-      final r = p.getBounds();
-      for (final (stroke, factor) in [
-        (width + 22, .16 * brightness),
-        (width + 6, .28 * brightness),
-        (width, 1.0),
-      ]) {
-        final paint = Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = stroke
-          ..shader = LinearGradient(
-            colors:
-                [
-                      a,
-                      Color.lerp(a, Colors.white, .7)!,
-                      a,
-                      b,
-                      Color.lerp(b, Colors.white, .78)!,
-                      b,
-                    ]
-                    .asMap()
-                    .entries
-                    .map(
-                      (entry) => entry.value.withValues(
-                        alpha:
-                            (entry.key == 0 && r.left > 0 ||
-                                entry.key == 5 && r.right < 945)
-                            ? 0
-                            : alpha * factor,
-                      ),
-                    )
-                    .toList(),
-            stops: const [0, .18, .39, .69, .89, 1],
-          ).createShader(r);
-        if (stroke != width) {
-          paint.maskFilter = MaskFilter.blur(BlurStyle.normal, stroke * .42);
-        }
-        canvas.drawPath(p, paint);
-      }
+      canvas.drawPath(
+        Path()
+          ..moveTo(x - r * 1.6, y)
+          ..quadraticBezierTo(x, y, x, y - r)
+          ..quadraticBezierTo(x, y, x + r * 1.6, y)
+          ..quadraticBezierTo(x, y, x, y + r)
+          ..quadraticBezierTo(x, y, x - r * 1.6, y),
+        Paint()..color = lit(color, 1).withValues(alpha: shine),
+      );
     }
 
     if (footer) {
-      for (final (y, k, w) in [
-        (0.0, 0.0, 4.0),
-        (18.0, 9.0, 2.0),
-        (36.0, -7.0, 1.5),
-        (48.0, 24.0, 7.0),
-        (-24.0, -18.0, 1.4),
-      ]) {
-        ribbon(
+      for (final d in [-5.0, 0.0, 12.0]) {
+        strand(
           Path()
-            ..moveTo(-20, 184 + y)
-            ..cubicTo(225, -12 + k, 335, 116 + y, 655, 131 + k)
-            ..cubicTo(790, 135 + k, 884, 88 + k, 966, 2 + y),
-          primary,
-          secondary,
-          w,
-          .78,
+            ..moveTo(-4, 48 + d)
+            ..cubicTo(143, -51, 249, 102, 395, 55 + d)
+            ..cubicTo(462, 34, 518, 4, 604, 39 + d),
+          a,
+          d == 0 ? 2.8 : .95,
+          .9,
+        );
+        strand(
+          Path()
+            ..moveTo(-4, 66 + d)
+            ..cubicTo(128, -23, 225, 47, 334, 62 + d)
+            ..cubicTo(454, 81, 495, -13, 604, 72 + d),
+          b,
+          d == 0 ? 2.3 : .85,
+          .86,
+          reverse: true,
         );
       }
-      ribbon(
-        Path()
-          ..moveTo(300, 30)
-          ..cubicTo(665, 136, 864, 44, 948, -45),
-        secondary,
-        secondary,
-        3,
-        .8,
-      );
-      glint(162, 100, primary, -.23);
-      glint(646, 80, secondary, -.1);
-      glint(850, 95, primary, -.49);
+      spark(100, 16, 5, a);
+      spark(385, 57, 4, b);
     } else {
-      ribbon(
+      // The reference has two separate crests, at x=96 and x=471.
+      strand(
         Path()
-          ..moveTo(-10, 52)
-          ..quadraticBezierTo(75, -12, 193, -13),
-        primary,
-        primary,
-        9,
-        .9,
+          ..moveTo(-4, 61)
+          ..cubicTo(51, 47, 81, -7, 154, 42)
+          ..cubicTo(239, 101, 300, 30, 377, 64)
+          ..cubicTo(450, 48, 429, 3, 516, 40)
+          ..quadraticBezierTo(560, 65, 604, 19),
+        a,
+        4.6,
+        1,
       );
-      ribbon(
+      strand(
         Path()
-          ..moveTo(-5, 94)
-          ..quadraticBezierTo(80, 19, 216, -8),
-        primary,
-        primary,
-        2,
-        .56,
+          ..moveTo(-4, 54)
+          ..cubicTo(69, 41, 98, -2, 158, 43)
+          ..cubicTo(216, 85, 300, 56, 375, 70)
+          ..cubicTo(437, 60, 441, 13, 507, 34)
+          ..quadraticBezierTo(570, 65, 604, 32),
+        a,
+        2.4,
+        .94,
+        reverse: true,
       );
-      ribbon(
+      strand(
         Path()
-          ..moveTo(-8, 215)
-          ..cubicTo(230, 268, 221, -3, 632, 90),
-        secondary,
-        secondary,
-        5,
-        .9,
+          ..moveTo(-4, 39)
+          ..cubicTo(74, 108, 143, 3, 228, 65)
+          ..cubicTo(306, 104, 371, 60, 441, 47)
+          ..cubicTo(501, 28, 545, 96, 604, 78),
+        b,
+        3.8,
+        1,
+        reverse: true,
       );
-      ribbon(
+      strand(
         Path()
-          ..moveTo(-4, 226)
-          ..cubicTo(202, 267, 248, 28, 567, 81),
-        secondary,
-        secondary,
-        1.6,
-        .64,
+          ..moveTo(-4, 48)
+          ..cubicTo(87, 87, 136, 18, 227, 63)
+          ..cubicTo(320, 86, 393, 47, 452, 42)
+          ..cubicTo(519, 33, 545, 85, 604, 77),
+        b,
+        2.7,
+        .98,
       );
-      ribbon(
-        Path()
-          ..moveTo(0, 252)
-          ..cubicTo(157, 274, 282, 181, 383, 182),
-        primary,
-        primary,
-        1.4,
-        .42,
-      );
-      for (final (a, b, c, d, w, f) in const [
-        (241.0, 237.0, 249.0, 254.0, 6.0, .72),
-        (253.0, 238.0, 256.0, 265.0, 2.0, .95),
-        (219.0, 244.0, 273.0, 213.0, 1.8, .78),
-        (276.0, 228.0, 240.0, 294.0, 2.2, .7),
-        (335.0, 258.0, 264.0, 339.0, 3.0, .8),
-        (360.0, 272.0, 282.0, 343.0, 1.2, .54),
+      for (final (y, k, w) in [
+        (23.0, 18.0, 1.1),
+        (33.0, 2.0, .65),
+        (50.0, -13.0, .9),
+        (73.0, -5.0, .65),
       ]) {
-        ribbon(
+        strand(
           Path()
-            ..moveTo(-4, a)
-            ..cubicTo(163, b - 12, 201, 365, 454, 353)
-            ..cubicTo(651, 353, 686, c - 12, 952, d),
-          primary,
-          secondary,
+            ..moveTo(-3, y)
+            ..cubicTo(113, 131 - y, 94, 15 + k, 220, 57 + k)
+            ..cubicTo(355, 92, 418, 21 + k, 490, 48 + k)
+            ..quadraticBezierTo(533, 74 - k, 604, 99 - y),
+          b,
           w,
-          f,
+          .82,
+        );
+        strand(
+          Path()
+            ..moveTo(-4, 91 - y)
+            ..cubicTo(87, 2 + k, 155, 48 - k, 234, 61 + k)
+            ..cubicTo(337, 35, 391, 83, 473, 62 - k)
+            ..quadraticBezierTo(530, 27 + k, 604, y - 3),
+          a,
+          w,
+          .85,
+          reverse: true,
         );
       }
-      ribbon(
-        Path()
-          ..moveTo(568, 330)
-          ..quadraticBezierTo(820, 249, 952, 297),
-        secondary,
-        primary,
-        4,
-        .72,
-      );
-      ribbon(
-        Path()
-          ..moveTo(696, 516)
-          ..quadraticBezierTo(875, 444, 954, 378),
-        primary,
-        primary,
-        5,
-        .94,
-      );
-      ribbon(
-        Path()
-          ..moveTo(740, 498)
-          ..quadraticBezierTo(886, 454, 948, 405),
-        primary,
-        primary,
-        2,
-        .9,
-      );
-      glint(252, 137, secondary, -.58, radius: 71);
-      glint(155, 272, primary, .4);
-      glint(839, 278, secondary, -.09, radius: 66);
-      glint(882, 431, primary, -.56);
-      glint(19, 558, primary, -1.23, radius: 66);
-      glint(816, 236, secondary, .12, radius: 18);
+      for (final (x, y, r) in [
+        (11.0, 85.0, 2.0),
+        (91.0, 22.0, 4.2),
+        (126.0, 12.0, 1.5),
+        (190.0, 66.0, 1.4),
+        (449.0, 32.0, 4.3),
+        (496.0, 76.0, 2.1),
+        (547.0, 48.0, 3.7),
+        (588.0, 89.0, 1.8),
+      ]) {
+        spark(x, y, r, a);
+      }
+      spark(92, 62, 4, b);
+      spark(476, 47, 3, b);
     }
     canvas.restore();
   }

@@ -156,7 +156,7 @@ class _Content extends State<ProfileContent> {
       tr(c, 'Musik', 'Music'),
       tr(c, 'Gemeinsame Gruppen', 'Groups in common'),
     ];
-    final margin = (MediaQuery.sizeOf(c).width * .076).clamp(8.0, 46.0);
+    final margin = (MediaQuery.sizeOf(c).width * .024).clamp(8.0, 46.0);
     return SliverMainAxisGroup(
       slivers: [
         SliverLayoutBuilder(

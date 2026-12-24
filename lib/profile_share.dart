@@ -1,8 +1,9 @@
 import 'glass_sheet.dart';
+
 import 'dart:async';
 
 import 'profile_style.dart';
-import 'profile_banner.dart' show checkProfileSharing;
+import 'profile_banner.dart' show checkProfileSharing, syncApprovedBanner;
 
 import 'dart:convert';
 import 'dart:io';
@@ -444,7 +445,7 @@ class ProfilePublisher {
       return;
     }
     final value = profileStyle(s.prefs, brightness);
-    final fingerprint = jsonEncode(value);
+    final fingerprint = jsonEncode([value, s.prefs.options['hasLocalBanner']]);
     if (identical(_owner, s.prefs) && _last == fingerprint) return;
     _owner = s.prefs;
     _last = fingerprint;
@@ -460,12 +461,14 @@ class ProfilePublisher {
           final existing = await s.request(s.viewer);
           if (!active() || existing['visibility'] == 'self') return;
           final prior = existing['style'];
-          if (prior is Json &&
-              prior.length == value.length &&
-              value.keys.every((k) => prior[k] == value[k])) {
-            return;
+          if (prior is! Json ||
+              prior.length != value.length ||
+              !value.keys.every((k) => prior[k] == value[k])) {
+            await s.request(s.viewer, {'style': value});
           }
-          await s.request(s.viewer, {'style': value});
+          if (active() && s.prefs.options['hasLocalBanner'] == true) {
+            await syncApprovedBanner(s, existing);
+          }
         } catch (_) {
           if (!active()) return;
           if (attempt < 5) {

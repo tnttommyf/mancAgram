@@ -35,11 +35,63 @@ class _Service extends ProfileShare {
 }
 
 void main() {
+  test('Full image at default zoom, crop only by choice', () {
+    for (final size in [
+      const Size(1200, 300),
+      const Size(300, 1200),
+      const Size(900, 300),
+    ]) {
+      final r = bannerSource(size.width, size.height, 1, 0, 1);
+      expect(r.intersect(Offset.zero & size), Offset.zero & size);
+    }
+  });
+  test('Approved legacy upload preserves style, uses scoped position, respects removal', () async {
+    final s = _Service(TestSession()..me = {'id': 7});
+    addTearDown((s.session as TestSession).events.close);
+    final o = s.prefs.options;
+    o.addAll({
+      'profileAccess': true,
+      'connectPublishConsent': true,
+      'bannerPosition': {'zoom': 2.0},
+    });
+    s.state.addAll({
+      'style': {'key': 'saved'},
+      'visibility': 'connected',
+    });
+    Future<void> sync() => syncApprovedBanner(
+      s,
+      s.state,
+      read: (id) async {
+        expect(id, 7);
+        return Uint8List.fromList([1, 2, 3]);
+      },
+    );
+    for (final key in ['profilePrivate', 'shareReview30', 'sharedBanner']) {
+      o[key] = true;
+      await sync();
+      o.remove(key);
+    }
+    o['connectPublishConsent'] = false;
+    await sync();
+    o['connectPublishConsent'] = true;
+    s.state['visibility'] = 'self';
+    await sync();
+    s.state['visibility'] = 'connected';
+    expect(s.writes, isEmpty);
+    await sync();
+    expect(s.writes.first.keys, ['banner']);
+    expect(s.state['position']['zoom'], 2);
+    expect(s.state['position']['image'], 'test-hash');
+    expect(s.state['style']['key'], 'saved');
+    s.state.remove('banner');
+    await sync();
+    expect(s.writes.length, 2);
+  });
   test('Review old sharing decisions only when necessary', () {
     expect(needsShareConfirmation({}, {'banner': 'old'}, local: false), isTrue);
     expect(
       needsShareConfirmation({'connectPublishConsent': true}, {}, local: true),
-      isTrue,
+      isFalse,
     );
     expect(
       needsShareConfirmation(
@@ -186,7 +238,7 @@ void main() {
         (w) => w is CustomPaint && w.painter is ProfileFilaments,
       );
       expect(
-        t.getTopLeft(paint).dy + 275 * width / 945,
+        t.getCenter(paint).dy,
         closeTo(t.getBottomLeft(find.byKey(key)).dy, .01),
       );
     }

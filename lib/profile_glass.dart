@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import 'finish.dart';
 import 'profile_style.dart';
-import 'profile_crest.dart';
 import 'papers.dart';
 import 'glass.dart';
 
@@ -181,19 +180,6 @@ class ProfileBackdrop extends StatelessWidget {
                     base.withValues(alpha: art ? 0.24 : 1),
                   ],
                   stops: const [0, .24, .49, .73, 1],
-                ),
-              ),
-            ),
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: IgnorePointer(
-                child: AspectRatio(
-                  aspectRatio: 945 / 198,
-                  child: CustomPaint(
-                    foregroundPainter: ProfileFilaments.of(c, footer: true),
-                  ),
                 ),
               ),
             ),
