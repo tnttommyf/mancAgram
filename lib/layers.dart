@@ -68,7 +68,9 @@ Future<Json> readLayers(Session s, int id) async {
       final row = catalog.items
           .where((e) => catalogKey(e) == ref && e['kind'] == kind)
           .firstOrNull;
-      if (row != null) await catalog.install(row);
+      if (row != null) {
+        await catalog.install(row);
+      }
     }
   }
   if (share.valid &&
@@ -124,17 +126,39 @@ class _Live extends State<LiveLayers> {
   Widget build(BuildContext context) => widget.child;
 }
 
+const _legacyKeys = ['privateSkin', 'groupSkin', 'channelSkin', 'botSkin'];
+Json? legacyColors(Preferences p, int id, {bool detach = false}) {
+  Json? values;
+  for (final prefix in _legacyKeys) {
+    final key = '$prefix-$id';
+    final skin = standardSkins
+        .where((x) => x.key == p.options[key])
+        .firstOrNull;
+    if (skin == null || prefix == 'privateSkin' && p.followsApp(id)) continue;
+    values ??= {
+      'background': skin.background,
+      'surface': skin.surface,
+      'accent': skin.accent,
+      'border': skin.border,
+      'muted': skin.muted,
+    };
+    if (detach) p.options.remove(key);
+  }
+  return values;
+}
+
 bool customized(Preferences p, int id, String k) {
   final o = p.options;
   if (k == 'special') {
-    return [
-      'privateSkin',
-      'groupSkin',
-      'channelSkin',
-      'botSkin',
-    ].any((v) => o['$v-$id'] != null);
+    return ['privateSkin', 'groupSkin', 'channelSkin', 'botSkin'].any(
+      (v) =>
+          o['$v-$id'] != null &&
+          !standardSkins.any((x) => x.key == o['$v-$id']),
+    );
   }
-  if (k == 'colors') return o['scheme-$id'] != null;
+  if (k == 'colors') {
+    return o['scheme-$id'] != null || legacyColors(p, id) != null;
+  }
   return p
       .overridesFor(id)
       .keys
@@ -149,6 +173,8 @@ bool applyLayer(Preferences p, int? id, String k, Json? v) {
       o['skin'] = v!['key'];
       o['specialHeader'] = true;
     } else {
+      final previous = legacyColors(p, id);
+      if (previous != null) o['scheme-$id'] ??= previous;
       for (final key in [
         'privateSkin',
         'groupSkin',
@@ -170,6 +196,7 @@ bool applyLayer(Preferences p, int? id, String k, Json? v) {
       }
     }
   } else if (k == 'colors') {
+    if (id != null) legacyColors(p, id, detach: true);
     final key = id == null ? 'scheme' : 'scheme-$id';
     if (v == null) {
       o.remove(key);
@@ -280,7 +307,11 @@ Future<Json?> editLayer(
       c,
       SchemeEditor(
         s.preferences,
-        current: current ?? (id == null ? null : p.options['scheme-$id']),
+        current:
+            current ??
+            (id == null
+                ? null
+                : p.options['scheme-$id'] ?? legacyColors(p, id)),
       ),
     );
   }
@@ -686,7 +717,7 @@ class _ArtGrid extends State<ArtGrid> {
         );
       }
     });
-    await catalog.refresh();
+    await catalog.afterPublish();
     if (mounted) {
       setState(() {
         marked.clear();
@@ -729,9 +760,7 @@ class _ArtGrid extends State<ArtGrid> {
         listenable: catalog,
         builder: (_, a) {
           final data = <(String, String, Skin?, Json?)>[
-            for (final item in catalog.items.where(
-              (x) => x['kind'] == widget.kind,
-            ))
+            for (final item in catalog.live(widget.kind))
               (catalogKey(item), item['name'], null, item),
             if (!deleting) ...[
               if (special)
@@ -767,7 +796,14 @@ class _ArtGrid extends State<ArtGrid> {
                       return;
                     }
                     await widget.s.guard(() async {
-                      if (row != null) await catalog.install(row);
+                      if (row != null) {
+                        await catalog.install(row);
+                        if (!catalog
+                            .live(widget.kind)
+                            .any((x) => catalogKey(x) == key)) {
+                          return;
+                        }
+                      }
                       if (c.mounted) {
                         Navigator.pop(c, <String, dynamic>{'key': key});
                       }

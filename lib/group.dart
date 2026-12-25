@@ -1305,7 +1305,7 @@ class _GroupProfile extends State<GroupProfile> {
                   )
                 else if (rows.isEmpty && !busy)
                   Text(t('Keine sichtbaren Einträge', 'No visible entries')),
-                for (final row in rows)
+                for (final row in tab == 0 ? memberOrder(s, rows) : rows)
                   if (tab == 0)
                     memberTile(row)
                   else

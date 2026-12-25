@@ -484,7 +484,9 @@ class _BoxFeed extends State<BoxFeed> {
       'boxSeen',
       {...rows.map((r) => r['url'] as String), ...old}.take(300).toList(),
     );
-    if (p.options['box'] == true && old.isNotEmpty) {
+    if (!p.hiddenTabs.contains('boxing') &&
+        p.options['box'] == true &&
+        old.isNotEmpty) {
       await initAlerts();
       for (final r
           in rows

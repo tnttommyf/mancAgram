@@ -336,7 +336,7 @@ class _ChatPhotoView extends State<ChatPhotoView> {
               heightFactor: 1,
               alignment: Alignment.center,
               child: ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: height * .70),
+                constraints: BoxConstraints(maxHeight: height * .84),
                 child: InkWell(
                   onTap:
                       widget.open ??
@@ -353,7 +353,7 @@ class _ChatPhotoView extends State<ChatPhotoView> {
                       ),
                   child: Image.file(
                     f,
-                    width: width * .70,
+                    width: width * .84,
                     fit: BoxFit.contain,
                     cacheWidth:
                         (MediaQuery.sizeOf(c).width *

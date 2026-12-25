@@ -97,6 +97,41 @@ class DesignCatalog extends ChangeNotifier {
   final skins = <String, PublishedSkin>{};
   final saved = <String, Json>{};
   List<Json> items = [];
+  Timer? _timer;
+  @override
+  void addListener(VoidCallback listener) {
+    super.addListener(listener);
+    if (_timer != null || root == null) return;
+    unawaited(refresh());
+    _timer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.paused) {
+        unawaited(refresh());
+      }
+    });
+  }
+
+  @override
+  void removeListener(VoidCallback listener) {
+    super.removeListener(listener);
+    if (!hasListeners) {
+      _timer?.cancel();
+      _timer = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  List<Json> live(String kind) =>
+      items.where((x) => x['kind'] == kind && x['state'] == 'live').toList();
+  Future<void> afterPublish() async {
+    await pending;
+    await refresh();
+  }
+
   Future<void>? pending;
   final work = <String, Future<File>>{};
   File file(String key) => File('${root!.path}/$key.jpg');
@@ -178,8 +213,17 @@ class DesignCatalog extends ChangeNotifier {
       for (final x in rows.whereType<Json>()) {
         if (validItem(x) && x['state'] == 'live') index[x['id']] = x;
       }
-      items = index.values.toList();
-      await write('index', items);
+      final next = index.values.toList();
+      if (jsonEncode(next) == jsonEncode(items)) return;
+      items = next;
+      for (final row in items) {
+        if (saved.containsKey(catalogKey(row))) register(row);
+      }
+      try {
+        await write('index', items);
+      } on FileSystemException {
+        /* use live data */
+      }
       notifyListeners();
     } catch (_) {
       /* Keep last usable catalog offline. */
@@ -258,7 +302,7 @@ class CatalogTiles extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: catalog,
     builder: (c, _) {
-      final entries = catalog.items.where((x) => x['kind'] == kind).toList();
+      final entries = catalog.live(kind);
       if (entries.isEmpty) return const SizedBox.shrink();
       return SizedBox(
         height: 150,

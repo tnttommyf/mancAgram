@@ -66,14 +66,14 @@ void main() {
           expect(img.fit, BoxFit.contain);
           expect(
             img.width,
-            closeTo((352 * previousScale).clamp(0, 270) * .7, .01),
+            closeTo((352 * previousScale).clamp(0, 270) * .7 * 1.20, .01),
           );
           final limits = t
               .renderObject<RenderBox>(find.byType(Image))
               .constraints;
           expect(
             limits.maxHeight,
-            closeTo((664 * previousScale).clamp(0, 500) * .7, .01),
+            closeTo((664 * previousScale).clamp(0, 500) * .7 * 1.20, .01),
           );
           t.widget<InkWell>(find.byType(InkWell)).onTap!();
           await t.pumpWidget(const SizedBox());

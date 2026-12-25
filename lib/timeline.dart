@@ -1,3 +1,4 @@
+import 'votes.dart';
 import 'glass_sheet.dart';
 import 'history.dart' show username;
 import 'user_link.dart';
@@ -739,6 +740,7 @@ class _Quote extends State<Quote> {
         'messageVideo' ||
         'messageVideoNote' => ('Video', Icons.videocam_outlined),
         'messageAnimation' => ('GIF', Icons.gif_box_outlined),
+        'messageSticker' => ('Sticker', Icons.sticky_note_2_outlined),
         _ => null,
       };
       final hidden =
@@ -867,7 +869,11 @@ class _Quote extends State<Quote> {
                     ),
                     if (media != null) ...[
                       const SizedBox(width: 8),
-                      if (thumb?['id'] is int)
+                      if (!hidden &&
+                          kind == 'messageSticker' &&
+                          data?['sticker']?['sticker']?['id'] is int)
+                        StickerTile(widget.s, data!['sticker'], size: 32)
+                      else if (thumb?['id'] is int)
                         ClipRRect(
                           borderRadius: BorderRadius.circular(7),
                           child: SizedBox.square(
@@ -885,7 +891,7 @@ class _Quote extends State<Quote> {
                                         ConnectionState.done) {
                                   return fallback;
                                 }
-                                return Image.file(
+                                final image = Image.file(
                                   File(snap.requireData),
                                   fit: BoxFit.cover,
                                   cacheWidth:
@@ -893,6 +899,20 @@ class _Quote extends State<Quote> {
                                           .ceil(),
                                   errorBuilder: (_, _, _) => fallback,
                                 );
+                                return kind == 'messageVideo' ||
+                                        kind == 'messageVideoNote'
+                                    ? Stack(
+                                        fit: StackFit.expand,
+                                        children: [
+                                          image,
+                                          const Icon(
+                                            Icons.play_circle_fill,
+                                            color: Colors.white,
+                                            size: 18,
+                                          ),
+                                        ],
+                                      )
+                                    : image;
                               },
                             ),
                           ),
@@ -1343,7 +1363,7 @@ class MessageRow extends StatelessWidget {
                         ConstrainedBox(
                           constraints: BoxConstraints(
                             maxWidth: details == null
-                                ? photoWidth * .70
+                                ? photoWidth * .84
                                 : previewWidth.clamp(
                                     caption
                                         ? 160.0
@@ -1373,6 +1393,18 @@ class MessageRow extends StatelessWidget {
                         )
                       else
                         footer,
+                      if (type == 'messagePoll' ||
+                          m['reply_markup']?['@type'] ==
+                              'replyMarkupInlineKeyboard')
+                        MessageActions(
+                          session,
+                          m,
+                          key: ValueKey((
+                            m['chat_id'],
+                            m['id'],
+                            m['content']?['poll']?['id'],
+                          )),
+                        ),
                     ],
                   ),
                 ),

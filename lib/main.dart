@@ -1,3 +1,5 @@
+import 'chat_candidates.dart';
+import 'chat_exit.dart';
 import 'folder_picker.dart';
 import 'own.dart' show StatusSticker;
 import 'security_settings.dart';
@@ -25,7 +27,7 @@ import 'reply.dart';
 
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoPageRoute;
 
-import 'alerts.dart';
+import 'alerts.dart' hide seen;
 import 'papers.dart';
 import 'readers.dart';
 import 'welcome.dart';
@@ -408,76 +410,46 @@ class _Home extends State<Home> {
         selected = prefs.add(label);
       });
     } else {
+      final id = existing.telegramId;
+      if (id != null) {
+        final remote = await session.api.call('getChatFolder', {
+          'chat_folder_id': id,
+        });
+        if (!mounted || !prefs.folders.contains(existing)) return;
+        final result = await session.api.call('editChatFolder', {
+          'chat_folder_id': id,
+          'folder': {
+            ...remote,
+            'name': {
+              '@type': 'chatFolderName',
+              'text': {'@type': 'formattedText', 'text': label, 'entities': []},
+              'animate_custom_emoji': false,
+            },
+          },
+        });
+        if (!mounted ||
+            result['id'] != id ||
+            !prefs.folders.contains(existing)) {
+          return;
+        }
+      }
       existing.title = label;
       prefs.changed();
     }
   }
 
-  void manage(Folder f) => glassSheet(
-    context: context,
-
-    builder: (c) {
-      final list = prefs.folders;
-      final i = prefs.strip.indexOf(f.key);
-      return SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            sheetOption(
-              ListTile(
-                leading: Icon(Icons.tune),
-                title: Text(tr(c, 'Umbenennen', 'Rename')),
-                onTap: () {
-                  Navigator.pop(c);
-                  editFolder(f);
-                },
-              ),
-            ),
-            for (final d in [-1, 1])
-              if (i + d >= 0 && i + d < prefs.strip.length)
-                sheetOption(
-                  ListTile(
-                    leading: Icon(Icons.tune),
-                    title: Text(
-                      d < 0
-                          ? tr(c, 'Nach links', 'Move left')
-                          : tr(c, 'Nach rechts', 'Move right'),
-                    ),
-                    onTap: () {
-                      Navigator.pop(c);
-                      prefs.moveStrip(i, i + d);
-                    },
-                  ),
-                ),
-            sheetOption(
-              ListTile(
-                leading: Icon(Icons.tune),
-                textColor: Colors.red,
-                title: Text(tr(c, 'Ordner löschen', 'Delete folder')),
-                onTap: () async {
-                  Navigator.pop(c);
-                  if (await confirm(
-                        context,
-                        tr(
-                          context,
-                          'Nur den Ordner löschen?',
-                          'Delete folder only?',
-                        ),
-                      ) &&
-                      mounted) {
-                    if (selected == f) selected = null;
-                    list.remove(f);
-                    prefs.changed();
-                  }
-                },
-              ),
-            ),
-          ],
-        ),
-      );
-    },
-  );
+  final exiting = <int>{};
   Future<void> options(Json chat) async {
+    final int id = chat['id'];
+    if (!exiting.add(id)) return;
+    try {
+      await optionsFor(chat);
+    } finally {
+      exiting.remove(id);
+    }
+  }
+
+  Future<void> optionsFor(Json chat) async {
     final int id = chat['id'];
     final f = folder, pins = f.pins;
     final i = pins.indexOf(id);
@@ -487,6 +459,22 @@ class _Home extends State<Home> {
         (latest()['unread_count'] ?? 0) > 0 ||
         latest()['is_marked_as_unread'] == true;
     String t(String d, String e) => tr(context, d, e);
+    final group = [
+      'chatTypeBasicGroup',
+      'chatTypeSupergroup',
+    ].contains(chat['type']?['@type']);
+    final channel = chat['type']?['is_channel'] == true;
+    final currentPrefs = prefs;
+    Json? role = group ? session.membership(chat) : null;
+    if (group && role == null) {
+      try {
+        role = await getOwnRole(
+          session,
+          id,
+        ).timeout(const Duration(seconds: 4));
+      } catch (_) {}
+    }
+    if (!mounted || !identical(currentPrefs, prefs)) return;
     final action = await popover(
       context,
       [
@@ -505,13 +493,12 @@ class _Home extends State<Home> {
               ? t('Aus Archiv holen', 'Unarchive')
               : t('Archivieren', 'Archive'),
         ),
-        (
-          'read',
-          Icons.mark_chat_read_outlined,
-          unread()
-              ? t('Als gelesen markieren', 'Mark as read')
-              : t('Als ungelesen markieren', 'Mark as unread'),
-        ),
+        if (unread())
+          (
+            'read',
+            Icons.mark_chat_read_outlined,
+            t('Als gelesen markieren', 'Mark as read'),
+          ),
         (
           'folders',
           Icons.folder_open,
@@ -522,6 +509,22 @@ class _Home extends State<Home> {
           muted ? Icons.volume_up : Icons.volume_off,
           muted ? t('Ton aktivieren', 'Unmute') : t('Stummschalten', 'Mute'),
         ),
+        if (group && canLeave(role))
+          (
+            'leave',
+            Icons.exit_to_app,
+            channel
+                ? t('Kanal verlassen', 'Leave channel')
+                : t('Gruppe verlassen', 'Leave group'),
+          ),
+        if (canDestroy(latest(), role))
+          (
+            'destroy',
+            Icons.delete_forever,
+            channel
+                ? t('Kanal für alle löschen', 'Delete channel for everyone')
+                : t('Gruppe für alle löschen', 'Delete group for everyone'),
+          ),
         if (canRemoveChat(chat, false, session.me?['id']) ||
             canRemoveChat(chat, true, session.me?['id']))
           (
@@ -532,27 +535,42 @@ class _Home extends State<Home> {
       ],
       at: rowPoint,
       changes: session,
-      readLabel: () => unread()
-          ? t('Als gelesen markieren', 'Mark as read')
-          : t('Als ungelesen markieren', 'Mark as unread'),
     );
-    if (!mounted) return;
+    if (!mounted || !identical(currentPrefs, prefs)) return;
     switch (action) {
+      case 'leave':
+      case 'destroy':
+        if (await confirmExit(context, channel, action == 'destroy') &&
+            mounted &&
+            identical(currentPrefs, prefs)) {
+          await session.guard(
+            () => executeExit(session, chat, destroy: action == 'destroy'),
+          );
+        }
       case 'deleteChat':
         final revoke = await chooseRemoval(context, chat, session.me?['id']);
-        if (revoke == null || !mounted) return;
+        if (revoke == null || !mounted || !identical(currentPrefs, prefs)) {
+          return;
+        }
         await session.guard(() async {
           final fresh = await session.api.call('getChat', {'chat_id': id});
           if (!mounted ||
+              !identical(currentPrefs, prefs) ||
               fresh['id'] != id ||
               !canRemoveChat(fresh, revoke, session.me?['id'])) {
             throw StateError('Telegram · permission');
           }
-          await session.api.call('deleteChatHistory', {
+          final result = await session.api.call('deleteChatHistory', {
             'chat_id': id,
             'remove_from_chat_list': true,
             'revoke': revoke,
           });
+          if (result['@type'] != 'ok') {
+            throw StateError('Telegram · Aktion abgelehnt');
+          }
+          if (mounted && identical(currentPrefs, prefs)) {
+            session.removeConfirmedChat(id);
+          }
         });
       case 'pin':
         if (f.togglePin(id)) {
@@ -576,7 +594,7 @@ class _Home extends State<Home> {
           });
         });
       case 'read':
-        session.guard(() => session.mark(latest(), unread()));
+        if (unread()) session.guard(() => session.mark(latest(), true));
       case 'mute':
         session.guard(() async {
           final fresh = await session.api.call('getChat', {'chat_id': id});
@@ -599,10 +617,35 @@ class _Home extends State<Home> {
 
   Offset? rowPoint;
   Future<void> folderMenu(String key, List<Json> chats, Offset? at) async {
+    final f = prefs.folders
+        .where(
+          (v) =>
+              v.key == key &&
+              (v.telegramId != null || v.key.startsWith('custom-')),
+        )
+        .firstOrNull;
     final result = await popover(context, [
+      if (f != null) ...[
+        (
+          'rename',
+          Icons.edit,
+          tr(context, 'Ordner umbenennen', 'Rename folder'),
+        ),
+        ('add', Icons.add, tr(context, 'Chats hinzufügen', 'Add chats')),
+        (
+          'remove',
+          Icons.remove,
+          tr(context, 'Chats entfernen', 'Remove chats'),
+        ),
+        (
+          'delete',
+          Icons.delete_outline,
+          tr(context, 'Ordner löschen', 'Delete folder'),
+        ),
+      ],
       if (prefs.strip.contains(key))
         ('move', Icons.swap_horiz, tr(context, 'Verschieben', 'Move')),
-      if (key != 'all')
+      if (key != 'all' && key != 'mancWorld')
         (
           'hide',
           Icons.visibility_off_outlined,
@@ -616,6 +659,51 @@ class _Home extends State<Home> {
         ),
     ], at: at);
     if (!mounted) return;
+    if (f != null && prefs.folders.contains(f)) {
+      if (result == 'rename') {
+        await session.guard(() => editFolder(f));
+        return;
+      }
+      if (result == 'add' || result == 'remove') {
+        await Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) =>
+                FolderChatPicker(session, f, remove: result == 'remove'),
+          ),
+        );
+        if (mounted) setState(() {});
+        return;
+      }
+      if (result == 'delete') {
+        if (!await confirm(
+              context,
+              tr(
+                context,
+                'Nur den Ordner löschen? Alle Chats bleiben erhalten.',
+                'Delete folder only? All chats will be kept.',
+              ),
+            ) ||
+            !mounted ||
+            !prefs.folders.contains(f)) {
+          return;
+        }
+        await session.guard(() async {
+          if (f.telegramId != null) {
+            final r = await session.api.call('deleteChatFolder', {
+              'chat_folder_id': f.telegramId,
+              'leave_chat_ids': <int>[],
+            });
+            if (r['@type'] != 'ok') throw StateError('Telegram');
+          }
+          if (!mounted || !prefs.folders.contains(f)) return;
+          if (selected == f) selected = null;
+          prefs.folders.remove(f);
+          prefs.changed();
+        });
+        return;
+      }
+    }
     if (result == 'hide') {
       hideFolder(key, true);
       return;
@@ -625,6 +713,28 @@ class _Home extends State<Home> {
       return;
     }
     if (result != 'read') return;
+    if (key == 'mancWorld') {
+      for (final k in topics.keys) {
+        prefs.options['${prefix(k)}Read'] = {
+          ...seen(prefs, k),
+          for (final r in editions(prefs, k)) r['url'],
+        }.toList();
+      }
+      prefs.changed();
+      return;
+    }
+    if (key == 'all' || key == 'private' || key == 'bots') {
+      chats = chatCandidates(session).values.where((chat) {
+        if (key == 'all') return true;
+        final t = chat['type'];
+        final bot =
+            session.users[t?['user_id']]?['type']?['@type'] == 'userTypeBot';
+        if (key == 'bots') return bot;
+        return !bot &&
+            ['chatTypePrivate', 'chatTypeSecret'].contains(t?['@type']);
+      }).toList();
+    }
+
     if ({'boxing', 'football', 'crime'}.contains(key)) {
       final name = key == 'boxing' ? 'box' : key;
       prefs.set(
@@ -1026,10 +1136,22 @@ class _Home extends State<Home> {
         'all' => tr(c, 'Alle', 'All'),
         'archive' => tr(c, 'Archiv', 'Archived'),
         'private' => tr(c, 'Privat', 'Private'),
-        _ => f.title,
+        _ =>
+          prefs.folders.any(
+                (other) =>
+                    other != f &&
+                    ({
+                              'privat',
+                              'private',
+                            }.contains(f.title.trim().toLowerCase()) &&
+                            other.key == 'private' ||
+                        other.title.trim().toLowerCase() ==
+                            f.title.trim().toLowerCase()),
+              )
+              ? '${f.title} · ${f.telegramId == null ? "lokal" : "Telegram"}'
+              : f.title,
       };
       return GestureDetector(
-        onDoubleTap: f.key.startsWith('custom-') ? () => manage(f) : null,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4),
           child: Row(
@@ -1040,10 +1162,6 @@ class _Home extends State<Home> {
                 selected: !boxing && f == folder,
                 showCheckmark: false,
                 onSelected: (_) {
-                  if (f == folder && !boxing && f.key.startsWith("custom-")) {
-                    manage(f);
-                    return;
-                  }
                   setState(() {
                     boxing = false;
                     selected = f;
@@ -1291,7 +1409,7 @@ class _Home extends State<Home> {
                       onPointerCancel: (_) => hold?.cancel(),
                       onPointerUp: (e) {
                         hold?.cancel();
-                        if (!dragged && pressed && key != 'mancWorld') {
+                        if (!dragged && pressed) {
                           final entries = key == 'saved'
                               ? main
                                     .where((m) => m['id'] == session.me?['id'])
@@ -2510,6 +2628,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
     saveDraft();
   }
 
+  Json? writingRole;
   Future<void> checkAdmin() async {
     if (![
       'chatTypeBasicGroup',
@@ -2523,6 +2642,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
         'member_id': user(widget.session.me!['id']),
       });
       if (mounted) {
+        writingRole = member['status'];
         approveRequests = allowed(member['status'], 'can_invite_users');
         if (approveRequests) unawaited(syncRequests(widget.session, id));
         setState(
@@ -2873,7 +2993,12 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
     try {
       await fn();
     } catch (e) {
-      error = e.toString();
+      if (mounted && writeDenied(e)) {
+        unawaited(checkAdmin());
+        await writeNotice(context, widget.chat);
+      } else {
+        error = e.toString();
+      }
     }
     if (mounted) {
       setState(() => busy = false);
@@ -2940,7 +3065,11 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
         return;
       }
       final updatedRole = requestRoleUpdate(widget.chat, u);
+      if (u['@type'] == 'updateChatPermissions' && u['chat_id'] == id) {
+        setState(() => widget.chat['permissions'] = u['permissions']);
+      }
       if (updatedRole != null) {
+        setState(() => writingRole = updatedRole);
         final permitted = allowed(updatedRole, 'can_invite_users');
         if (permitted != approveRequests) {
           setState(() => approveRequests = permitted);
@@ -2955,6 +3084,10 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
       switch (u['@type']) {
         case 'updateMessageSendFailed':
         case 'updateMessageSendSucceeded':
+          if (writeDenied(u['error']?['message'])) {
+            unawaited(writeNotice(context, widget.chat));
+            unawaited(checkAdmin());
+          }
           messages.remove(u['old_message_id']);
           removed.add(u['old_message_id']);
           messages[m['id']] = m;
@@ -2998,6 +3131,9 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
           messages[u['message_id']]?['interaction_info'] =
               u['interaction_info'];
         case 'updateMessageEdited':
+          if (u.containsKey('reply_markup')) {
+            messages[u['message_id']]?['reply_markup'] = u['reply_markup'];
+          }
           messages[u['message_id']]?['edit_date'] = u['edit_date'];
         case 'updateMessageContent':
           translations.remove(u['message_id']);
@@ -3492,6 +3628,9 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext c) {
     checkViews();
+    final effective = widget.session.effectiveChat(widget.chat, writingRole);
+    final canWrite =
+        effective['permissions']['can_send_basic_messages'] == true;
     final snapshot = Map<int, Json>.of(messages);
     final keys = snapshot.keys.where((v) => !buffered.contains(v)).toList()
       ..sort((a, b) => b.compareTo(a));
@@ -3648,8 +3787,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                                 onReply:
                                     picked.isEmpty &&
                                         m['sending_state'] == null &&
-                                        widget.chat['permissions']?['can_send_basic_messages'] ==
-                                            true
+                                        canWrite
                                     ? () => startReply(m)
                                     : null,
                                 child: GestureDetector(
@@ -3822,10 +3960,10 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
               ),
             if (error != null && !failedLoad)
               Text(error!, maxLines: 2, overflow: TextOverflow.ellipsis),
-            if (widget.chat['permissions']?['can_send_basic_messages'] == true)
+            if (canWrite)
               Composer(
                 widget.session,
-                widget.chat,
+                effective,
                 input,
                 send,
                 busy,

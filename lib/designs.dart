@@ -1,3 +1,4 @@
+import 'layers.dart' show SchemeEditor;
 import 'glass_sheet.dart';
 import 'catalog.dart';
 import 'design_draft.dart';
@@ -1096,11 +1097,34 @@ class DesignPicker extends StatelessWidget {
                   child: TabBarView(
                     children: [
                       if (start != 2)
-                        for (final group in [standardSkins, specialSkins])
+                        ListView(
+                          children: [
+                            ListTile(
+                              leading: const Icon(Icons.palette),
+                              title: const Text('Farbschema bearbeiten'),
+                              onTap: () async {
+                                final colors = await Navigator.push<Json>(
+                                  c,
+                                  MaterialPageRoute(
+                                    builder: (_) => SchemeEditor(
+                                      p,
+                                      current: p.options['scheme'],
+                                    ),
+                                  ),
+                                );
+                                if (colors != null && c.mounted) {
+                                  p.set('scheme', colors);
+                                }
+                              },
+                            ),
+                          ],
+                        ),
+                      if (start != 2)
+                        for (final group in [specialSkins])
                           Column(
                             children: [
                               CatalogTiles(
-                                group == standardSkins ? 'standard' : 'special',
+                                'special',
                                 p,
                                 pick: (item) {
                                   c

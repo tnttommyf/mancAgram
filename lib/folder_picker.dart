@@ -107,7 +107,13 @@ Future<void> showFolderPicker(
 class FolderChatPicker extends StatefulWidget {
   final Session session;
   final Folder folder;
-  const FolderChatPicker(this.session, this.folder, {super.key});
+  final bool remove;
+  const FolderChatPicker(
+    this.session,
+    this.folder, {
+    this.remove = false,
+    super.key,
+  });
   @override
   State<FolderChatPicker> createState() => _FolderChatPickerState();
 }
@@ -131,9 +137,9 @@ class _FolderChatPickerState extends State<FolderChatPicker> {
       try {
         final chat = s.chats[id];
         if (chat == null) throw StateError('Unavailable');
-        await s.chatFolders.setMembership(folder, chat, true);
+        await s.chatFolders.setMembership(folder, chat, !widget.remove);
         if (!s.preferences.folders.contains(folder) ||
-            !s.chatFolders.contains(folder, chat)) {
+            s.chatFolders.contains(folder, chat) == widget.remove) {
           throw StateError('Unconfirmed');
         }
         selected.remove(id);
@@ -154,7 +160,11 @@ class _FolderChatPickerState extends State<FolderChatPicker> {
       child: Scaffold(
         appBar: AppBar(
           leading: BackButton(onPressed: busy ? () {} : null),
-          title: Text(tr(c, 'Chats hinzufügen', 'Add chats')),
+          title: Text(
+            widget.remove
+                ? tr(c, 'Chats entfernen', 'Remove chats')
+                : tr(c, 'Chats hinzufügen', 'Add chats'),
+          ),
         ),
         body: SafeArea(
           child: Padding(
@@ -185,7 +195,12 @@ class _FolderChatPickerState extends State<FolderChatPicker> {
                       listenable: s,
                       builder: (c, _) {
                         final rows = chatCandidates(s).values
-                            .where((m) => matchesChat(s, m, query))
+                            .where(
+                              (m) =>
+                                  (!widget.remove ||
+                                      s.chatFolders.contains(folder, m)) &&
+                                  matchesChat(s, m, query),
+                            )
                             .toList();
                         if (rows.isEmpty) {
                           return Center(
@@ -204,7 +219,9 @@ class _FolderChatPickerState extends State<FolderChatPicker> {
                             final int id = chat['id'];
                             final handle = username(peerFor(s, chat));
                             final exists = s.chatFolders.contains(folder, chat);
-                            final checked = exists || selected.contains(id);
+                            final checked =
+                                (!widget.remove && exists) ||
+                                selected.contains(id);
                             final detail = [
                               if (handle != null) '@$handle',
                               if (exists)
@@ -225,7 +242,7 @@ class _FolderChatPickerState extends State<FolderChatPicker> {
                                       ? Theme.of(c).colorScheme.primary
                                       : null,
                                 ),
-                                onTap: exists || busy
+                                onTap: (exists && !widget.remove) || busy
                                     ? null
                                     : () => setState(() {
                                         if (!selected.add(id)) {
@@ -256,7 +273,7 @@ class _FolderChatPickerState extends State<FolderChatPicker> {
                       onPressed: busy || selected.isEmpty ? null : save,
                       icon: const Icon(Icons.check),
                       label: Text(
-                        "${tr(c, 'Hinzufügen', 'Add')} (${selected.length})",
+                        "${widget.remove ? tr(c, 'Entfernen', 'Remove') : tr(c, 'Hinzufügen', 'Add')} (${selected.length})",
                       ),
                     ),
                   ),

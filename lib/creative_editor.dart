@@ -1,3 +1,5 @@
+import 'effects.dart' show palette37;
+
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -19,7 +21,19 @@ import 'creative_codec.dart';
 import 'telegram.dart';
 import 'session.dart';
 
-typedef Layer35 = ({String label, double x, double y, double size});
+typedef Layer35 = ({
+  String label,
+  double x,
+  double y,
+  double size,
+  double rotation,
+  Color color,
+  String font,
+  bool bold,
+  bool italic,
+  bool shadow,
+  bool stroke,
+});
 typedef Edit35 = ({
   double scale,
   double x,
@@ -145,11 +159,16 @@ class _CreativeEditorState extends State<CreativeEditor> {
   @override
   void initState() {
     super.initState();
+    focus.addListener(() {
+      if (mounted) setState(() {});
+    });
     init();
   }
 
   @override
   void dispose() {
+    input.dispose();
+    focus.dispose();
     timer?.cancel();
     player?.dispose();
     photo?.dispose();
@@ -290,26 +309,152 @@ class _CreativeEditorState extends State<CreativeEditor> {
     }
   }
 
+  final input = TextEditingController();
+  final focus = FocusNode();
+  late Edit35 initial;
+  Offset origin = Offset.zero;
+  int moving = -1;
+  TextStyle style(Layer35 a, {bool stroke = false}) => TextStyle(
+    fontFamily: a.font,
+    fontSize: a.size,
+    fontWeight: a.bold ? FontWeight.bold : FontWeight.normal,
+    fontStyle: a.italic ? FontStyle.italic : FontStyle.normal,
+    color: stroke ? null : a.color,
+    foreground: stroke
+        ? (Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = a.size * .08
+            ..color = Colors.black)
+        : null,
+    shadows: a.shadow && !stroke
+        ? const [
+            Shadow(color: Colors.black, blurRadius: 4, offset: Offset(1, 1)),
+          ]
+        : null,
+  );
+  TextPainter painter(Layer35 a, {bool stroke = false}) => TextPainter(
+    text: TextSpan(
+      text: a.label,
+      style: style(a, stroke: stroke),
+    ),
+    textAlign: TextAlign.center,
+    textDirection: TextDirection.ltr,
+  )..layout(maxWidth: 510);
   void drawLabels(Canvas c) {
     for (final a in edit.labels) {
-      final p = TextPainter(
-        text: TextSpan(
-          text: a.label,
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: a.size,
-            fontWeight: FontWeight.bold,
-            shadows: const [
-              Shadow(color: Colors.black, blurRadius: 4, offset: Offset(1, 1)),
-            ],
-          ),
-        ),
-        textDirection: TextDirection.ltr,
-        textAlign: TextAlign.center,
-      )..layout(maxWidth: 510);
-      p.paint(c, Offset((512 - p.width) * a.x, (512 - p.height) * a.y));
-      p.dispose();
+      c.save();
+      c.translate(a.x * 512, a.y * 512);
+      c.rotate(a.rotation);
+      for (final stroke in [if (a.stroke) true, false]) {
+        final p = painter(a, stroke: stroke);
+        p.paint(c, Offset(-p.width / 2, -p.height / 2));
+        p.dispose();
+      }
+      c.restore();
     }
+  }
+
+  int hit(Offset pos, double side) {
+    for (var i = edit.labels.length - 1; i >= 0; i--) {
+      final a = edit.labels[i], p = painter(a);
+      final v = pos * (512 / side) - Offset(a.x * 512, a.y * 512);
+      final x = v.dx * math.cos(a.rotation) + v.dy * math.sin(a.rotation),
+          y = v.dy * math.cos(a.rotation) - v.dx * math.sin(a.rotation);
+      final yes =
+          x.abs() <= math.max(32, p.width / 2 + 12) &&
+          y.abs() <= math.max(32, p.height / 2 + 12);
+      p.dispose();
+      if (yes) return i;
+    }
+    return -1;
+  }
+
+  void select(int i) {
+    setState(() => active = i);
+    if (i < 0) {
+      focus.unfocus();
+      return;
+    }
+    input.value = TextEditingValue(
+      text: edit.labels[i].label,
+      selection: TextSelection.collapsed(offset: edit.labels[i].label.length),
+    );
+    focus.requestFocus();
+  }
+
+  void adjust({
+    String? label,
+    double? x,
+    double? y,
+    double? size,
+    double? rotation,
+    Color? color,
+    String? font,
+    bool? bold,
+    bool? italic,
+    bool? stroke,
+    bool? shadow,
+    bool record = true,
+  }) {
+    if (active < 0) return;
+    final a = edit.labels[active];
+    final labels = [...edit.labels];
+    labels[active] = (
+      label: label ?? a.label,
+      x: x ?? a.x,
+      y: y ?? a.y,
+      size: size ?? a.size,
+      rotation: rotation ?? a.rotation,
+      color: color ?? a.color,
+      font: font ?? a.font,
+      bold: bold ?? a.bold,
+      italic: italic ?? a.italic,
+      stroke: stroke ?? a.stroke,
+      shadow: shadow ?? a.shadow,
+    );
+    change(labels: labels, record: record);
+  }
+
+  void transform(ScaleUpdateDetails d, double side) {
+    final delta = (d.localFocalPoint - origin) / side;
+    if (moving >= 0) {
+      final a = initial.labels[moving];
+      adjust(
+        x: (a.x + delta.dx).clamp(0, 1),
+        y: (a.y + delta.dy).clamp(0, 1),
+        size: (a.size * d.scale).clamp(14, 230),
+        rotation: a.rotation + d.rotation,
+        record: false,
+      );
+      return;
+    }
+    final zoom = (initial.scale * d.scale).clamp(1.0, 4.0);
+    Offset inverse(Offset p) {
+      for (var t = 0; t < initial.turns; t++) {
+        p = Offset(p.dy, 1 - p.dx);
+      }
+      return p;
+    }
+
+    final z = inverse(origin / side), q = inverse(d.localFocalPoint / side);
+    final aspect =
+        player?.value.aspectRatio ??
+        (gif ? frames[frame].width / frames[frame].height : 1.0);
+    double anchor(double v, double start, double end, double span) {
+      final old = initial.scale * span, next = zoom * span;
+      if (next <= 1.00001) return .5;
+      return (((start + (old - 1) * v) * next / old - end) / (next - 1)).clamp(
+        0,
+        1,
+      );
+    }
+
+    change(
+      scale: zoom,
+      x: anchor(initial.x, z.dx, q.dx, math.max(1, aspect)),
+      y: anchor(initial.y, z.dy, q.dy, math.max(1, 1 / aspect)),
+      record: false,
+    );
   }
 
   Future<Uint8List> render() async {
@@ -465,9 +610,84 @@ class _CreativeEditorState extends State<CreativeEditor> {
     }
   }
 
+  bool framing = false;
+  bool corner = false;
+  Rect crop(Edit35 e, double side) {
+    final edge = side / e.scale;
+    final span = side - edge;
+    var start = Offset(e.x, e.y);
+    for (var i = 0; i < e.turns; i++) {
+      start = Offset(1 - start.dy, start.dx);
+    }
+    return start * span & Size.square(edge);
+  }
+
+  Widget frameEditor(double side) {
+    final r = crop(edit, side);
+    final color = Theme.of(context).colorScheme.primary;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onScaleStart: (d) {
+        origin = d.localFocalPoint;
+        initial = edit;
+        corner = (origin - r.bottomRight).distance < 32;
+        history.add(edit);
+      },
+      onScaleUpdate: (d) {
+        final base = crop(initial, side);
+        final delta = d.localFocalPoint - origin;
+        final resize = corner && d.pointerCount == 1;
+        final width =
+            (resize
+                    ? base.width + (delta.dx + delta.dy) / 2
+                    : base.width * d.scale)
+                .clamp(side / 4, side);
+        final top = resize
+            ? base.topLeft
+            : base.center + delta - Offset(width / 2, width / 2);
+        final room = side - width;
+        var pos = room <= 0
+            ? const Offset(.5, .5)
+            : Offset((top.dx / room).clamp(0, 1), (top.dy / room).clamp(0, 1));
+        for (var i = 0; i < initial.turns; i++) {
+          pos = Offset(pos.dy, 1 - pos.dx);
+        }
+        change(scale: side / width, x: pos.dx, y: pos.dy, record: false);
+      },
+      child: CustomPaint(
+        foregroundPainter: _Labels35((canvas) {
+          canvas.drawPath(
+            Path()
+              ..fillType = PathFillType.evenOdd
+              ..addRect(Offset.zero & Size.square(side))
+              ..addRect(r),
+            Paint()..color = Colors.black54,
+          );
+          canvas.drawRect(
+            r.deflate(1),
+            Paint()
+              ..color = color
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 2,
+          );
+          canvas.drawCircle(
+            r.bottomRight - const Offset(7, 7),
+            7,
+            Paint()..color = color,
+          );
+        }),
+        child: RotatedBox(
+          quarterTurns: edit.turns,
+          child: RawImage(image: photo, fit: BoxFit.contain),
+        ),
+      ),
+    );
+  }
+
   Widget preview() => LayoutBuilder(
     builder: (c, b) {
       final side = b.maxWidth;
+      if (framing) return frameEditor(side);
       final media = player != null
           ? SizedBox.fromSize(
               size: player!.value.size,
@@ -477,71 +697,132 @@ class _CreativeEditorState extends State<CreativeEditor> {
               image: gif ? frames[frame] : photo,
               filterQuality: FilterQuality.high,
             );
-      return ClipRect(
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            RotatedBox(
-              quarterTurns: edit.turns,
-              child: Transform.scale(
-                scale: edit.scale,
-                alignment: Alignment(edit.x * 2 - 1, edit.y * 2 - 1),
-                child: FittedBox(
-                  fit: BoxFit.cover,
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapUp: (d) => select(hit(d.localPosition, side)),
+        onScaleStart: (d) {
+          focus.unfocus();
+          initial = edit;
+          history.add(edit);
+          origin = d.localFocalPoint;
+          moving = hit(origin, side);
+          setState(() => active = moving);
+        },
+        onScaleUpdate: (d) => transform(d, side),
+        child: ClipRect(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              RotatedBox(
+                quarterTurns: edit.turns,
+                child: Transform.scale(
+                  scale: edit.scale,
                   alignment: Alignment(edit.x * 2 - 1, edit.y * 2 - 1),
-                  child: media,
+                  child: FittedBox(
+                    fit: BoxFit.cover,
+                    alignment: Alignment(edit.x * 2 - 1, edit.y * 2 - 1),
+                    child: media,
+                  ),
                 ),
               ),
-            ),
-            CustomPaint(
-              painter: _Labels35((canvas) {
-                canvas.scale(side / 512);
-                drawLabels(canvas);
-              }),
-            ),
-          ],
+              CustomPaint(
+                painter: _Labels35((canvas) {
+                  canvas.scale(side / 512);
+                  drawLabels(canvas);
+                }),
+              ),
+
+              IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    border: Border.all(
+                      color: Theme.of(c).colorScheme.primary,
+                      width: 2,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       );
     },
   );
-  Widget slider(
-    String name,
-    double value,
-    ValueChanged<double> onChange, {
-    double min = 0,
-    double max = 1,
-  }) => Row(
+  Widget properties(Layer35 a) => Column(
     children: [
-      SizedBox(width: 96, child: Text(name)),
-      Expanded(
-        child: Slider(
-          min: min,
-          max: max,
-          value: value.clamp(min, max),
-          onChangeStart: (_) => history.add(edit),
-          onChanged: onChange,
-        ),
+      Wrap(
+        children: [
+          for (final pair in [
+            ('Modern', 'Roboto'),
+            ('Elegant', Platform.isIOS ? 'Georgia' : 'serif'),
+            ('Handschrift', Platform.isIOS ? 'Noteworthy' : 'cursive'),
+            ('Verspielt', Platform.isIOS ? 'Chalkboard SE' : 'casual'),
+          ])
+            ChoiceChip(
+              label: Text(pair.$1),
+              selected: a.font == pair.$2,
+              onSelected: (_) => adjust(font: pair.$2),
+            ),
+          FilterChip(
+            label: const Text('Fett'),
+            selected: a.bold,
+            onSelected: (v) => adjust(bold: v),
+          ),
+          FilterChip(
+            label: const Text('Kursiv'),
+            selected: a.italic,
+            onSelected: (v) => adjust(italic: v),
+          ),
+          FilterChip(
+            label: const Text('Textkontur'),
+            selected: a.stroke,
+            onSelected: (v) => adjust(stroke: v),
+          ),
+          FilterChip(
+            label: const Text('Schatten'),
+            selected: a.shadow,
+            onSelected: (v) => adjust(shadow: v),
+          ),
+          IconButton(
+            tooltip: 'Text löschen',
+            onPressed: () {
+              final labels = [...edit.labels]..removeAt(active);
+              select(-1);
+              change(labels: labels);
+            },
+            icon: const Icon(Icons.delete_outline),
+          ),
+        ],
       ),
+      palette37('Schriftfarbe', a.color, (color) => adjust(color: color)),
     ],
   );
-  void adjust({double? x, double? y, double? size}) {
-    final a = edit.labels[active];
-    final labels = [...edit.labels];
-    labels[active] = (
-      label: a.label,
-      x: x ?? a.x,
-      y: y ?? a.y,
-      size: size ?? a.size,
-    );
-    change(labels: labels, record: false);
-  }
-
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       leading: const BackButton(),
       title: Text(gif ? 'GIF erstellen' : 'Sticker erstellen'),
       actions: [
+        if (!gif)
+          IconButton(
+            tooltip: 'Originalzustand wiederherstellen',
+            icon: const Icon(Icons.restore),
+            onPressed: !ready || working || history.isEmpty
+                ? null
+                : () => effect(() {
+                    select(-1);
+                    framing = false;
+                    change(
+                      scale: 1,
+                      x: .5,
+                      y: .5,
+                      cut: false,
+                      outline: false,
+                      turns: 0,
+                      labels: [],
+                    );
+                  }),
+          ),
         IconButton(
           tooltip: 'Rückgängig',
           icon: const Icon(Icons.undo),
@@ -550,8 +831,9 @@ class _CreativeEditorState extends State<CreativeEditor> {
               : () {
                   void undo() {
                     setState(() {
+                      focus.unfocus();
                       edit = history.removeLast();
-                      active = edit.labels.length - 1;
+                      active = -1;
                     });
                   }
 
@@ -575,6 +857,22 @@ class _CreativeEditorState extends State<CreativeEditor> {
               Flexible(
                 flex: 5,
                 child: AspectRatio(aspectRatio: 1, child: preview()),
+              ),
+              SizedBox(
+                height: active >= 0 && focus.hasFocus ? 42 : 1,
+                child: Opacity(
+                  opacity: focus.hasFocus ? 1 : 0,
+                  child: TextField(
+                    controller: input,
+                    focusNode: focus,
+                    onChanged: (v) => adjust(label: v),
+                    onEditingComplete: () {
+                      focus.unfocus();
+                      setState(() {});
+                    },
+                    decoration: const InputDecoration(hintText: 'Text / Emoji'),
+                  ),
+                ),
               ),
               if (working) const Text('Verarbeitung …'),
               Expanded(
@@ -608,114 +906,87 @@ class _CreativeEditorState extends State<CreativeEditor> {
                           }),
                         ),
                       ],
-                      Wrap(
-                        alignment: WrapAlignment.center,
-                        spacing: 4,
-                        runSpacing: 4,
-                        children: [
-                          if (!gif) ...[
-                            Glass(
-                              IconButton(
-                                tooltip: 'Drehen',
-                                icon: const Icon(Icons.rotate_right),
-                                onPressed: () =>
-                                    change(turns: (edit.turns + 1) % 4),
-                              ),
-                            ),
-                            Glass(
-                              TextButton(
-                                onPressed: () =>
-                                    effect(() => change(cut: !edit.cut)),
-                                child: Text(
-                                  edit.cut
-                                      ? 'Originalhintergrund'
-                                      : 'Hintergrund entfernen',
-                                ),
-                              ),
-                            ),
-                            Glass(
-                              TextButton(
-                                onPressed: () => effect(
-                                  () => change(outline: !edit.outline),
-                                ),
-                                child: Text(
-                                  edit.outline ? 'Ohne Kontur' : 'Kontur',
-                                ),
-                              ),
-                            ),
-                          ],
-                          Glass(
-                            TextButton.icon(
-                              onPressed: () async {
-                                final text = await ask(
-                                  context,
-                                  'Text oder Emoji',
-                                );
-                                if (!mounted ||
-                                    text == null ||
-                                    text.trim().isEmpty) {
-                                  return;
-                                }
-                                active = edit.labels.length;
-                                change(
-                                  labels: [
-                                    ...edit.labels,
-                                    (label: text, x: .5, y: .5, size: 56.0),
-                                  ],
-                                );
-                              },
-                              icon: const Icon(Icons.add),
-                              label: const Text('Text / Emoji'),
-                            ),
-                          ),
-                        ],
-                      ),
-                      slider(
-                        'Zuschnitt',
-                        edit.scale,
-                        (v) => change(scale: v, record: false),
-                        min: 1,
-                        max: 4,
-                      ),
-                      slider(
-                        'Horizontal',
-                        edit.x,
-                        (v) => change(x: v, record: false),
-                      ),
-                      slider(
-                        'Vertikal',
-                        edit.y,
-                        (v) => change(y: v, record: false),
-                      ),
-                      if (active >= 0) ...[
+                      if (framing)
+                        const Text(
+                          'Rahmen verschieben und mit zwei Fingern oder am Punkt unten rechts anpassen.',
+                        )
+                      else
                         Wrap(
+                          alignment: WrapAlignment.center,
+                          spacing: 4,
+                          runSpacing: 4,
                           children: [
-                            for (var i = 0; i < edit.labels.length; i++)
-                              ChoiceChip(
-                                label: Text(edit.labels[i].label),
-                                selected: active == i,
-                                onSelected: (_) => setState(() => active = i),
+                            if (!gif) ...[
+                              Glass(
+                                IconButton(
+                                  tooltip: 'Zuschneiden',
+                                  icon: const Icon(Icons.crop),
+                                  onPressed: () {
+                                    select(-1);
+                                    setState(() => framing = true);
+                                  },
+                                ),
                               ),
+                              Glass(
+                                IconButton(
+                                  tooltip: 'Drehen',
+                                  icon: const Icon(Icons.rotate_right),
+                                  onPressed: () =>
+                                      change(turns: (edit.turns + 1) % 4),
+                                ),
+                              ),
+                              Glass(
+                                TextButton(
+                                  onPressed: () =>
+                                      effect(() => change(cut: !edit.cut)),
+                                  child: Text(
+                                    edit.cut
+                                        ? 'Originalhintergrund'
+                                        : 'Hintergrund entfernen',
+                                  ),
+                                ),
+                              ),
+                              Glass(
+                                TextButton(
+                                  onPressed: () => effect(
+                                    () => change(outline: !edit.outline),
+                                  ),
+                                  child: Text(
+                                    edit.outline ? 'Ohne Kontur' : 'Kontur',
+                                  ),
+                                ),
+                              ),
+                            ],
+                            Glass(
+                              TextButton.icon(
+                                onPressed: () {
+                                  change(
+                                    labels: [
+                                      ...edit.labels,
+                                      (
+                                        label: '',
+                                        x: .5,
+                                        y: .5,
+                                        size: 56.0,
+                                        rotation: 0.0,
+                                        color: Colors.white,
+                                        font: 'Roboto',
+                                        bold: true,
+                                        italic: false,
+                                        stroke: false,
+                                        shadow: true,
+                                      ),
+                                    ],
+                                  );
+                                  select(edit.labels.length - 1);
+                                },
+                                icon: const Icon(Icons.add),
+                                label: const Text('Text / Emoji'),
+                              ),
+                            ),
                           ],
                         ),
-                        slider(
-                          'Position X',
-                          edit.labels[active].x,
-                          (v) => adjust(x: v),
-                        ),
-                        slider(
-                          'Position Y',
-                          edit.labels[active].y,
-                          (v) => adjust(y: v),
-                        ),
-                        slider(
-                          'Größe',
-                          edit.labels[active].size,
-                          (v) => adjust(size: v),
-                          min: 18,
-                          max: 160,
-                        ),
-                      ],
+                      if (active >= 0) properties(edit.labels[active]),
                     ],
                   ),
                 ),
@@ -724,8 +995,12 @@ class _CreativeEditorState extends State<CreativeEditor> {
                 SizedBox(
                   width: double.infinity,
                   child: TextButton(
-                    onPressed: working ? null : finish,
-                    child: const Text('Fertig'),
+                    onPressed: working
+                        ? null
+                        : framing
+                        ? () => setState(() => framing = false)
+                        : finish,
+                    child: Text(framing ? 'Ausschnitt übernehmen' : 'Fertig'),
                   ),
                 ),
                 metal: true,

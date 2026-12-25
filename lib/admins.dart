@@ -265,49 +265,54 @@ class _Admins extends State<Admins> {
                 Expanded(
                   child: ListenableBuilder(
                     listenable: s,
-                    builder: (_, _) => ListView.builder(
-                      padding: const EdgeInsets.all(10),
-                      itemCount: list.length,
-                      itemBuilder: (_, i) {
-                        final row = list[i];
-                        final int uid = adding
-                            ? row['member_id']['user_id']
-                            : row['user_id'];
-                        final u = s.sender(user(uid));
-                        final name = display(u);
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 7),
-                          child: Glass(
-                            ListTile(
-                              leading: GestureDetector(
-                                onTap: () => showUser(context, s, user(uid)),
-                                child: Avatar(s, u, size: 42),
+                    builder: (_, _) {
+                      final ordered = memberOrder(s, list);
+                      return ListView.builder(
+                        padding: const EdgeInsets.all(10),
+                        itemCount: list.length,
+                        itemBuilder: (_, i) {
+                          final row = ordered[i];
+                          final int uid = adding
+                              ? row['member_id']['user_id']
+                              : row['user_id'];
+                          final u = s.sender(user(uid));
+                          final name = accountLabel(context, s, u);
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 7),
+                            child: Glass(
+                              ListTile(
+                                leading: GestureDetector(
+                                  onTap: () => showUser(context, s, user(uid)),
+                                  child: Avatar(s, u, size: 42),
+                                ),
+                                title: Text(name.isEmpty ? '…' : name),
+                                subtitle: Text(
+                                  [
+                                    if (!adding)
+                                      row['is_owner'] == true
+                                          ? t('Inhaber', 'Owner')
+                                          : 'Admin',
+                                    if ((row['custom_title'] ?? '') != '')
+                                      row['custom_title'],
+                                    if (u != null && username(u) != null)
+                                      '@${username(u)}',
+                                  ].join(' · '),
+                                ),
+                                trailing: IconButton(
+                                  icon: const Icon(
+                                    Icons.account_circle_outlined,
+                                  ),
+                                  onPressed: () =>
+                                      showUser(context, s, user(uid)),
+                                ),
+                                onTap: () => edit(uid),
                               ),
-                              title: Text(name.isEmpty ? '…' : name),
-                              subtitle: Text(
-                                [
-                                  if (!adding)
-                                    row['is_owner'] == true
-                                        ? t('Inhaber', 'Owner')
-                                        : 'Admin',
-                                  if ((row['custom_title'] ?? '') != '')
-                                    row['custom_title'],
-                                  if (u != null && username(u) != null)
-                                    '@${username(u)}',
-                                ].join(' · '),
-                              ),
-                              trailing: IconButton(
-                                icon: const Icon(Icons.account_circle_outlined),
-                                onPressed: () =>
-                                    showUser(context, s, user(uid)),
-                              ),
-                              onTap: () => edit(uid),
+                              radius: 20,
                             ),
-                            radius: 20,
-                          ),
-                        );
-                      },
-                    ),
+                          );
+                        },
+                      );
+                    },
                   ),
                 ),
             ],

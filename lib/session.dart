@@ -60,6 +60,56 @@ class Session extends ChangeNotifier {
     notifyListeners();
   }
 
+  Json? membership(Json chat) {
+    final t = chat['type'];
+    return (supergroups[t?['supergroup_id']] ??
+        basicGroups[t?['basic_group_id']])?['status'];
+  }
+
+  Json effectiveChat(Json source, [Json? role]) {
+    final chat = chats[source['id']] ?? source;
+    final type = chat['type'];
+    final permissions = <String, dynamic>{
+      ...?source['permissions'] as Json?,
+      ...?chat['permissions'] as Json?,
+    };
+    role ??= membership(chat);
+    final channel = type?['is_channel'] == true;
+    switch (role?['@type']) {
+      case 'chatMemberStatusBanned':
+      case 'chatMemberStatusLeft':
+        permissions['can_send_basic_messages'] = false;
+      case 'chatMemberStatusRestricted':
+        permissions.addAll({...?role?['permissions'] as Json?});
+        if (role?['is_member'] == false) {
+          permissions['can_send_basic_messages'] = false;
+        }
+      case 'chatMemberStatusCreator':
+      case 'chatMemberStatusAdministrator':
+        final allowed = role?['@type'] == 'chatMemberStatusCreator'
+            ? (role?['is_member'] != false)
+            : (!channel || role?['rights']?['can_post_messages'] == true);
+        for (final k in [
+          'basic_messages',
+          'other_messages',
+          'photos',
+          'videos',
+          'audios',
+          'documents',
+          'voice_notes',
+          'video_notes',
+          'polls',
+        ]) {
+          permissions['can_send_$k'] = allowed;
+        }
+      default:
+        if (type?['@type'] == 'chatTypePrivate') {
+          permissions.putIfAbsent('can_send_basic_messages', () => true);
+        }
+    }
+    return {...source, ...chat, 'permissions': permissions};
+  }
+
   bool privileged(int group) {
     final t = chats[group]?['type'];
     if (t == null || t['is_channel'] == true) return false;
@@ -274,6 +324,16 @@ class Session extends ChangeNotifier {
     return cache[id];
   }
 
+  void removeConfirmedChat(int id) {
+    chats.remove(id);
+    for (final f in preferences.folders) {
+      f.members.removeWhere((cid) => cid == id);
+      f.pins.removeWhere((cid) => cid == id);
+    }
+    preferences.changed();
+    notifyListeners();
+  }
+
   Future<void> mark(Json chat, bool read) async {
     final int id = chat['id'];
     final int count = chat['unread_count'] ?? 0;
@@ -481,6 +541,8 @@ class Session extends ChangeNotifier {
           storyError = u['error']?['message'] ?? u['error_type']?['@type'];
           storyEvents.value++;
         }
+      case 'updateChatPermissions':
+        if (c != null) c['permissions'] = u['permissions'];
       case 'updateBasicGroup':
         basicGroups[u['basic_group']['id']] = u['basic_group'];
       case 'updateSupergroup':

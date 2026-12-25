@@ -92,6 +92,33 @@ Json formatted(String text) => {
   'entities': [],
 };
 
+bool writeDenied(Object? e) => RegExp(
+  'not enough rights to send|CHAT_WRITE_FORBIDDEN|CHAT_SEND_.*FORBIDDEN|USER_BANNED_IN_CHANNEL|CHAT_RESTRICTED|CHAT_ADMIN_REQUIRED',
+  caseSensitive: false,
+).hasMatch('$e');
+Future<void> writeNotice(BuildContext context, Json chat) {
+  final kind = chat['type']?['is_channel'] == true
+      ? 'diesem Kanal'
+      : chat['type']?['user_id'] != null
+      ? 'diesem Chat'
+      : 'dieser Gruppe';
+  return showDialog<void>(
+    context: context,
+    builder: (c) => GlassAlert(
+      content: Text(
+        tr(
+          c,
+          'Du hast keine Berechtigung, in $kind Nachrichten zu senden.',
+          'You do not have permission to send messages here.',
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c), child: const Text('OK')),
+      ],
+    ),
+  );
+}
+
 class Composer extends StatefulWidget {
   final Session session;
   final Json chat;
@@ -168,8 +195,12 @@ class _Composer extends State<Composer> {
       await task();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(e.toString())));
+        if (writeDenied(e)) {
+          await writeNotice(context, widget.chat);
+        } else {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(e.toString())));
+        }
       }
     } finally {
       if (mounted) setState(() => working = false);
@@ -220,7 +251,9 @@ class _Composer extends State<Composer> {
       },
     );
     if (sent['sending_state']?['@type'] == 'messageSendingStateFailed') {
-      throw StateError('Send failed');
+      throw StateError(
+        sent['sending_state']?['error']?['message'] ?? 'Send failed',
+      );
     }
     if (mounted) widget.sent(sent);
   }
@@ -983,7 +1016,10 @@ class _Picker extends State<Picker> {
       if (index == 0) {
         if (q.isEmpty) {
           sections.clear();
-          result = await api.call('getSavedAnimations');
+          result = await api
+              .call('getSavedAnimations')
+              .timeout(const Duration(seconds: 8))
+              .catchError((_) => <String, dynamic>{'animations': <Json>[]});
         } else {
           final option = await api.call('getOption', {
             'name': 'animation_search_bot_username',
@@ -1307,7 +1343,7 @@ class _Picker extends State<Picker> {
         for (int i = 0; i < packs.length; i++) i + 2,
       -2,
     ];
-    if (source >= 0 && order.remove(source)) order.insert(0, source);
+    if (!gif && source >= 0 && order.remove(source)) order.insert(0, source);
     return ListView.builder(
       key: ValueKey('shelf-$source-$request'),
       itemCount: order.length,
@@ -1326,6 +1362,13 @@ class _Picker extends State<Picker> {
             () => section(key).timeout(const Duration(seconds: 15)),
           ),
           builder: (context, snap) {
+            if (snap.hasError && n == 0) {
+              return TextButton.icon(
+                onPressed: () => widget.s.guard(create),
+                icon: const Icon(Icons.add),
+                label: Text(gif ? 'GIF erstellen' : 'Sticker erstellen'),
+              );
+            }
             if (snap.hasError) {
               return TextButton(
                 onPressed: () => setState(() => sections.remove(key)),
@@ -1546,15 +1589,17 @@ class _Picker extends State<Picker> {
   @override
   Widget build(BuildContext c) => Column(
     children: [
-      Glass(
-        Row(
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          spacing: 6,
           mainAxisSize: MainAxisSize.min,
           children: [
-            for (int i = 2; i >= (widget.stickers ? 0 : 2); i--)
+            for (int i = widget.stickers ? 0 : 2; i < 3; i++)
               TextButton(
                 style: TextButton.styleFrom(
-                  minimumSize: const Size(40, 34),
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  minimumSize: const Size(52, 48),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
                   backgroundColor: index == i
                       ? Theme.of(c).colorScheme.primary.withValues(alpha: .26)
                       : Colors.transparent,
@@ -1577,6 +1622,7 @@ class _Picker extends State<Picker> {
                 ),
               ),
             IconButton(
+              constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
               onPressed: widget.expand,
               icon: Icon(widget.large ? Icons.expand_more : Icons.expand_less),
             ),
@@ -1660,7 +1706,18 @@ class _Picker extends State<Picker> {
           ),
         ),
         Expanded(
-          child: busy
+          child: busy && index == 0 && query.text.isEmpty
+              ? Align(
+                  alignment: Alignment.topLeft,
+                  child: Glass(
+                    TextButton.icon(
+                      onPressed: () => widget.s.guard(create),
+                      icon: const Icon(Icons.add),
+                      label: const Text('GIF erstellen'),
+                    ),
+                  ),
+                )
+              : busy
               ? const Center(child: CircularProgressIndicator())
               : query.text.isEmpty && error == null
               ? stickerShelf(c)

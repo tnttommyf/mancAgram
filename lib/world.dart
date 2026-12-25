@@ -1,3 +1,8 @@
+import 'package:video_player/video_player.dart';
+
+import 'papers.dart';
+import 'skins.dart';
+
 import 'dart:async';
 import 'dart:convert';
 
@@ -5,7 +10,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'actions.dart' show Recipients;
-import 'boxing.dart' show BoxFeed, BoxSettings;
+import 'boxing.dart'
+    show BoxFeed, BoxSettings, notifications, initAlerts, details;
 import 'composer.dart' show formatted;
 import 'football_translation.dart';
 import 'glass.dart';
@@ -28,6 +34,74 @@ const topics = {
   'mystery': ('Mystery', Icons.nights_stay),
   'fun': ('Fun & Viral', Icons.sentiment_very_satisfied),
 };
+const worldFilters = <String, List<(String, String)>>{
+  'lifestyle': [
+    ('Mode', 'mode|fashion|kleid|style|outfit|jeans'),
+    ('Beauty', 'beauty|haut|hair|haar|parfum|make.up'),
+    ('Beziehungen', 'love|liebe|dating|beziehung|relationship'),
+    ('Trends', 'trend'),
+    ('Wohnen', 'deko|wohn|home|interior'),
+  ],
+  'health': [
+    ('Gesundheit', 'gesund|health|schlaf|sleep'),
+    ('Ernährung', 'ernähr|food|nutrition|diet'),
+    (
+      'Nahrungsergänzung',
+      'supplement|kreatin|creatine|vitamin|protein|magnesium|zink|omega',
+    ),
+    ('Studien und Forschung', 'forschung|stud|research|science'),
+  ],
+  'psychology': [
+    ('Beziehungen', 'beziehung|liebe|attachment|relationship|bindun'),
+    ('Körpersprache', 'körper|body|mimik|gesture'),
+    ('Persönlichkeit', 'persönlich|personality|charakter'),
+    ('Psychologische Forschung', 'research|stud|forschung'),
+  ],
+  'tech': [
+    (
+      'Künstliche Intelligenz',
+      r'\b(ai|ki)\b|intelligen|chatgpt|gemini|claude|codex|openai',
+    ),
+    ('Apple', 'apple|iphone|ios|macbook'),
+    ('Android', 'android|pixel|samsung'),
+    ('Allgemeine Technik-News', 'technik|tech'),
+  ],
+  'mystery': [
+    ('UFOs und UAP', 'ufo|uap|alien'),
+    ('Paranormales', 'paranormal|spuk|geist|ghost'),
+    ('Archäologie', 'archäo|archaeo|antike'),
+    ('Mythen und Legenden', 'myth|legend|nessie'),
+  ],
+  'fun': [
+    ('Lustige Videos', 'video|clip'),
+    ('Memes', 'meme'),
+    ('Sprachnachrichten und Audio-Clips', 'audio|voice|sprachnachricht'),
+    ('Lustige Bilder', 'bild|photo|image|picture'),
+    ('Satire', 'satire'),
+  ],
+};
+int categoryFor(String k, Json row) {
+  final text = [
+    row['title'],
+    row['summary'],
+    row['tag'],
+    row['media'],
+    if (row['image'] != null) 'image',
+  ].join(' ');
+  if (k == 'fun' && row['tag'] == 'Satire') return 5;
+  if (k == 'health' && row['tag'].toString().contains('Supplements')) return 3;
+  final filters = worldFilters[k] ?? [];
+  for (final (i, entry) in filters.indexed) {
+    if (RegExp(entry.$2, caseSensitive: false).hasMatch(text)) return i + 1;
+  }
+  return switch (k) {
+    'tech' || 'psychology' || 'mystery' => 4,
+    'lifestyle' => 4,
+    'fun' => 0,
+    _ => 1,
+  };
+}
+
 const originalTopics = {'boxing', 'football', 'crime'};
 String prefix(String key) => key == 'boxing' ? 'box' : key;
 List<Json> editions(Preferences p, String key) =>
@@ -80,7 +154,7 @@ Future<void> fetchWorld(Session s) async {
               ...r,
               'topic': k,
               'time': (r['date'] as int) * 1000,
-              'cat': 0,
+              'cat': categoryFor(k, r),
               'lang': r['en'] == true ? 'en' : 'de',
             };
           }
@@ -96,8 +170,52 @@ Future<void> fetchWorld(Session s) async {
     }),
   );
   if (changes.isNotEmpty && uid == s.me?['id'] && identical(p, s.preferences)) {
+    final alerts = <String, int>{};
+    for (final key in topics.keys) {
+      if (!changes.containsKey('world-$key')) continue;
+      final old = editions(p, key).map((r) => r['url']).toSet();
+      final known = Set<String>.from(p.options['worldKnown-$key'] ?? old);
+      final fresh = List<Json>.from(changes['world-$key']);
+      if (!originalTopics.contains(key) &&
+          known.isNotEmpty &&
+          p.options['${key}Alerts'] == true &&
+          !p.hiddenTabs.contains(key)) {
+        final count = fresh
+            .where(
+              (r) =>
+                  !known.contains(r['url']) &&
+                  !seen(p, key).contains(r['url']) &&
+                  p.options['${key}Category${r['cat']}'] != false,
+            )
+            .length;
+        if (count > 0) alerts[key] = count;
+      }
+      changes['worldKnown-$key'] = {
+        ...fresh.map((r) => r['url']),
+        ...known,
+      }.take(2000).toList();
+    }
     p.options.addAll(changes);
     p.changed();
+    for (final e in alerts.entries) {
+      try {
+        await initAlerts();
+        if (uid != s.me?['id'] ||
+            !identical(p, s.preferences) ||
+            p.hiddenTabs.contains(e.key) ||
+            p.options['${e.key}Alerts'] != true) {
+          continue;
+        }
+        await notifications.show(
+          id: 42000 + s.slot * 100 + topics.keys.toList().indexOf(e.key),
+          title: topics[e.key]!.$1,
+          body: '${e.value} neue Beiträge',
+          notificationDetails: details,
+        );
+      } catch (_) {
+        /* Notification permission is independent of feed sync. */
+      }
+    }
   }
 }
 
@@ -285,239 +403,475 @@ class World extends StatelessWidget {
                 ),
             ],
           ),
-          body: SafeArea(
-            child: ListView(
-              padding: const EdgeInsets.all(12),
-              children: [
-                if (settings)
-                  for (final e in topics.entries)
-                    Glass(
-                      Row(
-                        children: [
-                          Expanded(
-                            child: SwitchListTile(
-                              secondary: Icon(e.value.$2),
-                              title: Text(e.value.$1),
-                              value: !p.hiddenTabs.contains(e.key),
-                              onChanged: (v) => visibleTopic(p, e.key, v),
-                            ),
-                          ),
-                          if (originalTopics.contains(e.key))
-                            IconButton(
-                              icon: const Icon(Icons.tune),
-                              onPressed: () => open(
-                                e.key == 'boxing'
-                                    ? BoxSettings(s)
-                                    : NewsSettings(s, e.key),
+          body: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (k != null || saved)
+                BackdropScene(p, p.skin, area: PaperArea.chat),
+              SafeArea(
+                child: ListView(
+                  padding: const EdgeInsets.all(12),
+                  children: [
+                    if (settings)
+                      for (final e in topics.entries)
+                        Glass(
+                          Row(
+                            children: [
+                              Expanded(
+                                child: SwitchListTile(
+                                  secondary: Icon(e.value.$2),
+                                  title: Text(e.value.$1),
+                                  value: !p.hiddenTabs.contains(e.key),
+                                  onChanged: (v) => visibleTopic(p, e.key, v),
+                                ),
                               ),
+
+                              IconButton(
+                                icon: const Icon(Icons.tune),
+                                onPressed: () => open(
+                                  e.key == 'boxing'
+                                      ? BoxSettings(s)
+                                      : NewsSettings(s, e.key),
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                    else if (k == null && !saved) ...[
+                      Text(
+                        'Your Interests. Your World.',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(c).textTheme.titleLarge,
+                      ),
+                      const SizedBox(height: 14),
+                      GridView.count(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        crossAxisCount: 2,
+                        childAspectRatio: 1.35,
+                        crossAxisSpacing: 10,
+                        mainAxisSpacing: 10,
+                        children: [
+                          for (final key in keys)
+                            Glass(
+                              InkWell(
+                                onTap: () => open(World(s, topic: key)),
+                                onLongPress: () async {
+                                  final a = await popover(c, [
+                                    (
+                                      'read',
+                                      Icons.done_all,
+                                      'Alle als gelesen markieren',
+                                    ),
+                                    (
+                                      'hide',
+                                      Icons.visibility_off,
+                                      'Ausblenden',
+                                    ),
+                                  ]);
+                                  if (a == 'hide') visibleTopic(p, key, false);
+                                  if (a == 'read') {
+                                    p.set(
+                                      '${prefix(key)}Read',
+                                      {
+                                        ...seen(p, key),
+                                        for (final r in editions(p, key))
+                                          r['url'],
+                                      }.toList(),
+                                    );
+                                  }
+                                },
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(16),
+                                  child: Stack(
+                                    fit: StackFit.expand,
+                                    children: [
+                                      TopicArtwork(key),
+                                      const DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          gradient: LinearGradient(
+                                            begin: Alignment.topCenter,
+                                            end: Alignment.bottomCenter,
+                                            colors: [
+                                              Colors.transparent,
+                                              Colors.black87,
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                      Align(
+                                        alignment: Alignment.bottomCenter,
+                                        child: Padding(
+                                          padding: const EdgeInsets.all(8),
+                                          child: Text(
+                                            topics[key]!.$1,
+                                            textAlign: TextAlign.center,
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      Positioned(
+                                        top: 8,
+                                        right: 12,
+                                        child: Badge.count(
+                                          isLabelVisible:
+                                              unreadWorld(p, key) > 0,
+                                          count: unreadWorld(p, key),
+                                          child: Icon(
+                                            topics[key]!.$2,
+                                            size: 21,
+                                            color: Colors.white,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              metal: true,
                             ),
                         ],
                       ),
-                    )
-                else if (k == null && !saved) ...[
-                  Text(
-                    'Your Interests. Your World.',
-                    textAlign: TextAlign.center,
-                    style: Theme.of(c).textTheme.titleLarge,
-                  ),
-                  const SizedBox(height: 14),
-                  GridView.count(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    crossAxisCount: 2,
-                    childAspectRatio: 1.35,
-                    crossAxisSpacing: 10,
-                    mainAxisSpacing: 10,
-                    children: [
-                      for (final key in keys)
-                        Glass(
-                          InkWell(
-                            onTap: () => open(World(s, topic: key)),
-                            onLongPress: () async {
-                              final a = await popover(c, [
-                                (
-                                  'read',
-                                  Icons.done_all,
-                                  'Alle als gelesen markieren',
-                                ),
-                                ('hide', Icons.visibility_off, 'Ausblenden'),
-                              ]);
-                              if (a == 'hide') visibleTopic(p, key, false);
-                              if (a == 'read') {
-                                p.set(
-                                  '${prefix(key)}Read',
-                                  {
-                                    ...seen(p, key),
-                                    for (final r in editions(p, key)) r['url'],
-                                  }.toList(),
-                                );
-                              }
-                            },
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Badge.count(
-                                  isLabelVisible: unreadWorld(p, key) > 0,
-                                  count: unreadWorld(p, key),
-                                  child: Icon(
-                                    topics[key]!.$2,
-                                    size: 31,
-                                    color: Theme.of(c).colorScheme.primary,
-                                  ),
-                                ),
-                                const SizedBox(height: 9),
-                                Text(
-                                  topics[key]!.$1,
-                                  textAlign: TextAlign.center,
-                                ),
-                              ],
-                            ),
-                          ),
-                          metal: true,
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Glass(
-                    ListTile(
-                      leading: const Icon(Icons.bookmarks),
-                      title: const Text('Gespeicherte Beiträge'),
-                      onTap: () => open(World(s, saved: true)),
-                    ),
-                  ),
-                ] else ...[
-                  if (rows.isEmpty)
-                    Text(
-                      saved
-                          ? 'Keine gespeicherten Beiträge'
-                          : 'Zurzeit keine Beiträge verfügbar.',
-                    ),
-                  if (originalTopics.contains(k))
-                    Glass(
-                      ListTile(
-                        title: Text(
-                          k == 'football'
-                              ? 'Spielplan, Tabellen und Nachrichten'
-                              : 'Weitere Nachrichten und Filter',
-                        ),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () => open(
-                          Scaffold(
-                            appBar: AppBar(title: Text(topics[k]!.$1)),
-                            body: k == 'boxing'
-                                ? BoxFeed(s)
-                                : NewsCentre(s, k!),
-                          ),
+                      const SizedBox(height: 10),
+                      Glass(
+                        ListTile(
+                          leading: const Icon(Icons.bookmarks),
+                          title: const Text('Gespeicherte Beiträge'),
+                          onTap: () => open(World(s, saved: true)),
                         ),
                       ),
-                    ),
-                  ListView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: rows.length,
-                    itemBuilder: (c, i) {
-                      final r = rows[i];
-                      final key = r['topic'] as String;
-                      final original = [
-                        r['title'],
-                        r['summary'] ?? r['excerpt'] ?? '',
-                      ].join('\n');
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 9),
-                        child: Glass(
-                          FutureBuilder<String>(
-                            future: r['en'] == true
-                                ? footballTranslation(s.api, r, 'de')
-                                : null,
-                            builder: (c, snap) {
-                              final lines = (snap.data ?? original).split('\n');
-                              return ListTile(
-                                key: ValueKey(r['url']),
-                                onTap: () async {
-                                  p.set(
-                                    '${prefix(key)}Read',
-                                    {...seen(p, key), r['url']}.toList(),
-                                  );
-                                  await launchUrl(
-                                    Uri.parse(r['url']),
-                                    mode: LaunchMode.externalApplication,
-                                  );
-                                },
-                                onLongPress: () => worldMenu(c, s, key, {
-                                  ...r,
-                                  if (snap.hasData) ...{
-                                    'de': lines.first,
-                                    'deExcerpt': lines.skip(1).join('\n'),
-                                  },
-                                }),
-                                leading: seen(p, key).contains(r['url'])
-                                    ? null
-                                    : Icon(
-                                        Icons.circle,
-                                        size: 10,
-                                        color: Theme.of(c).colorScheme.primary,
-                                      ),
-                                title: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    if (r['image'] is String &&
-                                        Uri.tryParse(r['image'])?.scheme ==
-                                            'https' &&
-                                        key != 'fun')
-                                      Padding(
-                                        padding: const EdgeInsets.only(
-                                          bottom: 8,
-                                        ),
-                                        child: ClipRRect(
-                                          borderRadius: BorderRadius.circular(
-                                            14,
-                                          ),
-                                          child: Image.network(
-                                            r['image'],
-                                            fit: BoxFit.contain,
-                                            cacheWidth: 700,
-                                            errorBuilder: (_, a, b) =>
-                                                const SizedBox.shrink(),
-                                          ),
-                                        ),
-                                      ),
-                                    Text(
-                                      lines.first,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                subtitle: Text(
-                                  [
-                                    ...lines.skip(1),
-                                    if (snap.hasError)
-                                      'Übersetzung nicht verfügbar',
-                                    [
-                                          if (saved) topics[key]!.$1,
-                                          r['tag'],
-                                          r['source'],
-                                        ]
-                                        .whereType<String>()
-                                        .where((v) => v.isNotEmpty)
-                                        .join(' · '),
-                                  ].join('\n'),
-                                ),
-                              );
-                            },
+                    ] else ...[
+                      if (rows.isEmpty)
+                        Text(
+                          saved
+                              ? 'Keine gespeicherten Beiträge'
+                              : 'Zurzeit keine Beiträge verfügbar.',
+                        ),
+                      if (originalTopics.contains(k))
+                        Glass(
+                          ListTile(
+                            title: Text(
+                              k == 'football'
+                                  ? 'Spielplan, Tabellen und Nachrichten'
+                                  : 'Weitere Nachrichten und Filter',
+                            ),
+                            trailing: const Icon(Icons.chevron_right),
+                            onTap: () => open(
+                              Scaffold(
+                                appBar: AppBar(title: Text(topics[k]!.$1)),
+                                body: k == 'boxing'
+                                    ? BoxFeed(s)
+                                    : NewsCentre(s, k!),
+                              ),
+                            ),
                           ),
                         ),
-                      );
-                    },
-                  ),
-                ],
-              ],
-            ),
+                      ListView.builder(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        itemCount: rows.length,
+                        itemBuilder: (c, i) {
+                          final r = rows[i];
+                          final key = r['topic'] as String;
+                          final original = [
+                            r['title'],
+                            r['summary'] ?? r['excerpt'] ?? '',
+                          ].join('\n');
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 9),
+                            child: FutureBuilder<String>(
+                              future: r['en'] == true
+                                  ? footballTranslation(s.api, r, 'de')
+                                  : null,
+                              builder: (c, snap) {
+                                final lines = (snap.data ?? original).split(
+                                  '\n',
+                                );
+                                final stamp =
+                                    DateTime.fromMillisecondsSinceEpoch(
+                                      r['time'] ?? 0,
+                                    );
+                                final local = MaterialLocalizations.of(c);
+                                final date = local.formatMediumDate(stamp);
+                                return GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  key: ValueKey(r['url']),
+                                  onTap: () async {
+                                    p.set(
+                                      '${prefix(key)}Read',
+                                      {...seen(p, key), r['url']}.toList(),
+                                    );
+                                    await launchUrl(
+                                      Uri.parse(r['url']),
+                                      mode: LaunchMode.externalApplication,
+                                    );
+                                  },
+                                  onLongPress: () => worldMenu(c, s, key, {
+                                    ...r,
+                                    if (snap.hasData) ...{
+                                      'de': lines.first,
+                                      'deExcerpt': lines.skip(1).join('\n'),
+                                    },
+                                  }),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      if (r['time'] != null &&
+                                          (i == 0 ||
+                                              !DateUtils.isSameDay(
+                                                stamp,
+                                                DateTime.fromMillisecondsSinceEpoch(
+                                                  rows[i - 1]['time'] ?? 0,
+                                                ),
+                                              )))
+                                        Center(
+                                          child: Glass(
+                                            Padding(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 10,
+                                                    vertical: 3,
+                                                  ),
+                                              child: Text(date),
+                                            ),
+                                          ),
+                                        ),
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 5,
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Icon(topics[key]!.$2, size: 20),
+                                            const SizedBox(width: 6),
+                                            Expanded(
+                                              child: Text(
+                                                [
+                                                      r['source'],
+                                                      if (saved)
+                                                        topics[key]!.$1,
+                                                      r['tag'],
+                                                    ]
+                                                    .whereType<String>()
+                                                    .where((s) => s.isNotEmpty)
+                                                    .join(' · '),
+                                                style: const TextStyle(
+                                                  fontWeight: FontWeight.bold,
+                                                ),
+                                              ),
+                                            ),
+                                            if (!seen(
+                                              p,
+                                              key,
+                                            ).contains(r['url']))
+                                              const Icon(Icons.circle, size: 9),
+                                          ],
+                                        ),
+                                      ),
+                                      if (r['image'] is String &&
+                                          Uri.tryParse(r['image'])?.scheme ==
+                                              'https')
+                                        Image.network(
+                                          r['image'],
+                                          fit: BoxFit.contain,
+                                          cacheWidth: 740,
+                                          errorBuilder: (_, a, b) =>
+                                              const SizedBox.shrink(),
+                                        ),
+                                      if (r['stream'] is String &&
+                                          Uri.tryParse(r['stream'])?.scheme ==
+                                              'https')
+                                        FeedPlayer(
+                                          r['stream'],
+                                          r['media'] == 'audio',
+                                          key: ValueKey(r['stream']),
+                                        ),
+                                      Bubble(
+                                        p,
+                                        false,
+                                        Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Text(
+                                              lines.first,
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                            ),
+                                            if (lines
+                                                .skip(1)
+                                                .join()
+                                                .trim()
+                                                .isNotEmpty)
+                                              Text(lines.skip(1).join('\n')),
+                                            if (snap.hasError)
+                                              const Text(
+                                                'Übersetzung nicht verfügbar',
+                                              ),
+                                            Row(
+                                              children: [
+                                                const Expanded(
+                                                  child: Text(
+                                                    'Originalartikel ↗',
+                                                    style: TextStyle(
+                                                      decoration: TextDecoration
+                                                          .underline,
+                                                    ),
+                                                  ),
+                                                ),
+                                                if (r['time'] != null)
+                                                  Text(
+                                                    local.formatTimeOfDay(
+                                                      TimeOfDay.fromDateTime(
+                                                        stamp,
+                                                      ),
+                                                      alwaysUse24HourFormat:
+                                                          true,
+                                                    ),
+                                                  ),
+                                              ],
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              },
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
           ),
         );
       },
+    );
+  }
+}
+
+class TopicArtwork extends StatelessWidget {
+  final String topic;
+  const TopicArtwork(this.topic, {super.key});
+  static const cells = [
+    'boxing',
+    'football',
+    'crime',
+    'lifestyle',
+    'health',
+    'psychology',
+    'tech',
+    'mystery',
+    'fun',
+  ];
+  @override
+  Widget build(BuildContext context) {
+    final i = cells.indexOf(topic);
+    if (i < 0) return Image.asset('assets/world/$topic.png', fit: BoxFit.cover);
+    return FittedBox(
+      fit: BoxFit.cover,
+      clipBehavior: Clip.hardEdge,
+      child: ClipRect(
+        child: Align(
+          widthFactor: 1 / 3,
+          heightFactor: 1 / 3,
+          alignment: Alignment((i % 3) - 1.0, (i ~/ 3) - 1.0),
+          child: Image.asset(
+            'assets/world.png',
+            width: 1200,
+            height: 900,
+            fit: BoxFit.cover,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class FeedPlayer extends StatefulWidget {
+  final String url;
+  final bool audio;
+  const FeedPlayer(this.url, this.audio, {super.key});
+  @override
+  State<FeedPlayer> createState() => _FeedPlayer();
+}
+
+class _FeedPlayer extends State<FeedPlayer> {
+  VideoPlayerController? player;
+  bool busy = false, failed = false;
+  @override
+  void dispose() {
+    player?.dispose();
+    super.dispose();
+  }
+
+  Future<void> toggle() async {
+    if (busy) return;
+    setState(() => busy = true);
+    try {
+      final video = player ??= VideoPlayerController.networkUrl(
+        Uri.parse(widget.url),
+      );
+      if (!video.value.isInitialized) {
+        await video.initialize().timeout(const Duration(seconds: 15));
+      }
+      if (!mounted) return;
+      if (video.value.isPlaying) {
+        await video.pause();
+      } else {
+        await video.play();
+      }
+    } catch (_) {
+      failed = true;
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final v = player;
+    if (failed || v?.value.hasError == true) {
+      return const Text('Wiedergabe über den Originalartikel');
+    }
+    final control = IconButton(
+      onPressed: busy ? null : toggle,
+      icon: Icon(
+        v?.value.isPlaying == true ? Icons.pause_circle : Icons.play_circle,
+      ),
+    );
+    if (v == null || !v.value.isInitialized) {
+      return Row(children: [control, Text(widget.audio ? 'Audio' : 'Video')]);
+    }
+    return ValueListenableBuilder(
+      valueListenable: v,
+      builder: (c, value, _) => Column(
+        children: [
+          if (!widget.audio)
+            AspectRatio(aspectRatio: value.aspectRatio, child: VideoPlayer(v)),
+          Row(
+            children: [
+              IconButton(
+                onPressed: busy ? null : toggle,
+                icon: Icon(
+                  value.isPlaying ? Icons.pause_circle : Icons.play_circle,
+                ),
+              ),
+              Expanded(child: VideoProgressIndicator(v, allowScrubbing: true)),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

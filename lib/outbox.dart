@@ -102,7 +102,9 @@ class TextOutbox {
       if (mid is! int ||
           status == 'messageSendingStateFailed' ||
           early[(id, mid)] == true) {
-        throw StateError('Telegram · Send failed');
+        throw StateError(
+          m['sending_state']?['error']?['message'] ?? 'Telegram · Send failed',
+        );
       }
       if (status == 'messageSendingStatePending' &&
           !early.containsKey((id, mid))) {

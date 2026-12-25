@@ -314,13 +314,28 @@ class _RemoteImage extends State<RemoteImage> {
   );
 }
 
+List<Json> memberOrder(Session s, List<Json> rows) {
+  final normal = <Json>[], inactive = <Json>[];
+  for (final row in rows) {
+    final id = row['member_id']?['user_id'] ?? row['user_id'];
+    final u = id == null ? null : s.users[id];
+    final last =
+        u?['type']?['@type'] == 'userTypeDeleted' ||
+        u?['is_frozen'] == true ||
+        (s.frozen && id != null && id == s.me?['id']);
+    (last ? inactive : normal).add(row);
+  }
+  return normal..addAll(inactive);
+}
+
 String accountLabel(BuildContext c, Session session, Json? person) {
   if (person?['type']?['@type'] == 'userTypeDeleted') {
     return tr(c, 'Gelöschtes Konto', 'Deleted account');
   }
-  if (session.frozen &&
-      person?['id'] != null &&
-      person?['id'] == session.me?['id']) {
+  if (person?['is_frozen'] == true ||
+      (session.frozen &&
+          person?['id'] != null &&
+          person?['id'] == session.me?['id'])) {
     return tr(
       c,
       'Von Telegram eingefrorenes Konto',

@@ -753,6 +753,7 @@ class _Article extends State<Article> {
 
 final _photos = PreviewCache(publicFeed);
 bool newsAllowed(Json options, String key, int category) =>
+    !(options['hiddenTabs'] as List? ?? []).contains(key) &&
     options['${key}Alerts'] == true &&
     options['${key}Category$category'] != false;
 
@@ -764,7 +765,12 @@ class NewsSettings extends StatelessWidget {
   Widget build(BuildContext c) {
     final p = s.preferences;
     String t(String de, String en) => tr(c, de, en);
-    final categories = kind == 'crime'
+    final categories = !originalTopics.contains(kind)
+        ? {
+            for (final (i, e) in (worldFilters[kind] ?? [('Alle', '')]).indexed)
+              i + 1: e.$1,
+          }
+        : kind == 'crime'
         ? {
             1: t('Aktuelle Fälle', 'Current cases'),
             2: t('Ermittlungen', 'Investigations'),
@@ -784,7 +790,7 @@ class NewsSettings extends StatelessWidget {
           };
     return Scaffold(
       appBar: AppBar(
-        title: Text(kind == 'crime' ? 'True Crime' : 'Football'),
+        title: Text(topics[kind]!.$1),
         actions: const [HomeButton()],
       ),
       body: ListenableBuilder(
@@ -828,8 +834,8 @@ class NewsSettings extends StatelessWidget {
                 padding: const EdgeInsets.all(12),
                 child: Text(
                   t(
-                    'Artikelhinweise bei Aktualisierung des geöffneten Magazins. Blitz-Hintergrunddienst nicht verbunden.',
-                    'Article alerts while refreshing the open magazine. Blitz background service offline.',
+                    'Blitz aktualisiert die Quellen alle zwei Stunden. Lokale Hinweise erscheinen beim Abruf in der App.',
+                    'Blitz updates sources every two hours. Local alerts appear on refresh in the app.',
                   ),
                 ),
               ),

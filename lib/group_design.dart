@@ -32,7 +32,7 @@ Skin? individualDesign(Session s, int id) {
             (s.preferences.followsApp(id) ? null : o['privateSkin-$id']) ??
             o['groupSkin-$id']
       : t['is_channel'] == true
-      ? o['channelSkin-$id']
+      ? o['channelSkin-$id'] ?? o['groupSkin-$id']
       : t['user_id'] != null
       ? (s.preferences.followsApp(id) ? null : o['privateSkin-$id'])
       : o['groupSkin-$id'];
@@ -52,7 +52,12 @@ Skin? assigned(Session s, int id) {
   final colors =
       lockedValue(p, id, 'colors') ??
       p.options['scheme-$id'] ??
-      p.options['scheme'];
+      (fixed == null ? null : legacyColors(p, id)) ??
+      (base != null &&
+              standardSkins.contains(base) &&
+              legacyColors(p, id) != null
+          ? null
+          : p.options["scheme"]);
   return colors == null ? base : withScheme(base ?? p.rawSkin, colors);
 }
 
@@ -92,6 +97,10 @@ Future<void> assign(Session s, Json chat, Skin? skin) async {
   if (skin == null) {
     p.options.remove('groupSkin-$id');
   } else {
+    final old = legacyColors(p, id);
+    if (old != null && !standardSkins.contains(skin)) {
+      p.options['scheme-$id'] ??= old;
+    }
     p.options['groupSkin-$id'] = skin.key;
   }
   p.changed();
@@ -160,6 +169,10 @@ class _GroupDesigns extends State<GroupDesigns> {
         if (!isPersonal(chat) || s.me == null || skin?.local == true) {
           throw StateError('Private chat required');
         }
+        final old = legacyColors(s.preferences, chat['id']);
+        if (skin != null && old != null) {
+          s.preferences.options["scheme-${chat['id']}"] ??= old;
+        }
         s.preferences.setPrivateDesign(chat['id'], skin?.key);
         await s.preferences.pending;
         if (s.preferences.failed) throw StateError('Storage');
@@ -196,7 +209,7 @@ class _GroupDesigns extends State<GroupDesigns> {
     }
   }
 
-  Future<void> chooseGroup(Skin skin) async {
+  Future<void> chooseGroup(Skin? skin, {Json? colors}) async {
     final group =
         target ??
         await glassSheet<Json>(
@@ -274,7 +287,19 @@ class _GroupDesigns extends State<GroupDesigns> {
           ),
         );
     if (group != null && mounted) {
-      await put(group, skin);
+      if (colors != null) {
+        await assignLayer(context, s, 'colors', colors, {group['id'] as int});
+      } else if (locked(s.preferences, group['id'], 'special')) {
+        await assignLayer(
+          context,
+          s,
+          'special',
+          {'key': skin!.key},
+          {group['id'] as int},
+        );
+      } else {
+        await put(group, skin);
+      }
     }
   }
 
@@ -374,39 +399,42 @@ class _GroupDesigns extends State<GroupDesigns> {
                     'Select design · only on this device',
                   ),
                 ),
-                for (final skin in groupSkins(s))
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Glass(
-                      ListTile(
-                        leading: ClipRRect(
-                          borderRadius: BorderRadius.circular(12),
-                          child: Container(
-                            width: 72,
-                            height: 38,
-                            color: Color(skin.background),
-                            child: skin.art == null
-                                ? Center(
-                                    child: CircleAvatar(
-                                      radius: 10,
-                                      backgroundColor: Color(skin.accent),
-                                    ),
-                                  )
-                                : SceneArt(
-                                    skin,
-                                    s.preferences,
-                                    preview: true,
-                                    top: true,
-                                  ),
-                          ),
-                        ),
-                        title: Text(skin.name),
-                        onTap: () => chooseGroup(skin),
-                        trailing: const Icon(Icons.chevron_right),
-                      ),
-                      blur: 0,
-                    ),
+                Glass(
+                  ListTile(
+                    leading: const Icon(Icons.palette),
+                    title: const Text('Standard Designs'),
+                    onTap: () async {
+                      final colors = await editLayer(
+                        c,
+                        s,
+                        'colors',
+                        id: target?['id'],
+                      );
+                      if (colors != null && mounted) {
+                        await chooseGroup(null, colors: colors);
+                      }
+                    },
                   ),
+                ),
+                Glass(
+                  ListTile(
+                    leading: const Icon(Icons.image),
+                    title: const Text('Special Designs'),
+                    onTap: () async {
+                      final v = await editLayer(
+                        c,
+                        s,
+                        'special',
+                        id: target?['id'],
+                      );
+                      if (v == null || !mounted) return;
+                      final skin = groupSkins(s)
+                          .where((x) => x.key == v['key'])
+                          .firstOrNull;
+                      if (skin != null) await chooseGroup(skin);
+                    },
+                  ),
+                ),
               ],
             ),
           ),

@@ -100,7 +100,7 @@ Future<Json> commitDesign(
   final result = await s.api('PUT', uri.toString(), {
     for (final k in ['kind', 'name', 'style']) k: x[k],
   });
-  if (action != 'draft') await catalog.refresh();
+  if (action != 'draft') await catalog.afterPublish();
   return result;
 }
 
@@ -158,7 +158,7 @@ class _Admin extends State<CatalogAdmin> {
     if (action == 'delete') {
       if (!await confirm(context, '„${x['name']}“ wirklich löschen?')) return;
       await s.api('DELETE', '$adminPath/${x['id']}?rev=${x['rev']}');
-      await catalog.refresh();
+      await catalog.afterPublish();
     } else {
       await commitDesign(s, x, action);
     }
