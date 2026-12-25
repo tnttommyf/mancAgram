@@ -35,7 +35,7 @@ void main() {
           );
           expect(
             t.widget<Text>(find.text('🔥')).style!.fontSize,
-            closeTo(12 * 1.2, 0.001),
+            closeTo(22, 0.001),
           );
           expect(
             t.widget<Text>(find.text('124')).style!.color,

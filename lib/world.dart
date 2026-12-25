@@ -34,8 +34,31 @@ const topics = {
   'mystery': ('Mystery', Icons.nights_stay),
   'fun': ('Fun & Viral', Icons.sentiment_very_satisfied),
   'food': ('Food & Cooking', Icons.restaurant),
+  'facts': ('Did You Know?', Icons.question_mark),
+  'gaming': ('Gaming', Icons.sports_esports),
+  'records': ('World Records', Icons.emoji_events),
 };
 const worldFilters = <String, List<(String, String)>>{
+  'facts': [
+    ('Alltagswissen', 'warum|woher|alltag|why'),
+    ('Natur & Tiere', 'tier|natur|animal|katze|hund'),
+    ('Wissenschaft', 'forschung|weltall|science|physik'),
+    ('Geschichte & Erfindungen', 'geschicht|histor|invent|erfind'),
+  ],
+  'gaming': [
+    ('Gaming-News', 'ankündigung|trailer|release'),
+    ('Konsole', 'playstation|xbox|nintendo|switch|ps5'),
+    ('PC & Hardware', 'pc|hardware|geforce|steam'),
+    ('Mobile Gaming', 'mobile|android|ios'),
+    ('E-Sports', 'esport|e-sport|turnier'),
+  ],
+  'records': [
+    ('Kuriose Rekorde', 'kurios|witzig|skurril'),
+    ('Natur & Tiere', 'tier|natur|animal'),
+    ('Sport', 'lauf|sport|marathon|schwimm'),
+    ('Technik & Erfindungen', 'technik|fahrzeug|erfind'),
+    ('Rekordversuche', 'versuch|attempt'),
+  ],
   'food': [
     ('Schnelle Rezepte', 'schnell|einfach|quick|easy|minutes|minuten'),
     (
@@ -108,6 +131,8 @@ int categoryFor(String k, Json row) {
     row['media'],
     if (row['image'] != null) 'image',
   ].join(' ');
+  if (k == 'fun' && row['media'] == 'audio') return 3;
+  if (k == 'fun' && row['media'] == 'video') return 1;
   if (k == 'fun' && row['tag'] == 'Satire') return 5;
   if (k == 'health' && row['tag'].toString().contains('Supplements')) return 3;
   final filters = worldFilters[k] ?? [];
@@ -654,9 +679,86 @@ class World extends StatelessWidget {
                                       '${prefix(key)}Read',
                                       {...seen(p, key), r['url']}.toList(),
                                     );
-                                    await launchUrl(
-                                      Uri.parse(r['url']),
-                                      mode: LaunchMode.externalApplication,
+                                    open(
+                                      Scaffold(
+                                        appBar: AppBar(
+                                          title: Text(
+                                            r['source'] ?? topics[key]!.$1,
+                                          ),
+                                        ),
+                                        body: Stack(
+                                          children: [
+                                            Positioned.fill(
+                                              child: BackdropScene(
+                                                p,
+                                                p.skin,
+                                                area: PaperArea.chat,
+                                              ),
+                                            ),
+                                            ListView(
+                                              padding: const EdgeInsets.all(14),
+                                              children: [
+                                                if (r['image'] is String &&
+                                                    Uri.tryParse(r['image'])
+                                                            ?.scheme ==
+                                                        'https')
+                                                  Image.network(
+                                                    r['image'],
+                                                    fit: BoxFit.contain,
+                                                    errorBuilder: (_, a, b) =>
+                                                        const SizedBox.shrink(),
+                                                  ),
+                                                if (r['stream'] is String &&
+                                                    Uri.tryParse(r['stream'])
+                                                            ?.scheme ==
+                                                        'https')
+                                                  FeedPlayer(
+                                                    r['stream'],
+                                                    r['media'] == 'audio',
+                                                  ),
+                                                Bubble(
+                                                  p,
+                                                  false,
+                                                  Column(
+                                                    crossAxisAlignment:
+                                                        CrossAxisAlignment
+                                                            .start,
+                                                    children: [
+                                                      Text(
+                                                        lines.first,
+                                                        style: const TextStyle(
+                                                          fontWeight:
+                                                              FontWeight.bold,
+                                                          fontSize: 19,
+                                                        ),
+                                                      ),
+                                                      if (lines.length > 1)
+                                                        SelectableText(
+                                                          lines
+                                                              .skip(1)
+                                                              .join('\n'),
+                                                        ),
+                                                      Text(
+                                                        '$date · ${local.formatTimeOfDay(TimeOfDay.fromDateTime(stamp), alwaysUse24HourFormat: true)}',
+                                                      ),
+                                                      TextButton(
+                                                        onPressed: () => launchUrl(
+                                                          Uri.parse(r['url']),
+                                                          mode: LaunchMode
+                                                              .externalApplication,
+                                                        ),
+                                                        child: Text(
+                                                          'Quelle öffnen · ${r["source"]}',
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ],
+                                        ),
+                                      ),
                                     );
                                   },
                                   onLongPress: () => worldMenu(c, s, key, {
@@ -759,16 +861,29 @@ class World extends StatelessWidget {
                                                 .join()
                                                 .trim()
                                                 .isNotEmpty)
-                                              Text(lines.skip(1).join('\n')),
+                                              Text(
+                                                lines.skip(1).join('\n'),
+                                                maxLines: 4,
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
 
                                             Row(
                                               children: [
-                                                const Expanded(
+                                                Expanded(
                                                   child: Text(
-                                                    'Originalartikel ↗',
+                                                    lines
+                                                                .skip(1)
+                                                                .join(' ')
+                                                                .length >
+                                                            130
+                                                        ? 'Weiterlesen'
+                                                        : '',
                                                     style: TextStyle(
-                                                      decoration: TextDecoration
-                                                          .underline,
+                                                      color: Theme.of(c)
+                                                          .colorScheme
+                                                          .primary,
+                                                      fontWeight:
+                                                          FontWeight.bold,
                                                     ),
                                                   ),
                                                 ),
@@ -823,6 +938,24 @@ class TopicArtwork extends StatelessWidget {
   ];
   @override
   Widget build(BuildContext context) {
+    final row = const ['facts', 'gaming', 'records'].indexOf(topic);
+    if (row >= 0) {
+      return FittedBox(
+        fit: BoxFit.cover,
+        clipBehavior: Clip.hardEdge,
+        child: ClipRect(
+          child: Align(
+            heightFactor: .33,
+            alignment: Alignment(0, row - 1.0),
+            child: Image.asset(
+              'assets/world/discovery.png',
+              width: 1254,
+              height: 1254,
+            ),
+          ),
+        ),
+      );
+    }
     final i = cells.indexOf(topic);
     if (i < 0) return Image.asset('assets/world/$topic.png', fit: BoxFit.cover);
     return FittedBox(

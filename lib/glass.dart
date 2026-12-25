@@ -31,10 +31,12 @@ class Glass extends StatelessWidget {
   final double radius, blur, opacity;
   final Color? color;
   final bool edge, metal, bubble;
+  final Preferences? chatCard;
   const Glass(
     this.child, {
     super.key,
     this.radius = 24,
+    this.chatCard,
     this.blur = 12,
     this.opacity = .78,
     this.color,
@@ -50,7 +52,19 @@ class Glass extends StatelessWidget {
     final profile =
         c.dependOnInheritedWidgetOfExactType<ProfileFinish>() != null;
     final overlay = ModalRoute.of(c) is PopupRoute;
-    final material = Theme.of(c).extension<SurfaceValues>();
+    var material = Theme.of(c).extension<SurfaceValues>();
+    final card = chatCard;
+    final color = card?.color('cardColor') ?? this.color;
+    if (card != null && material != null) {
+      material = SurfaceValues(
+        material.gloss,
+        material.frost,
+        percent(card, 'cardRadius', material.radius * 2.5) * .4,
+        percent(card, 'cardOpacity', material.opacity * 100) / 100,
+        material.trim,
+        material.rimOpacity,
+      );
+    }
     if (material != null && !profile && !bubble) {
       final scheme = Theme.of(c).colorScheme;
       final r = BorderRadius.circular(material.radius);

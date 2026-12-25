@@ -305,6 +305,102 @@ class _Profile extends State<Profile> {
 
   int statusRevision = 0;
 
+  bool sendingCommand = false;
+  Future<void> runCommand(BuildContext c, String command) async {
+    if (sendingCommand || widget.session.isBlocked(uid)) return;
+    sendingCommand = true;
+    final session = widget.session, account = session.me?['id'];
+    try {
+      await session.guard(() async {
+        final chat = await api.call('createPrivateChat', {
+          'user_id': uid,
+          'force': false,
+        });
+        if (!c.mounted ||
+            session.me?['id'] != account ||
+            session.isBlocked(uid) ||
+            chat['type']?['user_id'] != uid ||
+            chat['type']?['@type'] != 'chatTypePrivate') {
+          return;
+        }
+        if (command == 'start') {
+          await api.call('sendBotStartMessage', {
+            'bot_user_id': uid,
+            'chat_id': chat['id'],
+            'parameter': '',
+          });
+        } else {
+          await api.call('sendMessage', {
+            'chat_id': chat['id'],
+            'input_message_content': {
+              '@type': 'inputMessageText',
+              'text': {
+                '@type': 'formattedText',
+                'text': '/$command',
+                'entities': [],
+              },
+            },
+          });
+        }
+        if (c.mounted && session.me?['id'] == account) {
+          Navigator.push(
+            c,
+            roomRoute(session, session.chats[chat['id']] ?? chat),
+          );
+        }
+      });
+    } finally {
+      sendingCommand = false;
+    }
+  }
+
+  Widget botActions(BuildContext c, Json info) {
+    final chat = widget.session.chats[uid];
+    if (chat?['permissions']?['can_send_basic_messages'] == false) {
+      return const SizedBox.shrink();
+    }
+    final commands = <String, String>{};
+    for (final cmd
+        in (info['bot_info']?['commands'] as List? ?? []).whereType<Json>()) {
+      final String code = cmd['command'] ?? '';
+      if (code != 'start' && RegExp(r'^[A-Za-z0-9_]{1,32}$').hasMatch(code)) {
+        commands[code] = cmd['description'] ?? '';
+      }
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Glass(
+        Column(
+          children: [
+            ListTile(
+              leading: const Icon(Icons.play_arrow_rounded),
+              title: Text(
+                chat?['last_message'] == null
+                    ? tr(c, 'Bot starten', 'Start bot')
+                    : tr(c, 'Bot neu starten', 'Restart bot'),
+              ),
+              onTap: () => runCommand(c, 'start'),
+            ),
+            if (commands.isNotEmpty)
+              ExpansionTile(
+                leading: const Icon(Icons.terminal),
+                title: Text(tr(c, 'Bot-Befehle', 'Bot commands')),
+                children: [
+                  for (final entry in commands.entries)
+                    ListTile(
+                      title: Text('/${entry.key}'),
+                      subtitle: entry.value.isEmpty ? null : Text(entry.value),
+                      trailing: const Icon(Icons.send_outlined),
+                      onTap: () => runCommand(c, entry.key),
+                    ),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget information(
     BuildContext c,
     Json u,
@@ -313,7 +409,18 @@ class _Profile extends State<Profile> {
     Json? look,
   ) {
     final phone = (u['phone_number'] as String? ?? '').trim();
-    final text = info['bio']?['text'] as String? ?? '';
+    final bot = u['type']?['@type'] == 'userTypeBot';
+    final bio = info['bio']?['text'] as String? ?? '';
+    final text = bot
+        ? [
+            info['bot_info']?['description'],
+            info['bot_info']?['short_description'],
+            bio,
+          ].whereType<String>().firstWhere(
+            (v) => v.trim().isNotEmpty,
+            orElse: () => '',
+          )
+        : bio;
     final own = uid == widget.session.me?['id'];
     final emoji =
         (own
@@ -412,10 +519,12 @@ class _Profile extends State<Profile> {
                       ),
                       const SizedBox(width: 10),
                     ],
-                    const Expanded(
+                    Expanded(
                       child: Text(
-                        'Bio',
-                        style: TextStyle(
+                        bot
+                            ? tr(c, 'Bot-Beschreibung', 'Bot description')
+                            : 'Bio',
+                        style: const TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 17,
                         ),
@@ -423,7 +532,9 @@ class _Profile extends State<Profile> {
                     ),
                     if (text.isNotEmpty)
                       IconButton(
-                        tooltip: tr(c, 'Bio kopieren', 'Copy bio'),
+                        tooltip: bot
+                            ? tr(c, 'Beschreibung kopieren', 'Copy description')
+                            : tr(c, 'Bio kopieren', 'Copy bio'),
                         icon: const MetalIcon(Icons.copy, size: 17),
                         onPressed: () => copyValue(c, text),
                       ),
@@ -435,11 +546,21 @@ class _Profile extends State<Profile> {
                       ),
                   ],
                 ),
+                if (bot && text.isEmpty)
+                  Text(
+                    tr(
+                      c,
+                      'Keine Beschreibung hinterlegt.',
+                      'No description provided.',
+                    ),
+                  ),
                 if (text.isNotEmpty)
                   LinkedText(
                     widget.session,
                     text,
-                    entities: info['bio']['entities'] ?? [],
+                    entities: text == bio
+                        ? (info['bio']?['entities'] ?? [])
+                        : [],
                     bio: true,
                     style: Theme.of(c).textTheme.bodyMedium
                         ?.copyWith(fontSize: 15, height: 1.35),
@@ -651,7 +772,8 @@ class _Profile extends State<Profile> {
         if (s.hasError) return Text(s.error.toString());
         if (!s.hasData) return const Center(child: CircularProgressIndicator());
         final u = s.data!.first, info = s.data!.last;
-        final date = info['birthdate'];
+        final bot = u['type']?['@type'] == 'userTypeBot';
+        final date = bot ? null : info['birthdate'];
         final own = uid == widget.session.me!['id'];
         final handle = username(u);
         final public = firstObject(info['public_photo']?['sizes'])?['photo'];
@@ -822,16 +944,25 @@ class _Profile extends State<Profile> {
                     ConstrainedBox(
                       constraints: const BoxConstraints(minHeight: 19),
                       child: Center(
-                        child: ProfilePresence(
-                          widget.session,
-                          uid,
-                          key: ValueKey((uid, statusRevision)),
-                        ),
+                        child: bot
+                            ? const Text('Bot')
+                            : ProfilePresence(
+                                widget.session,
+                                uid,
+                                key: ValueKey((uid, statusRevision)),
+                              ),
                       ),
                     ),
                     const SizedBox(height: 3),
                     const SizedBox(height: 6),
                     information(c, u, handle, info, look),
+                    if (bot)
+                      ListenableBuilder(
+                        listenable: widget.session,
+                        builder: (c, _) => widget.session.isBlocked(uid)
+                            ? const SizedBox.shrink()
+                            : botActions(c, info),
+                      ),
                     if (own) ...[
                       ProfileSetting(
                         tr(c, 'Privatsphäre', 'Privacy'),
@@ -1119,11 +1250,12 @@ class _Profile extends State<Profile> {
                         },
                       ),
                       const SizedBox(height: 6),
-                      if ((widget.session.observed[uid] ?? <int>{}).any(
-                        (g) =>
-                            widget.session.privileged(g) &&
-                            NameLog(prefs).get(g, uid).isNotEmpty,
-                      ))
+                      if (!bot &&
+                          (widget.session.observed[uid] ?? <int>{}).any(
+                            (g) =>
+                                widget.session.privileged(g) &&
+                                NameLog(prefs).get(g, uid).isNotEmpty,
+                          ))
                         Padding(
                           padding: const EdgeInsets.only(bottom: 7),
                           child: Glass(

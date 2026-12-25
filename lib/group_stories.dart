@@ -118,7 +118,18 @@ class _GroupCount extends StatefulWidget {
 
 class _GroupCountState extends State<_GroupCount> {
   late final page = ProfileShare(widget.session)
-      .api('GET', '/v1/groups/${widget.chat}/stories');
+      .api('GET', '/v1/groups/${widget.chat}/stories')
+      .then((data) {
+        final p = widget.session.preferences;
+        if (mounted &&
+            p.options['publicStoryAlerts'] == true &&
+            data['items'] is List) {
+          p.set('groupStorySeen-${widget.chat}', [
+            for (final row in data['items']) row['id'],
+          ]);
+        }
+        return data;
+      });
   @override
   Widget build(BuildContext context) => FutureBuilder<Json>(
     future: page,

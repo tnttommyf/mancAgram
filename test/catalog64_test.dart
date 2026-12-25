@@ -43,7 +43,7 @@ void main() {
     },
   );
   test('Food registered with all notification topics', () {
-    expect(topics.length, 10);
+    expect(topics.length, 13);
     expect(worldFilters['food'], hasLength(8));
     expect(categoryFor('food', {'title': 'Bratapfel aus dem Airfryer'}), 5);
     expect(categoryFor('food', {'title': 'Cheese Sauce', 'media': 'video'}), 7);

@@ -1,3 +1,4 @@
+import 'gif_preview.dart';
 import 'creative_editor.dart';
 import 'creative_library.dart';
 import 'popover.dart';
@@ -1145,6 +1146,7 @@ class _Picker extends State<Picker> {
   Widget tile(Json d, int i, [int n = -3]) {
     final gif = index == 0;
     final file = d[gif ? 'animation' : 'sticker'];
+    if (gif && file is! Json) return const SizedBox.shrink();
     final kind = gif ? 'Animation' : 'Sticker';
     final field = kind.toLowerCase();
     return GestureDetector(
@@ -1184,10 +1186,10 @@ class _Picker extends State<Picker> {
         );
       },
       child: IgnorePointer(
-        child: d['_path'] != null
+        child: gif
+            ? GifPreview(widget.s, d, key: ValueKey(file['id']))
+            : d['_path'] != null
             ? Image.file(File(d['_path']), fit: BoxFit.contain)
-            : gif
-            ? MediaPart(widget.s, {'@type': 'messageAnimation', 'animation': d})
             : StickerTile(widget.s, d, size: 62),
       ),
     );
@@ -1344,6 +1346,113 @@ class _Picker extends State<Picker> {
       -2,
     ];
     if (!gif && source >= 0 && order.remove(source)) order.insert(0, source);
+    if (gif) {
+      return CustomScrollView(
+        key: ValueKey('shelf-$source-$request'),
+        scrollCacheExtent: const ScrollCacheExtent.pixels(0),
+        slivers: [
+          for (final n in order)
+            FutureBuilder<List<Json>>(
+              future: sections.putIfAbsent(
+                n == -2 ? 1 : n,
+                () =>
+                    section(n == -2 ? 1 : n)
+                        .timeout(const Duration(seconds: 15)),
+              ),
+              builder: (context, snap) {
+                if (snap.hasError) {
+                  return SliverToBoxAdapter(
+                    child: TextButton(
+                      onPressed: () =>
+                          setState(() => sections.remove(n == -2 ? 1 : n)),
+                      child: Text(tr(c, 'Wiederholen', 'Retry')),
+                    ),
+                  );
+                }
+                final all = snap.data ?? const <Json>[];
+                final count = n == 1
+                    ? all.length.clamp(0, 20)
+                    : n == -2
+                    ? (all.length - 20).clamp(0, all.length)
+                    : all.length + 1;
+                if (count == 0) {
+                  return const SliverToBoxAdapter(child: SizedBox.shrink());
+                }
+                return SliverMainAxisGroup(
+                  slivers: [
+                    SliverToBoxAdapter(
+                      child: Row(
+                        children: [
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              n == 1
+                                  ? tr(c, 'Favoriten', 'Favorites')
+                                  : n == 0
+                                  ? tr(c, 'Kürzlich benutzt', 'Recent')
+                                  : tr(
+                                      c,
+                                      'Weitere gespeicherte Medien',
+                                      'More saved media',
+                                    ),
+                              style: Theme.of(c).textTheme.labelSmall,
+                            ),
+                          ),
+                          if (n == 0 && all.isNotEmpty)
+                            IconButton(
+                              icon: const Icon(Icons.close),
+                              tooltip: 'Verlauf leeren',
+                              onPressed: () => widget.s.guard(clearRecent),
+                            ),
+                        ],
+                      ),
+                    ),
+                    SliverGrid.builder(
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 3,
+                            mainAxisExtent: 94,
+                          ),
+                      addAutomaticKeepAlives: false,
+                      itemCount: count,
+                      itemBuilder: (context, i) {
+                        if (n == 0 && i == 0) {
+                          return Glass(
+                            TextButton(
+                              onPressed: () => widget.s.guard(create),
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(Icons.add),
+                                    Text(
+                                      'GIF erstellen',
+                                      style: Theme.of(c).textTheme.labelSmall,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        }
+                        final j =
+                            i +
+                            (n == -2
+                                ? 20
+                                : n == 0
+                                ? -1
+                                : 0);
+                        return tile(all[j], j, n);
+                      },
+                    ),
+                  ],
+                );
+              },
+            ),
+        ],
+      );
+    }
     return ListView.builder(
       key: ValueKey('shelf-$source-$request'),
       itemCount: order.length,

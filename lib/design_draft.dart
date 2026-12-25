@@ -21,6 +21,7 @@ const paperKeys = {
   'wallpaper',
   'wallpaperShade',
   'wallpaperStrength',
+  'wallpaperAuto',
   'wallpaperTint',
   'room',
 };

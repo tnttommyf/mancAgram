@@ -1,4 +1,5 @@
 import 'glass_sheet.dart';
+import 'profile_share.dart';
 import 'requests.dart';
 import 'sounds.dart';
 export 'sounds.dart' show bridge;
@@ -751,7 +752,7 @@ class AlertSettings extends StatelessWidget {
     Widget tone(bool admin) {
       final key = admin ? 'alarmTone' : 'chatTone';
       return ListTile(
-        title: Text(t('Ton', 'Sound')),
+        title: Text(t('Benachrichtigungston', 'Notification sound')),
         trailing: GlassDropdown<String>(
           value: o[key] ?? (admin ? 'pulse' : 'default'),
           items: [
@@ -913,12 +914,7 @@ class AlertSettings extends StatelessWidget {
                   title: Text(
                     t('mancAgram-Gruppen-Stories', 'mancAgram group stories'),
                   ),
-                  subtitle: Text(
-                    t(
-                      'Lokale Benachrichtigungseinstellung · Blitz nicht verbunden',
-                      'Local notification preference · Blitz disconnected',
-                    ),
-                  ),
+                  subtitle: _StoryConnection(s, key: ObjectKey(s.preferences)),
                   value: o['publicStoryAlerts'] == true,
                   onChanged: (v) => p.set('publicStoryAlerts', v),
                 ),
@@ -1100,5 +1096,121 @@ class AlertSettings extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+class _StoryConnection extends StatefulWidget {
+  final Session session;
+  const _StoryConnection(this.session, {super.key});
+  @override
+  State<_StoryConnection> createState() => _StoryConnectionState();
+}
+
+class _StoryConnectionState extends State<_StoryConnection> {
+  late final share = ProfileShare(widget.session);
+  late Future<void> check = share
+      .api('GET', '/v1/profiles/${share.viewer}')
+      .then<void>((_) {});
+  @override
+  Widget build(BuildContext c) {
+    if (!share.allowed) {
+      return Text(
+        tr(
+          c,
+          'Lokale Einstellung · Blitz-Zugriff nicht aktiviert',
+          'Local setting · Blitz access not enabled',
+        ),
+      );
+    }
+    return FutureBuilder<void>(
+      future: check,
+      builder: (c, s) {
+        if (s.hasError) {
+          return TextButton(
+            onPressed: () => setState(() {
+              check = share
+                  .api('GET', '/v1/profiles/${share.viewer}')
+                  .then<void>((_) {});
+            }),
+            child: Text(
+              tr(
+                c,
+                'Blitz nicht bestätigt · Erneut prüfen',
+                'Blitz unconfirmed · Retry',
+              ),
+            ),
+          );
+        }
+        return Text(
+          s.connectionState == ConnectionState.done
+              ? tr(
+                  c,
+                  'Blitz verbunden · Push separat prüfen',
+                  'Blitz connected · Check push separately',
+                )
+              : tr(c, 'Blitz wird geprüft …', 'Checking Blitz …'),
+        );
+      },
+    );
+  }
+}
+
+final _storyChecks = Expando<bool>();
+Future<void> checkGroupStories(Session session) async {
+  final share = ProfileShare(session);
+  final p = session.preferences;
+  bool enabled() =>
+      session.initialized &&
+      share.allowed &&
+      p.options['publicStoryAlerts'] == true &&
+      accounts.sessions[accounts.active] == session &&
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+  if (!enabled() || _storyChecks[session] == true) return;
+  _storyChecks[session] = true;
+  try {
+    for (final key
+        in p.options.keys
+            .where((v) => v.startsWith('groupStorySeen-'))
+            .toList()) {
+      if (!enabled()) return;
+      final id = int.tryParse(key.substring('groupStorySeen-'.length));
+      final chat = session.chats[id];
+      if (chat == null || session.chatMuted(chat)) continue;
+      try {
+        final before = Set<String>.from(p.options[key] ?? []);
+        final page = await share.api('GET', '/v1/groups/$id/stories');
+        if (!enabled()) return;
+        final rows = List<Json>.from(page['items']);
+        final fresh = rows.where(
+          (r) =>
+              r['own'] == false &&
+              r['seen'] == false &&
+              !before.contains(r['id']),
+        );
+        final current = rows.map((r) => r['id'] as String).toSet();
+        if (current.length == before.length && current.containsAll(before)) {
+          continue;
+        }
+        if (fresh.isNotEmpty) {
+          await initAlerts();
+          if (!enabled()) return;
+          await notifications.show(
+            id:
+                Object.hash(session.slot, id, 'groupStories').abs() %
+                2000000000,
+            title: p.options['showNames'] == false
+                ? 'mancAgram'
+                : chat['title'],
+            body: 'Neue Gruppen-Story',
+            notificationDetails: digestDetails(p.options, 'stories'),
+          );
+        }
+        if (enabled()) p.set(key, current.toList());
+      } catch (_) {
+        continue;
+      }
+    }
+  } finally {
+    _storyChecks[session] = false;
   }
 }

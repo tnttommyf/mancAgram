@@ -30,6 +30,7 @@ void main() {
       s.api = Telegram((r) async {
         calls.add(r['@type']);
         return switch (r['@type']) {
+          'getChatInviteLinkCounts' => {'invite_link_counts': []},
           'getSupergroup' => {
             'status': {'@type': 'chatMemberStatus$role'},
             'member_count': 12,
@@ -74,6 +75,7 @@ void main() {
         'getSupergroup',
         'getSupergroupFullInfo',
         'searchChatMembers',
+        if (role == 'Creator') 'getChatInviteLinkCounts',
       ]);
       expect(t.takeException(), isNull);
     });

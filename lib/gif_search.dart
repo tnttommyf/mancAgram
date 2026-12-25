@@ -7,7 +7,7 @@ import 'glass.dart';
 import 'creative_library.dart';
 import 'session.dart';
 import 'telegram.dart';
-import 'timeline.dart';
+import 'gif_preview.dart';
 
 class GifSearch extends StatefulWidget {
   final Session s;
@@ -106,6 +106,7 @@ class _Search extends State<GifSearch> {
         'offset': offset,
       });
       if (seq != sequence) return;
+      final before = results.length;
       final ids = results.map((r) => r['id']).toSet();
       for (final item in page['results']) {
         if (item['animation']?['animation']?['id'] is int &&
@@ -120,7 +121,7 @@ class _Search extends State<GifSearch> {
       }
       offsets.add(offset);
       next = page['next_offset'] ?? '';
-      if (offsets.contains(next)) next = '';
+      if (offsets.contains(next) || results.length == before) next = '';
     } catch (_) {
       if (seq == sequence) {
         failed = true;
@@ -228,6 +229,8 @@ class _Search extends State<GifSearch> {
           Expanded(
             child: GridView.builder(
               controller: scroll,
+              scrollCacheExtent: const ScrollCacheExtent.pixels(0),
+              addAutomaticKeepAlives: false,
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 3,
                 crossAxisSpacing: 2,
@@ -244,10 +247,11 @@ class _Search extends State<GifSearch> {
                     () => toggleMedia(context, widget.s, r['animation'], true),
                   ),
                   child: IgnorePointer(
-                    child: MediaPart(widget.s, {
-                      '@type': 'messageAnimation',
-                      'animation': r['animation'],
-                    }),
+                    child: GifPreview(
+                      widget.s,
+                      r['animation'],
+                      key: ValueKey(r['animation']['animation']['id']),
+                    ),
                   ),
                 );
               },

@@ -185,7 +185,7 @@ void main() {
         ]) {
           await t.enterText(
             find.descendant(
-              of: find.byType(SearchBar),
+              of: find.byKey(const ValueKey('settings-search')),
               matching: find.byType(EditableText),
             ),
             hidden,
@@ -202,7 +202,7 @@ void main() {
           );
           await t.enterText(
             find.descendant(
-              of: find.byType(SearchBar),
+              of: find.byKey(const ValueKey('settings-search')),
               matching: find.byType(EditableText),
             ),
             '',

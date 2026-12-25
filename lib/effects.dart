@@ -62,7 +62,8 @@ Widget sample37(SurfaceValues v, Color accent) => Padding(
 
 class Effects extends StatefulWidget {
   final Preferences prefs;
-  const Effects(this.prefs, {super.key});
+  final List<Widget> sections;
+  const Effects(this.prefs, {super.key, this.sections = const []});
   @override
   State<Effects> createState() => _EffectsState();
 }
@@ -70,6 +71,12 @@ class Effects extends StatefulWidget {
 class _EffectsState extends State<Effects> {
   static const keys = {
     'effects37',
+    'mode',
+    'cardRadius',
+    'cardColor',
+    'cardOpacity',
+    'icon',
+    'rimTransparency',
     'surfaceGloss',
     'surfaceRadius',
     'surfaceFrost',
@@ -100,8 +107,10 @@ class _EffectsState extends State<Effects> {
       padding: const EdgeInsets.symmetric(vertical: 9),
       child: Text(
         name,
-        style: Theme.of(context).textTheme.titleMedium
-            ?.copyWith(fontWeight: FontWeight.bold),
+        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+          fontWeight: FontWeight.bold,
+          fontSize: (theme.textTheme.bodyLarge?.fontSize ?? 16) * 1.2,
+        ),
       ),
     );
     Widget demo(IconData icon, String name) => Glass(
@@ -231,7 +240,39 @@ class _EffectsState extends State<Effects> {
                       o['rimMulti'] = false;
                       put('rimColor', x.toARGB32());
                     }),
-                    title('Oberfläche & Glas'),
+                    level(
+                      'Rahmentransparenz',
+                      percent(p, 'rimTransparency', 0),
+                      (x) => put('rimTransparency', x),
+                    ),
+                    title('Form der Chatkarten'),
+                    Theme(
+                      data: theme,
+                      child: Glass(
+                        const ListTile(
+                          leading: CircleAvatar(child: Icon(Icons.person)),
+                          title: Text('Lisa'),
+                          subtitle: Text('Bis gleich!'),
+                        ),
+                        chatCard: p,
+                      ),
+                    ),
+                    level(
+                      'Eckenradius',
+                      percent(p, 'cardRadius', v.radius * 2.5),
+                      (x) => put('cardRadius', x),
+                    ),
+                    level(
+                      'Deckkraft der Chatkarten',
+                      percent(p, 'cardOpacity', v.opacity * 100),
+                      (x) => put('cardOpacity', x),
+                    ),
+                    palette37(
+                      'Hintergrund der Chatkarten',
+                      p.color('cardColor') ?? theme.colorScheme.surface,
+                      (x) => put('cardColor', x.toARGB32()),
+                    ),
+                    title('Oberflächeneffekte'),
                     glossLevel(
                       'Oberflächenglanz',
                       v.gloss * 100,
@@ -258,7 +299,7 @@ class _EffectsState extends State<Effects> {
                       (x) => put('surfaceRadius', x),
                       max: 48,
                     ),
-                    title('Schrift & Symbole'),
+                    title('Schrift und Symbole'),
                     level(
                       'Schriftgröße',
                       ((o['size'] as num?) ?? 16).toDouble(),
@@ -278,6 +319,27 @@ class _EffectsState extends State<Effects> {
                       p.color('font') ?? theme.colorScheme.onSurface,
                       (x) => put('font', x.toARGB32()),
                     ),
+                    palette37(
+                      'Symbolfarbe',
+                      p.color('icon') ?? theme.colorScheme.primary,
+                      (x) => put('icon', x.toARGB32()),
+                    ),
+                    SegmentedButton<String>(
+                      segments: [
+                        for (final mode in ThemeMode.values)
+                          ButtonSegment(
+                            value: mode.name,
+                            label: Text(switch (mode) {
+                              ThemeMode.system => 'System',
+                              ThemeMode.light => 'Hell',
+                              ThemeMode.dark => 'Dunkel',
+                            }),
+                          ),
+                      ],
+                      selected: {o['mode'] ?? 'system'},
+                      onSelectionChanged: (v) => put('mode', v.first),
+                    ),
+                    ...widget.sections,
                   ],
                 ),
               ),

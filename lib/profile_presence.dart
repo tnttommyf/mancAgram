@@ -126,6 +126,7 @@ class _Presence extends State<ProfilePresence> with WidgetsBindingObserver {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               if ((!own || show) &&
+                  person?['type']?['@type'] != 'userTypeBot' &&
                   person?['status']?['@type'] == 'userStatusOnline' &&
                   (person?['status']?['expires'] ?? 0) >
                       DateTime.now().millisecondsSinceEpoch ~/ 1000) ...[

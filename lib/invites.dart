@@ -1,3 +1,5 @@
+import 'group.dart' show owner, choose;
+import 'admins.dart' show AdminService;
 import 'glass_sheet.dart';
 
 import 'package:flutter/services.dart';
@@ -7,7 +9,6 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'actions.dart';
 import 'appearance.dart';
 import 'glass.dart';
-import 'finish.dart';
 import 'group_design.dart';
 import 'main.dart' show confirm;
 import 'requests.dart';
@@ -45,7 +46,16 @@ class _Manager extends State<InviteManager> {
   int get id => widget.id;
   int get now => DateTime.now().millisecondsSinceEpoch ~/ 1000;
   String t(String de, String en) => tr(context, de, en);
-  List<Json> links = [];
+  List<Json> links = [], counts = [];
+  bool creator = false;
+  int? selectedAdmin;
+  int get creatorId => selectedAdmin ?? s.me!['id'];
+  bool mayRevoke(Json link) =>
+      !revoked &&
+      (link['is_primary'] == true
+          ? creator
+          : creator || link['creator_user_id'] == s.me?['id']);
+
   bool busy = false, failed = false, revoked = false, more = false;
   @override
   void initState() {
@@ -65,10 +75,22 @@ class _Manager extends State<InviteManager> {
     });
     try {
       if (!await canApprove(s, id)) throw StateError('permission');
+      creator = owner(await AdminService(s, id).status(s.me!['id']));
+      if (creator && !append) {
+        try {
+          counts = List<Json>.from(
+            (await s.api.call('getChatInviteLinkCounts', {
+              'chat_id': id,
+            }))['invite_link_counts'],
+          );
+        } catch (_) {
+          counts = [];
+        }
+      }
       final data = await s.api
           .call('getChatInviteLinks', {
             'chat_id': id,
-            'creator_user_id': s.me!['id'],
+            'creator_user_id': creatorId,
             'is_revoked': revoked,
             'offset_invite_link': append ? links.last['invite_link'] : '',
             'offset_date': append ? links.last['date'] : 0,
@@ -161,7 +183,7 @@ class _Manager extends State<InviteManager> {
                 value: minutes,
                 onChanged: (v) => update(() => minutes = v!),
                 items: [
-                  for (final n in [if (old != null) -1, 0, 15, 30, 60])
+                  for (final n in [if (old != null) -1, 0, 15, 30, 60, 300])
                     DropdownMenuItem(
                       value: n,
                       child: Text(
@@ -226,6 +248,123 @@ class _Manager extends State<InviteManager> {
     });
   }
 
+  Future<void> revoke(Json e) async {
+    final link = e['invite_link'];
+    final name = (e['name'] ?? '').isEmpty ? link : e['name'];
+    if (!mayRevoke(e) ||
+        busy ||
+        !await confirm(
+          context,
+          t(
+            '„$name“ widerrufen? Der Link kann danach nicht mehr verwendet werden.',
+            'Revoke “$name”? This link will no longer work.',
+          ),
+        ) ||
+        !mounted ||
+        busy) {
+      return;
+    }
+    try {
+      final role = await AdminService(s, id).status(s.me!['id']);
+      if (!owner(role) &&
+          (e['is_primary'] == true || e['creator_user_id'] != s.me!['id'])) {
+        throw StateError('access');
+      }
+      await submit('revokeChatInviteLink', {'invite_link': link});
+    } catch (_) {
+      if (mounted) setState(() => failed = true);
+    }
+  }
+
+  Future<void> menu(Json e) async {
+    final action = await choose(
+      context,
+      (e['name'] ?? '').isEmpty ? e['invite_link'] : e['name'],
+      {
+        'copy': t('Kopieren', 'Copy'),
+        if (mayRevoke(e)) 'revoke': t('Widerrufen', 'Revoke'),
+      },
+    );
+    if (!mounted) return;
+    if (action == 'copy') {
+      await Clipboard.setData(ClipboardData(text: e['invite_link']));
+    }
+    if (action == 'revoke') await revoke(e);
+  }
+
+  String userName(int uid) =>
+      s.users[uid] == null ? 'ID $uid' : display(s.users[uid]!);
+  Future<void> details(Json entry) async {
+    final members = <Json>[];
+    bool partial = false;
+    try {
+      while (members.length < (entry['member_count'] ?? 0)) {
+        final page = await s.api.call('getChatInviteLinkMembers', {
+          'chat_id': id,
+          'invite_link': entry['invite_link'],
+          'offset_member': members.lastOrNull,
+          'limit': 100,
+        });
+        final batch = List<Json>.from(page['members']);
+        if (batch.isEmpty) break;
+        members.addAll(batch);
+      }
+    } catch (_) {
+      partial = true;
+    }
+    if (!mounted) return;
+    String date(int time) =>
+        DateTime.fromMillisecondsSinceEpoch(time * 1000)
+            .toLocal()
+            .toString()
+            .split('.')
+            .first;
+    await glassSheet<void>(
+      context: context,
+      framed: true,
+      builder: (c) => ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.all(14),
+        children: [
+          const Align(alignment: Alignment.centerLeft, child: BackButton()),
+          heading37(
+            c,
+            (entry['name'] ?? '').isEmpty
+                ? t('Linkdetails', 'Link details')
+                : entry['name'],
+          ),
+          SelectableText(entry['invite_link']),
+          if (entry['creator_user_id'] is int)
+            Text(userName(entry['creator_user_id'])),
+          if (entry['date'] is int)
+            Text('${t("Erstellt", "Created")} · ${date(entry["date"])}'),
+          if ((entry['expiration_date'] ?? 0) > 0)
+            Text(
+              '${t("Ablauf", "Expires")} · ${date(entry["expiration_date"])}',
+            ),
+          Text(
+            '${entry["member_count"] ?? 0} ${t("Beitritte", "joins")} · Limit ${(entry["member_limit"] ?? 0) > 0 ? entry["member_limit"] : "∞"}',
+          ),
+          Text(
+            entry['creates_join_request'] == true
+                ? t('Genehmigung nötig', 'Approval required')
+                : t('Ohne Genehmigung', 'No approval'),
+          ),
+          if (revoked) Text(t('Widerrufen', 'Revoked')),
+          if (partial)
+            Text(
+              t('Mitgliederliste nicht verfügbar', 'Member list unavailable'),
+            ),
+          for (final member in members)
+            ListTile(
+              leading: Avatar(s, s.users[member['user_id']], size: 36),
+              title: Text(userName(member['user_id'])),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget card(Json entry) {
     final String link = entry['invite_link'];
     final int expiry = entry['expiration_date'] ?? 0,
@@ -238,89 +377,95 @@ class _Manager extends State<InviteManager> {
         : limit > 0 && joined >= limit
         ? t('Ausgeschöpft', 'Full')
         : t('Aktiv', 'Active');
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Glass(
-        Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '${entry["name"] ?? ""} · $state',
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 5),
-              SelectableText(
-                link,
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.primary,
-                  fontWeight: FontWeight.w500,
+    return GestureDetector(
+      onLongPress: () => menu(entry),
+      onTap: () => details(entry),
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Glass(
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${(entry["name"] ?? "").isEmpty ? link : entry["name"]} · $state',
+                  style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                '$joined ${t("Beitritte", "joins")}${limit > 0 ? " / $limit" : ""}${expiry > now ? " · ${((expiry - now) / 60).ceil()} min" : ""}',
-              ),
-              if (!revoked)
-                Wrap(
-                  children: [
-                    IconButton(
-                      icon: const Icon(Icons.copy),
-                      onPressed: () =>
-                          Clipboard.setData(ClipboardData(text: link)),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.share),
-                      onPressed: () => share(link),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.qr_code),
-                      onPressed: () => showDialog(
-                        context: context,
-                        builder: (_) => GlassAlert(
-                          content: QrImageView(
-                            data: link,
-                            size: 260,
-                            backgroundColor: Colors.white,
+                const SizedBox(height: 5),
+                SelectableText(
+                  link,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.primary,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '$joined ${t("Beitritte", "joins")}${limit > 0 ? " / $limit" : ""}${expiry > now ? " · ${((expiry - now) / 60).ceil()} min" : ""}',
+                ),
+                if (limit > 0)
+                  Text(
+                    '${(limit - joined).clamp(0, limit)} ${t("übrig", "remaining")}',
+                  ),
+                if (entry['creates_join_request'] == true)
+                  Text(t('Genehmigung nötig', 'Approval required')),
+                if (!revoked)
+                  Wrap(
+                    children: [
+                      IconButton(
+                        icon: const Icon(Icons.copy),
+                        onPressed: () =>
+                            Clipboard.setData(ClipboardData(text: link)),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.share),
+                        onPressed: () => share(link),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.qr_code),
+                        onPressed: () => showDialog(
+                          context: context,
+                          builder: (_) => GlassAlert(
+                            content: QrImageView(
+                              data: link,
+                              size: 260,
+                              backgroundColor: Colors.white,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    if (entry['is_primary'] != true &&
-                        entry['subscription_info'] == null)
+                      if (entry['creator_user_id'] == s.me?['id'] &&
+                          entry['is_primary'] != true &&
+                          entry['subscription_info'] == null)
+                        IconButton(
+                          icon: const Icon(Icons.edit),
+                          onPressed: () => edit(entry),
+                        ),
+                      if (mayRevoke(entry))
+                        IconButton(
+                          icon: const Icon(Icons.link_off, color: Colors.red),
+                          onPressed: () => revoke(entry),
+                        ),
                       IconButton(
-                        icon: const Icon(Icons.edit),
-                        onPressed: () => edit(entry),
+                        icon: const Icon(Icons.more_vert),
+                        onPressed: () => menu(entry),
                       ),
-                    IconButton(
-                      icon: const Icon(Icons.link_off, color: Colors.red),
-                      onPressed: () async {
-                        if (await confirm(
-                              context,
-                              t('Link widerrufen?', 'Revoke link?'),
-                            ) &&
-                            mounted) {
-                          await submit('revokeChatInviteLink', {
-                            'invite_link': link,
-                          });
-                        }
-                      },
-                    ),
-                  ],
-                ),
-              if (entry['creates_join_request'] == true)
-                TextButton.icon(
-                  icon: const Icon(Icons.group_add),
-                  label: Text(
-                    '${t("Beitrittsanfragen", "Join requests")} · ${entry["pending_join_request_count"] ?? 0}',
+                    ],
                   ),
-                  onPressed: () =>
-                      requestsPage(context, s, id, link: link).then((_) {
-                        if (mounted) load();
-                      }),
-                ),
-            ],
+                if (entry['creates_join_request'] == true)
+                  TextButton.icon(
+                    icon: const Icon(Icons.group_add),
+                    label: Text(
+                      '${t("Beitrittsanfragen", "Join requests")} · ${entry["pending_join_request_count"] ?? 0}',
+                    ),
+                    onPressed: () =>
+                        requestsPage(context, s, id, link: link).then((_) {
+                          if (mounted) load();
+                        }),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -332,16 +477,7 @@ class _Manager extends State<InviteManager> {
     s,
     id,
     Scaffold(
-      appBar: AppBar(
-        title: Text(t('Einladungslinks', 'Invite links')),
-        actions: [
-          if (!revoked)
-            IconButton(
-              icon: const MetalIcon(Icons.add_link, size: 22),
-              onPressed: busy ? null : () => edit(),
-            ),
-        ],
-      ),
+      appBar: AppBar(title: Text(t('Einladungslinks', 'Invite links'))),
       body: ListView(
         padding: const EdgeInsets.all(12),
         children: [
@@ -366,7 +502,57 @@ class _Manager extends State<InviteManager> {
             ),
           if (!failed && !busy && links.isEmpty)
             Text(t('Keine Links', 'No links')),
-          for (final link in links) card(link),
+          if (!revoked) ...[
+            for (final e in links.where((v) => v['is_primary'] == true)) ...[
+              heading37(
+                context,
+                t('Haupt-Einladungslink', 'Primary invite link'),
+              ),
+              card(e),
+            ],
+            heading37(context, t('Aktive Links', 'Active links')),
+            ListTile(
+              leading: const Icon(Icons.add_link),
+              title: Text(t('Neuen Link erstellen', 'Create new link')),
+              onTap: busy
+                  ? null
+                  : () async {
+                      await showDialog<void>(
+                        context: context,
+                        builder: (_) => CreateGroupLink(s, id),
+                      );
+                      if (mounted) {
+                        selectedAdmin = null;
+                        await load();
+                      }
+                    },
+            ),
+          ],
+          for (final e in links.where(
+            (v) => revoked || v['is_primary'] != true,
+          ))
+            card(e),
+          if (creator && counts.isNotEmpty) ...[
+            heading37(
+              context,
+              t('Links der Administratoren', 'Administrator links'),
+            ),
+            for (final e in counts)
+              ListTile(
+                selected: creatorId == e['user_id'],
+                leading: Avatar(s, s.users[e['user_id']], size: 36),
+                title: Text(userName(e['user_id'])),
+                subtitle: Text(
+                  '${e["invite_link_count"]} ${t("aktiv", "active")} · ${e["revoked_invite_link_count"]} ${t("widerrufen", "revoked")}',
+                ),
+                onTap: busy
+                    ? null
+                    : () {
+                        selectedAdmin = e['user_id'];
+                        load();
+                      },
+              ),
+          ],
           if (more)
             TextButton(
               onPressed: () => load(append: true),
@@ -391,7 +577,7 @@ class CreateGroupLink extends StatefulWidget {
 class _CreateGroupLink extends State<CreateGroupLink> {
   String name = '';
   int minutes = 0;
-  bool single = false, busy = false;
+  bool single = false, busy = false, approve = false, five = false;
   String? error, link;
   late final account = widget.session.me?['id'];
   Future<void> create() async {
@@ -422,8 +608,12 @@ class _CreateGroupLink extends State<CreateGroupLink> {
             'chat_id': widget.chat,
             ...linkOptions(
               name,
-              false,
-              single ? 1 : 0,
+              approve,
+              single
+                  ? 1
+                  : five
+                  ? 5
+                  : 0,
               minutes,
               DateTime.now().millisecondsSinceEpoch ~/ 1000,
             ),
@@ -474,15 +664,50 @@ class _CreateGroupLink extends State<CreateGroupLink> {
                 SwitchListTile.adaptive(
                   key: const ValueKey('single-invite'),
                   value: single,
-                  onChanged: busy ? null : (v) => setState(() => single = v),
+                  onChanged: busy
+                      ? null
+                      : (v) => setState(() {
+                          single = v;
+                          if (v) {
+                            approve = five = false;
+                          }
+                        }),
                   title: Text(t('Nur eine Person', 'One person only')),
                   subtitle: Text(
                     single
                         ? t('1 Person', '1 person')
+                        : five
+                        ? '5'
                         : t('Unbegrenzt viele', 'Unlimited people'),
                   ),
                 ),
               ),
+              if (!single)
+                Wrap(
+                  spacing: 6,
+                  children: [
+                    FilterChip(
+                      label: Text(t('Genehmigung', 'Approval')),
+                      selected: approve,
+                      onSelected: busy
+                          ? null
+                          : (v) => setState(() {
+                              approve = v;
+                              five = false;
+                            }),
+                    ),
+                    FilterChip(
+                      label: const Text('5 ×'),
+                      selected: five,
+                      onSelected: busy
+                          ? null
+                          : (v) => setState(() {
+                              five = v;
+                              approve = false;
+                            }),
+                    ),
+                  ],
+                ),
               const SizedBox(height: 12),
               Text(
                 t('Gültigkeit', 'Expires after'),
@@ -494,6 +719,7 @@ class _CreateGroupLink extends State<CreateGroupLink> {
                 runSpacing: 6,
                 children: [
                   for (final e in {
+                    15: t('15 Minuten', '15 minutes'),
                     30: t('30 Minuten', '30 minutes'),
                     60: t('1 Stunde', '1 hour'),
                     300: t('5 Stunden', '5 hours'),

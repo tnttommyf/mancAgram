@@ -1,3 +1,5 @@
+import 'glass_sheet.dart';
+
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -69,9 +71,13 @@ class AdminService {
 
   Future<void> title(int uid, String tag) async {
     final actor = await status(me), target = await status(uid);
-    if (!grantable(actor, target, me, uid) ||
+    if (tag.trim().runes.length > 16 ||
         !manager(target) ||
-        !allowed(actor, 'can_manage_tags')) {
+        !((me == uid && owner(actor)) ||
+            (me != uid &&
+                !owner(target) &&
+                allowed(actor, 'can_manage_tags') &&
+                (owner(actor) || target['can_be_edited'] == true)))) {
       throw StateError('tag');
     }
     await call('setChatMemberTag', {'user_id': uid, 'tag': tag.trim()});
@@ -93,7 +99,7 @@ class _Admins extends State<Admins> {
   String t(String de, String en) => tr(context, de, en);
   List<Json> admins = [], members = [];
   Json actor = {};
-  bool busy = false, failed = false, adding = false;
+  bool busy = false, failed = false, adding = false, editing = false;
   String q = '';
   Timer? wait;
   int rev = 0;
@@ -156,11 +162,65 @@ class _Admins extends State<Admins> {
                 (a['is_owner'] == true ? 0 : 1) -
                 (b['is_owner'] == true ? 0 : 1),
           );
+        s.administrators[widget.chat] = {
+          for (final entry in admins) entry['user_id'] as int: entry,
+        };
       }
     } catch (_) {
       if (seq == rev) failed = true;
     } finally {
       if (mounted && seq == rev) setState(() => busy = false);
+    }
+  }
+
+  Future<void> changeTitle(int uid, Json row) async {
+    if (busy) return;
+    final value = await showDialog<String>(
+      context: context,
+      builder: (d) {
+        var title = row['custom_title'] as String? ?? '';
+        return GlassAlert(
+          title: Text(t('Admin-Titel', 'Admin title')),
+          content: TextFormField(
+            initialValue: title,
+            maxLength: 16,
+            autofocus: true,
+            onChanged: (v) => title = v,
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(d),
+              child: Text(t('Abbrechen', 'Cancel')),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(d, ''),
+              child: Text(t('Entfernen', 'Remove')),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(d, title.trim()),
+              child: Text(t('Speichern', 'Save')),
+            ),
+          ],
+        );
+      },
+    );
+    if (value == null || !mounted) return;
+    setState(() => busy = true);
+    try {
+      await service.title(uid, value);
+      if (mounted) await load();
+      if (!admins.any(
+        (e) => e['user_id'] == uid && (e['custom_title'] ?? '') == value,
+      )) {
+        throw StateError('tag');
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          busy = false;
+          failed = true;
+        });
+      }
     }
   }
 
@@ -208,6 +268,13 @@ class _Admins extends State<Admins> {
                 : t('Administratoren', 'Administrators'),
           ),
           actions: [
+            if (!adding && allowed(actor, 'can_manage_tags'))
+              TextButton(
+                onPressed: () => setState(() => editing = !editing),
+                child: Text(
+                  editing ? t('Fertig', 'Done') : t('Bearbeiten', 'Edit'),
+                ),
+              ),
             IconButton(
               onPressed: busy ? null : load,
               icon: const Icon(Icons.refresh),
@@ -236,16 +303,19 @@ class _Admins extends State<Admins> {
                   ),
                 ),
               ),
+              if (!adding)
+                heading37(
+                  context,
+                  t('Admins der Gruppe', 'Group administrators'),
+                ),
               if (adding || allowed(actor, 'can_promote_members'))
-                Glass(
-                  TextButton.icon(
-                    onPressed: () => mode(!adding),
-                    icon: Icon(adding ? Icons.close : Icons.person_add_alt_1),
-                    label: Text(
-                      adding
-                          ? t('Abbrechen', 'Cancel')
-                          : t('Administrator hinzufügen', 'Add administrator'),
-                    ),
+                TextButton.icon(
+                  onPressed: () => mode(!adding),
+                  icon: Icon(adding ? Icons.close : Icons.person_add_alt_1),
+                  label: Text(
+                    adding
+                        ? t('Abbrechen', 'Cancel')
+                        : t('Admin hinzufügen', 'Add admin'),
                   ),
                 ),
               if (busy) const LinearProgressIndicator(),
@@ -263,24 +333,24 @@ class _Admins extends State<Admins> {
                 Text(t('Keine Treffer', 'No matches')),
               if (!busy && !failed)
                 Expanded(
-                  child: ListenableBuilder(
-                    listenable: s,
-                    builder: (_, _) {
-                      final ordered = memberOrder(s, list);
-                      return ListView.builder(
-                        padding: const EdgeInsets.all(10),
-                        itemCount: list.length,
-                        itemBuilder: (_, i) {
-                          final row = ordered[i];
-                          final int uid = adding
-                              ? row['member_id']['user_id']
-                              : row['user_id'];
-                          final u = s.sender(user(uid));
-                          final name = accountLabel(context, s, u);
-                          return Padding(
-                            padding: const EdgeInsets.only(bottom: 7),
-                            child: Glass(
-                              ListTile(
+                  child: Glass(
+                    ListenableBuilder(
+                      listenable: s,
+                      builder: (_, _) {
+                        final ordered = adding ? memberOrder(s, list) : list;
+                        return ListView.builder(
+                          padding: const EdgeInsets.all(10),
+                          itemCount: list.length,
+                          itemBuilder: (_, i) {
+                            final row = ordered[i];
+                            final int uid = adding
+                                ? row['member_id']['user_id']
+                                : row['user_id'];
+                            final u = s.sender(user(uid));
+                            final name = accountLabel(context, s, u);
+                            return Padding(
+                              padding: const EdgeInsets.only(bottom: 7),
+                              child: ListTile(
                                 leading: GestureDetector(
                                   onTap: () => showUser(context, s, user(uid)),
                                   child: Avatar(s, u, size: 42),
@@ -292,27 +362,47 @@ class _Admins extends State<Admins> {
                                       row['is_owner'] == true
                                           ? t('Inhaber', 'Owner')
                                           : 'Admin',
-                                    if ((row['custom_title'] ?? '') != '')
-                                      row['custom_title'],
                                     if (u != null && username(u) != null)
                                       '@${username(u)}',
                                   ].join(' · '),
                                 ),
-                                trailing: IconButton(
-                                  icon: const Icon(
-                                    Icons.account_circle_outlined,
-                                  ),
-                                  onPressed: () =>
-                                      showUser(context, s, user(uid)),
-                                ),
+                                trailing: adding
+                                    ? null
+                                    : GestureDetector(
+                                        onLongPress: () =>
+                                            changeTitle(uid, row),
+                                        onTap: editing
+                                            ? () => changeTitle(uid, row)
+                                            : () => edit(uid),
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 5,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: Theme.of(context)
+                                                .colorScheme
+                                                .primary
+                                                .withValues(alpha: .14),
+                                            borderRadius: BorderRadius.circular(
+                                              14,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            '${row["is_owner"] == true ? "★ " : ""}${(row["custom_title"] ?? "").isEmpty ? t("Titel", "Title") : row["custom_title"]}',
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
                                 onTap: () => edit(uid),
                               ),
-                              radius: 20,
-                            ),
-                          );
-                        },
-                      );
-                    },
+                            );
+                          },
+                        );
+                      },
+                    ),
                   ),
                 ),
             ],

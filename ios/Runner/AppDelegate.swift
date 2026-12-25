@@ -1,3 +1,4 @@
+import Vision
 import Photos
 import AVFoundation
 import CoreImage
@@ -138,6 +139,26 @@ import UserNotifications
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     guard let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "LocalArtwork") else { return }
+    FlutterMethodChannel(name: "com.mancagram.app/matte37", binaryMessenger: registrar.messenger()).setMethodCallHandler { call, result in
+      guard #available(iOS 17.0, *), call.method == "subject",
+            let bytes = call.arguments as? FlutterStandardTypedData else { result(nil); return }
+      DispatchQueue.global(qos: .userInitiated).async {
+        do {
+          let handler = VNImageRequestHandler(data: bytes.data, options: [:])
+          let request = VNGenerateForegroundInstanceMaskRequest()
+          try handler.perform([request])
+          guard let mask = request.results?.first, !mask.allInstances.isEmpty else {
+            DispatchQueue.main.async { result(nil) }
+            return
+          }
+          let cut = try mask.generateMaskedImage(ofInstances: mask.allInstances, from: handler, croppedToInstancesExtent: false)
+          let png = CIContext().pngRepresentation(of: CIImage(cvPixelBuffer: cut), format: .RGBA8, colorSpace: CGColorSpaceCreateDeviceRGB())
+          DispatchQueue.main.async { result(png.map { FlutterStandardTypedData(bytes: $0) }) }
+        } catch {
+          DispatchQueue.main.async { result(nil) }
+        }
+      }
+    }
     FlutterMethodChannel(name: "com.mancagram.app/clip35", binaryMessenger: registrar.messenger()).setMethodCallHandler { call,result in
       guard call.method == "extract", let args = call.arguments as? [String:Any],
         let path = args["path"] as? String, let dir = args["directory"] as? String,

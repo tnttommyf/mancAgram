@@ -342,7 +342,12 @@ class _RichMessage extends State<RichMessage> {
 
         if (!hidden) {
           style = style.copyWith(color: linkColor, fontWeight: FontWeight.w800);
-          lines.add(TextDecoration.underline);
+          final userLink = link != null && userTarget(link) != null;
+          if (userLink) {
+            lines.remove(TextDecoration.underline);
+          } else {
+            lines.add(TextDecoration.underline);
+          }
         }
       }
       spans.add(
@@ -631,7 +636,14 @@ class MediaPart extends StatelessWidget {
       return const Icon(Icons.timer);
     }
     if (data['@type'] == 'messagePhoto') {
-      return ChatPhotoView(data, session.api, open: onPhoto);
+      return ChatPhotoView(
+        data,
+        session.api,
+        open: onPhoto,
+        card: muvyCard(session, message),
+        matchColumn:
+            message?['reply_markup']?['@type'] == 'replyMarkupInlineKeyboard',
+      );
     }
     if (data['has_spoiler'] == true) {
       return ExpansionTile(
@@ -1031,6 +1043,8 @@ class MessageRow extends StatelessWidget {
         (m['content']['link_preview'] != null &&
             (m['content']['text']?['text'] ?? '').isNotEmpty);
     final size = MediaQuery.sizeOf(c);
+    final inline = m['reply_markup']?['@type'] == 'replyMarkupInlineKeyboard';
+    final card = muvyCard(session, m);
     var photoWidth = size.width * .88;
     if (hasCaption || m['content']['@type'] == 'messagePhoto') {
       final sizes =
@@ -1052,6 +1066,14 @@ class MessageRow extends StatelessWidget {
         if (hasCaption) {
           photoWidth = photoWidth.clamp(size.width * .61, size.width * .88);
         }
+      }
+      if ((inline || card) && w > 0 && h > 0) {
+        final factor = photoScale(w, h) * (h >= 480 && h > w ? 0.8 : 1.0);
+        final max = size.width * .88 * factor;
+        final base = photoWidth
+            .clamp(0.0, max)
+            .clamp(0.0, size.height * .83 * factor * w / h);
+        photoWidth = (base * (card ? 1.05 : .84)).clamp(0.0, size.width * .94);
       }
     }
     final body = scale == null
@@ -1156,6 +1178,7 @@ class MessageRow extends StatelessWidget {
     // A reply or sender line can be wider than the message. Give the
     // metadata the same width without stretching short texts to the screen.
     final fitText =
+        !inline &&
         reactions != null &&
         m['content']['@type'] == 'messageText' &&
         m['content']['link_preview'] == null;
@@ -1255,7 +1278,9 @@ class MessageRow extends StatelessWidget {
           Flexible(
             child: ConstrainedBox(
               constraints: BoxConstraints(
-                maxWidth: m['content']['@type'] == 'messagePhoto'
+                maxWidth: inline && compact && details != null
+                    ? previewWidth
+                    : m['content']['@type'] == 'messagePhoto'
                     ? photoWidth
                     : size.width * .76,
               ),
@@ -1273,7 +1298,7 @@ class MessageRow extends StatelessWidget {
                 own,
                 fitMessage(
                   Column(
-                    crossAxisAlignment: fitText
+                    crossAxisAlignment: fitText || inline
                         ? CrossAxisAlignment.stretch
                         : compact && own
                         ? CrossAxisAlignment.end
@@ -1289,7 +1314,7 @@ class MessageRow extends StatelessWidget {
                               Flexible(
                                 flex: 3,
                                 child: Text(
-                                  '${label.isNotEmpty ? label : '…'}${sender?['type']?['@type'] == 'userTypeBot' ? ' · Bot' : ''}',
+                                  label.isNotEmpty ? label : '…',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
@@ -1307,15 +1332,26 @@ class MessageRow extends StatelessWidget {
                                   flex: 2,
                                   child: Padding(
                                     padding: const EdgeInsets.only(left: 9),
-                                    child: Text(
-                                      tag,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: admin == null
-                                            ? FontWeight.w400
-                                            : FontWeight.w600,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        borderRadius: BorderRadius.circular(12),
+                                        color: Theme.of(c).colorScheme.primary
+                                            .withValues(alpha: .14),
+                                      ),
+                                      child: Text(
+                                        tag,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: admin == null
+                                              ? FontWeight.w400
+                                              : FontWeight.w600,
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -1362,8 +1398,10 @@ class MessageRow extends StatelessWidget {
                       if (compact)
                         ConstrainedBox(
                           constraints: BoxConstraints(
-                            maxWidth: details == null
-                                ? photoWidth * .84
+                            maxWidth: inline
+                                ? double.infinity
+                                : details == null
+                                ? photoWidth * (card ? 1 : .84)
                                 : previewWidth.clamp(
                                     caption
                                         ? 160.0
@@ -1378,7 +1416,7 @@ class MessageRow extends StatelessWidget {
                                   session.preferences.forChat(m['chat_id']),
                                   own,
                                   footer,
-                                  expand: false,
+                                  expand: inline,
                                 )
                               : footer,
                         )
@@ -1485,4 +1523,35 @@ class Delivery extends StatelessWidget {
       ),
     );
   }
+}
+
+bool muvyCard(Session s, Json? message) {
+  if (message == null || message['content']?['@type'] != 'messagePhoto') {
+    return false;
+  }
+  final u =
+      s.users[message['via_bot_user_id']] ??
+      s.users[message['sender_id']?['user_id']];
+  if (u?['type']?['@type'] != 'userTypeBot') return false;
+  final names = [
+    u?['first_name'],
+    ...?u?['usernames']?['active_usernames'] as List?,
+  ];
+  if (!names.any(
+    (n) => RegExp(
+      r'^muvy(?:bot|_bot|\b)',
+      caseSensitive: false,
+    ).hasMatch(n.toString()),
+  )) {
+    return false;
+  }
+  final text = [
+    message['content']['caption']?['text'],
+    for (final row in message['reply_markup']?['rows'] ?? [])
+      for (final button in row) button['text'],
+  ].join(' ');
+  return RegExp(
+    r'\b(filmkarte|serienkarte|imdb|tmdb|themoviedb|staffel|laufzeit|erscheinungsjahr|film des tages|serie des tages)\b',
+    caseSensitive: false,
+  ).hasMatch(text);
 }

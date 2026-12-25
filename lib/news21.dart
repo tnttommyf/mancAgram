@@ -834,8 +834,8 @@ class NewsSettings extends StatelessWidget {
                 padding: const EdgeInsets.all(12),
                 child: Text(
                   t(
-                    'Blitz aktualisiert die Quellen alle zwei Stunden. Lokale Hinweise erscheinen beim Abruf in der App.',
-                    'Blitz updates sources every two hours. Local alerts appear on refresh in the app.',
+                    'Blitz aktualisiert die Quellen stündlich. Lokale Hinweise erscheinen beim Abruf in der App.',
+                    'Blitz updates sources hourly. Local alerts appear on refresh in the app.',
                   ),
                 ),
               ),

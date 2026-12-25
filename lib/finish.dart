@@ -549,15 +549,16 @@ class OpticalInput extends OutlineInputBorder {
 // An explicit edit opts into independent face, edge and frost settings.
 // Without an edit the legacy material remains byte-for-byte unchanged.
 class SurfaceValues extends ThemeExtension<SurfaceValues> {
-  final double gloss, frost, radius, opacity;
+  final double gloss, frost, radius, opacity, rimOpacity;
   final Trim trim;
   const SurfaceValues(
     this.gloss,
     this.frost,
     this.radius,
     this.opacity,
-    this.trim,
-  );
+    this.trim, [
+    this.rimOpacity = 1,
+  ]);
   factory SurfaceValues.of(Preferences p) {
     final o = p.options;
     double value(String key, double fallback) =>
@@ -574,6 +575,7 @@ class SurfaceValues extends ThemeExtension<SurfaceValues> {
               ) /
               100,
       trimOf(p),
+      1 - value("rimTransparency", 0) / 100,
     );
   }
   @override
@@ -618,6 +620,7 @@ void paintFinish(
   final a = t.color ?? accent, b = t.second ?? a;
   final l = t.light;
   final stripe = Paint()
+    ..color = Colors.white.withValues(alpha: sample ? 1 : v.rimOpacity)
     ..shader = LinearGradient(
       begin: const Alignment(-1, -.28),
       end: const Alignment(1, .28),

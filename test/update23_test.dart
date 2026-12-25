@@ -155,13 +155,15 @@ void main() {
           RegExp('Use current design|Automatisch vom Design'),
         ),
       );
-      expect(assigned(draft, 2), isNull);
+      expect(assigned(draft, 2), standardSkins.last);
       expect(s.preferences.options, before);
       await tap(find.textContaining(RegExp('^Save\$|^Speichern\$')));
       final restored = account(1, 2);
-      expect(assigned(restored, 2), isNull);
+      expect(assigned(restored, 2), standardSkins.last);
       expect(restored.preferences.overridesFor(2), {
-        'wallpaper': null,
+        'wallpaper': 'solid',
+        'wallpaperTint': 322,
+        'wallpaperAuto': true,
         'bubble': 'Standard',
       });
       expect(restored.preferences.forChat(2).options['sent'], 123);

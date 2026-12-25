@@ -194,7 +194,8 @@ void main() {
             home: Scaffold(body: MessageRow(s, m, const Text('Hi'))),
           ),
         );
-        expect(find.text('Alex · Bot'), findsOneWidget);
+        expect(find.text('Alex'), findsOneWidget);
+        expect(find.text('Alex · Bot'), findsNothing);
         expect(find.text('9'), findsNothing);
         expect(t.getSize(find.byType(Bubble)).width, lessThan(220));
         expect(t.takeException(), isNull);

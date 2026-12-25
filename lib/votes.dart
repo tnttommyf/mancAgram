@@ -153,20 +153,82 @@ class _Actions extends State<MessageActions> {
             Text(poll['type']['explanation']['text']),
         ],
         if (m['reply_markup']?['@type'] == 'replyMarkupInlineKeyboard')
-          for (final row in rows.whereType<List>())
-            Row(
-              children: [
-                for (final b in row.whereType<Json>())
-                  Expanded(
-                    child: button(
-                      b['text'],
-                      b['type']['@type'] == 'inlineKeyboardButtonTypeDisabled'
-                          ? null
-                          : () => run(() => pressInline(b['type'])),
+          LayoutBuilder(
+            builder: (c, bounds) {
+              final buttons = [
+                for (final row in rows.whereType<List>())
+                  if (row.whereType<Json>().isNotEmpty)
+                    row.whereType<Json>().toList(),
+              ];
+              const gap = 5.0;
+              final style = Theme.of(c).textTheme.labelLarge!;
+              var height = 48.0;
+              for (final row in buttons) {
+                final width =
+                    ((bounds.maxWidth - gap * (row.length - 1)) / row.length -
+                            16)
+                        .clamp(1.0, double.infinity);
+                for (final item in row) {
+                  final measure = TextPainter(
+                    text: TextSpan(text: item['text'], style: style),
+                    textDirection: Directionality.of(c),
+                    textScaler: MediaQuery.textScalerOf(c),
+                  )..layout(maxWidth: width);
+                  if (measure.height + 16 > height) {
+                    height = measure.height + 16;
+                  }
+                  measure.dispose();
+                }
+              }
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final row in buttons)
+                    Padding(
+                      padding: const EdgeInsets.only(top: gap),
+                      child: Row(
+                        children: [
+                          for (final (index, b) in row.indexed) ...[
+                            if (index != 0) const SizedBox(width: gap),
+                            Expanded(
+                              child: SizedBox(
+                                height: height,
+                                child: Glass(
+                                  TextButton(
+                                    style: TextButton.styleFrom(
+                                      side: BorderSide.none,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 5,
+                                      ),
+                                      minimumSize: Size.zero,
+                                      backgroundColor: Colors.transparent,
+                                    ),
+                                    onPressed:
+                                        busy ||
+                                            b['type']['@type'] ==
+                                                'inlineKeyboardButtonTypeDisabled'
+                                        ? null
+                                        : () =>
+                                              run(() => pressInline(b['type'])),
+                                    child: Text(
+                                      b['text'],
+                                      textAlign: TextAlign.center,
+                                      style: style.copyWith(
+                                        color: Theme.of(c).colorScheme.primary,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
-                  ),
-              ],
-            ),
+                ],
+              );
+            },
+          ),
       ],
     );
   }

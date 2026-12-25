@@ -71,15 +71,11 @@ void main() {
           ),
         );
         await t.pumpAndSettle();
-        final name = room ? 'Winter Crystal' : 'Silver Leaves';
-        await t.scrollUntilVisible(find.text(name), 110);
+        await t.scrollUntilVisible(find.text('Use current design'), 110);
         await t.pumpAndSettle();
-        await t.tap(find.text(name));
+        await t.tap(find.text('Use current design'));
         await t.pumpAndSettle();
-        expect(
-          p.options[room ? 'wallpaper' : 'listArt'],
-          name.replaceAll(' ', '_'),
-        );
+        expect(p.options[room ? 'wallpaperAuto' : 'listArtAuto'], false);
       }
       await t.pumpWidget(MaterialApp(home: HeadPicker(s)));
       await t.pumpAndSettle();

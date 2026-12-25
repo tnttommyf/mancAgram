@@ -13,7 +13,7 @@ import 'designs.dart';
 import 'glass.dart';
 import 'home_button.dart';
 import 'main.dart' show confirm;
-import 'own.dart' show pickPalette;
+
 import 'papers.dart';
 import 'session.dart';
 import 'style_picker.dart';
@@ -63,17 +63,11 @@ List<DesignLink> designLinks(BuildContext c, Session s) {
       () => show(Targets(s)),
     ),
     (
-      'Hintergrund bearbeiten',
-      'Adjust background',
-      Icons.tune,
-      () =>
-          designEdit(c, s, (s) => PaperPicker(s, PaperArea.chat), paper: true),
-    ),
-    (
       'Chat-Hintergründe',
       'Chat backgrounds',
       Icons.wallpaper,
-      () => pickAssignment(c, s, 'paper'),
+      () =>
+          designEdit(c, s, (d) => PaperPicker(d, PaperArea.chat), paper: true),
     ),
     (
       'Hintergrund der Chatliste',
@@ -98,18 +92,6 @@ List<DesignLink> designLinks(BuildContext c, Session s) {
       'Chat appearance',
       Icons.format_line_spacing,
       () => designEdit(c, s, (s) => DensitySettings(s.preferences)),
-    ),
-    (
-      'Profilfarben',
-      'Profile Colors',
-      Icons.account_circle_outlined,
-      () => pickPalette(c, s),
-    ),
-    (
-      'App-Farben und Modus',
-      'App colors and mode',
-      Icons.palette,
-      () => designEdit(c, s, (s) => Appearance(s.preferences, s.slot)),
     ),
     (
       '3D-Seifenblasen',
@@ -246,26 +228,40 @@ class DesignMenu extends StatelessWidget {
                         ),
                       ),
                     )),
-                    for (final i in [
-                      4,
-                      6,
-                      8,
-                      3,
-                      entries.length - 2,
-                      7,
-                      5,
-                      9,
-                      10,
-                      12,
-                      11,
-                      13,
-                    ])
-                      row(entries[i]),
+                    for (final i in [4, 5, 6]) row(entries[i]),
+                    row((
+                      entries[3].$1,
+                      entries[3].$2,
+                      entries[3].$3,
+                      () => Navigator.push(
+                        c,
+                        MaterialPageRoute(
+                          builder: (_) => Effects(
+                            p,
+                            sections: [
+                              row(entries[8]),
+                              row(entries[9]),
+                              Text(
+                                tr(
+                                  c,
+                                  'Sprechblasen & 3D-Effekte',
+                                  'Bubbles & 3D effects',
+                                ),
+                                style: Theme.of(c).textTheme.titleLarge
+                                    ?.copyWith(fontWeight: FontWeight.bold),
+                              ),
+                              row(entries[7]),
+                              row(entries[10]),
+                            ],
+                          ),
+                        ),
+                      ),
+                    )),
+                    row(entries[entries.length - 2]),
                   ]),
                 if (sectionId == 1)
                   section([
-                    for (final i in [0, 1, 2, entries.length - 1])
-                      row(entries[i]),
+                    for (final i in [0, 1, 2, 11]) row(entries[i]),
                   ]),
                 if (sectionId == 1) section([row(entries.last)]),
               ],

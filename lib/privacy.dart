@@ -39,6 +39,8 @@ class _Privacy extends State<Privacy> {
   String? snapshot;
   String mode = '';
   bool loading = true;
+  bool get discovery =>
+      widget.setting == 'userPrivacySettingAllowFindingByPhoneNumber';
   bool get pictures => widget.setting == photoRule;
   @override
   void initState() {
@@ -54,7 +56,18 @@ class _Privacy extends State<Privacy> {
     try {
       await work();
     } catch (e) {
-      error = e.toString();
+      if (!mounted) return;
+      error = e.toString().contains('PRIVACY_VALUE_INVALID')
+          ? tr(
+              context,
+              'Telegram unterstützt diese Auswahl hier nicht.',
+              'Telegram does not support this option here.',
+            )
+          : tr(
+              context,
+              'Die Telegram-Einstellung konnte nicht bestätigt werden. Bitte erneut laden.',
+              'Unable to confirm this Telegram setting. Please reload.',
+            );
     }
     if (mounted) setState(() => loading = false);
   }
@@ -136,6 +149,11 @@ class _Privacy extends State<Privacy> {
       ) ??
       false;
   Future<void> apply(String option, Set<int> allowed) async {
+    if (discovery &&
+        (!{'AllowAll', 'AllowContacts'}.contains(option) ||
+            allowed.isNotEmpty)) {
+      return;
+    }
     if (!await confirm(
       tr(
         context,
@@ -165,6 +183,10 @@ class _Privacy extends State<Privacy> {
         },
       });
       await refresh();
+      if (mode != (allowed.isEmpty ? option : 'Selected') ||
+          (ids.length != allowed.length || !ids.containsAll(allowed))) {
+        throw StateError('unconfirmed');
+      }
     });
   }
 
@@ -369,8 +391,8 @@ class _Privacy extends State<Privacy> {
                   for (final m in [
                     'AllowAll',
                     'AllowContacts',
-                    'RestrictAll',
-                    'Selected',
+                    if (!discovery) 'RestrictAll',
+                    if (!discovery) 'Selected',
                   ])
                     ListTile(
                       selected: mode == m,
@@ -381,7 +403,9 @@ class _Privacy extends State<Privacy> {
                         m == 'AllowAll'
                             ? tr(c, 'Alle', 'Everyone')
                             : m == 'AllowContacts'
-                            ? tr(c, 'Kontakte', 'Contacts')
+                            ? discovery
+                                  ? tr(c, 'Meine Kontakte', 'My contacts')
+                                  : tr(c, 'Kontakte', 'Contacts')
                             : m == 'RestrictAll'
                             ? tr(c, 'Niemand', 'Nobody')
                             : tr(
@@ -396,7 +420,8 @@ class _Privacy extends State<Privacy> {
                           ? choose
                           : () => apply(m, {}),
                     ),
-                  if (mode == 'Selected' || mode == 'RestrictAll') ...[
+                  if (!discovery &&
+                      (mode == 'Selected' || mode == 'RestrictAll')) ...[
                     FilledButton.icon(
                       onPressed: choose,
                       icon: const Icon(Icons.person_add),

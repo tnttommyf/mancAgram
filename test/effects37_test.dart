@@ -57,6 +57,8 @@ void main() {
         for (final name in [
           'Umrandungsstärke',
           'Metallic-Glanz',
+          'Rahmentransparenz',
+          'Eckenradius',
           'Oberflächenglanz',
           'Deckkraft',
           'Transparenz',
@@ -73,6 +75,8 @@ void main() {
           );
           await t.pumpAndSettle();
           for (final sign in [-1, 1]) {
+            await Scrollable.ensureVisible(t.element(f), alignment: .5);
+            await t.pumpAndSettle();
             await t.timedDrag(
               f,
               Offset(sign * 250.0, 0),

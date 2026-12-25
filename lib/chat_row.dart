@@ -104,7 +104,30 @@ class ChatRow extends StatelessWidget {
               },
               child: SizedBox.square(
                 dimension: 60,
-                child: Center(child: DualAvatar(session, chat)),
+                child: Stack(
+                  children: [
+                    Center(child: DualAvatar(session, chat)),
+                    if (type?['@type'] == 'chatTypePrivate' &&
+                        session.users[type?['user_id']]?['type']?['@type'] !=
+                            'userTypeBot' &&
+                        session.users[type?['user_id']]?['status']?['@type'] ==
+                            'userStatusOnline' &&
+                        (session.users[type?['user_id']]?['status']?['expires'] ??
+                                0) >
+                            DateTime.now().millisecondsSinceEpoch ~/ 1000)
+                      const Positioned(
+                        right: 2,
+                        bottom: 2,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Color(0xff22c55e),
+                          ),
+                          child: SizedBox.square(dimension: 12),
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
             const SizedBox(width: 9),

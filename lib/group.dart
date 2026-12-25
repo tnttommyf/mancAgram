@@ -363,10 +363,264 @@ class _GroupProfile extends State<GroupProfile> {
     }
   }
 
-  Future<Json?> rights(Json original, {bool admin = false}) async {
+  Future<void> restrictions(BuildContext origin, bool ban) async {
+    final service = AdminService(s, id);
+    final rows = <Json>[];
+    String query = '';
+    bool busy = false, failed = false;
+    int? count;
+    Future<void> load() async {
+      rows.clear();
+      var offset = 0;
+      do {
+        final page = await api.call('getSupergroupMembers', {
+          'supergroup_id': gid,
+          'filter': {
+            '@type': ban
+                ? 'supergroupMembersFilterBanned'
+                : 'supergroupMembersFilterRestricted',
+            'query': '',
+          },
+          'offset': offset,
+          'limit': 100,
+        });
+        final batch = (page['members'] as List).cast<Json>();
+        count = page['total_count'];
+        if (batch.isEmpty) break;
+        offset += batch.length;
+        rows.addAll(batch);
+      } while (offset < count! && mounted);
+    }
+
+    try {
+      await load();
+    } catch (_) {
+      failed = true;
+    }
+    if (!origin.mounted) return;
+    await Navigator.push<void>(
+      origin,
+      MaterialPageRoute(
+        builder: (_) => StatefulBuilder(
+          builder: (ctx, update) {
+            Future<void> act({Json? row, bool clear = false}) async {
+              if (busy) return;
+              update(() {
+                busy = true;
+                failed = false;
+              });
+              try {
+                if (!allowed(
+                  await service.status(service.me),
+                  'can_restrict_members',
+                )) {
+                  throw StateError('access');
+                }
+                if (!ctx.mounted) return;
+                int? uid = row?['member_id']?['user_id'];
+                if (row == null) {
+                  final raw = (await ask(
+                    ctx,
+                    'Telegram-ID / @Username',
+                  ))?.trim();
+                  if (raw == null || raw.isEmpty) return;
+                  uid =
+                      int.tryParse(raw) ??
+                      (await api.call('searchPublicChat', {
+                        'username': raw.replaceFirst('@', ''),
+                      }))['type']?['user_id'];
+                }
+                if (uid == null || uid <= 0 || uid == service.me) {
+                  throw StateError('user');
+                }
+                final u = await api.call('getUser', {'user_id': uid});
+                if (u['id'] != uid || !ctx.mounted) return;
+                final label = ban
+                    ? (clear
+                          ? t('Freigeben', 'Unban')
+                          : t('Nutzer sperren', 'Ban user'))
+                    : (clear
+                          ? t('Ausnahme entfernen', 'Remove exception')
+                          : t('Ausnahme bearbeiten', 'Edit exception'));
+                if (await showDialog<bool>(
+                      context: ctx,
+                      builder: (d) => GlassAlert(
+                        title: Text(label),
+                        content: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Avatar(s, u, size: 54),
+                            Text(display(u)),
+                            Text('Telegram-ID · $uid'),
+                          ],
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(d),
+                            child: Text(t('Abbrechen', 'Cancel')),
+                          ),
+                          TextButton(
+                            onPressed: () => Navigator.pop(d, true),
+                            child: Text(label),
+                          ),
+                        ],
+                      ),
+                    ) !=
+                    true) {
+                  return;
+                }
+                Json? permissions;
+                if (!ban && !clear) {
+                  permissions = await rights(
+                    row?['status']?['permissions'] ?? chat['permissions'],
+                  );
+                  if (permissions == null) return;
+                }
+                final actor = await service.status(service.me);
+                if (!allowed(actor, 'can_restrict_members')) {
+                  throw StateError('access');
+                }
+                if (ban && !clear) {
+                  await service.call('banChatMember', {
+                    'member_id': user(uid),
+                    'banned_until_date': 0,
+                    'revoke_messages': false,
+                  });
+                } else {
+                  final current = await service.status(uid);
+                  if (ban && current['@type'] != 'chatMemberStatusBanned' ||
+                      !ban &&
+                          ![
+                            'chatMemberStatusMember',
+                            'chatMemberStatusRestricted',
+                          ].contains(current['@type'])) {
+                    throw StateError('role');
+                  }
+                  final left = ban || current['is_member'] == false;
+                  await service.call('setChatMemberStatus', {
+                    'member_id': user(uid),
+                    'status': clear
+                        ? {
+                            '@type': left
+                                ? 'chatMemberStatusLeft'
+                                : 'chatMemberStatusMember',
+                          }
+                        : {
+                            '@type': 'chatMemberStatusRestricted',
+                            'permissions': permissions,
+                            'is_member': !left,
+                            'restricted_until_date':
+                                current['restricted_until_date'] ?? 0,
+                          },
+                  });
+                }
+                await load();
+                await refresh();
+              } catch (_) {
+                failed = true;
+              } finally {
+                if (ctx.mounted) update(() => busy = false);
+              }
+            }
+
+            return Scaffold(
+              appBar: AppBar(
+                title: Text(
+                  '${ban ? t("Entfernte Nutzer", "Removed users") : t("Ausnahmen", "Exceptions")} · ${count ?? "–"}',
+                ),
+              ),
+              body: ListView(
+                padding: const EdgeInsets.all(12),
+                children: [
+                  TextField(
+                    decoration: InputDecoration(
+                      prefixIcon: const Icon(Icons.search),
+                      hintText: t('Suchen', 'Search'),
+                    ),
+                    onChanged: (v) => update(() => query = v.toLowerCase()),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.person_add),
+                    title: Text(
+                      ban
+                          ? t('Nutzer entfernen', 'Remove user')
+                          : t('Ausnahme hinzufügen', 'Add exception'),
+                    ),
+                    onTap: busy ? null : () => act(),
+                  ),
+                  if (busy) const LinearProgressIndicator(),
+                  if (failed)
+                    Text(
+                      t(
+                        'Nutzer oder Berechtigung konnte nicht bestätigt werden. Bitte erneut prüfen.',
+                        'Could not verify user or permission. Please retry.',
+                      ),
+                    ),
+                  Glass(
+                    Column(
+                      children: [
+                        for (final r in rows)
+                          Builder(
+                            builder: (_) {
+                              final who = r['member_id'];
+                              final person = s.sender(who);
+                              final name = accountLabel(ctx, s, person);
+                              if (!'$name ${who["user_id"]} ${person?["usernames"]?["active_usernames"]}'
+                                  .toLowerCase()
+                                  .contains(query)) {
+                                return const SizedBox.shrink();
+                              }
+                              return ListTile(
+                                leading: Avatar(s, person, size: 40),
+                                title: Text(
+                                  name.isEmpty
+                                      ? '${who["user_id"] ?? who["chat_id"]}'
+                                      : name,
+                                ),
+                                onTap: ban || busy ? null : () => act(row: r),
+                                trailing: who['user_id'] == null
+                                    ? null
+                                    : TextButton.icon(
+                                        onPressed: busy
+                                            ? null
+                                            : () => act(row: r, clear: true),
+                                        icon: Icon(
+                                          ban
+                                              ? Icons.check
+                                              : Icons.remove_circle_outline,
+                                          color: ban ? Colors.green : null,
+                                        ),
+                                        label: Text(
+                                          ban
+                                              ? t('Freigeben', 'Unban')
+                                              : t('Entfernen', 'Remove'),
+                                        ),
+                                      ),
+                              );
+                            },
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Future<Json?> rights(
+    Json original, {
+    bool admin = false,
+    bool groupDefaults = false,
+  }) async {
     final data = Json.from(original);
     final labels = {
-      'can_send_basic_messages': t('Nachrichten', 'Messages'),
+      'can_edit_tag': t('Eigene Tags bearbeiten', 'Edit own tags'),
+      'can_create_topics': t('Themen erstellen', 'Create topics'),
+      'can_send_basic_messages': t('Nachrichten senden', 'Send messages'),
       'can_send_photos': t('Fotos', 'Photos'),
       'can_send_videos': t('Videos', 'Videos'),
       'can_send_documents': t('Dateien', 'Files'),
@@ -388,6 +642,36 @@ class _GroupProfile extends State<GroupProfile> {
       'can_manage_tags': t('Titel', 'Tags'),
       'can_send_welcome_messages': t('Begrüßungen', 'Welcome messages'),
     };
+    final media = labels.keys
+        .where(
+          (k) =>
+              original.containsKey(k) &&
+              ((k.startsWith('can_send_') &&
+                      k != 'can_send_basic_messages' &&
+                      k != 'can_send_welcome_messages') ||
+                  k == 'can_add_link_previews'),
+        )
+        .toList();
+    Widget control(String key, StateSetter update) => SwitchListTile(
+      title: Text(labels[key]!),
+      value: data[key] == true,
+      activeTrackColor: Colors.green,
+      inactiveTrackColor: Colors.red,
+      thumbIcon: WidgetStatePropertyAll(
+        Icon(data[key] == true ? Icons.check : Icons.close),
+      ),
+      onChanged: (v) => update(() {
+        data[key] = v;
+        if (key == 'can_add_link_previews' && v) {
+          data['can_send_basic_messages'] = true;
+        }
+        if (key == 'can_send_basic_messages' &&
+            !v &&
+            data.containsKey('can_add_link_previews')) {
+          data['can_add_link_previews'] = false;
+        }
+      }),
+    );
     return glassSheet<Json>(
       context: context,
 
@@ -396,19 +680,46 @@ class _GroupProfile extends State<GroupProfile> {
           child: ListView(
             shrinkWrap: true,
             children: [
-              for (final e in labels.entries)
-                if ((admin
-                    ? can(e.key) && !e.key.startsWith('can_send_') ||
-                          admin &&
-                              e.key == 'can_send_welcome_messages' &&
-                              can(e.key)
-                    : original.containsKey(e.key)))
-                  sheetOption(
-                    SwitchListTile(
-                      title: Text(e.value),
-                      value: data[e.key] == true,
-                      onChanged: (v) => update(() => data[e.key] = v),
+              Row(
+                children: [
+                  const BackButton(),
+                  Expanded(
+                    child: heading37(
+                      c,
+                      t('Was dürfen Mitglieder machen?', 'Member permissions'),
                     ),
+                  ),
+                ],
+              ),
+              if (!admin && media.isNotEmpty)
+                ExpansionTile(
+                  title: Text(
+                    '${t("Medien senden", "Send media")} · ${media.where((k) => data[k] == true).length}/${media.length}',
+                  ),
+                  children: [for (final k in media) control(k, update)],
+                ),
+              for (final k in labels.keys)
+                if (admin
+                    ? can(k) &&
+                          (!k.startsWith('can_send_') ||
+                              k == 'can_send_welcome_messages')
+                    : original.containsKey(k) && !media.contains(k))
+                  control(k, update),
+              if (groupDefaults && gid != null && can('can_restrict_members'))
+                for (final ban in [true, false])
+                  ListTile(
+                    title: Text(
+                      ban
+                          ? t('Entfernte Nutzer', 'Removed users')
+                          : t('Ausnahmen', 'Exceptions'),
+                    ),
+                    trailing: Text(
+                      '${info[ban ? "banned_count" : "restricted_count"] ?? "–"} ›',
+                    ),
+                    onTap: () async {
+                      await restrictions(c, ban);
+                      if (c.mounted) update(() {});
+                    },
                   ),
               FilledButton(
                 onPressed: () => Navigator.pop(ctx, data),
@@ -523,6 +834,22 @@ class _GroupProfile extends State<GroupProfile> {
     }
   }
 
+  Future<int> countLinks() async {
+    if (owner(role)) {
+      final result = await api.call('getChatInviteLinkCounts', {'chat_id': id});
+      return (result['invite_link_counts'] as List).fold<int>(
+        0,
+        (n, r) => n + (r['invite_link_count'] as int),
+      );
+    }
+    return (await api.call('getChatInviteLinks', {
+      'chat_id': id,
+      'creator_user_id': s.me!['id'],
+      'is_revoked': false,
+      'limit': 1,
+    }))['total_count'];
+  }
+
   Future<void> edit() async {
     const infoKey = 'can_change_info', restrict = 'can_restrict_members';
     final title = TextEditingController(text: chat['title']),
@@ -571,7 +898,7 @@ class _GroupProfile extends State<GroupProfile> {
           case 'requests':
             await requestsPage(context, s, id);
           case 'permissions':
-            final data = await rights(chat['permissions']);
+            final data = await rights(chat['permissions'], groupDefaults: true);
             if (data != null) {
               await change(restrict, 'setChatPermissions', {
                 'permissions': data,
@@ -751,109 +1078,165 @@ class _GroupProfile extends State<GroupProfile> {
                     ),
                   ),
                 ],
-                if (!channel && owner(role))
-                  ListTile(
-                    leading: const Icon(Icons.palette_outlined),
-                    title: Text(t('Design ändern', 'Change design')),
-                    onTap: () => route<void>(c, PublicLayers(s, id)),
+                for (final block in [
+                  (
+                    t('Gruppenverwaltung', 'Group management'),
+                    ['type', 'history', 'links', 'requests'],
                   ),
-                if (!channel && can('can_invite_users'))
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Glass(
-                      ListTile(
-                        leading: const Icon(Icons.add_link),
-                        title: Text(
-                          t('Link erstellen', 'Create link'),
-                          style: const TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () => showDialog<void>(
-                          context: c,
-                          barrierDismissible: false,
-                          builder: (_) => CreateGroupLink(s, id),
-                        ),
-                      ),
-                      metal: true,
-                    ),
+                  (
+                    t('Gruppenfunktionen', 'Group features'),
+                    ['reactions', 'welcome', 'design', 'topics'],
                   ),
-                for (final e in <String, (String, dynamic)>{
-                  if (gid != null && owner(role))
-                    'type': (
-                      t('Gruppentyp', 'Group type'),
-                      username.isEmpty ? t('Privat', 'Private') : '@$username',
-                    ),
-                  if (gid != null && can(infoKey) && !channel)
-                    'history': (
-                      t('Chatverlauf', 'Chat history'),
-                      info['is_all_history_available'] == true
-                          ? t('Sichtbar', 'Visible')
-                          : t('Verborgen', 'Hidden'),
-                    ),
-                  if (can('can_invite_users')) ...{
-                    'links': (t('Einladungslinks', 'Invite links'), ''),
-                    'requests': (
-                      t('Beitrittsanfragen', 'Join requests'),
-                      chat['pending_join_requests']?['total_count'] ?? 0,
-                    ),
-                  },
-                  if (can(infoKey))
-                    'reactions': (
-                      t('Reaktionen', 'Reactions'),
-                      chat['available_reactions']?['reactions']?.length ?? '',
-                    ),
-                  if (can('can_send_welcome_messages'))
-                    'welcome': (
-                      t('Begrüßung hinzufügen', 'Add welcome message'),
-                      '',
-                    ),
-                  if (gid != null && !channel && owner(role))
-                    'topics': (
-                      t('Themen', 'Topics'),
-                      group['is_forum'] == true ? '✓' : '–',
-                    ),
-                  'members': (
-                    t('Mitglieder', 'Members'),
-                    group['member_count'] ?? '',
+                  (
+                    t('Mitglieder & Rechte', 'Members & rights'),
+                    ['members', 'admins', 'permissions', 'log'],
                   ),
-                  'admins': (
-                    t('Administratoren', 'Administrators'),
-                    info['administrator_count'] ?? '',
-                  ),
-                  if (can(restrict) && !channel)
-                    'permissions': (t('Berechtigungen', 'Permissions'), ''),
-                  if (gid != null && can(restrict) && !channel)
-                    'slow': (
-                      t('Langsamer Modus', 'Slow mode'),
-                      '${info['slow_mode_delay'] ?? 0} s',
-                    ),
-                  if (gid != null)
-                    'log': (t('Letzte Aktionen', 'Recent actions'), ''),
-                }.entries)
-                  ListTile(
-                    title: Text(e.value.$1),
-                    trailing: e.key == 'requests'
-                        ? ListenableBuilder(
-                            listenable: s,
-                            builder: (_, _) => Text(
-                              '${chat["pending_join_requests"]?["total_count"] ?? 0}',
-                            ),
-                          )
-                        : Text('${e.value.$2}'),
-                    onTap: () async {
-                      if (e.key == 'members') {
-                        await route<void>(
-                          c,
-                          GroupProfile(
-                            s,
-                            chat,
-                            widget.translate,
-                            membersOnly: true,
+                ])
+                  Builder(
+                    builder: (c) {
+                      final options = <String, (String, dynamic)>{
+                        if (gid != null && owner(role))
+                          'type': (
+                            t('Gruppenart', 'Group type'),
+                            username.isEmpty
+                                ? t('Privat', 'Private')
+                                : '${t("Öffentlich", "Public")} · @$username',
                           ),
-                        );
-                        return;
-                      }
-                      await perform(c, update, e.key);
+                        if (gid != null && can(infoKey) && !channel)
+                          'history': (
+                            t('Chatverlauf', 'Chat history'),
+                            info['is_all_history_available'] == true
+                                ? t('Sichtbar', 'Visible')
+                                : t('Verborgen', 'Hidden'),
+                          ),
+                        if (can('can_invite_users')) ...{
+                          'links': (t('Einladungslinks', 'Invite links'), ''),
+                          'requests': (
+                            t('Beitrittsanfragen', 'Join requests'),
+                            chat['pending_join_requests']?['total_count'] ?? 0,
+                          ),
+                        },
+                        if (can(infoKey))
+                          'reactions': (
+                            t('Reaktionen', 'Reactions'),
+                            chat['available_reactions']?['reactions']?.length ??
+                                '',
+                          ),
+                        if (!channel && owner(role))
+                          'design': (t('Design ändern', 'Change design'), ''),
+                        if (can('can_send_welcome_messages'))
+                          'welcome': (
+                            t('Begrüßung hinzufügen', 'Add welcome message'),
+                            '',
+                          ),
+                        if (gid != null && !channel && owner(role))
+                          'topics': (
+                            t('Themen', 'Topics'),
+                            group['is_forum'] == true ? '✓' : '–',
+                          ),
+                        'members': (
+                          t('Mitglieder', 'Members'),
+                          group['member_count'] ?? '',
+                        ),
+                        'admins': (
+                          t('Administratoren', 'Administrators'),
+                          info['administrator_count'] ?? '',
+                        ),
+                        if (can(restrict) && !channel)
+                          'permissions': (
+                            t('Berechtigungen', 'Permissions'),
+                            '',
+                          ),
+                        if (gid != null)
+                          'log': (t('Letzte Aktionen', 'Recent actions'), ''),
+                      };
+                      final shown = options.entries.where(
+                        (e) => block.$2.contains(e.key),
+                      );
+                      if (shown.isEmpty) return const SizedBox.shrink();
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          heading37(c, block.$1),
+                          Glass(
+                            Column(
+                              children: [
+                                for (final e in shown)
+                                  ListTile(
+                                    leading: Icon(switch (e.key) {
+                                      'type' => Icons.public,
+                                      'history' => Icons.history,
+                                      'links' => Icons.link,
+                                      'requests' => Icons.person_add,
+                                      'reactions' =>
+                                        Icons.emoji_emotions_outlined,
+                                      'welcome' => Icons.waving_hand,
+                                      'design' => Icons.palette,
+                                      'topics' => Icons.forum,
+                                      'members' => Icons.group,
+                                      'admins' => Icons.admin_panel_settings,
+                                      'permissions' => Icons.shield_outlined,
+                                      _ => Icons.list,
+                                    }),
+                                    title: Text(e.value.$1),
+                                    subtitle:
+                                        e.key == 'type' && username.isNotEmpty
+                                        ? Text('@$username')
+                                        : null,
+                                    trailing: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        if (e.key == 'links')
+                                          FutureBuilder<int>(
+                                            future: countLinks(),
+                                            builder: (_, v) =>
+                                                Text(v.data?.toString() ?? '–'),
+                                          )
+                                        else if (e.key == 'requests')
+                                          ListenableBuilder(
+                                            listenable: s,
+                                            builder: (_, _) => Text(
+                                              '${chat["pending_join_requests"]?["total_count"] ?? 0}',
+                                            ),
+                                          )
+                                        else
+                                          Text(
+                                            e.value.$2
+                                                .toString()
+                                                .split(' · @')
+                                                .first,
+                                          ),
+                                        const Icon(Icons.chevron_right),
+                                      ],
+                                    ),
+                                    onTap: () async {
+                                      if (e.key == 'members') {
+                                        await route<void>(
+                                          c,
+                                          GroupProfile(
+                                            s,
+                                            chat,
+                                            widget.translate,
+                                            membersOnly: true,
+                                          ),
+                                        );
+                                        return;
+                                      }
+                                      if (e.key == 'design') {
+                                        await route<void>(
+                                          c,
+                                          PublicLayers(s, id),
+                                        );
+                                        return;
+                                      }
+                                      await perform(c, update, e.key);
+                                    },
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      );
                     },
                   ),
               ],

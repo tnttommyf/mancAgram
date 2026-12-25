@@ -43,6 +43,7 @@ const backgroundFields = {
   'wallpaper',
   'wallpaperShade',
   'wallpaperStrength',
+  'wallpaperAuto',
   'wallpaperTint',
   'room',
 };
@@ -222,6 +223,7 @@ bool applyLayer(Preferences p, int? id, String k, Json? v, {Json? chat}) {
       );
     } else if (k == 'paper') {
       room['wallpaper'] = v['key'];
+      room['wallpaperAuto'] = false;
     } else {
       room.removeWhere((key, _) => bubbleFields.contains(key));
       room.addAll(v);

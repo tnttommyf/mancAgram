@@ -66,6 +66,10 @@ ImageProvider? paper(Preferences p, String key) {
   return p.image(v);
 }
 
+bool paperAutomatic(Preferences p, String k) =>
+    p.options['${k}Auto'] as bool? ??
+    (p.options[k] == null && p.options['${k}Tint'] == null);
+
 enum PaperArea {
   list('listArt'),
   chat('wallpaper');
@@ -90,16 +94,17 @@ class BackdropScene extends StatelessWidget {
   Widget build(BuildContext c) {
     final key = area.option;
     final room = area == PaperArea.chat;
-    final src = paper(p, key);
+    final auto = paperAutomatic(p, key);
+    final src = auto ? null : paper(p, key);
     final dark = Theme.of(c).brightness == Brightness.dark;
     final base =
-        (room && p.options[key] == null
+        (auto || room && p.options[key] == null
             ? null
             : p.color(room ? 'room' : 'list')) ??
         skin.tone(skin.background, Theme.of(c).brightness, base: true);
     final tint = p.color('${key}Tint') ?? Colors.black;
     final strength = percent(p, '${key}Strength', 100) / 100;
-    final solid = room && p.options[key] == 'solid';
+    final solid = !auto && (p.options[key] == 'solid' || !room && src == null);
     final alpha =
         ((p.options['${key}Shade'] as num?) ?? (room ? (dark ? 42 : 25) : 6)) /
         100;
@@ -130,7 +135,7 @@ class BackdropScene extends StatelessWidget {
                   ),
                 ),
               ),
-            if (room || src != null || skin.art != null)
+            if (room || src != null || skin.art != null || solid)
               Opacity(
                 opacity: strength,
                 child: Stack(
@@ -150,9 +155,11 @@ class BackdropScene extends StatelessWidget {
                           !(skin.art?.startsWith('f') ?? false))
                         SceneArt(skin, p, top: true, preview: preview),
                     ],
-                    if (!room || p.color("wallpaperTint") != null && alpha > 0)
+                    if (!auto && !room && solid) ColoredBox(color: tint),
+                    if (!room ||
+                        !auto && p.color("wallpaperTint") != null && alpha > 0)
                       ColoredBox(
-                        color: tint.withValues(
+                        color: (auto || solid ? Colors.black : tint).withValues(
                           alpha: room ? .18 * alpha : alpha,
                         ),
                       ),
@@ -202,17 +209,7 @@ class _PaperPickerState extends State<PaperPicker> {
     Skin currentSkin() =>
         chatId == null ? p.skin : assigned(s, chatId!) ?? p.skin;
     Map<String, dynamic> snapshot() => s.preferences.overridesFor(chatId!);
-    final private =
-        chatId != null && s.chats[chatId]?['type']?['user_id'] != null;
-    void automatic() {
-      if (chatId == null || !room) {
-        p.set(k, null);
-        return;
-      }
-      p.replaceRoomFields(paperKeys, {'wallpaper': null}, followApp: private);
-    }
 
-    bool luxury = luxuryPapers.contains(p.options[k]);
     String t(String de, String en) => tr(c, de, en);
     return ListenableBuilder(
       listenable: p,
@@ -231,19 +228,6 @@ class _PaperPickerState extends State<PaperPicker> {
               child: ListView(
                 padding: const EdgeInsets.all(14),
                 children: [
-                  if (room)
-                    CatalogTiles(
-                      'paper',
-                      p,
-                      hold: chatId != null
-                          ? null
-                          : (x) {
-                              chooseStyle(p, x);
-                              c.findAncestorStateOfType<DesignEditor>()?.save(
-                                individual: true,
-                              );
-                            },
-                    ),
                   level(
                     t('Abdunklung', 'Shade'),
                     percent(
@@ -263,27 +247,7 @@ class _PaperPickerState extends State<PaperPicker> {
                     percent(p, '${k}Strength', 100),
                     (v) => p.set('${k}Strength', v),
                   ),
-                  if (room)
-                    transparency(
-                      p,
-                      c,
-                      'wallpaperStrength',
-                      'Transparenz',
-                      'Transparency',
-                    )
-                  else
-                    level(
-                      'Transparenz',
-                      100 - percent(p, 'listArtStrength', 100),
-                      (v) => p.set('listArtStrength', 100 - v),
-                    ),
-                  if (room && chatId == null)
-                    Text(
-                      t(
-                        'Beim Speichern alle Chats oder einzelne Kontakte und Gruppen wählen. Lange drücken für direkte Zuordnung.',
-                        'Save for everyone on this device or select chats. Long press to assign directly.',
-                      ),
-                    ),
+
                   if (room && chatId != null)
                     Column(
                       children: [
@@ -384,135 +348,78 @@ class _PaperPickerState extends State<PaperPicker> {
                       session: room ? null : s,
                     ),
                   const SizedBox(height: 8),
-                  if (room)
-                    SegmentedButton<bool>(
-                      segments: const [
-                        ButtonSegment(value: false, label: Text('STANDARD')),
-                        ButtonSegment(value: true, label: Text('LUXURY')),
-                      ],
-                      selected: {luxury},
-                      onSelectionChanged: (v) => update(() => luxury = v.first),
-                    ),
-                  if (!room)
-                    palette37(
-                      'Farbton der Chatliste',
-                      p.color('${k}Tint') ?? Colors.black,
-                      (v) => p.set('${k}Tint', v.toARGB32()),
-                    ),
-                  ListTile(
-                    leading: const Icon(Icons.auto_awesome),
+
+                  SwitchListTile(
                     title: Text(
                       tr(c, 'Automatisch vom Design', 'Use current design'),
                     ),
-                    trailing: p.options[k] == null
-                        ? const Icon(Icons.check)
-                        : null,
-                    onTap: automatic,
+                    value: paperAutomatic(p, k),
+                    onChanged: (v) {
+                      p.set('${k}Auto', v);
+                    },
                   ),
-                  if (room)
-                    ExpansionTile(
-                      title: Text(
-                        t('Einfarbige Hintergründe', 'Solid backgrounds'),
+                  if (!paperAutomatic(p, k)) ...[
+                    if (!room)
+                      palette37(
+                        'Farbton der Chatliste',
+                        p.color('${k}Tint') ?? Colors.black,
+                        (v) {
+                          p.options[k] = 'solid';
+                          p.set('${k}Tint', v.toARGB32());
+                        },
                       ),
-                      leading: Icon(
-                        p.options[k] == 'solid'
-                            ? Icons.check_circle
-                            : Icons.palette,
-                      ),
-                      children: [
-                        Spectrum(
-                          pickerColor:
-                              p.color('room') ??
-                              Color(currentSkin().background),
+                    if (room)
+                      ExpansionTile(
+                        title: Text(
+                          t('Einfarbige Hintergründe', 'Solid backgrounds'),
+                        ),
+                        leading: Icon(
+                          p.options[k] == 'solid'
+                              ? Icons.check_circle
+                              : Icons.palette,
+                        ),
+                        children: [
+                          Spectrum(
+                            pickerColor:
+                                p.color('room') ??
+                                Color(currentSkin().background),
 
-                          hexInputBar: true,
-                          onColorChanged: (v) {
-                            p.options.remove('wallpaperTint');
-                            p.options['room'] = v.toARGB32();
-                            p.set(k, 'solid');
-                          },
-                        ),
-                        TextButton(
-                          onPressed: () => p.set(k, 'solid'),
-                          child: Text(t('Farbe verwenden', 'Use color')),
-                        ),
-                      ],
-                    ),
-                  ListTile(
-                    leading: const Icon(Icons.image),
-                    title: Text(
-                      tr(c, 'Eigenes Hintergrundbild', 'Custom wallpaper'),
-                    ),
-                    trailing:
-                        p.options[k] != null &&
-                            ![
-                              ...papers,
-                              ...extraStandard,
-                              ...luxuryPapers,
-                              'solid',
-                            ].contains(p.options[k])
-                        ? const Icon(Icons.check)
-                        : null,
-                    onTap: () => Appearance(p, s.slot).gallery(c, k),
-                  ),
-                  for (final name
-                      in room && luxury
-                          ? luxuryPapers
-                          : [...papers, if (room) ...extraStandard])
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(16),
-                        child: Stack(
-                          children: [
-                            Positioned.fill(
-                              child: Image.asset(
-                                paperFile(name),
-                                fit: BoxFit.cover,
-                                cacheWidth: 650,
-                              ),
-                            ),
-                            const Positioned.fill(
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    colors: [
-                                      Colors.black87,
-                                      Colors.black38,
-                                      Colors.black54,
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                            ListTile(
-                              minTileHeight: 70,
-                              textColor: Colors.white,
-                              iconColor: Colors.white,
-                              title: Text(name.replaceAll('_', ' ')),
-                              trailing: p.options[k] == name
-                                  ? const Icon(Icons.check_circle)
-                                  : null,
-                              onLongPress: room && chatId == null
-                                  ? () {
-                                      p.set(k, name);
-                                      c
-                                          .findAncestorStateOfType<
-                                            DesignEditor
-                                          >()
-                                          ?.save(individual: true);
-                                    }
-                                  : null,
-                              onTap: () => p.set(k, name),
-                            ),
-                          ],
-                        ),
+                            hexInputBar: true,
+                            onColorChanged: (v) {
+                              p.options.remove('wallpaperTint');
+                              p.options['room'] = v.toARGB32();
+                              p.set(k, 'solid');
+                            },
+                          ),
+                          TextButton(
+                            onPressed: () => p.set(k, 'solid'),
+                            child: Text(t('Farbe verwenden', 'Use color')),
+                          ),
+                        ],
                       ),
+                    ListTile(
+                      leading: const Icon(Icons.image),
+                      title: Text(
+                        tr(c, 'Eigenes Hintergrundbild', 'Custom wallpaper'),
+                      ),
+                      trailing:
+                          p.options[k] != null &&
+                              ![
+                                ...papers,
+                                ...extraStandard,
+                                ...luxuryPapers,
+                                'solid',
+                              ].contains(p.options[k])
+                          ? const Icon(Icons.check)
+                          : null,
+                      onTap: () => Appearance(p, s.slot).gallery(c, k),
                     ),
+                  ],
                   TextButton.icon(
                     icon: const Icon(Icons.restore),
                     label: Text(tr(c, 'Zurücksetzen', 'Reset')),
                     onPressed: () {
+                      p.options.remove('${k}Auto');
                       if (room) p.options.remove('room');
                       for (final suffix in ['', 'Tint', 'Shade', 'Strength']) {
                         p.options.remove(k + suffix);

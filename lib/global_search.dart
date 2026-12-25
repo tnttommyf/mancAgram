@@ -385,8 +385,8 @@ class _Lookup extends State<GlobalLookup> {
     final count = chat['unread_count'] ?? 0;
     final stats = bot
         ? (users > 0
-              ? '$users ${tr(context, 'monatliche Nutzer', 'monthly users')} · Bot'
-              : 'Bot')
+              ? '$users ${tr(context, 'monatliche Nutzer', 'monthly users')}'
+              : '')
         : '';
     final label = [
       if (handle != null) '@$handle',

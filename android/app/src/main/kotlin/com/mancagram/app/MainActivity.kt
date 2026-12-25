@@ -194,6 +194,32 @@ class MainActivity : AudioServiceFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger,"com.mancagram.app/matte37").setMethodCallHandler { call,result ->
+            val bytes = call.arguments as? ByteArray
+            if (call.method != "subject" || bytes == null) {
+                result.notImplemented()
+                return@setMethodCallHandler
+            }
+            kotlin.concurrent.thread {
+                val png = runCatching {
+                    val bitmap = android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.size) ?: error("decode")
+                    val options = com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions.Builder().enableForegroundBitmap().build()
+                    val client = com.google.mlkit.vision.segmentation.subject.SubjectSegmentation.getClient(options)
+                    try {
+                        val input = com.google.mlkit.vision.common.InputImage.fromBitmap(bitmap,0)
+                        val cut = com.google.android.gms.tasks.Tasks.await(client.process(input),30,java.util.concurrent.TimeUnit.SECONDS)
+                        val subject = cut.foregroundBitmap ?: error("subject")
+                        java.io.ByteArrayOutputStream().use {
+                            check(subject.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it))
+                            it.toByteArray()
+                        }
+                    } finally {
+                        client.close()
+                    }
+                }.getOrNull()
+                runOnUiThread { result.success(png) }
+            }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger,"com.mancagram.app/clip35").setMethodCallHandler { call,result ->
             val path=call.argument<String>("path")
             val dir=call.argument<String>("directory")

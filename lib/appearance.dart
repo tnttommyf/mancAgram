@@ -494,3 +494,15 @@ class Appearance extends StatelessWidget {
     },
   );
 }
+
+Widget heading37(BuildContext c, String text) => Padding(
+  padding: const EdgeInsets.fromLTRB(10, 16, 10, 8),
+  child: Text(
+    text,
+    style: Theme.of(c).textTheme.bodyLarge?.copyWith(
+      fontWeight: FontWeight.bold,
+      fontSize: (Theme.of(c).textTheme.bodyLarge?.fontSize ?? 16) * 1.2,
+      color: Theme.of(c).colorScheme.primary,
+    ),
+  ),
+);

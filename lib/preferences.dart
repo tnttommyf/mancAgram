@@ -269,6 +269,7 @@ const roomKeys = {
   'wallpaperShade',
   'wallpaperTint',
   'wallpaperStrength',
+  'wallpaperAuto',
   'room',
   'sentOpacity',
   'receivedOpacity',
@@ -296,6 +297,10 @@ extension RoomPreferences on Preferences {
   Preferences forChat(int id) {
     final result = _Override(this, id, overridesFor(id));
     final overrides = overridesFor(id);
+    if (overrides.containsKey('wallpaper') &&
+        !overrides.containsKey('wallpaperAuto')) {
+      result.options.remove('wallpaperAuto');
+    }
     // An individually assigned material must not inherit newer global slider values.
     if (overrides.containsKey('bubble')) {
       for (final field in directionalFields) {
@@ -324,6 +329,7 @@ extension RoomPreferences on Preferences {
         (k, _) => const {
           'wallpaperShade',
           'wallpaperStrength',
+          'wallpaperAuto',
           'wallpaperTint',
           'room',
         }.contains(k),

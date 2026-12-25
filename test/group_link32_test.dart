@@ -39,6 +39,8 @@ void main() {
           bool revoked = false;
           s.api = Telegram((r) async {
             switch (r['@type']) {
+              case 'getChatInviteLinks':
+                return {'invite_links': <Json>[], 'total_count': 0};
               case 'getSupergroup':
                 return {'status': status, 'member_count': 50};
               case 'getSupergroupFullInfo':
@@ -78,10 +80,15 @@ void main() {
             expect(find.text('Create link'), findsNothing);
             return;
           }
+          expect(find.text('Create link'), findsNothing);
+          await t.ensureVisible(find.text('Invite links'));
+          await t.pumpAndSettle();
+          await t.tap(find.text('Invite links'));
+          await t.pumpAndSettle();
           for (final minutes in [30, 60, 300, 0, -1]) {
-            await t.ensureVisible(find.text('Create link'));
+            await t.ensureVisible(find.text('Create new link'));
             await t.pumpAndSettle();
-            await t.tap(find.text('Create link'));
+            await t.tap(find.text('Create new link'));
             await t.pumpAndSettle();
             expect(find.byType(CreateGroupLink), findsOneWidget);
             await t.enterText(find.byType(TextFormField), ' Cinema ');

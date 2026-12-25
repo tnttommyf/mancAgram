@@ -23,7 +23,7 @@ import 'mentions.dart';
 import 'chat_options.dart';
 import 'moderation.dart';
 import 'chat_row.dart';
-import 'gallery.dart' show Portraits, best, album, visiblePhoto;
+import 'gallery.dart' show Portraits, best;
 import 'reply.dart';
 
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoPageRoute;
@@ -346,6 +346,7 @@ class Home extends StatefulWidget {
 
 class _Home extends State<Home> {
   final publisher = ProfilePublisher();
+  Timer? storyCheck;
   final session = accounts.current;
   Preferences get prefs => session.preferences;
   int page = 1;
@@ -366,10 +367,15 @@ class _Home extends State<Home> {
   void initState() {
     super.initState();
     homeSignal.addListener(returnHome);
+    storyCheck = Timer.periodic(
+      const Duration(minutes: 5),
+      (_) => checkGroupStories(session),
+    );
   }
 
   @override
   void dispose() {
+    storyCheck?.cancel();
     publisher.clear();
     homeSignal.removeListener(returnHome);
     super.dispose();
@@ -974,7 +980,7 @@ class _Home extends State<Home> {
       ),
       for (final rule in {
         'ShowPhoneNumber': 'Telefonnummer',
-        'AllowFindingByPhoneNumber': 'Auffindbarkeit',
+        'AllowFindingByPhoneNumber': 'Auffindbarkeit über Telefonnummer',
         'ShowStatus': 'Online-Status',
         'ShowProfilePhoto': 'Profilbilder',
         'ShowLinkInForwardedMessages': 'Profilverlinkung',
@@ -983,7 +989,9 @@ class _Home extends State<Home> {
       }.entries)
         (
           rule.value,
-          rule.value,
+          rule.key == 'AllowFindingByPhoneNumber'
+              ? 'Find me by phone number'
+              : rule.value,
           Icons.privacy_tip_outlined,
           () => Navigator.push(
             c,
@@ -1007,7 +1015,7 @@ class _Home extends State<Home> {
       'Blockierte Nutzer' ||
       'Aktive Sitzungen' ||
       'Telefonnummer' ||
-      'Auffindbarkeit' ||
+      'Auffindbarkeit über Telefonnummer' ||
       'Online-Status' ||
       'Profilbilder' ||
       'Profilverlinkung' ||
@@ -1027,8 +1035,16 @@ class _Home extends State<Home> {
       children: [
         Padding(
           padding: const EdgeInsets.all(14),
-          child: SearchBar(
-            hintText: tr(c, 'Einstellungen suchen', 'Search settings'),
+          child: TextField(
+            key: const ValueKey('settings-search'),
+            showCursor: false,
+            decoration: InputDecoration(
+              hintText: tr(c, 'Einstellungen suchen', 'Search settings'),
+              prefixIcon: const Icon(Icons.search),
+              border: const OutlineInputBorder(
+                borderRadius: BorderRadius.all(Radius.circular(28)),
+              ),
+            ),
             onChanged: (v) => setState(() => settingsQuery = v.toLowerCase()),
           ),
         ),
@@ -1042,7 +1058,12 @@ class _Home extends State<Home> {
                     padding: const EdgeInsets.fromLTRB(8, 12, 8, 7),
                     child: Text(
                       sections[i],
-                      style: Theme.of(c).textTheme.titleMedium,
+                      style: Theme.of(c).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                        fontSize:
+                            (Theme.of(c).textTheme.bodyLarge?.fontSize ?? 16) *
+                            1.2,
+                      ),
                     ),
                   ),
                 for (final e in entries.where((e) => section(e.$1) == i))
@@ -1566,6 +1587,7 @@ class _Home extends State<Home> {
                                   ),
                                 ),
                                 radius: 19,
+                                chatCard: prefs,
                                 blur: 0,
                                 color: bg,
                                 opacity:
@@ -2096,6 +2118,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
   }
 
   Json? pinned;
+  int pinCount = 0;
   String get translationKey => 'translation-$id';
   Json get languageSettings =>
       widget.session.preferences.options[translationKey] as Json? ?? {};
@@ -2220,7 +2243,25 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
   Future<void> meta() async {
     try {
       final p = await api.call('getChatPinnedMessage', {'chat_id': id});
-      if (mounted) setState(() => pinned = p);
+      if (mounted) {
+        setState(() {
+          pinned = p;
+          pinCount = 1;
+        });
+      }
+      try {
+        final count = await api.call('getChatMessageCount', {
+          'chat_id': id,
+          'filter': {'@type': 'searchMessagesFilterPinned'},
+          'return_local': false,
+        });
+        if (mounted &&
+            identical(pinned, p) &&
+            count['count'] is int &&
+            count['count'] > 0) {
+          setState(() => pinCount = count['count']);
+        }
+      } catch (_) {}
     } catch (_) {
       if (mounted) setState(() => pinned = null);
     }
@@ -2534,57 +2575,76 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
               ),
             ),
             if (pinned != null)
-              Row(
-                children: [
-                  if (!compact &&
-                      photo != null &&
-                      pinned!['content']['has_spoiler'] != true &&
-                      pinned!['content']['is_secret'] != true)
-                    GestureDetector(
-                      onTap: visiblePhoto(pinned!)
-                          ? () => album(
-                              c,
-                              s,
-                              messages.values,
-                              pinned!,
-                              forward: (mid) => forward([mid]),
-                            )
-                          : null,
-                      child: RemoteImage(s, photo, size: 32),
-                    ),
-                  Expanded(
-                    child: TextButton.icon(
-                      onPressed: () => findOriginal(pinned!['id']),
-                      onLongPress: () => search('Pinned'),
-                      icon: Icon(Icons.push_pin, size: compact ? 14 : 15),
-                      label: Text(
-                        compact
-                            ? summary(pinned)
-                            : '${tr(c, "Angeheftet", "Pinned")} · ${summary(pinned)}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+              Glass(
+                Row(
+                  children: [
+                    const SizedBox(width: 8),
+                    for (int i = 0; i < pinCount.clamp(1, 4); i++)
+                      Container(
+                        width: 2,
+                        height: 30,
+                        margin: const EdgeInsets.only(right: 2),
+                        color: Theme.of(c).colorScheme.primary
+                            .withValues(alpha: i == 0 ? 1 : .35),
+                      ),
+                    const SizedBox(width: 5),
+                    if (photo != null &&
+                        pinned!['content']['has_spoiler'] != true &&
+                        pinned!['content']['is_secret'] != true)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: InkWell(
+                          onTap: () => findOriginal(pinned!['id']),
+                          child: RemoteImage(s, photo, size: 32),
+                        ),
+                      ),
+                    Expanded(
+                      child: InkWell(
+                        onTap: () => findOriginal(pinned!['id']),
+                        onLongPress: () => search('Pinned'),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${tr(c, "Angeheftete Nachricht", "Pinned message")}${pinCount > 1 ? " · 1/$pinCount" : ""}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            Text(
+                              summary(pinned),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 13),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                  IconButton(
-                    key: const ValueKey('pinned-list'),
-                    tooltip: tr(
-                      c,
-                      'Angeheftete Nachrichten',
-                      'Pinned messages',
+                    IconButton(
+                      key: const ValueKey('pinned-list'),
+                      tooltip: tr(
+                        c,
+                        'Angeheftete Nachrichten',
+                        'Pinned messages',
+                      ),
+                      style: IconButton.styleFrom(
+                        side: BorderSide.none,
+                        backgroundColor: Colors.transparent,
+                        minimumSize: Size(44, compact ? 32 : 44),
+                        padding: EdgeInsets.zero,
+                        foregroundColor: Theme.of(c).colorScheme.primary,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      icon: const Icon(Icons.list),
+                      onPressed: () => search('Pinned'),
                     ),
-                    style: IconButton.styleFrom(
-                      side: BorderSide.none,
-                      backgroundColor: Colors.transparent,
-                      minimumSize: Size(44, compact ? 32 : 44),
-                      padding: EdgeInsets.zero,
-                      foregroundColor: Theme.of(c).colorScheme.primary,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
-                    icon: const Icon(Icons.list),
-                    onPressed: () => search('Pinned'),
-                  ),
-                ],
+                  ],
+                ),
               ),
           ],
         ),
@@ -2740,16 +2800,17 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
               final Json type = r['type'];
               final String? emoji = type['emoji'];
               final custom = type['custom_emoji_id'];
-              final VoidCallback? toggle = emoji == null
+              final VoidCallback? toggle = emoji == null && custom == null
                   ? null
-                  : () => run(() => react(m, emoji));
+                  : () => run(() => react(m, emoji ?? '', custom: custom));
               return GestureDetector(
                 behavior: HitTestBehavior.opaque,
-                onTap: visible ? people : toggle,
-                onLongPress: visible ? toggle : null,
+                onTap: toggle,
+                onLongPress: visible ? people : null,
                 child: MessageReactionLabel(
                   reactionName(type),
                   r['total_count'],
+                  chosen: r['is_chosen'] == true,
                   sticker: custom == null
                       ? null
                       : SizedBox.square(
@@ -2768,21 +2829,31 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
     );
   }
 
-  Future<void> react(Json m, String emoji) async {
+  Future<void> react(Json m, String emoji, {int? custom}) async {
+    String normal(String? v) => (v ?? '').replaceAll('\uFE0F', '');
+    bool matches(dynamic x) => custom != null
+        ? x['custom_emoji_id'] == custom
+        : normal(x['emoji']) == normal(emoji);
     final chosen = reactions(m).where((r) => r['is_chosen'] == true);
-    final remove = chosen.any((r) => r['type']['emoji'] == emoji);
+    final remove = chosen.any((r) => matches(r['type']));
     final available = widget.session.chats[id]?['available_reactions'];
     if (!remove &&
         available?['@type'] == 'chatAvailableReactionsSome' &&
-        !(available['reactions'] as List).any((x) => x['emoji'] == emoji)) {
+        !(available['reactions'] as List).any(matches)) {
       throw StateError(
         tr(context, 'Reaktion nicht erlaubt', 'Reaction unavailable'),
       );
     }
+    final type =
+        chosen.map((r) => r['type']).where(matches).firstOrNull ??
+        (available?['reactions'] as List?)?.where(matches).firstOrNull ??
+        (custom != null
+            ? {'@type': 'reactionTypeCustomEmoji', 'custom_emoji_id': custom}
+            : {'@type': 'reactionTypeEmoji', 'emoji': normal(emoji)});
     await api.call(remove ? 'removeMessageReaction' : 'addMessageReaction', {
       'chat_id': id,
       'message_id': m['id'],
-      'reaction_type': {'@type': 'reactionTypeEmoji', 'emoji': emoji},
+      'reaction_type': type,
     });
   }
 
@@ -4186,24 +4257,32 @@ class MessageReactionLabel extends StatelessWidget {
   final String emoji;
   final int count;
   final Widget? sticker;
-  const MessageReactionLabel(this.emoji, this.count, {super.key, this.sticker});
+  final bool chosen;
+  const MessageReactionLabel(
+    this.emoji,
+    this.count, {
+    super.key,
+    this.sticker,
+    this.chosen = false,
+  });
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 8),
     child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        sticker ?? Text(emoji, style: const TextStyle(fontSize: 14.4)),
+        sticker ?? Text(emoji, style: const TextStyle(fontSize: 22)),
         const SizedBox(width: 4),
         Text(
           '$count',
           style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color:
-                DefaultTextStyle.of(context).style.color ??
-                Theme.of(context).colorScheme.onSurface,
+            fontSize: 14,
+            fontWeight: chosen ? FontWeight.w900 : FontWeight.w600,
+            color: chosen
+                ? Theme.of(context).colorScheme.primary
+                : DefaultTextStyle.of(context).style.color ??
+                      Theme.of(context).colorScheme.onSurface,
           ),
         ),
       ],

@@ -1,3 +1,4 @@
+import 'sticker_canvas.dart';
 import 'effects.dart' show palette37;
 
 import 'dart:async';
@@ -39,6 +40,9 @@ typedef Edit35 = ({
   double x,
   double y,
   int turns,
+  double angle,
+  Rect bounds,
+  List<BrushStroke> strokes,
   bool cut,
   bool outline,
   List<Layer35> labels,
@@ -127,28 +131,54 @@ class _CreativeEditorState extends State<CreativeEditor> {
     x: .5,
     y: .5,
     turns: 0,
+    angle: 0,
+    bounds: fullSticker,
+    strokes: [],
     cut: false,
     outline: false,
     labels: [],
   );
   final history = <Edit35>[];
+  final redo = <Edit35>[];
+  ui.Image? sourcePhoto;
+  Uint8List? subject;
+  int tool = 0;
+  double brush = 36;
+  void remember() {
+    redo.clear();
+    history.add(edit);
+    if (history.length > 100) history.removeAt(0);
+  }
+
+  StickerPose pose(Edit35 e) => StickerPose(
+    Offset(e.x, e.y) * 512,
+    e.scale,
+    e.angle + e.turns * math.pi / 2,
+    e.bounds,
+  );
   void change({
     double? scale,
     double? x,
     double? y,
     int? turns,
+    double? angle,
+    Rect? bounds,
+    List<BrushStroke>? strokes,
     bool? cut,
     bool? outline,
     List<Layer35>? labels,
     bool record = true,
   }) {
-    if (record) history.add(edit);
+    if (record) remember();
     setState(
       () => edit = (
         scale: scale ?? edit.scale,
         x: x ?? edit.x,
         y: y ?? edit.y,
         turns: turns ?? edit.turns,
+        angle: angle ?? edit.angle,
+        bounds: bounds ?? edit.bounds,
+        strokes: strokes ?? edit.strokes,
         cut: cut ?? edit.cut,
         outline: outline ?? edit.outline,
         labels: labels ?? edit.labels,
@@ -171,6 +201,7 @@ class _CreativeEditorState extends State<CreativeEditor> {
     focus.dispose();
     timer?.cancel();
     player?.dispose();
+    sourcePhoto?.dispose();
     photo?.dispose();
     for (final f in frames) {
       f.dispose();
@@ -186,7 +217,7 @@ class _CreativeEditorState extends State<CreativeEditor> {
         );
         final image = (await codec.getNextFrame()).image;
         codec.dispose();
-        original = await pictureBytes(512, (c) {
+        original = await pictureBytes(1024, (c) {
           final src = Size(image.width.toDouble(), image.height.toDouble());
           final dest = applyBoxFit(
             BoxFit.contain,
@@ -204,6 +235,14 @@ class _CreativeEditorState extends State<CreativeEditor> {
           );
         });
         image.dispose();
+        final raw = await ui.instantiateImageCodec(original!);
+        final loaded = (await raw.getNextFrame()).image;
+        raw.dispose();
+        if (!mounted) {
+          loaded.dispose();
+          return;
+        }
+        sourcePhoto = loaded;
         await refreshPhoto();
       } else if (widget.input.path.toLowerCase().endsWith('.gif')) {
         if (await widget.input.length() > 32 * 1024 * 1024) {
@@ -283,11 +322,27 @@ class _CreativeEditorState extends State<CreativeEditor> {
   }
 
   Future<void> refreshPhoto() async {
-    final bytes = await compute(stickerBase, (
-      original!,
-      edit.cut,
-      edit.outline,
-    ));
+    error = null;
+    if (edit.cut && subject == null) {
+      try {
+        subject = await const MethodChannel('com.mancagram.app/matte37')
+            .invokeMethod<Uint8List>('subject', original)
+            .timeout(const Duration(seconds: 35));
+      } catch (_) {
+        subject = null;
+      }
+    }
+    if (edit.cut && subject == null) {
+      error = 'Motiverkennung nicht verfügbar. Einfache Randfreistellung aktiv. Bitte mit dem Pinsel nacharbeiten.';
+    }
+    final base = edit.cut ? (subject ?? original!) : original!;
+    final bytes = (edit.outline || edit.cut && subject == null)
+        ? await compute(stickerBase, (
+            base,
+            edit.cut && subject == null,
+            edit.outline,
+          ))
+        : base;
     final codec = await ui.instantiateImageCodec(bytes);
     final next = (await codec.getNextFrame()).image;
     codec.dispose();
@@ -300,10 +355,18 @@ class _CreativeEditorState extends State<CreativeEditor> {
   }
 
   Future<void> effect(VoidCallback update) async {
+    final previous = edit;
     setState(() => working = true);
     try {
       update();
       await refreshPhoto();
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          edit = previous;
+          error = 'Freistellung konnte nicht geladen werden.';
+        });
+      }
     } finally {
       if (mounted) setState(() => working = false);
     }
@@ -428,6 +491,25 @@ class _CreativeEditorState extends State<CreativeEditor> {
       );
       return;
     }
+    if (!gif) {
+      final zoom = (initial.scale * d.scale).clamp(.08, 10.0);
+      final pos =
+          pose(initial).drag(
+            origin * (512 / side),
+            d.localFocalPoint * (512 / side),
+            zoom / initial.scale,
+            d.rotation,
+          ) /
+          512;
+      change(
+        x: pos.dx,
+        y: pos.dy,
+        angle: initial.angle + d.rotation,
+        scale: zoom,
+        record: false,
+      );
+      return;
+    }
     final zoom = (initial.scale * d.scale).clamp(1.0, 4.0);
     Offset inverse(Offset p) {
       for (var t = 0; t < initial.turns; t++) {
@@ -460,18 +542,7 @@ class _CreativeEditorState extends State<CreativeEditor> {
   Future<Uint8List> render() async {
     if (!gif) {
       final png = await pictureBytes(512, (c) {
-        c.save();
-        c.translate(256, 256);
-        c.rotate(edit.turns * math.pi / 2);
-        c.scale(edit.scale);
-        c.translate(-256, -256);
-        final shift = 512 * (1 - 1 / edit.scale);
-        c.drawImage(
-          photo!,
-          Offset((.5 - edit.x) * shift, (.5 - edit.y) * shift),
-          Paint()..filterQuality = FilterQuality.high,
-        );
-        c.restore();
+        pose(edit).paint(c, photo!, sourcePhoto!, edit.strokes);
         drawLabels(c);
       });
       return compute(stickerWebp, png);
@@ -511,6 +582,7 @@ class _CreativeEditorState extends State<CreativeEditor> {
     final sets = <Json>[];
     String cursor = '0';
     final seen = <String>{};
+    final listed = <String>{};
     while (seen.add(cursor)) {
       final data = await widget.session.api.call('getOwnedStickerSets', {
         'offset_sticker_set_id': cursor,
@@ -521,12 +593,15 @@ class _CreativeEditorState extends State<CreativeEditor> {
       sets.addAll(
         rows.where(
           (r) =>
+              listed.add(r['id'].toString()) &&
               r['is_owned'] == true &&
               r['sticker_type']?['@type'] == 'stickerTypeRegular',
         ),
       );
       cursor = rows.last['id'].toString();
-      if (rows.length < 50) break;
+      if (data['total_count'] is int && listed.length >= data['total_count']) {
+        break;
+      }
     }
     if (!mounted) return null;
     return glassSheet<Json>(
@@ -611,55 +686,44 @@ class _CreativeEditorState extends State<CreativeEditor> {
   }
 
   bool framing = false;
-  bool corner = false;
-  Rect crop(Edit35 e, double side) {
-    final edge = side / e.scale;
-    final span = side - edge;
-    var start = Offset(e.x, e.y);
-    for (var i = 0; i < e.turns; i++) {
-      start = Offset(1 - start.dy, start.dx);
-    }
-    return start * span & Size.square(edge);
-  }
-
   Widget frameEditor(double side) {
-    final r = crop(edit, side);
+    final r = edit.bounds;
     final color = Theme.of(context).colorScheme.primary;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onScaleStart: (d) {
         origin = d.localFocalPoint;
         initial = edit;
-        corner = (origin - r.bottomRight).distance < 32;
-        history.add(edit);
+        remember();
       },
       onScaleUpdate: (d) {
-        final base = crop(initial, side);
-        final delta = d.localFocalPoint - origin;
-        final resize = corner && d.pointerCount == 1;
-        final width =
-            (resize
-                    ? base.width + (delta.dx + delta.dy) / 2
-                    : base.width * d.scale)
-                .clamp(side / 4, side);
-        final top = resize
-            ? base.topLeft
-            : base.center + delta - Offset(width / 2, width / 2);
-        final room = side - width;
-        var pos = room <= 0
-            ? const Offset(.5, .5)
-            : Offset((top.dx / room).clamp(0, 1), (top.dy / room).clamp(0, 1));
-        for (var i = 0; i < initial.turns; i++) {
-          pos = Offset(pos.dy, 1 - pos.dx);
-        }
-        change(scale: side / width, x: pos.dx, y: pos.dy, record: false);
+        change(
+          bounds: stickerCrop(
+            initial.bounds,
+            origin * (512 / side),
+            (d.localFocalPoint - origin) * (512 / side),
+            d.scale,
+            d.pointerCount == 1
+                ? math.min(24 * 512 / side, initial.bounds.shortestSide * .45)
+                : 0,
+          ),
+          record: false,
+        );
       },
       child: CustomPaint(
-        foregroundPainter: _Labels35((canvas) {
+        painter: _Labels35((canvas) {
+          canvas.scale(side / 512);
+          transparencyGrid(canvas);
+          const StickerPose(
+            Offset(256, 256),
+            1,
+            0,
+            fullSticker,
+          ).paint(canvas, photo!, sourcePhoto!, edit.strokes);
           canvas.drawPath(
             Path()
               ..fillType = PathFillType.evenOdd
-              ..addRect(Offset.zero & Size.square(side))
+              ..addRect(fullSticker)
               ..addRect(r),
             Paint()..color = Colors.black54,
           );
@@ -668,26 +732,66 @@ class _CreativeEditorState extends State<CreativeEditor> {
             Paint()
               ..color = color
               ..style = PaintingStyle.stroke
-              ..strokeWidth = 2,
+              ..strokeWidth = 3,
           );
-          canvas.drawCircle(
-            r.bottomRight - const Offset(7, 7),
-            7,
-            Paint()..color = color,
-          );
+          for (final v in [
+            r.topLeft,
+            r.topRight,
+            r.bottomLeft,
+            r.bottomRight,
+            r.centerLeft,
+            r.centerRight,
+            r.topCenter,
+            r.bottomCenter,
+          ]) {
+            canvas.drawCircle(v, 8, Paint()..color = color);
+          }
         }),
-        child: RotatedBox(
-          quarterTurns: edit.turns,
-          child: RawImage(image: photo, fit: BoxFit.contain),
-        ),
       ),
     );
   }
 
+  void brushAt(Offset pos, double side, bool start) {
+    final transform = pose(edit);
+    final point = transform.original(pos * (512 / side));
+    if (start) {
+      change(
+        strokes: [
+          ...edit.strokes,
+          (
+            points: [point],
+            width: brush / transform.factor,
+            restore: tool == 2,
+          ),
+        ],
+      );
+    } else if (edit.strokes.isNotEmpty) {
+      final last = edit.strokes.last;
+      if ((point - last.points.last).distance < .5) return;
+      setState(() => last.points.add(point));
+    }
+  }
+
+  Widget stickerView(double side) => CustomPaint(
+    painter: _Labels35((canvas) {
+      canvas.scale(side / 512);
+      transparencyGrid(canvas);
+      pose(edit).paint(canvas, photo!, sourcePhoto!, edit.strokes);
+      drawLabels(canvas);
+    }),
+  );
   Widget preview() => LayoutBuilder(
     builder: (c, b) {
       final side = b.maxWidth;
       if (framing) return frameEditor(side);
+      if (!gif && tool != 0) {
+        return Listener(
+          behavior: HitTestBehavior.opaque,
+          onPointerDown: (d) => brushAt(d.localPosition, side, true),
+          onPointerMove: (d) => brushAt(d.localPosition, side, false),
+          child: ClipRect(child: stickerView(side)),
+        );
+      }
       final media = player != null
           ? SizedBox.fromSize(
               size: player!.value.size,
@@ -703,48 +807,50 @@ class _CreativeEditorState extends State<CreativeEditor> {
         onScaleStart: (d) {
           focus.unfocus();
           initial = edit;
-          history.add(edit);
+          remember();
           origin = d.localFocalPoint;
           moving = hit(origin, side);
           setState(() => active = moving);
         },
         onScaleUpdate: (d) => transform(d, side),
-        child: ClipRect(
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              RotatedBox(
-                quarterTurns: edit.turns,
-                child: Transform.scale(
-                  scale: edit.scale,
-                  alignment: Alignment(edit.x * 2 - 1, edit.y * 2 - 1),
-                  child: FittedBox(
-                    fit: BoxFit.cover,
-                    alignment: Alignment(edit.x * 2 - 1, edit.y * 2 - 1),
-                    child: media,
-                  ),
-                ),
-              ),
-              CustomPaint(
-                painter: _Labels35((canvas) {
-                  canvas.scale(side / 512);
-                  drawLabels(canvas);
-                }),
-              ),
-
-              IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    border: Border.all(
-                      color: Theme.of(c).colorScheme.primary,
-                      width: 2,
+        child: !gif
+            ? ClipRect(child: stickerView(side))
+            : ClipRect(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    RotatedBox(
+                      quarterTurns: edit.turns,
+                      child: Transform.scale(
+                        scale: edit.scale,
+                        alignment: Alignment(edit.x * 2 - 1, edit.y * 2 - 1),
+                        child: FittedBox(
+                          fit: BoxFit.cover,
+                          alignment: Alignment(edit.x * 2 - 1, edit.y * 2 - 1),
+                          child: media,
+                        ),
+                      ),
                     ),
-                  ),
+                    CustomPaint(
+                      painter: _Labels35((canvas) {
+                        canvas.scale(side / 512);
+                        drawLabels(canvas);
+                      }),
+                    ),
+
+                    IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          border: Border.all(
+                            color: Theme.of(c).colorScheme.primary,
+                            width: 2,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ],
-          ),
-        ),
       );
     },
   );
@@ -812,6 +918,7 @@ class _CreativeEditorState extends State<CreativeEditor> {
                 : () => effect(() {
                     select(-1);
                     framing = false;
+                    tool = 0;
                     change(
                       scale: 1,
                       x: .5,
@@ -819,6 +926,9 @@ class _CreativeEditorState extends State<CreativeEditor> {
                       cut: false,
                       outline: false,
                       turns: 0,
+                      angle: 0,
+                      bounds: fullSticker,
+                      strokes: [],
                       labels: [],
                     );
                   }),
@@ -832,6 +942,7 @@ class _CreativeEditorState extends State<CreativeEditor> {
                   void undo() {
                     setState(() {
                       focus.unfocus();
+                      if (!gif) redo.add(edit);
                       edit = history.removeLast();
                       active = -1;
                     });
@@ -844,6 +955,18 @@ class _CreativeEditorState extends State<CreativeEditor> {
                   }
                 },
         ),
+        if (!gif)
+          IconButton(
+            tooltip: 'Wiederholen',
+            icon: const Icon(Icons.redo),
+            onPressed: working || redo.isEmpty
+                ? null
+                : () => effect(() {
+                    select(-1);
+                    history.add(edit);
+                    edit = redo.removeLast();
+                  }),
+          ),
       ],
     ),
     body: SafeArea(
@@ -856,7 +979,10 @@ class _CreativeEditorState extends State<CreativeEditor> {
             if (ready) ...[
               Flexible(
                 flex: 5,
-                child: AspectRatio(aspectRatio: 1, child: preview()),
+                child: IgnorePointer(
+                  ignoring: working,
+                  child: AspectRatio(aspectRatio: 1, child: preview()),
+                ),
               ),
               SizedBox(
                 height: active >= 0 && focus.hasFocus ? 42 : 1,
@@ -906,9 +1032,40 @@ class _CreativeEditorState extends State<CreativeEditor> {
                           }),
                         ),
                       ],
+                      if (!gif && !framing) ...[
+                        Wrap(
+                          alignment: WrapAlignment.center,
+                          children: [
+                            for (final entry in [
+                              'Bewegen',
+                              'Radieren',
+                              'Zurückmalen',
+                            ].indexed)
+                              Glass(
+                                TextButton(
+                                  onPressed: () {
+                                    select(-1);
+                                    setState(() => tool = entry.$1);
+                                  },
+                                  child: Text(
+                                    '${tool == entry.$1 ? "✓ " : ""}${entry.$2}',
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                        if (tool != 0)
+                          Slider(
+                            min: 5,
+                            max: 120,
+                            value: brush,
+                            label: 'Pinsel',
+                            onChanged: (v) => setState(() => brush = v),
+                          ),
+                      ],
                       if (framing)
                         const Text(
-                          'Rahmen verschieben und mit zwei Fingern oder am Punkt unten rechts anpassen.',
+                          'Rahmen ziehen oder an den Kanten und Ecken anpassen.',
                         )
                       else
                         Wrap(
@@ -923,7 +1080,10 @@ class _CreativeEditorState extends State<CreativeEditor> {
                                   icon: const Icon(Icons.crop),
                                   onPressed: () {
                                     select(-1);
-                                    setState(() => framing = true);
+                                    setState(() {
+                                      framing = true;
+                                      tool = 0;
+                                    });
                                   },
                                 ),
                               ),
@@ -960,6 +1120,7 @@ class _CreativeEditorState extends State<CreativeEditor> {
                             Glass(
                               TextButton.icon(
                                 onPressed: () {
+                                  tool = 0;
                                   change(
                                     labels: [
                                       ...edit.labels,
