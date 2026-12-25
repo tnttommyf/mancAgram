@@ -352,6 +352,7 @@ Future<void> followLink(BuildContext c, Session s, String raw) async {
     }
   }
 
+  bool parsing = true, messageLookup = false;
   try {
     final uri = Uri.parse(
       raw.startsWith('@')
@@ -360,6 +361,7 @@ Future<void> followLink(BuildContext c, Session s, String raw) async {
           ? raw
           : 'https://$raw',
     );
+    parsing = false;
     if (uri.userInfo.isNotEmpty ||
         !['https', 'http', 'tg'].contains(uri.scheme)) {
       throw const FormatException();
@@ -384,7 +386,9 @@ Future<void> followLink(BuildContext c, Session s, String raw) async {
       'link': uri.toString(),
     });
     if (kind['@type'] == 'internalLinkTypeMessage') {
+      messageLookup = true;
       final hit = await api.call('getMessageLinkInfo', {'url': uri.toString()});
+      messageLookup = false;
       if (c.mounted && hit['message'] != null) {
         await showContext(c, s, hit['message']);
         return;
@@ -501,19 +505,65 @@ Future<void> followLink(BuildContext c, Session s, String raw) async {
     } else {
       throw StateError('Join unavailable');
     }
-  } catch (_) {
-    if (c.mounted) {
-      ScaffoldMessenger.of(c).showSnackBar(
-        SnackBar(
-          content: Text(
-            tr(
-              c,
-              'Link nicht verfügbar oder Aktion nicht unterstützt',
-              'Link unavailable or action unsupported',
-            ),
-          ),
+  } catch (error) {
+    if (!c.mounted) return;
+    // A missing result or MESSAGE_ID_INVALID cannot distinguish removal
+    // from restricted access. Never expose a raw URL or server exception.
+    final reason = error is StateError
+        ? error.message.trim().toUpperCase()
+        : parsing && error is FormatException
+        ? 'URL_INVALID'
+        : '';
+    final (de, en) = switch (reason) {
+      'USER_NOT_PARTICIPANT' ||
+      'NOT A MEMBER OF THE SUPERGROUP' when messageLookup => (
+        'Du bist kein Mitglied dieser Gruppe und kannst die verlinkte Nachricht deshalb nicht öffnen.',
+        'You are not a member of this group and cannot open the linked message.',
+      ),
+      'CHANNEL_PRIVATE' ||
+      'CHAT_ACCESS_DENIED' ||
+      'MESSAGE_ACCESS_DENIED' ||
+      'HAVE NO ACCESS TO THE MESSAGE' ||
+      'HAVE NO ACCESS TO THE CHAT' when messageLookup => (
+        'Du hast keinen Zugriff auf diese Nachricht.',
+        'You do not have access to this message.',
+      ),
+      'MESSAGE_DELETED' || 'MESSAGE WAS DELETED' || 'MESSAGE HAS BEEN DELETED'
+          when messageLookup =>
+        ('Diese Nachricht wurde gelöscht.', 'This message was deleted.'),
+      'URL_INVALID' ||
+      'LINK_INVALID' ||
+      'INVITE_HASH_INVALID' ||
+      'INVALID MESSAGE LINK' ||
+      'INVALID URL' ||
+      'USERNAME_INVALID' => (
+        'Dieser Link ist ungültig.',
+        'This link is invalid.',
+      ),
+      _ => (
+        'Der Link konnte nicht geöffnet werden.',
+        'The link could not be opened.',
+      ),
+    };
+    await showDialog<void>(
+      context: c,
+      builder: (ctx) => GlassAlert(
+        scrollable: true,
+        title: Row(
+          children: [
+            const Icon(Icons.link_off),
+            const SizedBox(width: 8),
+            Expanded(child: Text(tr(ctx, 'Link öffnen', 'Open link'))),
+          ],
         ),
-      );
-    }
+        content: Text(tr(ctx, de, en)),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(tr(ctx, 'Verstanden', 'OK')),
+          ),
+        ],
+      ),
+    );
   }
 }
