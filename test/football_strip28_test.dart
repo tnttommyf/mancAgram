@@ -164,6 +164,9 @@ void main() {
         await t.pump(const Duration(milliseconds: 400));
         await g.up();
         await t.pumpAndSettle();
+        expect(s.preferences.strip.indexOf(key), old);
+        await t.tap(find.byKey(const ValueKey('confirm-folder-order')));
+        await t.pumpAndSettle();
         expect(s.preferences.strip.indexOf(key), isNot(old), reason: key);
       }
       await t.tap(find.text('+ New'));

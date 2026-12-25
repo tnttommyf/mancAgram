@@ -99,6 +99,10 @@ void main() {
         ),
       );
       await t.pumpAndSettle();
+      await t.longPress(find.text('F1'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Move folder'));
+      await t.pumpAndSettle();
       final from = t.getCenter(find.text('F1'));
       final to = t.getCenter(find.text('F3'));
       final drag = await t.startGesture(from);
@@ -106,6 +110,8 @@ void main() {
       await drag.moveTo(to + const Offset(15, 0));
       await t.pumpAndSettle();
       await drag.up();
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('confirm-folder-order')));
       await t.pumpAndSettle();
       expect(s.preferences.folders.first.key, 'all');
       expect(s.preferences.folders.last.key, 'archive');

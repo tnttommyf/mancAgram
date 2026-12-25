@@ -380,6 +380,9 @@ class _Home extends State<Home> {
   bool get boxing => centre != null;
   set boxing(bool v) => centre = v ? 'boxing' : null;
   String? moving;
+  List<String>? draftOrder;
+  bool draggingFolder = false;
+  final movingTab = GlobalKey();
 
   Folder? selected;
   Folder get folder =>
@@ -710,7 +713,15 @@ class _Home extends State<Home> {
       return;
     }
     if (result == 'move') {
-      setState(() => moving = key);
+      setState(() {
+        moving = key;
+        draftOrder = null;
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || moving != key) return;
+        final tab = movingTab.currentContext;
+        if (tab != null) Scrollable.ensureVisible(tab, alignment: .5);
+      });
       return;
     }
     if (result != 'read') return;
@@ -1117,14 +1128,42 @@ class _Home extends State<Home> {
               m['title'].toString().toLowerCase().contains(query.toLowerCase()),
         )
         .toList();
-    final order = prefs.visibleStrip
+    final visible = prefs.visibleStrip
         .where((k) => !originalTopics.contains(k))
         .toList();
     final slot = prefs.strip.indexWhere(originalTopics.contains);
-    order.insert(
-      prefs.strip.take(slot < 0 ? 0 : slot).where(order.contains).length,
+    visible.insert(
+      prefs.strip.take(slot < 0 ? 0 : slot).where(visible.contains).length,
       'mancWorld',
     );
+    final order = <String>{
+      if (moving != null && draftOrder != null)
+        ...draftOrder!.where(visible.contains),
+      ...visible,
+    }.toList();
+    void confirmOrder() {
+      if (draggingFolder) return;
+      if (draftOrder != null && order.contains(moving)) {
+        final tabs = prefs.strip;
+        final arranged = [
+          for (final k in order)
+            if (k == 'mancWorld') ...tabs.where(originalTopics.contains) else k,
+        ].iterator;
+        prefs.saveStrip([
+          for (final k in tabs)
+            if ((originalTopics.contains(k) || visible.contains(k)) &&
+                arranged.moveNext())
+              arranged.current
+            else
+              k,
+        ]);
+      }
+      setState(() {
+        draftOrder = null;
+        moving = null;
+      });
+    }
+
     final skin = prefs.skin;
     final artwork = skin.art != null && prefs.options['specialHeader'] != false;
     final image = prefs.image(prefs.banner);
@@ -1364,83 +1403,117 @@ class _Home extends State<Home> {
             ],
             SizedBox(
               height: 52,
-              child: ReorderableListView(
-                scrollDirection: Axis.horizontal,
-                buildDefaultDragHandles: false,
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                autoScrollerVelocityScalar: 28,
-                onReorderEnd: (_) => setState(() => moving = null),
-                onReorderItem: (a, b) {
-                  final list = [...order];
-                  list.insert(b, list.removeAt(a));
-                  prefs.saveStrip([
-                    for (final k in list)
-                      if (k == 'mancWorld') ...originalTopics else k,
-                    ...prefs.strip.where(
-                      (k) =>
-                          prefs.hiddenTabs.contains(k) &&
-                          !originalTopics.contains(k),
-                    ),
-                  ]);
-                  setState(() => moving = null);
-                },
-                proxyDecorator: (child, i, animation) => ScaleTransition(
-                  scale: animation.drive(Tween(begin: 1.0, end: 1.08)),
-                  child: Material(
-                    type: MaterialType.transparency,
-                    child: child,
-                  ),
-                ),
+              child: Row(
                 children: [
-                  for (final (i, key) in order.indexed)
-                    GestureDetector(
-                      key: ValueKey(key),
-                      behavior: HitTestBehavior.opaque,
-                      onLongPressStart: moving == key
-                          ? null
-                          : (details) {
-                              final entries = key == 'saved'
-                                  ? main
-                                        .where(
-                                          (m) => m['id'] == session.me?['id'],
-                                        )
-                                        .toList()
-                                  : lists.entries
-                                            .where((v) => v.key.key == key)
-                                            .firstOrNull
-                                            ?.value ??
-                                        <Json>[];
-                              folderMenu(key, entries, details.globalPosition);
-                            },
-                      child: Builder(
-                        builder: (_) {
-                          final item = Center(
-                            child: switch (key) {
-                              'new' => ActionChip(
-                                label: Text(tr(c, '+ Neu', '+ New')),
-                                onPressed: () => editFolder(),
-                              ),
-                              'saved' => ActionChip(
-                                label: Text(tr(c, 'Gespeichert', 'Saved')),
-                                onPressed: saved,
-                              ),
-                              'mancWorld' => WorldButton(
-                                session,
-                                key: ObjectKey(session),
-                              ),
-                              _ => chip(
-                                prefs.folders.firstWhere((f) => f.key == key),
-                              ),
-                            },
-                          );
-                          return moving == key
-                              ? ReorderableDragStartListener(
-                                  index: i,
-                                  child: Glass(item),
-                                )
-                              : item;
-                        },
+                  Expanded(
+                    child: ReorderableListView(
+                      scrollDirection: Axis.horizontal,
+                      buildDefaultDragHandles: false,
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      autoScrollerVelocityScalar: 28,
+                      onReorderStart: (_) =>
+                          setState(() => draggingFolder = true),
+                      onReorderEnd: (slot) {
+                        // Flutter finishes a changed drop in onReorderItem after animating.
+                        final from = order.indexOf(moving ?? '');
+                        if (slot == from || slot == from + 1) {
+                          setState(() => draggingFolder = false);
+                        }
+                      },
+                      onReorderItem: (a, b) {
+                        if (moving == null || order[a] != moving) return;
+                        final list = [...order];
+                        list.insert(b, list.removeAt(a));
+                        setState(() {
+                          draftOrder = list;
+                          draggingFolder = false;
+                        });
+                      },
+                      proxyDecorator: (child, i, animation) => ScaleTransition(
+                        scale: animation.drive(Tween(begin: 1.0, end: 1.08)),
+                        child: Material(
+                          type: MaterialType.transparency,
+                          child: child,
+                        ),
                       ),
+                      children: [
+                        for (final (i, key) in order.indexed)
+                          GestureDetector(
+                            key: ValueKey(key),
+                            behavior: HitTestBehavior.opaque,
+                            onLongPressStart: moving != null
+                                ? null
+                                : (details) {
+                                    final entries = key == 'saved'
+                                        ? main
+                                              .where(
+                                                (m) =>
+                                                    m['id'] ==
+                                                    session.me?['id'],
+                                              )
+                                              .toList()
+                                        : lists.entries
+                                                  .where(
+                                                    (v) => v.key.key == key,
+                                                  )
+                                                  .firstOrNull
+                                                  ?.value ??
+                                              <Json>[];
+                                    folderMenu(
+                                      key,
+                                      entries,
+                                      details.globalPosition,
+                                    );
+                                  },
+                            child: Builder(
+                              builder: (_) {
+                                final item = Center(
+                                  key: moving == key ? movingTab : null,
+                                  child: switch (key) {
+                                    'new' => ActionChip(
+                                      label: Text(tr(c, '+ Neu', '+ New')),
+                                      onPressed: () => editFolder(),
+                                    ),
+                                    'saved' => ActionChip(
+                                      label: Text(
+                                        tr(c, 'Gespeichert', 'Saved'),
+                                      ),
+                                      onPressed: saved,
+                                    ),
+                                    'mancWorld' => WorldButton(
+                                      session,
+                                      key: ObjectKey(session),
+                                    ),
+                                    _ => chip(
+                                      prefs.folders.firstWhere(
+                                        (f) => f.key == key,
+                                      ),
+                                    ),
+                                  },
+                                );
+                                return moving == key
+                                    ? ReorderableDragStartListener(
+                                        index: i,
+                                        child: AbsorbPointer(
+                                          child: Glass(item),
+                                        ),
+                                      )
+                                    : AbsorbPointer(
+                                        absorbing: moving != null,
+                                        child: item,
+                                      );
+                              },
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (moving != null)
+                    IconButton(
+                      key: const ValueKey('confirm-folder-order'),
+                      tooltip: tr(c, 'Reihenfolge bestätigen', 'Confirm order'),
+                      icon: const Icon(Icons.check),
+                      onPressed: draggingFolder ? null : confirmOrder,
                     ),
                 ],
               ),
