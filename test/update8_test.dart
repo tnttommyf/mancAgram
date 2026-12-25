@@ -97,79 +97,98 @@ void main() {
       }
     },
   );
-  testWidgets(
-    'Send acknowledgment cannot erase new typing, errors keep text, reopen after success',
-    (t) async {
-      final s = TestSession()
-        ..me = {'id': 1}
-        ..state = 'Ready';
-      final Json chat = {
-        'id': 5,
-        'title': 'T',
-        'unread_count': 0,
-        'type': {'@type': 'chatTypePrivate', 'user_id': 5},
-        'permissions': {
-          'can_send_basic_messages': true,
-          'can_send_voice_notes': true,
-        },
-      };
-      s.chats[5] = chat;
-      final wait = Completer<Json>();
-      int calls = 0;
-      s.api = Telegram((r) async {
-        if (r['@type'] == 'getChatHistory') return {'messages': []};
-        if (r['@type'] == 'sendMessage') {
-          calls++;
-          if (calls == 1) return wait.future;
-          if (calls == 2) throw StateError('offline');
-          return {
-            'id': calls,
+  for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+    for (final group in [false, true]) {
+      testWidgets(
+        '$platform group=$group Send acknowledgment cannot erase new typing, errors keep text, reopen after success',
+        (t) async {
+          final s = TestSession()
+            ..me = {'id': 1}
+            ..state = 'Ready';
+          final id = group ? -5 : 5;
+          final Json chat = {
+            'id': id,
+            'title': 'T',
+            'unread_count': 0,
+            'type': group
+                ? {
+                    '@type': 'chatTypeSupergroup',
+                    'supergroup_id': 5,
+                    'is_channel': false,
+                  }
+                : {'@type': 'chatTypePrivate', 'user_id': 5},
+            'permissions': {
+              'can_send_basic_messages': true,
+              'can_send_voice_notes': true,
+            },
+          };
+          s.chats[id] = chat;
+          final wait = Completer<Json>();
+          int calls = 0;
+          s.api = Telegram((r) async {
+            if (r['@type'] == 'getChatHistory') return {'messages': []};
+            if (r['@type'] == 'sendMessage') {
+              calls++;
+              if (calls == 1) return wait.future;
+              if (calls == 2) throw StateError('offline');
+              return {
+                'id': calls,
+                'date': 1700000000,
+                'chat_id': id,
+                'is_outgoing': true,
+                'content': {
+                  '@type': 'messageText',
+                  'text': r['input_message_content']['text'],
+                },
+              };
+            }
+            return {};
+          });
+          final field = find.byType(TextField);
+          Future<void> room() async {
+            await t.pumpWidget(
+              MaterialApp(
+                theme: ThemeData(platform: platform),
+                home: app.Room(s, chat),
+              ),
+            );
+            await t.pumpAndSettle();
+          }
+
+          await room();
+          await t.enterText(field, 'First');
+          await t.pump();
+          await t.tap(find.byIcon(Icons.send_rounded));
+          await t.pump();
+          await t.enterText(field, 'Next');
+          wait.complete({
+            'id': 1,
             'date': 1700000000,
-            'chat_id': 5,
+            'chat_id': id,
             'is_outgoing': true,
             'content': {
               '@type': 'messageText',
-              'text': r['input_message_content']['text'],
+              'text': {'text': 'First'},
             },
-          };
-        }
-        return {};
-      });
-      final field = find.byType(TextField);
-      Future<void> room() async {
-        await t.pumpWidget(MaterialApp(home: app.Room(s, chat)));
-        await t.pumpAndSettle();
-      }
-
-      await room();
-      await t.enterText(field, 'First');
-      await t.pump();
-      await t.tap(find.byIcon(Icons.send_rounded));
-      await t.pump();
-      await t.enterText(field, 'Next');
-      wait.complete({
-        'id': 1,
-        'date': 1700000000,
-        'chat_id': 5,
-        'is_outgoing': true,
-        'content': {
-          '@type': 'messageText',
-          'text': {'text': 'First'},
+          });
+          await t.pumpAndSettle();
+          expect(t.widget<TextField>(field).controller!.text, 'Next');
+          await t.tap(find.byIcon(Icons.send_rounded));
+          await t.pumpAndSettle();
+          expect(t.widget<TextField>(field).controller!.text, 'Next');
+          await t.tap(find.byIcon(Icons.send_rounded));
+          await t.pumpAndSettle();
+          expect(t.widget<TextField>(field).controller!.text, isEmpty);
+          expect(t.widget<TextField>(field).focusNode!.hasFocus, isTrue);
+          expect(t.testTextInput.isVisible, isTrue);
+          expect(calls, 3);
+          await t.pumpWidget(const SizedBox());
+          await room();
+          expect(t.widget<TextField>(field).controller!.text, isEmpty);
         },
-      });
-      await t.pumpAndSettle();
-      expect(t.widget<TextField>(field).controller!.text, 'Next');
-      await t.tap(find.byIcon(Icons.send_rounded));
-      await t.pumpAndSettle();
-      expect(t.widget<TextField>(field).controller!.text, 'Next');
-      await t.tap(find.byIcon(Icons.send_rounded));
-      await t.pumpAndSettle();
-      expect(t.widget<TextField>(field).controller!.text, isEmpty);
-      await t.pumpWidget(const SizedBox());
-      await room();
-      expect(t.widget<TextField>(field).controller!.text, isEmpty);
-    },
-  );
+      );
+    }
+  }
   test(
     'Seven wallpapers and private design assignments do not modify app theme',
     () {

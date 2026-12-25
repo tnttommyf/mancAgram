@@ -1,7 +1,6 @@
+import 'world.dart';
 import 'lang21.dart';
 import 'football_translation.dart';
-import 'actions.dart' show Recipients;
-import 'composer.dart' show formatted;
 import 'home_button.dart';
 
 import 'dart:async';
@@ -652,10 +651,6 @@ class _Article extends State<Article> {
         future: translation,
         builder: (c, s) {
           final lines = (s.data ?? text).split('\n');
-          final key = widget.crime ? 'crimeBookmarks' : 'footballBookmarks';
-          final p = widget.s.preferences;
-          final saved = List<Json>.from(p.options[key] ?? []);
-          final marked = saved.any((v) => v['url'] == r['url']);
           final lead = widget.lead;
           final image = MagazinePhoto(
             r['url'],
@@ -672,106 +667,82 @@ class _Article extends State<Article> {
             );
           }
 
-          return Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  '${widget.category} · ${r["source"]} · ${DateTime.fromMillisecondsSinceEpoch(r["time"]).toString().substring(0, 16)}',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: Theme.of(c).colorScheme.primary,
-                    fontWeight: FontWeight.w700,
+          return GestureDetector(
+            onLongPress: () => worldMenu(
+              c,
+              widget.s,
+              widget.crime ? 'crime' : 'football',
+              {...r, 'de': lines.first, 'deExcerpt': lines.skip(1).join('\n')},
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    '${widget.category} · ${r["source"]} · ${DateTime.fromMillisecondsSinceEpoch(r["time"]).toString().substring(0, 16)}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Theme.of(c).colorScheme.primary,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 6),
-                if (lead) image,
-                InkWell(
-                  onTap: open,
-                  child: Row(
-                    children: [
-                      if (!lead) image,
-                      Expanded(
-                        child: Text(
-                          lines.first,
-                          style: TextStyle(
-                            fontSize: lead ? 21 : 16,
-                            height: 1.16,
-                            fontWeight: widget.read
-                                ? FontWeight.w600
-                                : FontWeight.w800,
+                  const SizedBox(height: 6),
+                  if (lead) image,
+                  InkWell(
+                    onTap: open,
+                    child: Row(
+                      children: [
+                        if (!lead) image,
+                        Expanded(
+                          child: Text(
+                            lines.first,
+                            style: TextStyle(
+                              fontSize: lead ? 21 : 16,
+                              height: 1.16,
+                              fontWeight: widget.read
+                                  ? FontWeight.w600
+                                  : FontWeight.w800,
+                            ),
                           ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (lines.length > 1)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(lines.skip(1).join('\n')),
+                    ),
+                  if (widget.crime)
+                    Text(
+                      tr(
+                        c,
+                        'Quellenbericht · keine Schuldfeststellung',
+                        'Source report · no presumption of guilt',
+                      ),
+                      style: const TextStyle(fontSize: 11),
+                    ),
+                  if (s.hasError)
+                    Text(
+                      tr(
+                        c,
+                        'Übersetzung nicht verfügbar',
+                        'Translation unavailable',
+                      ),
+                    ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextButton(
+                          onPressed: open,
+                          child: Text(tr(c, 'Weiterlesen', 'Read more')),
                         ),
                       ),
                     ],
                   ),
-                ),
-                if (lines.length > 1)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Text(lines.skip(1).join('\n')),
-                  ),
-                if (widget.crime)
-                  Text(
-                    tr(
-                      c,
-                      'Quellenbericht · keine Schuldfeststellung',
-                      'Source report · no presumption of guilt',
-                    ),
-                    style: const TextStyle(fontSize: 11),
-                  ),
-                if (s.hasError)
-                  Text(
-                    tr(
-                      c,
-                      'Übersetzung nicht verfügbar',
-                      'Translation unavailable',
-                    ),
-                  ),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextButton(
-                        onPressed: open,
-                        child: Text(tr(c, 'Weiterlesen', 'Read more')),
-                      ),
-                    ),
-                    IconButton(
-                      icon: MetalIcon(
-                        marked ? Icons.bookmark : Icons.bookmark_border,
-                      ),
-                      onPressed: () {
-                        saved.removeWhere((v) => v['url'] == r['url']);
-                        if (!marked) saved.insert(0, r);
-                        p.set(key, saved);
-                        widget.onChange();
-                      },
-                    ),
-                    IconButton(
-                      icon: const MetalIcon(Icons.ios_share),
-                      onPressed: () => widget.s.guard(() async {
-                        final ids = await Navigator.push<Set<int>>(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => Recipients(widget.s),
-                          ),
-                        );
-                        if (ids == null) return;
-                        for (final id in ids) {
-                          await widget.s.api.call('sendMessage', {
-                            'chat_id': id,
-                            'input_message_content': {
-                              '@type': 'inputMessageText',
-                              'text': formatted('${lines.first}\n${r["url"]}'),
-                            },
-                          });
-                        }
-                      }),
-                    ),
-                  ],
-                ),
-              ],
+                ],
+              ),
             ),
           );
         },

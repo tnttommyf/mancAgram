@@ -1,3 +1,4 @@
+import 'layers.dart';
 import 'glass_sheet.dart';
 import 'profile_glass.dart';
 import 'profile_crest.dart';
@@ -534,6 +535,23 @@ class ManagedGroups extends StatelessWidget {
                                                     fontWeight: FontWeight.w500,
                                                   ),
                                                 ),
+                                                if (own)
+                                                  TextButton.icon(
+                                                    onPressed: () =>
+                                                        route<void>(
+                                                          sheet,
+                                                          PublicLayers(
+                                                            s,
+                                                            group['id'],
+                                                          ),
+                                                        ),
+                                                    icon: const Icon(
+                                                      Icons.palette,
+                                                    ),
+                                                    label: const Text(
+                                                      'Öffentliches Gruppendesign',
+                                                    ),
+                                                  ),
                                               ],
                                             ),
                                           ),

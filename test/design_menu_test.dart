@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:mancagram/layers.dart';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mancagram/main.dart' as app;
@@ -85,8 +87,7 @@ void main() {
       final links = designLinks(t.element(find.byType(DesignMenu)), s);
       for (final title in [
         'App designs',
-        'Group designs',
-        'Private chat designs',
+        'Individual assignments',
         'Chat backgrounds',
         'Chat Bubble Style',
         'Colors & effects',
@@ -97,16 +98,11 @@ void main() {
       }
       await t.tap(find.text('Chat backgrounds'));
       await t.pumpAndSettle();
-      expect(
-        t.widget<PaperPicker>(find.byType(PaperPicker)).area,
-        PaperArea.chat,
-      );
+      expect(t.widget<ArtGrid>(find.byType(ArtGrid)).kind, 'paper');
       await t.tap(find.text('Winter Crystal'));
       await t.pumpAndSettle();
       expect(s.preferences.options['wallpaper'], isNull);
-      await t.tap(find.text('Save'));
-      await t.pumpAndSettle();
-      await t.tap(find.text('Yes'));
+      await t.tap(find.text('Für alle Chats übernehmen'));
       await t.pumpAndSettle();
       expect(s.preferences.options['wallpaper'], 'Winter_Crystal');
       expect(s.preferences.options['listArt'], isNull);

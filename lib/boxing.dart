@@ -1,3 +1,4 @@
+import 'world.dart';
 import 'glass_sheet.dart';
 import 'sounds.dart';
 import 'finish.dart';
@@ -17,7 +18,6 @@ import 'package:timezone/timezone.dart' as tz;
 
 import 'session.dart';
 import 'appearance.dart';
-import 'actions.dart';
 import 'glass.dart';
 import 'composer.dart' show formatted;
 import 'telegram.dart';
@@ -529,25 +529,6 @@ class _BoxFeed extends State<BoxFeed> {
     }
   }
 
-  Future<void> share(Json r) async {
-    final ids = await Navigator.push<Set<int>>(
-      context,
-      MaterialPageRoute(builder: (_) => Recipients(widget.s)),
-    );
-    if (ids == null) return;
-    for (final id in ids) {
-      await widget.s.api.call('sendMessage', {
-        'chat_id': id,
-        'input_message_content': {
-          '@type': 'inputMessageText',
-          'text': formatted(
-            '${categories[r["category"]]} · ${r["title"]}\n${r["url"]}',
-          ),
-        },
-      });
-    }
-  }
-
   bool saved = false;
   List<Json> get bookmarks =>
       List<Json>.from(widget.s.preferences.options['boxBookmarks'] ?? []);
@@ -575,167 +556,151 @@ class _BoxFeed extends State<BoxFeed> {
             r"^([A-Z][\w'-]+(?: [A-Z][\w'-]+){1,2}) (vs\.?|defeats|stops|beats) ([A-Z][\w'-]+(?: [A-Z][\w'-]+){1,2})(?:$| by (KO|TKO|UD|SD|MD))",
           ).firstMatch(row['title'])
         : null;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Glass(
-        Padding(
-          padding: const EdgeInsets.all(11),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (hero && picture != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: GestureDetector(
-                    onTap: open,
-                    child: PressPhoto(
-                      picture,
-                      double.infinity,
-                      178,
-                      key: ValueKey(picture),
-                    ),
-                  ),
-                ),
-              Row(
-                children: [
-                  if (!hero && picture != null)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 11),
+    return GestureDetector(
+      onLongPress: () => worldMenu(c, widget.s, 'boxing', row),
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Glass(
+          Padding(
+            padding: const EdgeInsets.all(11),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (hero && picture != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: GestureDetector(
+                      onTap: open,
                       child: PressPhoto(
                         picture,
-                        86,
-                        88,
+                        double.infinity,
+                        178,
                         key: ValueKey(picture),
                       ),
                     ),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          categories[category].toUpperCase(),
-                          style: TextStyle(
-                            fontSize: 10,
-                            letterSpacing: 1.6,
-                            fontWeight: FontWeight.bold,
-                            color: category == 4 ? Colors.red.shade200 : gold,
-                          ),
+                  ),
+                Row(
+                  children: [
+                    if (!hero && picture != null)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 11),
+                        child: PressPhoto(
+                          picture,
+                          86,
+                          88,
+                          key: ValueKey(picture),
                         ),
-                        const SizedBox(height: 5),
-                        if (match != null)
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  match[1]!,
-                                  style: TextStyle(
-                                    color: match[2]!.startsWith('vs')
-                                        ? null
-                                        : gold,
-                                    fontWeight: FontWeight.bold,
+                      ),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            categories[category].toUpperCase(),
+                            style: TextStyle(
+                              fontSize: 10,
+                              letterSpacing: 1.6,
+                              fontWeight: FontWeight.bold,
+                              color: category == 4 ? Colors.red.shade200 : gold,
+                            ),
+                          ),
+                          const SizedBox(height: 5),
+                          if (match != null)
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    match[1]!,
+                                    style: TextStyle(
+                                      color: match[2]!.startsWith('vs')
+                                          ? null
+                                          : gold,
+                                      fontWeight: FontWeight.bold,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              const Padding(
-                                padding: EdgeInsets.all(8),
-                                child: Text('VS'),
-                              ),
-                              Expanded(child: Text(match[3]!)),
-                            ],
-                          ),
-                        InkWell(
-                          onTap: open,
-                          child: Text(
-                            title,
-                            style: TextStyle(
-                              fontSize: hero ? 21 : 15,
-                              height: 1.2,
-                              fontWeight: read.contains(row['url'])
-                                  ? FontWeight.w400
-                                  : FontWeight.w700,
+                                const Padding(
+                                  padding: EdgeInsets.all(8),
+                                  child: Text('VS'),
+                                ),
+                                Expanded(child: Text(match[3]!)),
+                              ],
                             ),
-                          ),
-                        ),
-                        if (hero && row['excerpt'] != null)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 6),
+                          InkWell(
+                            onTap: open,
                             child: Text(
-                              (de ? row['deExcerpt'] : null) ?? row['excerpt'],
-                              maxLines: 4,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Colors.white70,
-                                fontSize: 13,
+                              title,
+                              style: TextStyle(
+                                fontSize: hero ? 21 : 15,
+                                height: 1.2,
+                                fontWeight: read.contains(row['url'])
+                                    ? FontWeight.w400
+                                    : FontWeight.w700,
                               ),
                             ),
                           ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 9),
-              Row(
-                children: [
-                  if (logo != null)
-                    PressPhoto(logo, 18, 18, key: ValueKey(logo)),
-                  Expanded(
-                    child: Text(
-                      " ${row['source']} · ${day(c, stamp)}  ${clock(c, stamp)}",
-                      style: const TextStyle(
-                        fontSize: 11,
-                        color: Colors.white70,
+                          if (hero && row['excerpt'] != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: Text(
+                                (de ? row['deExcerpt'] : null) ??
+                                    row['excerpt'],
+                                maxLines: 4,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
                     ),
-                  ),
-                ],
-              ),
-              const Divider(thickness: .4, height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton(
-                        onPressed: open,
-                        child: Text(tr(c, 'Weiterlesen', 'Read more')),
+                  ],
+                ),
+                const SizedBox(height: 9),
+                Row(
+                  children: [
+                    if (logo != null)
+                      PressPhoto(logo, 18, 18, key: ValueKey(logo)),
+                    Expanded(
+                      child: Text(
+                        " ${row['source']} · ${day(c, stamp)}  ${clock(c, stamp)}",
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: Colors.white70,
+                        ),
                       ),
                     ),
-                  ),
-                  if (category == 2)
-                    IconButton(
-                      tooltip: tr(c, 'Erinnern', 'Remind me'),
-                      icon: const Icon(Icons.alarm_add),
-                      onPressed: () =>
-                          widget.s.guard(() => remind(c, widget.s, row)),
+                  ],
+                ),
+                const Divider(thickness: .4, height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton(
+                          onPressed: open,
+                          child: Text(tr(c, 'Weiterlesen', 'Read more')),
+                        ),
+                      ),
                     ),
-                  IconButton(
-                    tooltip: tr(c, 'Speichern', 'Save'),
-                    icon: Icon(
-                      marked ? Icons.bookmark : Icons.bookmark_border,
-                      color: gold,
-                    ),
-                    onPressed: () {
-                      final list = bookmarks
-                        ..removeWhere((e) => e['url'] == row['url']);
-                      if (!marked) {
-                        list.insert(0, row);
-                      }
-                      widget.s.preferences.set('boxBookmarks', list);
-                      setState(() {});
-                    },
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.ios_share),
-                    onPressed: () => widget.s.guard(() => share(row)),
-                  ),
-                ],
-              ),
-            ],
+                    if (category == 2)
+                      IconButton(
+                        tooltip: tr(c, 'Erinnern', 'Remind me'),
+                        icon: const Icon(Icons.alarm_add),
+                        onPressed: () =>
+                            widget.s.guard(() => remind(c, widget.s, row)),
+                      ),
+                  ],
+                ),
+              ],
+            ),
           ),
+          radius: 20,
+          opacity: .87,
         ),
-        radius: 20,
-        opacity: .87,
       ),
     );
   }

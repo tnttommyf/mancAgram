@@ -12,7 +12,8 @@ import 'dart:ui' show ImageFilter;
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_colorpicker/flutter_colorpicker.dart';
+
+import 'hsv.dart';
 
 import 'session.dart';
 import 'appearance.dart';
@@ -597,7 +598,6 @@ class BubbleSettings extends StatelessWidget {
                 child: ListView(
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                   children: [
-                    CatalogTiles('bubble', p),
                     Wrap(
                       spacing: 6,
                       children: [
@@ -677,12 +677,12 @@ class BubbleSettings extends StatelessWidget {
                                 ),
                             ],
                           ),
-                          ColorPicker(
+                          Spectrum(
                             pickerColor:
                                 p.color(pair.$1) ??
                                 Theme.of(c).colorScheme.primary,
                             onColorChanged: (v) => p.set(pair.$1, v.toARGB32()),
-                            enableAlpha: false,
+
                             hexInputBar: true,
                           ),
                         ],

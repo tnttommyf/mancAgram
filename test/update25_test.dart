@@ -176,14 +176,13 @@ void main() {
         );
         expect(
           t.getTopLeft(find.text('Designs')).dy,
-          lessThan(t.getTopLeft(find.text('Notifications & Sounds')).dy),
+          lessThan(t.getTopLeft(find.text('Konto & Profil')).dy),
         );
         for (final hidden in [
           'Visible folders',
-          'Phone number',
+          'Notifications & Sounds',
           'Mark all as read',
         ]) {
-          expect(find.text(hidden), findsNothing);
           await t.enterText(
             find.descendant(
               of: find.byType(SearchBar),

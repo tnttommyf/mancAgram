@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_colorpicker/flutter_colorpicker.dart';
+
+import 'hsv.dart';
 
 import 'appearance.dart';
 import 'finish.dart';
@@ -216,9 +217,9 @@ class MaterialSettings extends StatelessWidget {
               title: Text(t('Weitere Farben', 'More colors')),
               leading: CircleAvatar(backgroundColor: value, radius: 12),
               children: [
-                ColorPicker(
+                Spectrum(
                   pickerColor: value,
-                  enableAlpha: false,
+
                   hexInputBar: true,
                   onColorChanged: (v) => p.set(key, v.toARGB32()),
                 ),

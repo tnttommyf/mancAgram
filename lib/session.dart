@@ -324,6 +324,7 @@ class Session extends ChangeNotifier {
   }
 
   bool frozen = false;
+  Json? reactionSettings;
   final reactionRevision = <int, int>{};
   final reactionTotals = <int, int>{};
   final readRevision = <int, int>{};
@@ -345,6 +346,8 @@ class Session extends ChangeNotifier {
       reactionRevision[id] = (reactionRevision[id] ?? 0) + 1;
     }
     switch (u.type) {
+      case 'updateReactionNotificationSettings':
+        reactionSettings = u['notification_settings'];
       case 'updateFreezeState':
         frozen = u['is_frozen'] == true;
       case 'updateMessageSendSucceeded':

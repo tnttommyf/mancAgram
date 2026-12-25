@@ -38,13 +38,9 @@ void main() {
     ]) {
       expect(source, isNot(contains(v)));
     }
-    expect(
-      File('pubspec.yaml').readAsStringSync(),
-      isNot(contains('local_auth:')),
-    );
-    expect(
-      File('ios/Runner/Info.plist').readAsStringSync(),
-      isNot(contains('NSFaceIDUsageDescription')),
-    );
+    // The voluntary device lock must never read the obsolete gate.
+    final current = File('lib/security_settings.dart').readAsStringSync();
+    expect(current, contains('device-screen-v34'));
+    expect(current, isNot(contains("'app-lock'")));
   });
 }

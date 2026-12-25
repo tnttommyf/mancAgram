@@ -102,7 +102,7 @@ void main() {
     });
   }
   testWidgets(
-    'Save all clears both assignment lists and keeps separately confirmed overrides',
+    'Save all preserves both assignment lists, chat backgrounds and bubbles',
     (t) async {
       final s = Session(0)
         ..me = {'id': 1}
@@ -133,22 +133,15 @@ void main() {
           ),
         ),
       );
-      for (final label in [
-        'edit',
-        'pick',
-        'Save',
-        'Apply to all chats',
-        'Keep current settings',
-        'Apply to all',
-      ]) {
+      for (final label in ['edit', 'pick', 'Save', 'Apply to all chats']) {
         await t.tap(find.text(label));
         await t.pumpAndSettle();
       }
       expect(s.preferences.skin, next);
-      expect(individualDesign(s, 2), isNull);
-      expect(individualDesign(s, -3), isNull);
+      expect(individualDesign(s, 2), other);
+      expect(individualDesign(s, -3), other);
       expect(s.preferences.options['sent'], 32);
-      expect(s.preferences.options.containsKey('wallpaper'), isFalse);
+      expect(s.preferences.options['wallpaper'], 'Winter_Crystal');
     },
   );
   test('A first individual selection survives auto background in the same transaction', () {

@@ -187,6 +187,10 @@ class Preferences extends ChangeNotifier {
     }
     final key = order.removeAt(from);
     order.insert(to.clamp(0, order.length), key);
+    saveStrip(order);
+  }
+
+  void saveStrip(List<String> order) {
     final custom = folders.sublist(2, folders.length - 1)
       ..sort((a, b) => order.indexOf(a.key).compareTo(order.indexOf(b.key)));
     folders.setRange(2, folders.length - 1, custom);
@@ -265,7 +269,37 @@ extension RoomPreferences on Preferences {
     };
   }
 
-  Preferences forChat(int id) => _Override(this, id, overridesFor(id));
+  Preferences forChat(int id) {
+    final result = _Override(this, id, overridesFor(id));
+    final layers = options['blitzLayers-$id']?['layers'];
+    if (layers?['bubble']?['locked'] == true) {
+      result.options.removeWhere(
+        (k, _) => const {
+          'sent',
+          'received',
+          'sentOpacity',
+          'receivedOpacity',
+          'opacity',
+          'blur',
+          'edge',
+          'catalogBubble',
+        }.contains(k),
+      );
+      result.options.addAll(layers['bubble']['value']);
+    }
+    if (layers?['paper']?['locked'] == true) {
+      result.options.removeWhere(
+        (k, _) => const {
+          'wallpaperShade',
+          'wallpaperStrength',
+          'wallpaperTint',
+          'room',
+        }.contains(k),
+      );
+      result.options['wallpaper'] = layers['paper']['value']['key'];
+    }
+    return result;
+  }
 
   // An explicit null in old records meant "automatic". A missing key inherits
   // the global background and must not cancel an intentional private assignment.
@@ -308,6 +342,7 @@ extension RoomPreferences on Preferences {
 
   void resetChat(int id) {
     for (final k in [
+      'scheme',
       'privateSkin',
       'groupSkin',
       'channelSkin',

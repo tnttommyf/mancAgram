@@ -1,3 +1,4 @@
+import 'layers.dart';
 import 'glass_sheet.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -150,6 +151,11 @@ Future<void> chatDropdown(
   );
   if (!c.mounted || chosen == null) return;
 
+  final layer = chosen == 'theme' ? 'special' : chosen;
+  if (locked(p, id, layer)) {
+    await protectedNotice(c, 1);
+    return;
+  }
   switch (chosen) {
     case 'search':
       searchChat?.call();
@@ -209,6 +215,10 @@ Future<void> chatDropdown(
         p.resetChat(id);
       }
     case 'theme':
+      if (!channel && chat['type']['@type'] != 'chatTypeSecret') {
+        await route<void>(c, AssignmentAreas(s, {id}));
+        return;
+      }
       await glassSheet<void>(
         context: c,
         builder: (sheet) => SafeArea(

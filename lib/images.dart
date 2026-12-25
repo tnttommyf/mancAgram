@@ -1,4 +1,5 @@
 import 'glass_sheet.dart';
+
 import 'package:video_player/video_player.dart';
 
 import 'photo_grid.dart';
@@ -319,41 +320,52 @@ class _ChatPhotoView extends State<ChatPhotoView> {
                     (full['height'] ?? 0) > (full['width'] ?? 0)
                 ? 0.8
                 : 1.0);
-        return Align(
-          widthFactor: 1,
-          heightFactor: 1,
-          alignment: Alignment.center,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.sizeOf(c).height * .83 * scale,
-            ),
-            child: InkWell(
-              onTap:
-                  widget.open ??
-                  () => showDialog(
-                    context: c,
-                    builder: (_) => Dialog.fullscreen(
-                      child: Scaffold(
-                        appBar: AppBar(),
-                        body: Center(
-                          child: InteractiveViewer(child: Image.file(f)),
+        // Scale the actual previous bounds, including narrower message columns.
+        return LayoutBuilder(
+          builder: (context, bounds) {
+            final width = (MediaQuery.sizeOf(c).width * .88 * scale).clamp(
+              0.0,
+              bounds.maxWidth,
+            );
+            final height = (MediaQuery.sizeOf(c).height * .83 * scale).clamp(
+              0.0,
+              bounds.maxHeight,
+            );
+            return Align(
+              widthFactor: 1,
+              heightFactor: 1,
+              alignment: Alignment.center,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: height * .70),
+                child: InkWell(
+                  onTap:
+                      widget.open ??
+                      () => showDialog(
+                        context: c,
+                        builder: (_) => Dialog.fullscreen(
+                          child: Scaffold(
+                            appBar: AppBar(),
+                            body: Center(
+                              child: InteractiveViewer(child: Image.file(f)),
+                            ),
+                          ),
                         ),
                       ),
-                    ),
+                  child: Image.file(
+                    f,
+                    width: width * .70,
+                    fit: BoxFit.contain,
+                    cacheWidth:
+                        (MediaQuery.sizeOf(c).width *
+                                MediaQuery.devicePixelRatioOf(c))
+                            .round()
+                            .clamp(480, 1440),
+                    errorBuilder: (_, _, _) => const Icon(Icons.broken_image),
                   ),
-              child: Image.file(
-                f,
-                width: MediaQuery.sizeOf(c).width * .88 * scale,
-                fit: BoxFit.contain,
-                cacheWidth:
-                    (MediaQuery.sizeOf(c).width *
-                            MediaQuery.devicePixelRatioOf(c))
-                        .round()
-                        .clamp(480, 1440),
-                errorBuilder: (_, _, _) => const Icon(Icons.broken_image),
+                ),
               ),
-            ),
-          ),
+            );
+          },
         );
       },
     );

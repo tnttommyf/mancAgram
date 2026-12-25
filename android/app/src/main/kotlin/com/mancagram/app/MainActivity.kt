@@ -194,6 +194,20 @@ class MainActivity : AudioServiceFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger,"com.mancagram.app/permissions").setMethodCallHandler { call,result ->
+            when(call.method){
+                "status" -> {
+                    fun status(name:String) = if (androidx.core.content.ContextCompat.checkSelfPermission(this,"android.permission."+name)==0) "Erlaubt" else "Nicht erteilt"
+                    val modern = android.os.Build.VERSION.SDK_INT >= 33
+                    result.success(mapOf("Fotos" to status(if(modern)"READ_MEDIA_IMAGES" else "READ_EXTERNAL_STORAGE"),
+                        "Videos" to status(if(modern)"READ_MEDIA_VIDEO" else "READ_EXTERNAL_STORAGE"),
+                        "Mikrofon" to status("RECORD_AUDIO"),
+                        "Benachrichtigungen" to if(androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled()) "Erlaubt" else "Aus"))
+                }
+                "open" -> {startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:"+packageName)));result.success(null)}
+                else -> result.notImplemented()
+            }
+        }
         runCatching { clearLegacyCounts() }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.mancagram.app/story-protection")
             .setMethodCallHandler { call, result ->

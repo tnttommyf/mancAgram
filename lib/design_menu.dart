@@ -1,3 +1,4 @@
+import 'layers.dart';
 import 'catalog.dart';
 import 'profile_share.dart';
 import 'profile_banner.dart';
@@ -10,7 +11,6 @@ import 'package:material_ui/material_ui.dart';
 import 'appearance.dart';
 import 'designs.dart';
 import 'glass.dart';
-import 'group_design.dart';
 import 'home_button.dart';
 import 'main.dart' show confirm;
 import 'own.dart' show pickPalette;
@@ -36,19 +36,19 @@ List<DesignLink> designLinks(BuildContext c, Session s) {
       'Standard Designs',
       'Standard Designs',
       Icons.water_drop_outlined,
-      () => gallery(0),
+      () => pickAssignment(c, s, 'colors'),
     ),
     (
       'Special Designs',
       'Special Designs',
       Icons.auto_awesome,
-      () => gallery(1),
+      () => pickAssignment(c, s, 'special'),
     ),
     (
       'Meine Designs',
       'My Designs',
       Icons.collections_outlined,
-      () => gallery(2),
+      () => show(MySchemes(s, () => gallery(2))),
     ),
     (
       'Oberflächenstil',
@@ -57,23 +57,23 @@ List<DesignLink> designLinks(BuildContext c, Session s) {
       () => designEdit(c, s, (s) => StylePicker(s)),
     ),
     (
-      'Gruppendesigns',
-      'Group designs',
+      'Individuelle Designzuordnung',
+      'Individual assignments',
       Icons.groups,
-      () => designEdit(c, s, (s) => GroupDesigns(s)),
+      () => show(Targets(s)),
     ),
     (
-      'Privatchat-Designs',
-      'Private chat designs',
-      Icons.person_outline,
-      () => designEdit(c, s, (s) => GroupDesigns(s, personal: true)),
+      'Hintergrund bearbeiten',
+      'Adjust background',
+      Icons.tune,
+      () =>
+          designEdit(c, s, (s) => PaperPicker(s, PaperArea.chat), paper: true),
     ),
     (
       'Chat-Hintergründe',
       'Chat backgrounds',
       Icons.wallpaper,
-      () =>
-          designEdit(c, s, (s) => PaperPicker(s, PaperArea.chat), paper: true),
+      () => pickAssignment(c, s, 'paper'),
     ),
     (
       'Hintergrund der Chatliste',
@@ -85,7 +85,7 @@ List<DesignLink> designLinks(BuildContext c, Session s) {
       'Sprechblasen',
       'Chat Bubble Style',
       Icons.chat_bubble_outline,
-      () => designEdit(c, s, (s) => BubbleSettings(s.preferences)),
+      () => pickAssignment(c, s, 'bubble'),
     ),
     (
       'Chat-Kopfzeile',
@@ -106,8 +106,8 @@ List<DesignLink> designLinks(BuildContext c, Session s) {
       () => pickPalette(c, s),
     ),
     (
-      'Bannerfarben und Schrift',
-      'Banner colors and font',
+      'Schrift und Farben',
+      'Text and colors',
       Icons.palette,
       () => designEdit(c, s, (s) => Appearance(s.preferences, s.slot)),
     ),
@@ -164,11 +164,12 @@ List<DesignLink> designLinks(BuildContext c, Session s) {
           c,
           tr(
             c,
-            'Manchester Luxury aktivieren und alle lokalen Chatdesign-Zuordnungen dieses Kontos zurücksetzen? Gespeicherte Designs bleiben erhalten.',
-            'Restore Manchester Luxury and reset all chat assignments for this account? Saved designs are kept.',
+            'Manchester Luxury aktivieren? Individuelle Zuordnungen bleiben erhalten.',
+            'Restore Manchester Luxury and keep individual assignments?',
           ),
         )) {
-          p.restoreCrystal();
+          p.options.remove('scheme');
+          p.set('skin', 'Manchester Luxury');
         }
       },
     ),
@@ -256,7 +257,7 @@ class DesignMenu extends StatelessWidget {
               children: [
                 if (!glassOnly && sectionId == 0)
                   section([
-                    for (final i in [0, 4, 5, 6, 8, 2, 3, entries.length - 2])
+                    for (final i in [0, 4, 6, 8, 2, 3, entries.length - 2])
                       if (i == 0 || i == 2)
                         row((
                           i == 0 ? 'App-Designs' : 'Farben & Effekte',
@@ -277,11 +278,12 @@ class DesignMenu extends StatelessWidget {
                   ]),
                 if (sectionId == 1)
                   section([
-                    for (final i in [0, 1, 2]) row(entries[i]),
+                    for (final i in [0, 1, 2, entries.length - 1])
+                      row(entries[i]),
                   ]),
                 if (sectionId == 2)
                   section([
-                    for (final i in [7, 9, 10, 12, 11, 13, 14, 15, 16, 17])
+                    for (final i in [7, 5, 9, 10, 12, 11, 13, 14, 15, 16])
                       row(entries[i]),
                   ]),
                 if (glassOnly)

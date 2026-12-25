@@ -176,7 +176,6 @@ class _Requests extends State<Requests> {
   Session get s => widget.s;
   String t(String de, String en) => tr(context, de, en);
   List<Json> rows = [];
-  Set<int> picks = {};
   bool revoked = false;
   bool busy = false, failed = false, reload = false, more = false;
   final scroll = ScrollController();
@@ -203,7 +202,6 @@ class _Requests extends State<Requests> {
         setState(() {
           revoked = true;
           rows.clear();
-          picks.clear();
           count = 0;
           more = false;
         });
@@ -279,7 +277,6 @@ class _Requests extends State<Requests> {
       }
       if (!mounted || revoked || first == null) return;
       rows = next;
-      picks.retainAll(ids);
       if (widget.link.isEmpty && !append) {
         s.updateRequestCount(widget.id, {
           'total_count': count,
@@ -289,7 +286,6 @@ class _Requests extends State<Requests> {
     } catch (_) {
       if (!authorized) {
         rows.clear();
-        picks.clear();
         count = 0;
         more = false;
       }
@@ -341,7 +337,6 @@ class _Requests extends State<Requests> {
           done++;
           setState(() {
             rows.removeWhere((item) => item['user_id'] == uid);
-            picks.remove(uid);
             if (count > 0) count--;
           });
           if (widget.link.isEmpty &&
@@ -404,10 +399,6 @@ class _Requests extends State<Requests> {
             children: [
               if (busy) const LinearProgressIndicator(),
               if (revoked) Text(t('Keine Berechtigung', 'Permission denied')),
-              if (picks.isNotEmpty)
-                Glass(
-                  Column(children: [Text('${picks.length}'), actions(picks)]),
-                ),
               if (failed)
                 TextButton(
                   onPressed: () => load(),
@@ -506,18 +497,6 @@ class _Requests extends State<Requests> {
                                           ],
                                         ),
                                       ),
-                                    ),
-                                    Checkbox(
-                                      value: picks.contains(uid),
-                                      onChanged: busy
-                                          ? null
-                                          : (v) => setState(() {
-                                              if (v == true) {
-                                                picks.add(uid);
-                                              } else {
-                                                picks.remove(uid);
-                                              }
-                                            }),
                                     ),
                                   ],
                                 ),

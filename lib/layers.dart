@@ -1,0 +1,1047 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'hsv.dart';
+
+import 'package:material_ui/material_ui.dart';
+
+import 'catalog.dart';
+import 'catalog_owner.dart';
+import 'designs.dart';
+import 'glass.dart';
+import 'glass_sheet.dart';
+import 'group.dart' show choose;
+import 'history.dart';
+import 'main.dart' show confirm, ask;
+import 'papers.dart';
+import 'preferences.dart';
+import 'profile_share.dart';
+import 'public21.dart';
+import 'session.dart';
+import 'skins.dart';
+import 'telegram.dart';
+
+const layerNames = {
+  'colors': 'Standard-Design',
+  'special': 'Full-Cover-Design',
+  'bubble': 'Sprechblasen',
+  'paper': 'Chat-Hintergründe',
+};
+const bubbleFields = {
+  'bubble',
+  'blur',
+  'sent',
+  'received',
+  'sentOpacity',
+  'receivedOpacity',
+  'edge',
+  'opacity',
+  'catalogBubble',
+};
+const backgroundFields = {
+  'wallpaper',
+  'wallpaperShade',
+  'wallpaperStrength',
+  'wallpaperTint',
+  'room',
+};
+Json groupLayers(Preferences p, int id) =>
+    p.options['blitzLayers-$id']?['layers'] as Json? ?? {};
+bool locked(Preferences p, int id, String kind) =>
+    groupLayers(p, id)[kind]?['locked'] == true;
+Json? lockedValue(Preferences p, int id, String kind) =>
+    locked(p, id, kind) ? groupLayers(p, id)[kind]['value'] as Json : null;
+Future<Json> readLayers(Session s, int id) async {
+  final share = ProfileShare(s);
+  final p = s.preferences;
+  final result = await share.api('GET', '/v1/groups/$id/layers');
+  if (!share.valid || result['layers'] is! Json) {
+    throw StateError('Gruppendesign nicht verfügbar');
+  }
+  for (final kind in ['special', 'paper']) {
+    final ref = result['layers'][kind]?['value']?['key'];
+    if (ref is String &&
+        ref.startsWith('collection-') &&
+        !catalog.saved.containsKey(ref)) {
+      await catalog.refresh();
+      final row = catalog.items
+          .where((e) => catalogKey(e) == ref && e['kind'] == kind)
+          .firstOrNull;
+      if (row != null) await catalog.install(row);
+    }
+  }
+  if (share.valid &&
+      jsonEncode(p.options['blitzLayers-$id']) != jsonEncode(result)) {
+    p.set('blitzLayers-$id', result);
+  }
+  return result;
+}
+
+class LiveLayers extends StatefulWidget {
+  final Session s;
+  final int id;
+  final Widget child;
+  const LiveLayers(this.s, this.id, this.child, {super.key});
+  @override
+  State<LiveLayers> createState() => _Live();
+}
+
+class _Live extends State<LiveLayers> {
+  Timer? timer;
+  bool busy = false;
+  @override
+  void initState() {
+    super.initState();
+    refresh();
+    timer = Timer.periodic(const Duration(minutes: 2), (_) => refresh());
+  }
+
+  Future<void> refresh() async {
+    if (busy ||
+        widget.id >= 0 ||
+        widget.s.chats[widget.id]?['type']?['is_channel'] == true ||
+        !ProfileShare(widget.s).allowed) {
+      return;
+    }
+    busy = true;
+    try {
+      await readLayers(widget.s, widget.id);
+    } catch (_) {
+      /* Offline: keep the last confirmed policy. */
+    } finally {
+      busy = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+bool customized(Preferences p, int id, String k) {
+  final o = p.options;
+  if (k == 'special') {
+    return [
+      'privateSkin',
+      'groupSkin',
+      'channelSkin',
+      'botSkin',
+    ].any((v) => o['$v-$id'] != null);
+  }
+  if (k == 'colors') return o['scheme-$id'] != null;
+  return p
+      .overridesFor(id)
+      .keys
+      .any((k == 'bubble' ? bubbleFields : backgroundFields).contains);
+}
+
+bool applyLayer(Preferences p, int? id, String k, Json? v) {
+  if (id != null && locked(p, id, k)) return false;
+  final o = p.options;
+  if (k == 'special') {
+    if (id == null) {
+      o['skin'] = v!['key'];
+      o['specialHeader'] = true;
+    } else {
+      for (final key in [
+        'privateSkin',
+        'groupSkin',
+        'channelSkin',
+        'botSkin',
+      ]) {
+        o.remove('$key-$id');
+      }
+      if (v != null) {
+        if (id > 0) {
+          o['privateSkin-$id'] = v['key'];
+          o['roomOverrides-$id'] = {
+            ...?o['roomOverrides-$id'] as Json?,
+            'followApp': false,
+          };
+        } else {
+          o['groupSkin-$id'] = v['key'];
+        }
+      }
+    }
+  } else if (k == 'colors') {
+    final key = id == null ? 'scheme' : 'scheme-$id';
+    if (v == null) {
+      o.remove(key);
+    } else {
+      o[key] = v;
+    }
+  } else {
+    final room = id == null
+        ? o
+        : <String, dynamic>{...?o['roomOverrides-$id'] as Json?};
+    if (v == null) {
+      room.removeWhere(
+        (k2, _) =>
+            (k == 'bubble' ? bubbleFields : backgroundFields).contains(k2),
+      );
+    } else if (k == 'paper') {
+      room['wallpaper'] = v['key'];
+    } else {
+      room.removeWhere((key, _) => bubbleFields.contains(key));
+      room.addAll(v);
+    }
+    if (id != null) o['roomOverrides-$id'] = room;
+  }
+  return true;
+}
+
+Future<T?> route<T>(BuildContext c, Widget page) =>
+    Navigator.push<T>(c, MaterialPageRoute(builder: (_) => page));
+Future<void> protectedNotice(BuildContext c, int count) => showDialog<void>(
+  context: c,
+  builder: (ctx) => GlassAlert(
+    title: const Text('Geschütztes Gruppendesign'),
+    content: Text(
+      'Dieses Design wurde vom Gruppeninhaber verbindlich festgelegt und kann nicht individuell geändert werden.${count > 1 ? '\n$count Gruppen übersprungen.' : ''}',
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(ctx),
+        child: const Text('Verstanden'),
+      ),
+    ],
+  ),
+);
+Future<void> assignLayer(
+  BuildContext c,
+  Session s,
+  String k,
+  Json? value,
+  Set<int>? ids,
+) async {
+  final p = s.preferences;
+  var skipped = 0;
+  if (ids == null) {
+    applyLayer(p, null, k, value);
+  } else {
+    for (final id in ids) {
+      if (id < 0 && ProfileShare(s).allowed) {
+        try {
+          await readLayers(s, id);
+        } catch (e) {
+          if (!e.toString().contains('(403)') &&
+              !e.toString().contains('(404)') &&
+              !p.options.containsKey('blitzLayers-$id')) {
+            skipped++;
+            if (c.mounted) {
+              ScaffoldMessenger.of(c).showSnackBar(
+                const SnackBar(
+                  content: Text(
+                    'Gruppenrechte nicht abrufbar. Gruppe übersprungen.',
+                  ),
+                ),
+              );
+            }
+            continue;
+          }
+        }
+      }
+      if (!applyLayer(p, id, k, value)) skipped++;
+    }
+  }
+  p.changed();
+  await p.pending;
+  if (!c.mounted) return;
+  if (skipped > 0) await protectedNotice(c, skipped);
+  if (c.mounted) {
+    ScaffoldMessenger.of(c).showSnackBar(
+      SnackBar(
+        content: Text(
+          p.failed
+              ? 'Speichern fehlgeschlagen'
+              : 'Übernommen · ${ids == null ? 'Allgemeines Design' : ids.length - skipped}',
+        ),
+      ),
+    );
+  }
+}
+
+Future<Json?> editLayer(
+  BuildContext c,
+  Session s,
+  String k, {
+  Json? current,
+  int? id,
+}) async {
+  final p = id == null ? s.preferences : s.preferences.forChat(id);
+  if (k == 'colors') {
+    return route<Json>(
+      c,
+      SchemeEditor(
+        s.preferences,
+        current: current ?? (id == null ? null : p.options['scheme-$id']),
+      ),
+    );
+  }
+  if (k == 'bubble') {
+    final copy = Preferences((_) async {}, {
+      'options': <String, dynamic>{...p.options, ...?current},
+    });
+    return route<Json>(
+      c,
+      Scaffold(
+        body: BubbleSettings(copy, nested: true),
+        bottomNavigationBar: SafeArea(
+          child: FilledButton(
+            onPressed: () => Navigator.of(c).pop(<String, dynamic>{
+              'bubble': 'Standard',
+              for (final key in bubbleFields)
+                if (copy.options[key] != null && key != 'catalogBubble')
+                  key: copy.options[key],
+            }),
+            child: const Text('Speichern'),
+          ),
+        ),
+      ),
+    );
+  }
+  return route<Json>(
+    c,
+    ArtGrid(
+      s,
+      k,
+      selected:
+          current?['key'] ?? p.options[k == 'paper' ? 'wallpaper' : 'skin'],
+    ),
+  );
+}
+
+Future<void> pickAssignment(
+  BuildContext c,
+  Session s,
+  String k, {
+  Json? value,
+}) async {
+  final v = value ?? await editLayer(c, s, k);
+  if (v == null || !c.mounted) return;
+  final choice = await choose(c, 'Zuordnung', {
+    'all': 'Für alle Chats übernehmen',
+    'groups': 'Gruppen',
+    'private': 'Privatchats',
+  });
+  if (!c.mounted || choice == null) return;
+  if (choice == 'all') {
+    await assignLayer(c, s, k, v, null);
+    return;
+  }
+  await route<void>(
+    c,
+    Targets(s, groups: choice == 'groups', kind: k, value: v),
+  );
+}
+
+class Targets extends StatefulWidget {
+  final Session s;
+  final bool groups;
+  final String? kind;
+  final Json? value;
+  const Targets(
+    this.s, {
+    this.groups = false,
+    this.kind,
+    this.value,
+    super.key,
+  });
+  @override
+  State<Targets> createState() => _Targets();
+}
+
+class _Targets extends State<Targets> {
+  late bool groups = widget.groups;
+  final ids = <int>{};
+  String query = '';
+  @override
+  Widget build(BuildContext c) {
+    final s = widget.s, p = s.preferences;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Individuelle Designzuordnung')),
+      body: SafeArea(
+        child: Column(
+          children: [
+            SegmentedButton<bool>(
+              segments: const [
+                ButtonSegment(value: false, label: Text('Privatchats')),
+                ButtonSegment(value: true, label: Text('Gruppen')),
+              ],
+              selected: {groups},
+              onSelectionChanged: (v) => setState(() {
+                groups = v.first;
+                ids.clear();
+                query = '';
+              }),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(10),
+              child: SearchBar(
+                key: ValueKey(groups),
+                hintText: groups
+                    ? 'Gruppenname oder @Benutzername suchen'
+                    : 'Name oder @Benutzername suchen',
+                onChanged: (v) =>
+                    setState(() => query = v.trim().toLowerCase()),
+              ),
+            ),
+            Expanded(
+              child: ListenableBuilder(
+                listenable: s,
+                builder: (_, a) {
+                  final rows = <(Json, String)>[];
+                  for (final chat in s.chats.values) {
+                    final t = chat['type'];
+                    if (t == null || t['is_channel'] == true) continue;
+                    if (groups
+                        ? ![
+                            'chatTypeBasicGroup',
+                            'chatTypeSupergroup',
+                          ].contains(t['@type'])
+                        : t['@type'] != 'chatTypePrivate') {
+                      continue;
+                    }
+                    final info = groups
+                        ? s.supergroups[t['supergroup_id']]
+                        : s.users[t['user_id']];
+                    final name = username(info ?? {});
+                    final handle = name == null ? '' : '@$name';
+                    if ('${chat['title']} $handle'.toLowerCase().contains(
+                      query,
+                    )) {
+                      rows.add((chat, handle));
+                    }
+                  }
+                  return ListView.builder(
+                    itemCount: rows.length,
+                    itemBuilder: (_, i) {
+                      final (chat, handle) = rows[i];
+                      final int id = chat['id'];
+                      return Glass(
+                        CheckboxListTile(
+                          secondary: Avatar(s, chat),
+                          title: Text(chat['title']),
+                          subtitle: Text(
+                            [
+                              if (handle != '') handle,
+                              for (final k in layerNames.keys)
+                                if (customized(p, id, k)) layerNames[k]!,
+                            ].join(' · '),
+                          ),
+                          value: ids.contains(id),
+                          onChanged: (v) => setState(() {
+                            if (v == true) {
+                              ids.add(id);
+                            } else {
+                              ids.remove(id);
+                            }
+                          }),
+                        ),
+                      );
+                    },
+                  );
+                },
+              ),
+            ),
+            FilledButton(
+              onPressed: ids.isEmpty
+                  ? null
+                  : () async {
+                      if (widget.kind != null) {
+                        await assignLayer(
+                          c,
+                          s,
+                          widget.kind!,
+                          widget.value,
+                          ids,
+                        );
+                        if (c.mounted) Navigator.pop(c);
+                        return;
+                      }
+                      await route<void>(c, AssignmentAreas(s, {...ids}));
+                      if (mounted) setState(() {});
+                    },
+              child: Text(
+                widget.kind == null
+                    ? 'Weiter (${ids.length})'
+                    : 'Zuordnung speichern (${ids.length})',
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class AssignmentAreas extends StatelessWidget {
+  final Session s;
+  final Set<int> ids;
+  const AssignmentAreas(this.s, this.ids, {super.key});
+  @override
+  Widget build(BuildContext c) => Scaffold(
+    appBar: AppBar(title: const Text('Designbereich')),
+    body: ListenableBuilder(
+      listenable: s.preferences,
+      builder: (_, a) => ListView(
+        children: [
+          for (final k in layerNames.keys)
+            Glass(
+              Column(
+                children: [
+                  ListTile(
+                    title: Text(layerNames[k]!),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () async {
+                      if (ids.every((id) => locked(s.preferences, id, k))) {
+                        await protectedNotice(c, ids.length);
+                        return;
+                      }
+                      final v = await editLayer(c, s, k, id: ids.first);
+                      if (v != null && c.mounted) {
+                        await assignLayer(c, s, k, v, ids);
+                      }
+                    },
+                  ),
+                  if (ids.any((id) => customized(s.preferences, id, k)))
+                    TextButton(
+                      onPressed: () => assignLayer(c, s, k, null, ids),
+                      child: const Text('Allgemeines Design übernehmen'),
+                    ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
+class SchemeEditor extends StatefulWidget {
+  final Preferences p;
+  final Json? current;
+  const SchemeEditor(this.p, {super.key, this.current});
+  @override
+  State<SchemeEditor> createState() => _SchemeEditor();
+}
+
+class _SchemeEditor extends State<SchemeEditor> {
+  late final skin = widget.p.skin;
+  late Json colors = {
+    'background': skin.background,
+    'surface': skin.surface,
+    'accent': skin.accent,
+    'border': skin.border,
+    'muted': skin.muted,
+    ...?widget.current,
+  };
+  String field = 'accent';
+  final fields = {
+    'background': 'Hintergrund',
+    'surface': 'Glasfläche',
+    'accent': 'Akzent',
+    'border': 'Umrandung',
+    'muted': 'Sekundärfarbe',
+  };
+  @override
+  Widget build(BuildContext c) {
+    final hsv = HSVColor.fromColor(Color(colors[field]));
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Standard Designs'),
+        actions: [
+          IconButton(
+            onPressed: () => setState(
+              () => colors = {
+                'background': skin.background,
+                'surface': skin.surface,
+                'accent': skin.accent,
+                'border': skin.border,
+                'muted': skin.muted,
+              },
+            ),
+            icon: const Icon(Icons.restore),
+          ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(14),
+        children: [
+          ColoredBox(
+            color: Color(colors['background']),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: Color(colors['surface']),
+                  border: Border.all(color: Color(colors['border'])),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: ListTile(
+                    leading: Icon(
+                      Icons.palette,
+                      color: Color(colors['accent']),
+                    ),
+                    title: Text(
+                      'mancAgram',
+                      style: TextStyle(color: Color(colors['accent'])),
+                    ),
+                    subtitle: Text(
+                      'Your Chats. Your Style.',
+                      style: TextStyle(color: Color(colors['muted'])),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Wrap(
+            children: [
+              for (final e in fields.entries)
+                ChoiceChip(
+                  avatar: CircleAvatar(backgroundColor: Color(colors[e.key])),
+                  label: Text(e.value),
+                  selected: field == e.key,
+                  onSelected: (_) => setState(() => field = e.key),
+                ),
+            ],
+          ),
+          Spectrum(
+            key: ValueKey(field),
+            pickerColor: hsv.toColor(),
+
+            hexInputBar: true,
+            onColorChanged: (v) => setState(() => colors[field] = v.toARGB32()),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(c, colors),
+            child: const Text('Speichern'),
+          ),
+          TextButton(
+            onPressed: () async {
+              final name = (await ask(c, 'Name des Farbschemas'))?.trim();
+              if (name == null || name.isEmpty || !c.mounted) return;
+              final old = widget.p.options['mySchemes'] as Json? ?? {};
+              if (old.containsKey(name) &&
+                  !await confirm(c, 'Farbschema ersetzen?')) {
+                return;
+              }
+              widget.p.set('mySchemes', <String, dynamic>{
+                ...old,
+                name: {...colors},
+              });
+            },
+            child: const Text('Unter Meine Designs speichern'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class ArtGrid extends StatefulWidget {
+  final Session s;
+  final String kind;
+  final String? selected;
+  const ArtGrid(this.s, this.kind, {this.selected, super.key});
+  @override
+  State<ArtGrid> createState() => _ArtGrid();
+}
+
+class _ArtGrid extends State<ArtGrid> {
+  final marked = <String>{};
+  bool deleting = false;
+  late final share = ProfileShare(widget.s);
+  @override
+  void initState() {
+    super.initState();
+    catalog.refresh();
+  }
+
+  Future<void> remove() async {
+    if (marked.isEmpty ||
+        !await confirm(
+          context,
+          '${marked.length} Designs aus dem öffentlichen Katalog entfernen?',
+        )) {
+      return;
+    }
+    await widget.s.guard(() async {
+      for (final item
+          in catalog.items
+              .where((x) => marked.contains(catalogKey(x)))
+              .toList()) {
+        await share.api(
+          'DELETE',
+          '$adminPath/${item['id']}?rev=${item['rev']}',
+        );
+      }
+    });
+    await catalog.refresh();
+    if (mounted) {
+      setState(() {
+        marked.clear();
+        deleting = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext c) {
+    final special = widget.kind == 'special';
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(categories[widget.kind]!),
+        actions: [
+          if (access(share)) ...[
+            IconButton(
+              onPressed: () => route<void>(
+                c,
+                CatalogAdmin(share, true, category: widget.kind),
+              ),
+              icon: const Icon(Icons.add),
+            ),
+            IconButton(
+              onPressed: () => setState(() {
+                marked.clear();
+                deleting = !deleting;
+              }),
+              icon: Icon(deleting ? Icons.close : Icons.delete_outline),
+            ),
+            if (deleting)
+              IconButton(
+                onPressed: marked.isEmpty ? null : remove,
+                icon: const Icon(Icons.check),
+              ),
+          ],
+        ],
+      ),
+      body: ListenableBuilder(
+        listenable: catalog,
+        builder: (_, a) {
+          final data = <(String, String, Skin?, Json?)>[
+            for (final item in catalog.items.where(
+              (x) => x['kind'] == widget.kind,
+            ))
+              (catalogKey(item), item['name'], null, item),
+            if (!deleting) ...[
+              if (special)
+                for (final skin in specialSkins.where((x) => !x.local))
+                  (skin.key, skin.name, skin, null)
+              else
+                for (final name in [
+                  ...papers,
+                  ...extraStandard,
+                  ...luxuryPapers,
+                ])
+                  (name, name.replaceAll('_', ' '), null, null),
+            ],
+          ];
+          return GridView.builder(
+            padding: const EdgeInsets.all(12),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              childAspectRatio: .65,
+              mainAxisSpacing: 10,
+              crossAxisSpacing: 10,
+            ),
+            itemCount: data.length,
+            itemBuilder: (_, i) {
+              final (key, name, skin, row) = data[i];
+              return Glass(
+                InkWell(
+                  onTap: () async {
+                    if (deleting) {
+                      setState(() {
+                        if (!marked.add(key)) marked.remove(key);
+                      });
+                      return;
+                    }
+                    await widget.s.guard(() async {
+                      if (row != null) await catalog.install(row);
+                      if (c.mounted) {
+                        Navigator.pop(c, <String, dynamic>{'key': key});
+                      }
+                    });
+                  },
+                  child: Column(
+                    children: [
+                      Expanded(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(15),
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              if (row != null)
+                                FutureBuilder(
+                                  future: catalog.image(row, thumb: true),
+                                  builder: (_, snap) => snap.hasData
+                                      ? Image.file(
+                                          snap.requireData,
+                                          fit: BoxFit.cover,
+                                        )
+                                      : Icon(
+                                          snap.hasError
+                                              ? Icons.broken_image
+                                              : Icons.photo,
+                                        ),
+                                )
+                              else if (skin != null)
+                                SceneArt(
+                                  skin,
+                                  widget.s.preferences,
+                                  preview: true,
+                                )
+                              else
+                                Image.asset(
+                                  paperFile(key),
+                                  fit: BoxFit.cover,
+                                  cacheWidth: 400,
+                                ),
+                              if (deleting
+                                  ? marked.contains(key)
+                                  : widget.selected == key)
+                                const Align(
+                                  alignment: Alignment.topRight,
+                                  child: Glass(Icon(Icons.check_circle)),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.all(6),
+                        child: Text(name, textAlign: TextAlign.center),
+                      ),
+                    ],
+                  ),
+                ),
+                metal: true,
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+}
+
+class PublicLayers extends StatefulWidget {
+  final Session s;
+  final int id;
+  const PublicLayers(this.s, this.id, {super.key});
+  @override
+  State<PublicLayers> createState() => _PublicLayers();
+}
+
+class _PublicLayers extends State<PublicLayers> {
+  Session get s => widget.s;
+  int get id => widget.id;
+  late Future<Json> current = readLayers(s, id);
+  bool busy = false;
+  Future<void> save(Json state, String k, Json? v, bool lock) async {
+    if (busy) return;
+    setState(() => busy = true);
+    await s.guard(() async {
+      if (!await verifyRole(s, id)) throw StateError('Nur für Gruppeninhaber');
+      final response = await ProfileShare(s).api(
+        'PUT',
+        '/v1/groups/$id/layers',
+        {'revision': state['revision'], 'kind': k, 'value': v, 'locked': lock},
+      );
+      if (mounted) s.preferences.set('blitzLayers-$id', response);
+    });
+    if (mounted) {
+      setState(() {
+        busy = false;
+        current = readLayers(s, id);
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext c) => Scaffold(
+    appBar: AppBar(title: const Text('Öffentliches Gruppendesign')),
+    body: FutureBuilder<Json>(
+      future: current,
+      builder: (_, a) {
+        if (a.hasError) {
+          return Center(
+            child: TextButton(
+              onPressed: () async {
+                if (await profileAccess(c, ProfileShare(s)) && mounted) {
+                  setState(() => current = readLayers(s, id));
+                }
+              },
+              child: const Text(
+                'Verbindung und Gruppenrechte prüfen · Erneut versuchen',
+              ),
+            ),
+          );
+        }
+        if (!a.hasData) return const Center(child: CircularProgressIndicator());
+        final state = a.requireData;
+        final owner = state['owner'] == true && !busy;
+        return ListView(
+          padding: const EdgeInsets.all(10),
+          children: [
+            Text(
+              s.chats[id]?['title'] ?? '',
+              style: Theme.of(c).textTheme.titleLarge,
+            ),
+            for (final k in layerNames.keys)
+              Builder(
+                builder: (c) {
+                  final obj = state['layers'][k],
+                      locked = obj?['locked'] == true;
+                  final Json? v = obj?['value'];
+                  final name = v == null
+                      ? 'Nicht festgelegt'
+                      : catalog.saved[v['key']]?['name'] ??
+                            v['key'] ??
+                            v['bubble'] ??
+                            'Farbschema';
+                  return Glass(
+                    Column(
+                      children: [
+                        ListTile(
+                          title: Text(layerNames[k]!),
+                          subtitle: Text(
+                            '$name\n${locked ? 'Verbindlich' : 'Persönliche Gestaltung erlaubt'}',
+                          ),
+                          leading: IconButton(
+                            icon: Icon(locked ? Icons.lock : Icons.lock_open),
+                            onPressed: owner && v != null
+                                ? () => save(state, k, v, !locked)
+                                : null,
+                          ),
+                          trailing: owner && v != null
+                              ? IconButton(
+                                  icon: const Icon(Icons.clear),
+                                  onPressed: () => save(state, k, null, false),
+                                )
+                              : null,
+                          onTap: !owner
+                              ? null
+                              : () async {
+                                  final result = await editLayer(
+                                    c,
+                                    s,
+                                    k,
+                                    current: v,
+                                  );
+                                  if (result != null && mounted) {
+                                    await save(state, k, result, locked);
+                                  }
+                                },
+                        ),
+                        if (k == 'colors' && v != null)
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              for (final color in v.values)
+                                CircleAvatar(
+                                  backgroundColor: Color(color),
+                                  radius: 12,
+                                ),
+                            ],
+                          ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            if (owner)
+              TextButton(
+                onPressed: () =>
+                    route<void>(c, LookEditor(s, s.chats[id]!, '')),
+                child: const Text('Gruppenprofil gestalten'),
+              ),
+          ],
+        );
+      },
+    ),
+  );
+}
+
+class MySchemes extends StatelessWidget {
+  final Session s;
+  final VoidCallback combinations;
+  const MySchemes(this.s, this.combinations, {super.key});
+  @override
+  Widget build(BuildContext c) {
+    final p = s.preferences;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Meine Designs')),
+      body: ListenableBuilder(
+        listenable: p,
+        builder: (_, a) {
+          final values = p.options['mySchemes'] as Json? ?? {};
+          return ListView(
+            padding: const EdgeInsets.all(14),
+            children: [
+              Glass(
+                ListTile(
+                  title: const Text('Gespeicherte Kombinationen'),
+                  onTap: combinations,
+                  trailing: const Icon(Icons.chevron_right),
+                ),
+              ),
+              for (final e in values.entries)
+                Glass(
+                  ListTile(
+                    title: Text(e.key),
+                    leading: CircleAvatar(
+                      backgroundColor: Color(e.value['accent']),
+                    ),
+                    onTap: () => pickAssignment(c, s, 'colors', value: e.value),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.edit),
+                          onPressed: () async {
+                            final result = await editLayer(
+                              c,
+                              s,
+                              'colors',
+                              current: e.value,
+                            );
+                            if (result != null) {
+                              p.set('mySchemes', <String, dynamic>{
+                                ...values,
+                                e.key: result,
+                              });
+                            }
+                          },
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.delete_outline),
+                          onPressed: () async {
+                            if (await confirm(c, 'Farbschema löschen?')) {
+                              p.set(
+                                'mySchemes',
+                                <String, dynamic>{...values}..remove(e.key),
+                              );
+                            }
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}

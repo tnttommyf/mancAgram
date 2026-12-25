@@ -92,14 +92,12 @@ void main() {
       }
       expect(find.text('Test7'), findsOneWidget);
       expect(find.textContaining('@member8'), findsOneWidget);
-      await t.tap(find.byType(Checkbox).first);
-      await t.pumpAndSettle();
-      await t.tap(find.byType(Checkbox).last);
-      await t.pumpAndSettle();
-      await t.tap(find.text(role == 'Creator' ? 'Approve' : 'Decline').first);
-      await t.pumpAndSettle();
-      await t.tap(find.text('OK'));
-      await t.pumpAndSettle();
+      expect(find.byType(Checkbox), findsNothing);
+      for (final id in [7, 8]) {
+        await t.tap(find.text(role == 'Creator' ? 'Approve' : 'Decline').first);
+        await t.pumpAndSettle();
+        expect(pending, isNot(contains(id)));
+      }
       expect(pending, isEmpty);
       expect(
         calls

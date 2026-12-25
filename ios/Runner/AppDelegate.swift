@@ -138,6 +138,22 @@ import UserNotifications
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     guard let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "LocalArtwork") else { return }
+    FlutterMethodChannel(name: "com.mancagram.app/permissions", binaryMessenger: registrar.messenger()).setMethodCallHandler { call, result in
+      if call.method == "open" {
+        UIApplication.shared.open(URL(string:UIApplication.openSettingsURLString)!)
+        result(nil)
+      } else if call.method == "status" {
+        let photo = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+        let mic = AVAudioSession.sharedInstance().recordPermission
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+          DispatchQueue.main.async {
+            result(["Fotos und Videos": photo == .limited ? "Eingeschränkt" : (photo == .authorized ? "Erlaubt" : "Nicht erteilt"),
+              "Mikrofon": mic == .granted ? "Erlaubt" : "Nicht erteilt",
+              "Benachrichtigungen": [.authorized, .ephemeral, .provisional].contains(settings.authorizationStatus) ? "Erlaubt" : "Nicht erteilt"])
+          }
+        }
+      } else { result(FlutterMethodNotImplemented) }
+    }
     registrar.register(StoryMediaFactory(registrar.messenger()), withId: "com.mancagram.app/secure-story")
     for name in [UIScreen.capturedDidChangeNotification, UIScene.willDeactivateNotification, UIApplication.didEnterBackgroundNotification, UIApplication.willResignActiveNotification, UIApplication.didBecomeActiveNotification, UIScene.didActivateNotification] {
       NotificationCenter.default.addObserver(self, selector: #selector(updateStoryProtection(_:)), name: name, object: nil)

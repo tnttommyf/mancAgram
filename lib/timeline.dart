@@ -995,9 +995,13 @@ class MessageRow extends StatelessWidget {
               ),
               child: Bubble(
                 m['chat_id'] is int &&
-                        session.preferences.options.containsKey(
-                          "roomOverrides-${m['chat_id']}",
-                        )
+                        (session.preferences.options.containsKey(
+                              "roomOverrides-${m['chat_id']}",
+                            ) ||
+                            session
+                                    .preferences
+                                    .options["blitzLayers-${m['chat_id']}"]?['layers']?['bubble']?['locked'] ==
+                                true)
                     ? session.preferences.forChat(m['chat_id'])
                     : session.preferences,
                 own,

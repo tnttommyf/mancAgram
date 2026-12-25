@@ -331,64 +331,97 @@ class DesignEditor extends State<DesignStage> {
             ..clear()
             ..addAll(cloneOptions(before));
         }
-        applyCover(
-          staged,
-          scope,
-          name,
-          real.chats,
-          picked: limited ?? const {},
-        );
+        if (scope == CoverTarget.all) {
+          staged['skin'] = name;
+        } else if (scope != CoverTarget.keep) {
+          applyCover(
+            staged,
+            CoverTarget.pick,
+            name,
+            real.chats,
+            picked: limited ?? const {},
+          );
+        }
       }
-      for (final keys in [bubbleKeys, paperKeys]) {
-        final paper = keys == paperKeys;
-        if (!cover && !(widget.paper && paper && widget.room == null)) continue;
-        if (!mounted) return;
-        final choice = individual
-            ? 'pick'
-            : await choose<String>(
-                context,
-                cover
-                    ? (paper
-                          ? t('Chat-Hintergrund', 'Chat background')
-                          : t('Sprechblasen', 'Chat bubbles'))
-                    : t(
-                        'Chat-Hintergrund übernehmen\nMöchtest du diesen Hintergrund für alle Chats übernehmen?',
-                        'Apply this background to all chats?',
-                      ),
-                {
-                  'all': cover
-                      ? (limited == null
-                            ? t('Für alle übernehmen', 'Apply to all')
-                            : t(
-                                'Für diese Chats übernehmen',
-                                'Apply to these chats',
-                              ))
-                      : t('Ja', 'Yes'),
-                  'pick': cover
-                      ? t('Individuell zuordnen', 'Assign individually')
+      if (!cover) {
+        for (final keys in [bubbleKeys, paperKeys]) {
+          final paper = keys == paperKeys;
+          if (!cover && !(widget.paper && paper && widget.room == null)) {
+            continue;
+          }
+          if (!mounted) return;
+          final choice = individual
+              ? 'pick'
+              : await choose<String>(
+                  context,
+                  cover
+                      ? (paper
+                            ? t('Chat-Hintergrund', 'Chat background')
+                            : t('Sprechblasen', 'Chat bubbles'))
                       : t(
-                          'Nein – individuell zuordnen',
-                          'No – assign individually',
+                          'Chat-Hintergrund übernehmen\nMöchtest du diesen Hintergrund für alle Chats übernehmen?',
+                          'Apply this background to all chats?',
                         ),
-                  if (cover)
-                    'keep': t(
-                      'Bisherige Einstellungen beibehalten',
-                      'Keep current settings',
-                    ),
-                },
+                  {
+                    'all': cover
+                        ? (limited == null
+                              ? t('Für alle übernehmen', 'Apply to all')
+                              : t(
+                                  'Für diese Chats übernehmen',
+                                  'Apply to these chats',
+                                ))
+                        : t('Ja', 'Yes'),
+                    'pick': cover
+                        ? t('Individuell zuordnen', 'Assign individually')
+                        : t(
+                            'Nein – individuell zuordnen',
+                            'No – assign individually',
+                          ),
+                    if (cover)
+                      'keep': t(
+                        'Bisherige Einstellungen beibehalten',
+                        'Keep current settings',
+                      ),
+                  },
+                );
+          if (choice == null || !mounted) return;
+          final ids = choice == 'pick' ? await select(only: limited) : limited;
+          if (choice == 'pick' && ids == null) return;
+          final values = cover ? <String, dynamic>{} : cloneOptions(staged);
+          for (final k in keys) {
+            if (before.containsKey(k)) {
+              staged[k] = before[k];
+            } else {
+              staged.remove(k);
+            }
+          }
+          if (choice != 'keep') {
+            if (ids == null) {
+              for (final k in keys) {
+                if (values.containsKey(k)) {
+                  staged[k] = values[k];
+                } else {
+                  staged.remove(k);
+                }
+              }
+            } else {
+              applyScope(
+                staged,
+                keys,
+                values,
+                ids
+                    .where(
+                      (id) =>
+                          staged['blitzLayers-$id']?['layers']?[paper
+                              ? 'paper'
+                              : 'bubble']?['locked'] !=
+                          true,
+                    )
+                    .toSet(),
               );
-        if (choice == null || !mounted) return;
-        final ids = choice == 'pick' ? await select(only: limited) : limited;
-        if (choice == 'pick' && ids == null) return;
-        final values = cover ? <String, dynamic>{} : cloneOptions(staged);
-        for (final k in keys) {
-          if (before.containsKey(k)) {
-            staged[k] = before[k];
-          } else {
-            staged.remove(k);
+            }
           }
         }
-        if (choice != 'keep') applyScope(staged, keys, values, ids);
       }
       if (!mounted || uid != real.me?['id']) return;
       final p = real.preferences;
@@ -435,10 +468,33 @@ class DesignEditor extends State<DesignStage> {
                     vertical: 4,
                   ),
                   child: Glass(
-                    TextButton.icon(
-                      onPressed: busy ? null : save,
-                      icon: const Icon(Icons.check),
-                      label: Text(t('Speichern', 'Save')),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        IconButton(
+                          tooltip: t('Zurücksetzen', 'Reset'),
+                          icon: const Icon(Icons.restore),
+                          onPressed: busy || !dirty
+                              ? null
+                              : () {
+                                  options
+                                    ..clear()
+                                    ..addAll(cloneOptions(before));
+                                  setState(() {
+                                    selection = null;
+                                    pickedCover = false;
+                                  });
+                                  s.preferences.changed();
+                                },
+                        ),
+                        Flexible(
+                          child: TextButton.icon(
+                            onPressed: busy ? null : save,
+                            icon: const Icon(Icons.check),
+                            label: Text(t('Speichern', 'Save')),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),

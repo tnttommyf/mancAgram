@@ -1071,7 +1071,8 @@ const specialSkins = [
 ];
 
 extension SkinPrefs on Preferences {
-  Skin get skin =>
+  Skin get skin => withScheme(rawSkin, options['scheme']);
+  Skin get rawSkin =>
       catalog.skins[options["skin"]] ??
       [...standardSkins, ...specialSkins].firstWhere(
         (s) => !s.local && s.name == options['skin'],
@@ -1084,4 +1085,40 @@ extension SkinPrefs on Preferences {
     options.remove('customDesign');
     changed();
   }
+}
+
+Skin withScheme(Skin original, dynamic values) {
+  if (values is! Map ||
+      ![
+        'background',
+        'surface',
+        'accent',
+        'border',
+        'muted',
+      ].every((k) => values[k] is int)) {
+    return original;
+  }
+  return SchemeSkin(original, values);
+}
+
+class SchemeSkin extends Skin {
+  final Skin original;
+  SchemeSkin(this.original, Map v)
+    : super(
+        original.name,
+        v['background'],
+        v['surface'],
+        v['accent'],
+        v['border'],
+        v['muted'],
+        original.art,
+      );
+  @override
+  String get key => original.key;
+  @override
+  bool get pale => Color(background).computeLuminance() > .5;
+  @override
+  bool get cover20 => original.cover20;
+  @override
+  bool get portrait => original.portrait;
 }

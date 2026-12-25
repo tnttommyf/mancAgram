@@ -1,3 +1,6 @@
+import 'security_settings.dart';
+import 'layers.dart';
+import 'world.dart';
 import 'glass_sheet.dart';
 import 'catalog.dart';
 import 'stories.dart' show StoryButton;
@@ -71,6 +74,7 @@ Future<void> main() async {
   await loadBanners();
   await clearLegacyGate((key) => Session.vault.delete(key: key));
   await startAlerts();
+  await deviceProtection.restore();
   await accounts.restore();
   runApp(
     ListenableBuilder(
@@ -84,8 +88,10 @@ Future<void> main() async {
           navigatorKey: alertNav(s),
           key: ObjectKey(s),
           title: 'mancAgram',
-          builder: (_, child) =>
-              DisplayScale(p, Finish.from(p, KeyboardDismiss(child: child!))),
+          builder: (_, child) => DisplayScale(
+            p,
+            Finish.from(p, DeviceShield(KeyboardDismiss(child: child!))),
+          ),
           debugShowCheckedModeBanner: false,
           locale: lang == null ? null : appLocale(lang),
           supportedLocales: languages.keys.map(appLocale).toList(),
@@ -699,7 +705,7 @@ class _Home extends State<Home> {
         children: [
           ListTile(title: Text(tr(c, 'Sichtbare Ordner', 'Visible folders'))),
           for (final key in prefs.strip)
-            if (key != 'all')
+            if (key != 'all' && !originalTopics.contains(key))
               Glass(
                 SwitchListTile(
                   value: !prefs.hiddenTabs.contains(key),
@@ -800,22 +806,6 @@ class _Home extends State<Home> {
       ('Gespeichertes', 'Saved Messages', Icons.bookmark, saved),
       if (settingsQuery.trim().isNotEmpty)
         (
-          'Telefonnummer',
-          'Phone number',
-          Icons.privacy_tip_outlined,
-          () => Navigator.push(
-            c,
-            MaterialPageRoute(
-              builder: (_) => Privacy(
-                session,
-                'userPrivacySettingShowPhoneNumber',
-                tr(c, 'Telefonnummer', 'Phone number'),
-              ),
-            ),
-          ),
-        ),
-      if (settingsQuery.trim().isNotEmpty)
-        (
           'Alles als gelesen markieren',
           'Mark all as read',
           Icons.done_all,
@@ -860,25 +850,89 @@ class _Home extends State<Home> {
       ),
       if (settingsQuery.trim().isNotEmpty) ...designLinks(c, session),
       (
-        'Boxing',
-        'Boxing',
-        Icons.sports_mma_outlined,
+        'mancWorld',
+        'mancWorld',
+        Icons.public,
         () => Navigator.push(
           c,
-          MaterialPageRoute(builder: (_) => BoxSettings(session)),
+          MaterialPageRoute(builder: (_) => World(session, settings: true)),
         ),
       ),
-      for (final key in ['football', 'crime'])
+      (
+        'App-Sperre',
+        'App lock · PIN · Face ID',
+        Icons.shield,
+        () => route<void>(c, ProtectionSettings(session)),
+      ),
+      (
+        'Zweistufige Verifizierung',
+        'Two-step verification',
+        Icons.verified_user,
+        () => twoStep(c, session),
+      ),
+      (
+        'App-Berechtigungen',
+        'App permissions',
+        Icons.phonelink_lock,
+        () => route<void>(c, const PermissionsPage()),
+      ),
+      (
+        'Daten & Speicher',
+        'Data and storage',
+        Icons.storage,
+        () => route<void>(c, DataSettings(session)),
+      ),
+      for (final rule in {
+        'ShowPhoneNumber': 'Telefonnummer',
+        'AllowFindingByPhoneNumber': 'Auffindbarkeit',
+        'ShowStatus': 'Online-Status',
+        'ShowProfilePhoto': 'Profilbilder',
+        'ShowLinkInForwardedMessages': 'Profilverlinkung',
+        'AllowChatInvites': 'Gruppeneinladungen',
+        'AllowCalls': 'Anrufberechtigungen',
+      }.entries)
         (
-          key == 'crime' ? 'True Crime' : 'Football',
-          key == 'crime' ? 'True Crime' : 'Football',
-          key == 'crime' ? Icons.fingerprint : Icons.sports_soccer,
+          rule.value,
+          rule.value,
+          Icons.privacy_tip_outlined,
           () => Navigator.push(
             c,
-            MaterialPageRoute(builder: (_) => NewsSettings(session, key)),
+            MaterialPageRoute(
+              builder: (_) =>
+                  Privacy(session, 'userPrivacySetting${rule.key}', rule.value),
+            ),
           ),
         ),
     ];
+    const sections = [
+      'Personalisierung',
+      'Konto & Profil',
+      'Privatsphäre & Sicherheit',
+      'Chats & Benachrichtigungen',
+      'mancWorld',
+    ];
+    int section(String name) => switch (name) {
+      'mancWorld' => 4,
+      'Konten' || 'Gespeichertes' || 'Mein Profil' => 1,
+      'Blockierte Nutzer' ||
+      'Aktive Sitzungen' ||
+      'Telefonnummer' ||
+      'Auffindbarkeit' ||
+      'Online-Status' ||
+      'Profilbilder' ||
+      'Profilverlinkung' ||
+      'Gruppeneinladungen' ||
+      'App-Sperre' ||
+      'App-Berechtigungen' ||
+      'Zweistufige Verifizierung' ||
+      'Anrufberechtigungen' => 2,
+      'Benachrichtigungen & Töne' ||
+      'Schnellreaktion' ||
+      'Alles als gelesen markieren' ||
+      'Daten & Speicher' ||
+      'Sichtbare Ordner' => 3,
+      _ => 0,
+    };
     return Column(
       children: [
         Padding(
@@ -892,30 +946,40 @@ class _Home extends State<Home> {
           child: ListView(
             padding: const EdgeInsets.symmetric(horizontal: 12),
             children: [
-              for (final e in entries)
-                if ('${e.$1} ${e.$2} ${designTerms(e)}'.toLowerCase().contains(
-                  settingsQuery.trim(),
-                ))
+              for (var i = 0; i < sections.length; i++) ...[
+                if (settingsQuery.trim().isEmpty && i != 4)
                   Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: Glass(
-                      ListTile(
-                        leading: Icon(
-                          e.$3,
-                          color: Theme.of(c).colorScheme.primary,
-                        ),
-                        title: Text(
-                          tr(c, e.$1, e.$2),
-                          style: e.$1 == 'Designs'
-                              ? const TextStyle(fontWeight: FontWeight.bold)
-                              : null,
-                        ),
-                        onTap: e.$4,
-                      ),
-                      radius: 17,
-                      blur: 4,
+                    padding: const EdgeInsets.fromLTRB(8, 12, 8, 7),
+                    child: Text(
+                      sections[i],
+                      style: Theme.of(c).textTheme.titleMedium,
                     ),
                   ),
+                for (final e in entries.where((e) => section(e.$1) == i))
+                  if ('${e.$1} ${e.$2} ${designTerms(e)}'
+                      .toLowerCase()
+                      .contains(settingsQuery.trim()))
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Glass(
+                        ListTile(
+                          leading: Icon(
+                            e.$3,
+                            color: Theme.of(c).colorScheme.primary,
+                          ),
+                          title: Text(
+                            tr(c, e.$1, e.$2),
+                            style: e.$1 == 'Designs'
+                                ? const TextStyle(fontWeight: FontWeight.bold)
+                                : null,
+                          ),
+                          onTap: e.$4,
+                        ),
+                        radius: 17,
+                        blur: 4,
+                      ),
+                    ),
+              ],
               if (settingsQuery.trim().isEmpty ||
                   'app-version app version app-entwicklung mancagram'.contains(
                     settingsQuery.trim(),
@@ -972,7 +1036,14 @@ class _Home extends State<Home> {
               m['title'].toString().toLowerCase().contains(query.toLowerCase()),
         )
         .toList();
-    final order = prefs.visibleStrip;
+    final order = prefs.visibleStrip
+        .where((k) => !originalTopics.contains(k))
+        .toList();
+    final slot = prefs.strip.indexWhere(originalTopics.contains);
+    order.insert(
+      prefs.strip.take(slot < 0 ? 0 : slot).where(order.contains).length,
+      'mancWorld',
+    );
     final skin = prefs.skin;
     final artwork = skin.art != null && prefs.options['specialHeader'] != false;
     final image = prefs.image(prefs.banner);
@@ -1180,7 +1251,17 @@ class _Home extends State<Home> {
                 padding: const EdgeInsets.symmetric(horizontal: 6),
                 autoScrollerVelocityScalar: 28,
                 onReorderItem: (a, b) {
-                  prefs.moveVisible(a, b);
+                  final list = [...order];
+                  list.insert(b, list.removeAt(a));
+                  prefs.saveStrip([
+                    for (final k in list)
+                      if (k == 'mancWorld') ...originalTopics else k,
+                    ...prefs.strip.where(
+                      (k) =>
+                          prefs.hiddenTabs.contains(k) &&
+                          !originalTopics.contains(k),
+                    ),
+                  ]);
                   setState(() => moving = null);
                 },
                 proxyDecorator: (child, i, animation) => ScaleTransition(
@@ -1212,7 +1293,7 @@ class _Home extends State<Home> {
                       onPointerCancel: (_) => hold?.cancel(),
                       onPointerUp: (e) {
                         hold?.cancel();
-                        if (!dragged && pressed) {
+                        if (!dragged && pressed && key != 'mancWorld') {
                           final entries = key == 'saved'
                               ? main
                                     .where((m) => m['id'] == session.me?['id'])
@@ -1237,36 +1318,9 @@ class _Home extends State<Home> {
                                 label: Text(tr(c, 'Gespeichert', 'Saved')),
                                 onPressed: saved,
                               ),
-                              'boxing' || 'football' || 'crime' => Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 3,
-                                ),
-                                child: ChoiceChip(
-                                  label: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(
-                                        key == 'boxing'
-                                            ? '🥊'
-                                            : key == 'football'
-                                            ? '⚽'
-                                            : '🔎',
-                                      ),
-                                      const SizedBox(width: 5),
-                                      Text(
-                                        key == 'boxing'
-                                            ? 'Boxing'
-                                            : key == 'football'
-                                            ? 'Football'
-                                            : 'True Crime',
-                                      ),
-                                    ],
-                                  ),
-                                  selected: centre == key,
-                                  showCheckmark: false,
-                                  onSelected: (_) =>
-                                      setState(() => centre = key),
-                                ),
+                              'mancWorld' => WorldButton(
+                                session,
+                                key: ObjectKey(session),
                               ),
                               _ => chip(
                                 prefs.folders.firstWhere((f) => f.key == key),
@@ -1578,30 +1632,34 @@ class Room extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: session.preferences,
-    builder: (context, _) => GroupSurface(
+    builder: (context, _) => LiveLayers(
       session,
       chat['id'],
-      Scaffold(
-        resizeToAvoidBottomInset: false,
-        body: Stack(
-          fit: StackFit.expand,
-          children: [
-            BackdropScene(
-              session.preferences.forChat(chat['id']),
-              assigned(session, chat['id']) ?? session.preferences.skin,
-              area: PaperArea.chat,
-            ),
-            _Conversation(
-              session,
-              chat,
-              language: language,
-              highlight: highlight,
-              showTranslation: showTranslation,
-              fromAlert: fromAlert,
-              mention: mention,
-              reaction: reaction,
-            ),
-          ],
+      GroupSurface(
+        session,
+        chat['id'],
+        Scaffold(
+          resizeToAvoidBottomInset: false,
+          body: Stack(
+            fit: StackFit.expand,
+            children: [
+              BackdropScene(
+                session.preferences.forChat(chat['id']),
+                assigned(session, chat['id']) ?? session.preferences.skin,
+                area: PaperArea.chat,
+              ),
+              _Conversation(
+                session,
+                chat,
+                language: language,
+                highlight: highlight,
+                showTranslation: showTranslation,
+                fromAlert: fromAlert,
+                mention: mention,
+                reaction: reaction,
+              ),
+            ],
+          ),
         ),
       ),
     ),

@@ -1,8 +1,9 @@
 import 'dart:async';
 
+import 'glass_sheet.dart';
+
 import 'app_information.dart';
 import 'catalog.dart' show catalog, catalogKey;
-import 'glass_sheet.dart';
 import 'profile_style.dart';
 import 'catalog_owner.dart';
 import 'profile_report.dart';
@@ -304,49 +305,61 @@ class _Profile extends State<Profile> {
 
   int statusRevision = 0;
 
-  Widget ownInformation(BuildContext c, Json u, String? handle, Json info) {
+  Widget information(
+    BuildContext c,
+    Json u,
+    String? handle,
+    Json info,
+    Json? look,
+  ) {
     final phone = (u['phone_number'] as String? ?? '').trim();
     final text = info['bio']?['text'] as String? ?? '';
+    final own = uid == widget.session.me?['id'];
     final emoji =
-        widget.session.preferences.options['ownBioEmoji'] as String? ?? '';
-    Widget tile(IconData icon, String name, String value, {String? label}) =>
-        Expanded(
-          child: Glass(
-            InkWell(
-              onTap: value.isEmpty ? null : () => copyValue(c, value),
-              onLongPress: icon == Icons.alternate_email
-                  ? () => widget.session.guard(() => qr(handle))
-                  : null,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 4,
-                  vertical: 10,
+        (own
+                ? widget.session.preferences.options['ownBioEmoji']
+                : look?['style']?['bioEmoji'])
+            as String? ??
+        '';
+    Widget tile(
+      IconData icon,
+      String name,
+      String value, {
+      String? label,
+    }) => Expanded(
+      child: Glass(
+        InkWell(
+          onTap: value.isEmpty ? null : () => copyValue(c, value),
+          onLongPress: (own || handle != null) && icon == Icons.alternate_email
+              ? () => widget.session.guard(() => qr(handle))
+              : null,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                MetalIcon(icon, size: 23),
+                const SizedBox(height: 5),
+                Text(
+                  value.isEmpty ? '—' : label ?? value,
+                  semanticsLabel: '$name $value',
+                  textAlign: TextAlign.center,
+                  textDirection: TextDirection.ltr,
+                  softWrap: true,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 12,
+                    height: 1.2,
+                  ),
                 ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    MetalIcon(icon, size: 23),
-                    const SizedBox(height: 5),
-                    Text(
-                      value.isEmpty ? '—' : label ?? value,
-                      semanticsLabel: '$name $value',
-                      textAlign: TextAlign.center,
-                      textDirection: TextDirection.ltr,
-                      softWrap: true,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 12,
-                        height: 1.2,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              ],
             ),
-            radius: 17,
-            metal: true,
           ),
-        );
+        ),
+        radius: 17,
+        metal: true,
+      ),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -354,12 +367,14 @@ class _Profile extends State<Profile> {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              tile(
-                Icons.phone_outlined,
-                tr(c, 'Telefonnummer', 'Phone'),
-                phone.isEmpty ? '' : '+$phone',
-              ),
-              const SizedBox(width: 6),
+              if (own) ...[
+                tile(
+                  Icons.phone_outlined,
+                  tr(c, 'Telefonnummer', 'Phone'),
+                  phone.isEmpty ? '' : '+$phone',
+                ),
+                const SizedBox(width: 6),
+              ],
               tile(
                 Icons.badge_outlined,
                 'Telegram ID',
@@ -412,11 +427,12 @@ class _Profile extends State<Profile> {
                         icon: const MetalIcon(Icons.copy, size: 17),
                         onPressed: () => copyValue(c, text),
                       ),
-                    IconButton(
-                      tooltip: tr(c, 'QR-Code', 'QR code'),
-                      icon: const MetalIcon(Icons.qr_code_rounded, size: 19),
-                      onPressed: () => widget.session.guard(() => qr(handle)),
-                    ),
+                    if (own || handle != null)
+                      IconButton(
+                        tooltip: tr(c, 'QR-Code', 'QR code'),
+                        icon: const MetalIcon(Icons.qr_code_rounded, size: 19),
+                        onPressed: () => widget.session.guard(() => qr(handle)),
+                      ),
                   ],
                 ),
                 if (text.isNotEmpty)
@@ -436,106 +452,6 @@ class _Profile extends State<Profile> {
         ),
         const SizedBox(height: 10),
       ],
-    );
-  }
-
-  Widget detailsBar(BuildContext c, Json u, String? handle, bool own) {
-    final phone = own && (u['phone_number'] ?? '').isNotEmpty;
-    final accent = Theme.of(c).colorScheme.primary;
-    Widget field(IconData icon, String value, String copy) => Expanded(
-      child: InkWell(
-        onTap: () => copyValue(c, copy),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Row(
-            children: [
-              Icon(icon, size: 17, color: accent),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  value,
-                  style: TextStyle(
-                    fontSize: phone ? 11 : 13,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              Icon(Icons.copy, size: 16, color: accent),
-            ],
-          ),
-        ),
-      ),
-    );
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10),
-      child: Row(
-        children: [
-          if (phone) ...[
-            field(
-              Icons.phone_outlined,
-              '+${u["phone_number"]}',
-              '+${u["phone_number"]}',
-            ),
-            const SizedBox(width: 7),
-          ],
-          field(Icons.badge_outlined, 'ID: $uid', '$uid'),
-          if (own)
-            IconButton(
-              tooltip: tr(c, 'QR-Code', 'QR code'),
-              onPressed: () => widget.session.guard(() => qr(handle)),
-              icon: Icon(Icons.qr_code_rounded, color: accent, size: 17),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget bio(BuildContext c, Json info) {
-    final String text = info['bio']['text'];
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(11, 0, 7, 6),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Icon(
-                Icons.description_outlined,
-                color: Theme.of(c).colorScheme.primary,
-                size: 17,
-              ),
-              const SizedBox(width: 8),
-              const Expanded(
-                child: Text(
-                  'Bio',
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
-                ),
-              ),
-              IconButton(
-                constraints: const BoxConstraints.tightFor(
-                  height: 26,
-                  width: 27,
-                ),
-                padding: EdgeInsets.zero,
-                icon: Icon(
-                  Icons.copy,
-                  color: Theme.of(c).colorScheme.primary,
-                  size: 16,
-                ),
-                onPressed: () => copyValue(c, text),
-              ),
-            ],
-          ),
-          LinkedText(
-            widget.session,
-            text,
-            entities: info['bio']['entities'] ?? [],
-            bio: true,
-            style: Theme.of(c).textTheme.bodyMedium
-                ?.copyWith(fontSize: 12, height: 1.25),
-          ),
-        ],
-      ),
     );
   }
 
@@ -903,34 +819,6 @@ class _Profile extends State<Profile> {
                         ),
                       ),
                     ),
-                    if (!own && handle != null)
-                      Center(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 2),
-                          child: Glass(
-                            InkWell(
-                              onTap: () => copyValue(c, '@$handle'),
-                              onLongPress: () =>
-                                  widget.session.guard(() => qr(handle)),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 21,
-                                  vertical: .7,
-                                ),
-                                child: Text(
-                                  '@$handle',
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    height: 1.15,
-                                  ),
-                                  textAlign: TextAlign.center,
-                                ),
-                              ),
-                            ),
-                            radius: 20,
-                          ),
-                        ),
-                      ),
                     ConstrainedBox(
                       constraints: const BoxConstraints(minHeight: 19),
                       child: Center(
@@ -942,9 +830,9 @@ class _Profile extends State<Profile> {
                       ),
                     ),
                     const SizedBox(height: 3),
+                    const SizedBox(height: 6),
+                    information(c, u, handle, info, look),
                     if (own) ...[
-                      const SizedBox(height: 6),
-                      ownInformation(c, u, handle, info),
                       ProfileSetting(
                         tr(c, 'Privatsphäre', 'Privacy'),
                         Icons.shield_outlined,
@@ -1231,11 +1119,6 @@ class _Profile extends State<Profile> {
                         },
                       ),
                       const SizedBox(height: 6),
-                      Panel([
-                        detailsBar(c, u, handle, own),
-                        if (info['bio']?['text']?.isNotEmpty == true)
-                          bio(c, info),
-                      ]),
                       if ((widget.session.observed[uid] ?? <int>{}).any(
                         (g) =>
                             widget.session.privileged(g) &&
@@ -1244,114 +1127,117 @@ class _Profile extends State<Profile> {
                         Padding(
                           padding: const EdgeInsets.only(bottom: 7),
                           child: Glass(
-                            ExpansionTile(
+                            ListTile(
                               dense: true,
-                              minTileHeight: 30,
-                              tilePadding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                              ),
-                              shape: const Border(),
-                              collapsedShape: const Border(),
-                              leading: const MetalIcon(Icons.history),
-                              title: const Text(
-                                'User History',
-                                style: TextStyle(fontSize: 14),
-                              ),
-                              children: [
-                                for (final g
-                                    in widget.session.observed[uid] ?? <int>{})
-                                  if (widget.session.privileged(g) &&
-                                      NameLog(prefs).get(g, uid).isNotEmpty)
-                                    Glass(
-                                      ListTile(
-                                        leading: const Icon(Icons.history),
-                                        title: Text(
-                                          display(widget.session.chats[g]),
-                                        ),
-                                        onTap: () => widget.session.guard(() async {
-                                          if (!await verifyRole(
-                                            widget.session,
-                                            g,
-                                            creator: false,
-                                          )) {
-                                            throw StateError('Admin required');
+                              leading: const Icon(Icons.history),
+                              title: const Text('User History'),
+                              trailing: const Icon(Icons.chevron_right),
+                              onTap: () => widget.session.guard(() async {
+                                final s = widget.session;
+                                final account = s.me?['id'];
+                                final groups = <int>{};
+                                for (final g in {...?s.observed[uid]}) {
+                                  if (!s.privileged(g) ||
+                                      NameLog(prefs).get(g, uid).isEmpty) {
+                                    continue;
+                                  }
+                                  try {
+                                    if (await verifyRole(
+                                      s,
+                                      g,
+                                      creator: false,
+                                    )) {
+                                      groups.add(g);
+                                    }
+                                  } catch (_) {
+                                    continue;
+                                  }
+                                }
+                                if (!c.mounted || account != s.me?['id']) {
+                                  return;
+                                }
+                                if (groups.isEmpty) {
+                                  throw StateError(
+                                    tr(
+                                      c,
+                                      'Kein bestätigter Adminzugriff',
+                                      'No verified administrator access',
+                                    ),
+                                  );
+                                }
+                                await Navigator.push<void>(
+                                  c,
+                                  MaterialPageRoute(
+                                    builder: (ctx) => Scaffold(
+                                      appBar: AppBar(
+                                        leading: const BackButton(),
+                                        title: const Text('User History'),
+                                      ),
+                                      body: ListenableBuilder(
+                                        listenable: s,
+                                        builder: (ctx, _) {
+                                          final changes = NameLog(prefs)
+                                              .changes(
+                                                groups.where(
+                                                  (g) =>
+                                                      account == s.me?['id'] &&
+                                                      s.privileged(g) &&
+                                                      (s.observed[uid]
+                                                              ?.contains(g) ??
+                                                          false),
+                                                ),
+                                                uid,
+                                              );
+                                          if (changes.isEmpty) {
+                                            return Center(
+                                              child: Text(
+                                                tr(
+                                                  ctx,
+                                                  'Keine sichtbaren Änderungen',
+                                                  'No visible changes',
+                                                ),
+                                              ),
+                                            );
                                           }
-                                          if (!c.mounted) return;
-                                          await glassSheet(
-                                            context: c,
-                                            builder: (ctx) => ListenableBuilder(
-                                              listenable: widget.session,
-                                              builder: (c, _) {
-                                                final entries = NameLog(prefs)
-                                                    .get(g, uid);
-                                                if (!widget.session.privileged(
-                                                      g,
-                                                    ) ||
-                                                    entries.isEmpty) {
-                                                  return const SizedBox.shrink();
-                                                }
-                                                return SafeArea(
-                                                  child: ListView(
-                                                    shrinkWrap: true,
-                                                    children: [
-                                                      sheetOption(
-                                                        ListTile(
-                                                          leading: Icon(
-                                                            Icons
-                                                                .person_outline,
-                                                          ),
-                                                          title: Text(
-                                                            '${entries.length - 1} ${tr(c, "Änderungen", "changes")}',
-                                                          ),
-                                                          subtitle: Text(
-                                                            tr(
-                                                              c,
-                                                              'Lokal beobachtet · maximal 90 Tage',
-                                                              'Observed locally · up to 90 days',
-                                                            ),
-                                                          ),
-                                                        ),
-                                                      ),
-                                                      for (final row
-                                                          in entries.reversed)
-                                                        Glass(
-                                                          sheetOption(
-                                                            ListTile(
-                                                              leading: Icon(
-                                                                Icons
-                                                                    .person_outline,
-                                                              ),
-                                                              title: Text(
-                                                                row['label'],
-                                                              ),
-                                                              subtitle: Text(
-                                                                '${row == entries.first ? tr(c, "Beginn · ", "Start · ") : ""}${DateTime.fromMillisecondsSinceEpoch(row["at"]).toString().substring(0, 16)}',
-                                                              ),
-                                                              trailing:
-                                                                  row ==
-                                                                      entries
-                                                                          .last
-                                                                  ? Text(
-                                                                      tr(
-                                                                        c,
-                                                                        'Aktuell',
-                                                                        'Current',
-                                                                      ),
-                                                                    )
-                                                                  : null,
-                                                            ),
-                                                          ),
-                                                        ),
-                                                    ],
+                                          String tag(String v) =>
+                                              v.isEmpty ? '–' : '@$v';
+                                          String num2(int v) =>
+                                              v.toString().padLeft(2, '0');
+                                          return ListView.separated(
+                                            padding: const EdgeInsets.all(14),
+                                            itemCount: changes.length,
+                                            separatorBuilder: (_, _) =>
+                                                const SizedBox(height: 8),
+                                            itemBuilder: (_, i) {
+                                              final r = changes[i],
+                                                  d = DateTime.fromMillisecondsSinceEpoch(
+                                                    r.at,
+                                                  );
+                                              return Glass(
+                                                ListTile(
+                                                  title: Text(
+                                                    '${num2(d.day)}.${num2(d.month)}.${d.year} · ${num2(d.hour)}:${num2(d.minute)}:${num2(d.second)}',
                                                   ),
-                                                );
-                                              },
-                                            ),
+                                                  subtitle: Text(
+                                                    [
+                                                      if (r.oldName !=
+                                                          r.newName)
+                                                        'Name · ${r.oldName.isEmpty ? '–' : r.oldName} → ${r.newName.isEmpty ? '–' : r.newName}',
+                                                      if (r.oldHandle !=
+                                                          r.newHandle)
+                                                        '${tr(ctx, '@Benutzername', '@Username')} · ${tag(r.oldHandle)} → ${tag(r.newHandle)}',
+                                                    ].join('\n'),
+                                                  ),
+                                                ),
+                                              );
+                                            },
                                           );
-                                        }),
+                                        },
                                       ),
                                     ),
-                              ],
+                                  ),
+                                );
+                              }),
                             ),
                           ),
                         ),

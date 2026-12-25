@@ -1,3 +1,4 @@
+import 'layers.dart';
 import 'glass_sheet.dart';
 import 'catalog.dart';
 import 'profile_share.dart';
@@ -42,6 +43,20 @@ Skin? individualDesign(Session s, int id) {
 }
 
 Skin? assigned(Session s, int id) {
+  final p = s.preferences;
+  final key = lockedValue(p, id, 'special')?['key'];
+  final fixed = key == null
+      ? null
+      : groupSkins(s).where((v) => v.key == key).firstOrNull;
+  final base = fixed ?? _personal(s, id);
+  final colors =
+      lockedValue(p, id, 'colors') ??
+      p.options['scheme-$id'] ??
+      p.options['scheme'];
+  return colors == null ? base : withScheme(base ?? p.rawSkin, colors);
+}
+
+Skin? _personal(Session s, int id) {
   final direct = individualDesign(s, id);
   if (direct != null) return direct;
   final type = s.chats[id]?['type'];

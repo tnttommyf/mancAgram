@@ -15,7 +15,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'appearance.dart';
 import 'boxing.dart' show notifications, initAlerts, permitAlerts, messageTap;
-import 'group.dart' show manager;
+import 'group.dart' show manager, choose;
 import 'home_button.dart';
 import 'main.dart' show accounts, roomRoute;
 import 'glass.dart';
@@ -946,6 +946,48 @@ class AlertSettings extends StatelessWidget {
               toggle('showNames', 'Absendernamen', 'Sender names'),
               toggle('preview', 'Vorschau', 'Preview', initial: false),
               toggle('joinAlerts', 'Beitrittsanfragen', 'Join requests'),
+              ListenableBuilder(
+                listenable: s,
+                builder: (_, a) => Column(
+                  children: [
+                    if (s.reactionSettings != null)
+                      for (final source in {
+                        'message_reaction_source': 'Reaktionen',
+                        'story_reaction_source': 'Story-Reaktionen',
+                      }.entries)
+                        ListTile(
+                          title: Text(source.value),
+                          subtitle: Text(switch (s.reactionSettings![source
+                              .key]?['@type']) {
+                            'reactionNotificationSourceAll' => 'Alle',
+                            'reactionNotificationSourceContacts' => 'Kontakte',
+                            _ => 'Aus',
+                          }),
+                          onTap: () => s.guard(() async {
+                            final type = await choose(c, source.value, {
+                              'All': 'Alle',
+                              'Contacts': 'Kontakte',
+                              'None': 'Aus',
+                            });
+                            if (type != null) {
+                              await s.api.call(
+                                'setReactionNotificationSettings',
+                                {
+                                  'notification_settings': {
+                                    ...s.reactionSettings!,
+                                    source.key: {
+                                      '@type':
+                                          'reactionNotificationSource$type',
+                                    },
+                                  },
+                                },
+                              );
+                            }
+                          }),
+                        ),
+                  ],
+                ),
+              ),
               toggle('mentions', '@Erwähnungen', '@Mentions'),
               toggle('sendSound', 'Sendeton', 'Sent sound', initial: false),
               toggle(

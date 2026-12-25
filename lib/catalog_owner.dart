@@ -2,7 +2,9 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:flutter_colorpicker/flutter_colorpicker.dart';
+
+import 'hsv.dart';
+
 import 'package:file_selector/file_selector.dart' show openFiles, XTypeGroup;
 
 import 'catalog.dart';
@@ -105,7 +107,8 @@ Future<Json> commitDesign(
 class CatalogAdmin extends StatefulWidget {
   final ProfileShare share;
   final bool upload;
-  const CatalogAdmin(this.share, this.upload, {super.key});
+  final String? category;
+  const CatalogAdmin(this.share, this.upload, {this.category, super.key});
   @override
   State<CatalogAdmin> createState() => _Admin();
 }
@@ -114,7 +117,7 @@ class _Admin extends State<CatalogAdmin> {
   ProfileShare get s => widget.share;
   bool loading = true;
   int? space;
-  String? kind;
+  late String? kind = widget.category;
   List<Json> rows = [];
   Set<dynamic>? batch;
   @override
@@ -275,21 +278,22 @@ class _Admin extends State<CatalogAdmin> {
                     textAlign: TextAlign.center,
                   ),
                   if (widget.upload) ...[
-                    for (final k in categories.keys)
-                      Glass(
-                        ListTile(
-                          title: Text(categories[k]!),
-                          trailing: Icon(
-                            kind == k
-                                ? Icons.check_circle
-                                : Icons.circle_outlined,
+                    if (widget.category == null)
+                      for (final k in ['special', 'paper'])
+                        Glass(
+                          ListTile(
+                            title: Text(categories[k]!),
+                            trailing: Icon(
+                              kind == k
+                                  ? Icons.check_circle
+                                  : Icons.circle_outlined,
+                            ),
+                            onTap: () => setState(() {
+                              kind = k;
+                              batch = null;
+                            }),
                           ),
-                          onTap: () => setState(() {
-                            kind = k;
-                            batch = null;
-                          }),
                         ),
-                      ),
                     if (kind != null) ...[
                       if (images)
                         FilledButton.icon(
@@ -323,7 +327,7 @@ class _Admin extends State<CatalogAdmin> {
                         if (batch?.contains(x['id']) == true) entry(x),
                     ],
                   ] else
-                    for (final k in categories.keys) ...[
+                    for (final k in ['special', 'paper']) ...[
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 12),
                         child: Text(
@@ -573,7 +577,7 @@ class _Editor extends State<CatalogEditor> {
                   Wrap(
                     spacing: 5,
                     children: [
-                      for (final k in categories.keys)
+                      for (final k in ['special', 'paper'])
                         if (['paper', 'special'].contains(k) == photo)
                           ChoiceChip(
                             label: Text(categories[k]!),
@@ -603,9 +607,9 @@ class _Editor extends State<CatalogEditor> {
                             title: Text(tones[k]!),
                             leading: Icon(Icons.circle, color: toneOf(p, k)),
                             children: [
-                              ColorPicker(
+                              Spectrum(
                                 pickerColor: toneOf(p, k),
-                                enableAlpha: false,
+
                                 onColorChanged: (x) => setState(
                                   () => p[k] = x.toARGB32() & 0xffffff,
                                 ),

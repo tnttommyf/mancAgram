@@ -1,3 +1,4 @@
+import 'hsv.dart';
 import 'glass_sheet.dart';
 import 'catalog.dart';
 import 'design_draft.dart';
@@ -362,9 +363,7 @@ class Appearance extends StatelessWidget {
       return Scaffold(
         appBar: AppBar(
           actions: const [HomeButton()],
-          title: Text(
-            tr(c, 'Bannerfarben und Schrift', 'Banner colors and font'),
-          ),
+          title: Text(tr(c, 'Schrift und Farben', 'Text and colors')),
         ),
         body: DesignBody(
           ListView(
@@ -410,14 +409,6 @@ class Appearance extends StatelessWidget {
                   prefs.set('derived', null);
                 },
               ),
-              SwitchListTile(
-                title: Text(tr(c, 'Farben aus Banner', 'Use banner colors')),
-                value: o['auto'] != false,
-                onChanged: (v) {
-                  prefs.set('auto', v);
-                  if (v) prefs.derive();
-                },
-              ),
               Text(
                 tr(c, 'Farben und Sprechblasen', 'Colors & Chat Bubble Colors'),
                 style: Theme.of(c).textTheme.titleMedium,
@@ -446,39 +437,32 @@ class Appearance extends StatelessWidget {
                         children: [
                           Padding(
                             padding: const EdgeInsets.all(16),
-                            child: Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                for (final color in [
-                                  ...Colors.primaries,
-                                  Colors.black,
-                                  Colors.white,
-                                ])
-                                  InkWell(
-                                    onTap: () => Navigator.pop(
-                                      ctx,
-                                      color.toARGB32().toRadixString(16),
+                            child: Builder(
+                              builder: (_) {
+                                var selected =
+                                    prefs.color(entry.key) ??
+                                    Theme.of(c).colorScheme.primary;
+                                return Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Spectrum(
+                                      pickerColor: selected,
+                                      onColorChanged: (v) => selected = v,
                                     ),
-                                    child: CircleAvatar(backgroundColor: color),
-                                  ),
-                                TextField(
-                                  decoration: const InputDecoration(
-                                    labelText: '#RRGGBB',
-                                  ),
-                                  maxLength: 6,
-                                  onSubmitted: (v) {
-                                    if (RegExp(r'^[a-fA-F0-9]{6}$')
-                                        .hasMatch(v)) {
-                                      Navigator.pop(ctx, 'ff$v');
-                                    }
-                                  },
-                                ),
-                                TextButton(
-                                  onPressed: () => Navigator.pop(ctx, ''),
-                                  child: Text(tr(ctx, 'Zurücksetzen', 'Reset')),
-                                ),
-                              ],
+                                    TextButton(
+                                      onPressed: () => Navigator.pop(ctx, ''),
+                                      child: const Text('Zurücksetzen'),
+                                    ),
+                                    FilledButton(
+                                      onPressed: () => Navigator.pop(
+                                        ctx,
+                                        selected.toARGB32().toRadixString(16),
+                                      ),
+                                      child: const Text('Speichern'),
+                                    ),
+                                  ],
+                                );
+                              },
                             ),
                           ),
                         ],

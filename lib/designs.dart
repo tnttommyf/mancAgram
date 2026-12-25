@@ -262,6 +262,7 @@ class _Cut extends State<CutDialog> {
 }
 
 const savedKeys = [
+  'scheme',
   'skin',
   'banner',
   'listArt',
@@ -375,7 +376,7 @@ class SceneArt extends StatelessWidget {
   });
   @override
   Widget build(BuildContext c) {
-    final active = skin;
+    final active = skin is SchemeSkin ? (skin as SchemeSkin).original : skin;
     if (active is PublishedSkin && active.file != null) {
       return Image.file(
         active.file!,
@@ -1033,29 +1034,32 @@ class DesignPicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => DefaultTabController(
-    length: 3,
-    initialIndex: start,
+    length: start == 2 ? 1 : 3,
+    initialIndex: start == 2 ? 0 : start,
     child: ListenableBuilder(
       listenable: p,
       builder: (c, _) => Scaffold(
         appBar: AppBar(
           title: const Text('Designs'),
           actions: const [HomeButton()],
-          bottom: TabBar(
-            isScrollable: true,
-            tabAlignment: TabAlignment.start,
-            tabs: [
-              const Tab(text: 'Standard Designs'),
-              const Tab(text: 'Special Designs'),
-              Tab(text: tr(c, 'Meine Designs', 'My Designs')),
-            ],
-          ),
+          bottom: start == 2
+              ? null
+              : TabBar(
+                  isScrollable: true,
+                  tabAlignment: TabAlignment.start,
+                  tabs: [
+                    const Tab(text: 'Standard Designs'),
+                    const Tab(text: 'Special Designs'),
+                    Tab(text: tr(c, 'Meine Designs', 'My Designs')),
+                  ],
+                ),
         ),
         body: DesignBody(
           SafeArea(
             child: Column(
               children: [
-                if (c.findAncestorStateOfType<DesignEditor>() != null)
+                if (start != 2 &&
+                    c.findAncestorStateOfType<DesignEditor>() != null)
                   Text(
                     tr(
                       c,
@@ -1066,43 +1070,46 @@ class DesignPicker extends StatelessWidget {
                 Expanded(
                   child: TabBarView(
                     children: [
-                      for (final group in [standardSkins, specialSkins])
-                        Column(
-                          children: [
-                            CatalogTiles(
-                              group == standardSkins ? 'standard' : 'special',
-                              p,
-                              pick: (item) {
-                                c
-                                        .findAncestorStateOfType<DesignEditor>()
-                                        ?.pickedCover =
-                                    true;
-                                chooseStyle(p, item);
-                              },
-                              hold: (item) {
-                                final editor = c
-                                    .findAncestorStateOfType<DesignEditor>();
-                                if (editor != null) {
-                                  toGroup(
-                                    c,
-                                    editor,
-                                    catalog.skins[catalogKey(item)]!,
-                                  );
-                                }
-                              },
-                            ),
-                            Expanded(
-                              child: GridView.extent(
-                                maxCrossAxisExtent: 235,
-                                mainAxisExtent: 218,
-                                crossAxisSpacing: 12,
-                                mainAxisSpacing: 6,
-                                padding: const EdgeInsets.all(14),
-                                children: [for (final s in group) tile(c, s)],
+                      if (start != 2)
+                        for (final group in [standardSkins, specialSkins])
+                          Column(
+                            children: [
+                              CatalogTiles(
+                                group == standardSkins ? 'standard' : 'special',
+                                p,
+                                pick: (item) {
+                                  c
+                                          .findAncestorStateOfType<
+                                            DesignEditor
+                                          >()
+                                          ?.pickedCover =
+                                      true;
+                                  chooseStyle(p, item);
+                                },
+                                hold: (item) {
+                                  final editor = c
+                                      .findAncestorStateOfType<DesignEditor>();
+                                  if (editor != null) {
+                                    toGroup(
+                                      c,
+                                      editor,
+                                      catalog.skins[catalogKey(item)]!,
+                                    );
+                                  }
+                                },
                               ),
-                            ),
-                          ],
-                        ),
+                              Expanded(
+                                child: GridView.extent(
+                                  maxCrossAxisExtent: 235,
+                                  mainAxisExtent: 218,
+                                  crossAxisSpacing: 12,
+                                  mainAxisSpacing: 6,
+                                  padding: const EdgeInsets.all(14),
+                                  children: [for (final s in group) tile(c, s)],
+                                ),
+                              ),
+                            ],
+                          ),
                       ListView(
                         padding: const EdgeInsets.all(16),
                         children: [

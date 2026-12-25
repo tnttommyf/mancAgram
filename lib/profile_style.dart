@@ -17,6 +17,7 @@ Json profileStyle(Preferences p, Brightness brightness) {
   return {
     'skin': skin.local ? '' : skin.key,
     'light': light,
+    if ((o['ownBioEmoji'] ?? '') != '') 'bioEmoji': o['ownBioEmoji'],
     'base': skin.background,
     'surface': skin.surface,
     'accentBase': skin.accent,
@@ -57,7 +58,7 @@ class ProfileStyle extends InheritedWidget {
 
 Widget styledProfile(Json style, Widget child, {bool personal = false}) {
   final id = style['skin'];
-  final palette =
+  final original =
       catalog.skins[id] ??
       [
         ...standardSkins,
@@ -71,6 +72,13 @@ Widget styledProfile(Json style, Widget child, {bool personal = false}) {
         style['border'],
         style['muted'],
       );
+  final palette = withScheme(original, {
+    'background': style['base'],
+    'surface': style['surface'],
+    'accent': style['accentBase'],
+    'border': style['border'],
+    'muted': style['muted'],
+  });
   final light = style['light'] == true;
   final local = Preferences((_) async {}, {
     'options': <String, dynamic>{

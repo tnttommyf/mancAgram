@@ -53,6 +53,59 @@ class NameLog {
         .toList();
   }
 
+  // Legacy rows recorded the combined display label only.
+  List<
+    ({
+      int at,
+      String oldName,
+      String newName,
+      String oldHandle,
+      String newHandle,
+    })
+  >
+  changes(Iterable<int> groups, int uid) {
+    final observations = <Json>[
+      for (final group in groups.toSet()) ...get(group, uid),
+    ];
+    final ordered = observations.indexed.toList()
+      ..sort((a, b) {
+        final time = (a.$2['at'] as int).compareTo(b.$2['at']);
+        return time == 0 ? a.$1.compareTo(b.$1) : time;
+      });
+    final result =
+        <
+          ({
+            int at,
+            String oldName,
+            String newName,
+            String oldHandle,
+            String newHandle,
+          })
+        >[];
+    (String, String)? last;
+    final legacy = RegExp(r'(?:^| )@([a-zA-Z0-9_]+)$');
+    for (final (_, row) in ordered) {
+      final String label = row['label'];
+      final String name = row['name'] ?? label.replaceFirst(legacy, '');
+      final String handle = row.containsKey('handle')
+          ? row['handle'] ?? ''
+          : legacy.firstMatch(label)?.group(1) ?? '';
+      final pair = (name, handle);
+      if (last == pair) continue;
+      if (last != null) {
+        result.add((
+          at: row['at'] as int,
+          oldName: last.$1,
+          newName: name,
+          oldHandle: last.$2,
+          newHandle: handle,
+        ));
+      }
+      last = pair;
+    }
+    return result.reversed.toList();
+  }
+
   void prune() {
     bool changed = false;
     for (final (g, u) in keys.toList()) {
@@ -81,6 +134,11 @@ class NameLog {
     if (rows.lastOrNull?['label'] == label) return false;
     rows.add({
       'label': label,
+      'name': [
+        u['first_name'],
+        u['last_name'],
+      ].whereType<String>().where((s) => s.trim().isNotEmpty).join(' '),
+      'handle': handle,
       'at': (now ?? DateTime.now()).millisecondsSinceEpoch,
     });
     p.options['names21:$group:${u['id']}'] = rows;
