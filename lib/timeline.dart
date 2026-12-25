@@ -709,6 +709,8 @@ class Quote extends StatefulWidget {
 }
 
 class _Quote extends State<Quote> {
+  Future<String>? preview;
+  int? previewId;
   late final r = widget.message['reply_to'];
   late final int chat = (r['chat_id'] ?? 0) == 0
       ? widget.message['chat_id']
@@ -722,10 +724,52 @@ class _Quote extends State<Quote> {
     future: original,
     builder: (c, s) {
       final m = s.data;
-      final u = m == null ? null : widget.s.sender(m['sender_id']);
+      final sender = m?['sender_id'];
+      final u = sender is Json ? widget.s.sender(sender) : null;
       final title = display(u);
       final color = Theme.of(c).colorScheme.primary;
-      final photo = firstObject(m?['content']?['photo']?['sizes'])?['photo'];
+      final Json? data = m?['content'] ?? r['content'];
+      final String? kind = data?['@type'];
+      final (String, IconData)? media = switch (kind) {
+        'messagePhoto' => (tr(c, 'Foto', 'Photo'), Icons.photo_outlined),
+        'messageVideo' ||
+        'messageVideoNote' => ('Video', Icons.videocam_outlined),
+        'messageAnimation' => ('GIF', Icons.gif_box_outlined),
+        _ => null,
+      };
+      final hidden =
+          data?['has_spoiler'] == true ||
+          data?['is_secret'] == true ||
+          m?['self_destruct_type'] != null;
+      final Json? thumb = hidden
+          ? null
+          : firstObject(data?['photo']?['sizes'])?['photo'] ??
+                data?['video']?['thumbnail']?['file'] ??
+                data?['animation']?['thumbnail']?['file'] ??
+                data?['video_note']?['thumbnail']?['file'];
+      if (media != null && thumb?['id'] is int && previewId != thumb!['id']) {
+        previewId = thumb['id'];
+        preview = widget.s.download(thumb);
+      }
+      final String? quote = r['quote']?['text']?['text'];
+      final String body =
+          quote ??
+          data?['caption']?['text'] ??
+          (media != null
+              ? ''
+              : s.hasError
+              ? tr(c, 'Nicht verfügbar', 'Unavailable')
+              : m == null
+              ? '…'
+              : summary(m));
+      final line = [
+        if (media != null) media.$1,
+        if (body.trim().isNotEmpty) body,
+      ].join(' · ');
+      final prefs = widget.s.preferences.forChat(widget.message['chat_id']);
+      final bg = bubbleColor(c, prefs, widget.message['is_outgoing'] == true);
+      final ink = readable(bg, prefs.color('font'));
+      final accent = Color.lerp(ink, color, .35)!;
       return InkWell(
         onTap: () async {
           try {
@@ -755,45 +799,103 @@ class _Quote extends State<Quote> {
           }
         },
         child: Container(
-          margin: const EdgeInsets.only(bottom: 2),
-          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+          margin: const EdgeInsets.only(bottom: 4),
+          clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
-            border: Border(left: BorderSide(color: color, width: 3)),
-            color: color.withValues(alpha: .09),
+            borderRadius: BorderRadius.circular(11),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Color.alphaBlend(
+                  ink.withValues(alpha: .09),
+                  bg.withValues(alpha: .80),
+                ),
+                Color.alphaBlend(
+                  color.withValues(alpha: .10),
+                  bg.withValues(alpha: .70),
+                ),
+              ],
+            ),
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
+          child: Stack(
             children: [
-              if (photo != null &&
-                  m?['content']['has_spoiler'] != true &&
-                  m?['content']['is_secret'] != true)
-                RemoteImage(widget.s, photo, size: 32),
-              Flexible(
-                child: Column(
+              Positioned(
+                left: 3,
+                top: 5,
+                bottom: 5,
+                width: 2,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: accent,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(11, 5, 7, 5),
+                child: Row(
                   mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      title.isEmpty ? tr(c, 'Antwort', 'Reply') : title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: color,
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
+                    Flexible(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title.isEmpty ? tr(c, 'Antwort', 'Reply') : title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: accent,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13,
+                            ),
+                          ),
+                          Text(
+                            line,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: ink, fontSize: 13),
+                          ),
+                        ],
                       ),
                     ),
-                    Text(
-                      r['quote']?['text']?['text'] ??
-                          (s.hasError
-                              ? tr(c, 'Nicht verfügbar', 'Unavailable')
-                              : m == null
-                              ? '…'
-                              : summary(m)),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 13),
-                    ),
+                    if (media != null) ...[
+                      const SizedBox(width: 8),
+                      if (thumb?['id'] is int)
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(7),
+                          child: SizedBox.square(
+                            dimension: 32,
+                            child: FutureBuilder<String>(
+                              future: preview,
+                              builder: (ctx, snap) {
+                                final fallback = Icon(
+                                  media.$2,
+                                  size: 21,
+                                  color: accent,
+                                );
+                                if (!snap.hasData ||
+                                    snap.connectionState !=
+                                        ConnectionState.done) {
+                                  return fallback;
+                                }
+                                return Image.file(
+                                  File(snap.requireData),
+                                  fit: BoxFit.cover,
+                                  cacheWidth:
+                                      (32 * MediaQuery.devicePixelRatioOf(ctx))
+                                          .ceil(),
+                                  errorBuilder: (_, _, _) => fallback,
+                                );
+                              },
+                            ),
+                          ),
+                        )
+                      else
+                        Icon(media.$2, size: 21, color: accent),
+                    ],
                   ],
                 ),
               ),
@@ -928,31 +1030,62 @@ class MessageRow extends StatelessWidget {
         }
       }
     }
-    final footer = Wrap(
-      alignment: WrapAlignment.end,
-      crossAxisAlignment: WrapCrossAlignment.end,
-      spacing: 6,
+    final body = scale == null
+        ? content
+        : Text(summary(m), style: TextStyle(fontSize: scale, height: 1.16));
+    final stamp = Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        if (scale == null)
-          content
-        else
-          Text(summary(m), style: TextStyle(fontSize: scale, height: 1.16)),
-        ?reactions,
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              ((m['edit_date'] ?? 0) > 0
-                      ? tr(c, 'Bearbeitet · ', 'Edited · ')
-                      : '') +
-                  clock(c, m['date']),
-              style: const TextStyle(fontSize: 10),
-            ),
-            if (own) Delivery(m, session.chats[m['chat_id']]),
-          ],
+        Flexible(
+          child: Text(
+            ((m['edit_date'] ?? 0) > 0
+                    ? tr(c, 'Bearbeitet · ', 'Edited · ')
+                    : '') +
+                clock(c, m['date']),
+            style: const TextStyle(fontSize: 10),
+          ),
         ),
+        if (own) Delivery(m, session.chats[m['chat_id']]),
       ],
     );
+    // A reply or sender line can be wider than the message. Give the
+    // metadata the same width without stretching short texts to the screen.
+    final fitText =
+        reactions != null &&
+        m['content']['@type'] == 'messageText' &&
+        m['content']['link_preview'] == null;
+    Widget fitMessage(Widget child) =>
+        fitText ? IntrinsicWidth(child: child) : child;
+    final Widget footer;
+    if (reactions == null) {
+      footer = Wrap(
+        alignment: WrapAlignment.end,
+        crossAxisAlignment: WrapCrossAlignment.end,
+        spacing: 6,
+        children: [body, stamp],
+      );
+    } else {
+      footer = IntrinsicWidth(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            body,
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(child: reactions!),
+                const SizedBox(width: 5),
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: size.width * .34),
+                  child: stamp,
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
     final admin = session.administrators[m['chat_id']]?[who?['user_id']];
     final custom = (admin?['custom_title'] as String? ?? '').trim();
     final tag = custom.isNotEmpty
@@ -1005,98 +1138,103 @@ class MessageRow extends StatelessWidget {
                     ? session.preferences.forChat(m['chat_id'])
                     : session.preferences,
                 own,
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (show)
-                      GestureDetector(
-                        onTap: () => showUser(c, session, who),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Flexible(
-                              flex: 3,
-                              child: Text(
-                                '${label.isNotEmpty ? label : '…'}${sender?['type']?['@type'] == 'userTypeBot' ? ' · Bot' : ''}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: senderColor(
-                                    c,
-                                    who['user_id'] ?? who['chat_id'] ?? 0,
+                fitMessage(
+                  Column(
+                    crossAxisAlignment: fitText
+                        ? CrossAxisAlignment.stretch
+                        : CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (show)
+                        GestureDetector(
+                          onTap: () => showUser(c, session, who),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Flexible(
+                                flex: 3,
+                                child: Text(
+                                  '${label.isNotEmpty ? label : '…'}${sender?['type']?['@type'] == 'userTypeBot' ? ' · Bot' : ''}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: senderColor(
+                                      c,
+                                      who['user_id'] ?? who['chat_id'] ?? 0,
+                                    ),
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
                                   ),
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
-                            ),
-                            if (tag.isNotEmpty && tag != label)
-                              Flexible(
-                                flex: 2,
-                                child: Padding(
-                                  padding: const EdgeInsets.only(left: 9),
-                                  child: Text(
-                                    tag,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: admin == null
-                                          ? FontWeight.w400
-                                          : FontWeight.w600,
+                              if (tag.isNotEmpty && tag != label)
+                                Flexible(
+                                  flex: 2,
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(left: 9),
+                                    child: Text(
+                                      tag,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: admin == null
+                                            ? FontWeight.w400
+                                            : FontWeight.w600,
+                                      ),
                                     ),
                                   ),
                                 ),
-                              ),
-                          ],
+                            ],
+                          ),
+                        ),
+                      if (m['reply_to']?['@type'] == 'messageReplyToMessage')
+                        Quote(
+                          session,
+                          m,
+                          onOriginal: onOriginal,
+                          key: ValueKey(m['reply_to']['message_id']),
+                        ),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth:
+                              MediaQuery.sizeOf(c).width *
+                              (m['content']['@type'] == 'messagePhoto'
+                                  ? .88
+                                  : .75),
+                          maxHeight: m['content']['@type'] == 'messagePhoto'
+                              ? MediaQuery.sizeOf(c).height * .83
+                              : const {
+                                  'messagePhoto',
+                                  'messageVideo',
+                                  'messageVideoNote',
+                                }.contains(m['content']['@type'])
+                              ? (mediaHeight ??
+                                        MediaQuery.sizeOf(c).height * .35)
+                                    .clamp(48.0, double.infinity)
+                              : double.infinity,
+                        ),
+                        child: MediaPart(
+                          session,
+                          m['content'],
+                          key: ValueKey(m['content']),
+                          message: m,
+                          onPhoto: onPhoto,
                         ),
                       ),
-                    if (m['reply_to']?['@type'] == 'messageReplyToMessage')
-                      Quote(
-                        session,
-                        m,
-                        onOriginal: onOriginal,
-                        key: ValueKey(m['reply_to']['message_id']),
-                      ),
-                    ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxWidth:
-                            MediaQuery.sizeOf(c).width *
-                            (m['content']['@type'] == 'messagePhoto'
-                                ? .88
-                                : .75),
-                        maxHeight: m['content']['@type'] == 'messagePhoto'
-                            ? MediaQuery.sizeOf(c).height * .83
-                            : const {
-                                'messagePhoto',
-                                'messageVideo',
-                                'messageVideoNote',
-                              }.contains(m['content']['@type'])
-                            ? (mediaHeight ?? MediaQuery.sizeOf(c).height * .35)
-                                  .clamp(48.0, double.infinity)
-                            : double.infinity,
-                      ),
-                      child: MediaPart(
-                        session,
-                        m['content'],
-                        key: ValueKey(m['content']),
-                        message: m,
-                        onPhoto: onPhoto,
-                      ),
-                    ),
-                    if (hasCaption)
-                      CaptionSurface(
-                        session.preferences.forChat(m['chat_id']),
-                        own,
+                      if (hasCaption)
+                        CaptionSurface(
+                          session.preferences.forChat(m['chat_id']),
+                          own,
+                          footer,
+                          expand:
+                              m["content"]["@type"] != "messageText" ||
+                              m["content"]["link_preview"] != null,
+                        )
+                      else
                         footer,
-                        expand:
-                            m["content"]["@type"] != "messageText" ||
-                            m["content"]["link_preview"] != null,
-                      )
-                    else
-                      footer,
-                  ],
+                    ],
+                  ),
                 ),
                 bare:
                     hasCaption ||

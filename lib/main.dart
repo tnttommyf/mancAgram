@@ -1,3 +1,4 @@
+import 'own.dart' show StatusSticker;
 import 'security_settings.dart';
 import 'layers.dart';
 import 'world.dart';
@@ -2540,6 +2541,55 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
 
   List reactions(Json m) =>
       m['interaction_info']?['reactions']?['reactions'] ?? [];
+  Widget? reactionStrip(BuildContext c, Json m) {
+    final rows = reactions(m);
+    if (rows.isEmpty) return null;
+    final visible =
+        m['interaction_info']?['reactions']?['can_get_added_reactions'] == true;
+    void people() => glassSheet(
+      context: c,
+      framed: true,
+      builder: (_) => ReactionPeople(widget.session, m),
+    );
+    return Wrap(
+      spacing: 5,
+      runSpacing: 1,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        for (final r in rows)
+          Builder(
+            builder: (_) {
+              final Json type = r['type'];
+              final String? emoji = type['emoji'];
+              final custom = type['custom_emoji_id'];
+              final VoidCallback? toggle = emoji == null
+                  ? null
+                  : () => run(() => react(m, emoji));
+              return GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: visible ? people : toggle,
+                onLongPress: visible ? toggle : null,
+                child: MessageReactionLabel(
+                  reactionName(type),
+                  r['total_count'],
+                  sticker: custom == null
+                      ? null
+                      : SizedBox.square(
+                          dimension: 16,
+                          child: FittedBox(
+                            child: StatusSticker(widget.session, {
+                              'type': type,
+                            }, key: ValueKey(custom)),
+                          ),
+                        ),
+                ),
+              );
+            },
+          ),
+      ],
+    );
+  }
+
   Future<void> react(Json m, String emoji) async {
     final chosen = reactions(m).where((r) => r['is_chosen'] == true);
     final remove = chosen.any((r) => r['type']['emoji'] == emoji);
@@ -3650,61 +3700,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                                         showSender:
                                             widget.chat['type']['user_id'] ==
                                             null,
-                                        reactions: reactions(m).isEmpty
-                                            ? null
-                                            : Wrap(
-                                                spacing: 6,
-                                                runSpacing: 4,
-                                                crossAxisAlignment:
-                                                    WrapCrossAlignment.center,
-                                                children: [
-                                                  if (m['interaction_info']?['reactions']?['can_get_added_reactions'] ==
-                                                      true)
-                                                    IconButton(
-                                                      tooltip: tr(
-                                                        c,
-                                                        'Reaktionen ansehen',
-                                                        'View reactions',
-                                                      ),
-                                                      visualDensity:
-                                                          VisualDensity.compact,
-                                                      iconSize: 18,
-                                                      icon: const Icon(
-                                                        Icons.people_outline,
-                                                      ),
-                                                      onPressed: () =>
-                                                          glassSheet(
-                                                            context: c,
-                                                            framed: true,
-                                                            builder: (_) =>
-                                                                ReactionPeople(
-                                                                  widget
-                                                                      .session,
-                                                                  m,
-                                                                ),
-                                                          ),
-                                                    ),
-                                                  for (final r in reactions(m))
-                                                    if (r['type']['emoji'] !=
-                                                        null)
-                                                      GestureDetector(
-                                                        onTap: () => run(
-                                                          () => react(
-                                                            m,
-                                                            r['type']['emoji'],
-                                                          ),
-                                                        ),
-                                                        behavior:
-                                                            HitTestBehavior
-                                                                .opaque,
-                                                        child:
-                                                            MessageReactionLabel(
-                                                              r['type']['emoji'],
-                                                              r['total_count'],
-                                                            ),
-                                                      ),
-                                                ],
-                                              ),
+                                        reactions: reactionStrip(c, m),
                                       ),
                                     ),
                                   ),
@@ -3984,22 +3980,25 @@ class _MemberSearch extends State<MemberSearch> {
 class MessageReactionLabel extends StatelessWidget {
   final String emoji;
   final int count;
-  const MessageReactionLabel(this.emoji, this.count, {super.key});
+  final Widget? sticker;
+  const MessageReactionLabel(this.emoji, this.count, {super.key, this.sticker});
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+    padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
     child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(emoji, style: const TextStyle(fontSize: 14.4)),
+        sticker ?? Text(emoji, style: const TextStyle(fontSize: 14.4)),
         const SizedBox(width: 4),
         Text(
           '$count',
           style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w600,
-            color: Theme.of(context).colorScheme.onSurface,
+            color:
+                DefaultTextStyle.of(context).style.color ??
+                Theme.of(context).colorScheme.onSurface,
           ),
         ),
       ],
