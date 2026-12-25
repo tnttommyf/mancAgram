@@ -18,15 +18,15 @@ Json profileStyle(Preferences p, Brightness brightness) {
     'skin': skin.local ? '' : skin.key,
     'light': light,
     if ((o['ownBioEmoji'] ?? '') != '') 'bioEmoji': o['ownBioEmoji'],
-    'base': skin.background,
-    'surface': skin.surface,
-    'accentBase': skin.accent,
+    'base': o['profileBase38'] ?? skin.background,
+    'surface': o['profileSurface38'] ?? skin.surface,
+    'accentBase': o['profileAccent38'] ?? skin.accent,
     'border': skin.border,
     'muted': skin.muted,
     'soft': o['soft'] == true,
     'orbs': o['orbs'] != false,
     'rimEnabled': trim.enabled,
-    'rimWidth': trim.width,
+    'rimWidth': trim.width.clamp(.5, 4.0),
     'rimLight': trim.light,
     if (trim.color != null) 'rimColor': trim.color!.toARGB32(),
     if (trim.second != null) 'rimSecond': trim.second!.toARGB32(),
@@ -34,10 +34,11 @@ Json profileStyle(Preferences p, Brightness brightness) {
     'glassTransparency':
         ((o['glassTransparency'] ?? skin.preset?['transparency'] ?? 45) as num)
             .clamp(0, 100),
-    'auto': o['auto'] != false,
+    'auto': o['profileAccent38'] == null && o['auto'] != false,
     'specialHeader': o['specialHeader'] != false,
     for (final k in ['accent', 'font', 'icon', 'derived'])
       if (o[k] is int) k: Color(o[k]).toARGB32(),
+    if (o['profileAccent38'] != null) 'accent': o['profileAccent38'],
   };
 }
 

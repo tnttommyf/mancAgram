@@ -119,9 +119,12 @@ void main() {
       MaterialApp(theme: p.theme(Brightness.dark), home: BubbleSettings(p)),
     );
     await t.pumpAndSettle();
-    await t.tap(find.text('Liquid Glass'));
+    await t.ensureVisible(find.byType(Slider).first);
     await t.pumpAndSettle();
-    expect(p.options['bubble'], 'Liquid Glass');
+    await t.drag(find.byType(Slider).first, const Offset(85, 0));
+    await t.pumpAndSettle();
+    await t.pumpAndSettle();
+    expect(p.options['sentRadius'], isNotNull);
     await t.scrollUntilVisible(
       find.text('Reset to Default'),
       160,

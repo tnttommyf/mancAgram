@@ -2347,6 +2347,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                             ],
                           ),
                         ),
+                        color: s.preferences.color('headTone'),
                       ),
                     ),
                   ),

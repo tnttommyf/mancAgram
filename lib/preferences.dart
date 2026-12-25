@@ -245,7 +245,26 @@ class Preferences extends ChangeNotifier {
 }
 
 // Only overrides are saved. Unchanged fields follow future global edits.
+const directionalFields = {
+  'sentFont',
+  'sentRim',
+  'sentMetal',
+  'sentGloss',
+  'sentBlur',
+  'sentGlass',
+  'sentRadius',
+  'sentWidth',
+  'receivedFont',
+  'receivedRim',
+  'receivedMetal',
+  'receivedGloss',
+  'receivedBlur',
+  'receivedGlass',
+  'receivedRadius',
+  'receivedWidth',
+};
 const roomKeys = {
+  ...directionalFields,
   'wallpaper',
   'wallpaperShade',
   'wallpaperTint',
@@ -276,6 +295,13 @@ extension RoomPreferences on Preferences {
 
   Preferences forChat(int id) {
     final result = _Override(this, id, overridesFor(id));
+    final overrides = overridesFor(id);
+    // An individually assigned material must not inherit newer global slider values.
+    if (overrides.containsKey('bubble')) {
+      for (final field in directionalFields) {
+        if (!overrides.containsKey(field)) result.options.remove(field);
+      }
+    }
     final layers = options['blitzLayers-$id']?['layers'];
     if (layers?['bubble']?['locked'] == true) {
       result.options.removeWhere(
@@ -284,6 +310,7 @@ extension RoomPreferences on Preferences {
           'received',
           'sentOpacity',
           'receivedOpacity',
+          ...directionalFields,
           'opacity',
           'blur',
           'edge',

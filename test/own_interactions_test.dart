@@ -42,20 +42,24 @@ void main() {
       );
       await t.tap(find.text('choose'));
       await t.pumpAndSettle();
-      await t.tap(find.text('Bordeaux'));
+      await t.ensureVisible(find.byType(Slider).first);
+      await t.pumpAndSettle();
+      await t.drag(find.byType(Slider).first, const Offset(85, 0));
+      await t.pumpAndSettle();
       await t.pumpAndSettle();
       expect(data, isNull);
       await t.tap(find.text('Save'));
       await t.pumpAndSettle();
       final prefs = Preferences((_) async {}, jsonDecode(data!));
-      expect(prefs.options, {'banner': 'Galaxy', 'profilePalette': 'Bordeaux'});
+      expect(prefs.options['banner'], 'Galaxy');
+      expect(prefs.options['profileBase38'], isA<int>());
       await t.tap(find.text('choose'));
       await t.pumpAndSettle();
       await t.tap(find.text('Reset to Default'));
       await t.pumpAndSettle();
       await t.tap(find.text('Save'));
       await t.pumpAndSettle();
-      expect(s.preferences.options['profilePalette'], isNull);
+      expect(s.preferences.options['profileBase38'], isNull);
       expect(t.takeException(), isNull);
     });
   }

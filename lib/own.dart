@@ -1,3 +1,7 @@
+import 'effects.dart';
+import 'profile_style.dart';
+import 'preferences.dart';
+import 'skins.dart';
 import 'layers.dart';
 import 'glass_sheet.dart';
 import 'profile_glass.dart';
@@ -38,119 +42,155 @@ BoxDecoration finish(String name) => BoxDecoration(
 );
 Future<void> pickPalette(BuildContext c, Session s) async {
   final service = ProfileShare(s);
-  var name = s.preferences.options['profilePalette'] as String? ?? '';
-  final selected = await glassSheet<String>(
-    context: c,
-
-    isScrollControlled: true,
-    builder: (ctx) => StatefulBuilder(
-      builder: (c, change) => SafeArea(
-        child: SizedBox(
-          height: MediaQuery.sizeOf(c).height * .75,
-          child: Column(
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(26),
-                child: Container(
-                  width: double.infinity,
-                  decoration: name.isEmpty ? null : finish(name),
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    children: [
-                      Avatar(s, s.me, size: 85),
-                      Glass(
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 4,
-                          ),
-                          child: Text(display(s.me)),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              Text(
-                !service.allowed
-                    ? tr(c, 'Nur auf diesem Gerät', 'Only on this device')
-                    : service.prefs.options['profilePrivate'] == true
-                    ? tr(c, 'Nur für dich sichtbar', 'Visible only to you')
-                    : tr(
-                        c,
-                        'Für andere Nutzer sichtbar',
-                        'Visible to other users',
-                      ),
-              ),
-              Expanded(
-                child: ListView(
+  final p = s.preferences;
+  final draft = Preferences((_) async {}, {
+    'options': <String, dynamic>{...p.options},
+  });
+  const keys = ['profileBase38', 'profileSurface38', 'profileAccent38'];
+  final ok = await Navigator.push<bool>(
+    c,
+    MaterialPageRoute(
+      builder: (ctx) => StatefulBuilder(
+        builder: (c, change) {
+          final style = profileStyle(draft, Theme.of(c).brightness);
+          return Scaffold(
+            appBar: AppBar(
+              leading: const BackButton(),
+              title: Text(tr(c, 'Profilfarben', 'Profile Colors')),
+            ),
+            body: SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
                   children: [
-                    for (final k in palettes.keys)
-                      sheetOption(
-                        ListTile(
-                          dense: true,
-                          leading: ClipOval(
-                            child: Container(
-                              width: 32,
-                              height: 32,
-                              decoration: finish(k),
+                    const Text('Live-Vorschau'),
+                    styledProfile(
+                      style,
+                      Builder(
+                        builder: (ctx) => Container(
+                          width: double.infinity,
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [
+                                Color(style['base']),
+                                Color(style['surface']),
+                              ],
                             ),
                           ),
-                          title: Text(k),
-                          trailing: name == k ? const Icon(Icons.check) : null,
-                          onTap: () => change(() => name = k),
+                          child: Column(
+                            children: [
+                              Avatar(s, s.me, size: 74),
+                              Glass(
+                                Padding(
+                                  padding: const EdgeInsets.all(6),
+                                  child: Text(display(s.me)),
+                                ),
+                              ),
+                              Icon(
+                                Icons.person,
+                                color: Color(style['accentBase']),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
+                      personal: true,
+                    ),
+                    Text(
+                      !service.allowed
+                          ? 'Nur auf diesem Gerät'
+                          : p.options['profilePrivate'] == true
+                          ? 'Nur für dich sichtbar'
+                          : 'Für andere Nutzer sichtbar',
+                    ),
+                    Expanded(
+                      child: ListView(
+                        children: [
+                          for (final (key, label, v) in [
+                            (
+                              'profileBase38',
+                              'Hintergrund',
+                              draft.skin.background,
+                            ),
+                            (
+                              'profileSurface38',
+                              'Glasflächen',
+                              draft.skin.surface,
+                            ),
+                            ('profileAccent38', 'Akzent', draft.skin.accent),
+                          ])
+                            palette37(
+                              label,
+                              draft.color(key) ?? Color(v),
+                              (x) => change(
+                                () => draft.options[key] = x.toARGB32(),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextButton(
+                            onPressed: () => change(() {
+                              for (final k in keys) {
+                                draft.options.remove(k);
+                              }
+                            }),
+                            child: Text(
+                              tr(
+                                c,
+                                'Standard wiederherstellen',
+                                'Reset to Default',
+                              ),
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: FilledButton(
+                            onPressed: () => Navigator.pop(ctx, true),
+                            child: Text(tr(c, 'Speichern', 'Save')),
+                          ),
+                        ),
+                      ],
+                    ),
                   ],
-                ),
-              ),
-              Wrap(
-                spacing: 8,
-                children: [
-                  TextButton(
-                    onPressed: () => change(() => name = ''),
-                    child: Text(tr(c, 'Zurücksetzen', 'Reset to Default')),
-                  ),
-                  FilledButton(
-                    onPressed: () => Navigator.pop(ctx, name),
-                    child: Text(tr(c, 'Speichern', 'Save')),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
-  if (selected != null) {
-    if (!service.valid) return;
-    final value = selected.isEmpty ? null : selected;
-    if (service.allowed) {
-      try {
-        await service.request(service.viewer, {'palette': value});
-      } catch (_) {
-        if (c.mounted) {
-          ScaffoldMessenger.of(c).showSnackBar(
-            SnackBar(
-              content: Text(
-                tr(
-                  c,
-                  'Profilfarbe nicht gespeichert',
-                  'Profile color not saved',
                 ),
               ),
             ),
           );
-        }
-        return;
+        },
+      ),
+    ),
+  );
+  if (ok != true || !service.valid || !c.mounted) return;
+  if (service.allowed) {
+    try {
+      await service.request(service.viewer, {
+        'palette': null,
+        'style': profileStyle(draft, Theme.of(c).brightness),
+      });
+    } catch (_) {
+      if (c.mounted) {
+        ScaffoldMessenger.of(c).showSnackBar(
+          const SnackBar(content: Text('Profilfarbe nicht gespeichert')),
+        );
       }
-    }
-    if (service.valid) {
-      if (service.allowed) service.prefs.options['sharedColor'] = true;
-      service.prefs.set('profilePalette', value);
+      return;
     }
   }
+  if (!service.valid) return;
+  for (final k in keys) {
+    if (draft.options.containsKey(k)) {
+      p.options[k] = draft.options[k];
+    } else {
+      p.options.remove(k);
+    }
+  }
+  p.options.remove('profilePalette');
+  if (service.allowed) p.options['sharedColor'] = true;
+  p.changed();
 }
 
 class OwnHeader extends StatelessWidget {

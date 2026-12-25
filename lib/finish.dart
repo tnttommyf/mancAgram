@@ -100,6 +100,21 @@ class ThinPortrait extends InheritedWidget {
   bool updateShouldNotify(ThinPortrait old) => false;
 }
 
+class OrbLook extends ThemeExtension<OrbLook> {
+  final Color? color;
+  final double strength, gloss;
+  const OrbLook(this.color, this.strength, this.gloss);
+  factory OrbLook.from(Preferences p) => OrbLook(
+    p.options['orbColor'] is int ? Color(p.options['orbColor']) : null,
+    ((p.options['orbStrength'] as num?) ?? 100).clamp(0, 100) / 100,
+    ((p.options['orbGloss'] as num?) ?? 100).clamp(0, 100) / 100,
+  );
+  @override
+  OrbLook copyWith() => this;
+  @override
+  OrbLook lerp(OrbLook? other, double t) => t < .5 ? this : other ?? this;
+}
+
 class Lens extends StatelessWidget {
   final Widget child;
   const Lens(this.child, {super.key});
@@ -110,13 +125,19 @@ class Lens extends StatelessWidget {
       return child;
     }
     final soft = Finish.matte(c);
-    final accent = Theme.of(c).colorScheme.primary;
+    final look = Theme.of(c).extension<OrbLook>();
+    final accent = look?.color ?? Theme.of(c).colorScheme.primary;
     return Stack(
       fit: StackFit.passthrough,
       children: [
         child,
         Positioned.fill(
-          child: IgnorePointer(child: CustomPaint(painter: Orb(accent, soft))),
+          child: IgnorePointer(
+            child: Opacity(
+              opacity: look?.strength ?? 1,
+              child: CustomPaint(painter: Orb(accent, soft, look?.gloss ?? 1)),
+            ),
+          ),
         ),
       ],
     );
@@ -126,7 +147,8 @@ class Lens extends StatelessWidget {
 class Orb extends CustomPainter {
   final Color accent;
   final bool soft;
-  Orb(this.accent, this.soft);
+  final double gloss;
+  Orb(this.accent, this.soft, [this.gloss = 1]);
   @override
   void paint(Canvas canvas, Size size) {
     final d = size.shortestSide;
@@ -144,7 +166,7 @@ class Orb extends CustomPainter {
             Colors.transparent,
             Colors.black.withValues(alpha: soft ? .08 : .2),
             accent.withValues(alpha: soft ? .28 : .5),
-            Colors.white70,
+            Color.lerp(accent, Colors.white70, gloss)!,
           ],
           stops: const [.69, .87, .96, 1],
         ).createShader(rect),
@@ -162,8 +184,8 @@ class Orb extends CustomPainter {
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
-            Colors.white.withValues(alpha: soft ? .27 : .59),
-            Colors.white10,
+            Colors.white.withValues(alpha: gloss * (soft ? .27 : .59)),
+            Colors.white.withValues(alpha: .1 * gloss),
             Colors.transparent,
           ],
         ).createShader(glint),
@@ -172,7 +194,8 @@ class Orb extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(Orb old) => old.accent != accent || old.soft != soft;
+  bool shouldRepaint(Orb old) =>
+      old.gloss != gloss || old.accent != accent || old.soft != soft;
 }
 
 // A single contour, with fixed reflections in surface-local coordinates.

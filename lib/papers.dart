@@ -1,7 +1,8 @@
 import 'catalog.dart';
 import 'design_draft.dart';
 
-import 'package:flutter_colorpicker/flutter_colorpicker.dart';
+import 'effects.dart';
+import 'hsv.dart';
 
 import 'material_settings.dart';
 import 'group_design.dart' show assigned;
@@ -52,7 +53,9 @@ String paperFile(String name) =>
     'assets/papers/$name.${(papers.contains(name) || chatJpegs.contains(name)) ? 'jpg' : 'webp'}';
 ImageProvider? paper(Preferences p, String key) {
   final v = p.options[key];
-  if (key == 'wallpaper' && v is String && catalog.saved[v]?['kind'] == 'paper') {
+  if (key == 'wallpaper' &&
+      v is String &&
+      catalog.saved[v]?['kind'] == 'paper') {
     return FileImage(catalog.file(v));
   }
   if (papers.contains(v) ||
@@ -255,6 +258,11 @@ class _PaperPickerState extends State<PaperPicker> {
                     (v) => p.set('${k}Shade', v),
                     key: '${k}Shade',
                   ),
+                  level(
+                    'Deckkraft',
+                    percent(p, '${k}Strength', 100),
+                    (v) => p.set('${k}Strength', v),
+                  ),
                   if (room)
                     transparency(
                       p,
@@ -265,9 +273,9 @@ class _PaperPickerState extends State<PaperPicker> {
                     )
                   else
                     level(
-                      t('Intensität', 'Intensity'),
-                      percent(p, 'listArtStrength', 100),
-                      (v) => p.set('listArtStrength', v),
+                      'Transparenz',
+                      100 - percent(p, 'listArtStrength', 100),
+                      (v) => p.set('listArtStrength', 100 - v),
                     ),
                   if (room && chatId == null)
                     Text(
@@ -386,35 +394,10 @@ class _PaperPickerState extends State<PaperPicker> {
                       onSelectionChanged: (v) => update(() => luxury = v.first),
                     ),
                   if (!room)
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      children: [
-                        for (final color in [
-                          Colors.black,
-                          const Color(0xff001e54),
-                          const Color(0xff45324f),
-                          const Color(0xff134939),
-                          Colors.white,
-                        ])
-                          IconButton(
-                            onPressed: () =>
-                                p.set('${k}Tint', color.toARGB32()),
-                            icon: CircleAvatar(
-                              radius: 15,
-                              backgroundColor: color,
-                              child:
-                                  (p.color('${k}Tint') ?? Colors.black) == color
-                                  ? Icon(
-                                      Icons.check,
-                                      size: 17,
-                                      color: color == Colors.white
-                                          ? Colors.black
-                                          : Colors.white,
-                                    )
-                                  : null,
-                            ),
-                          ),
-                      ],
+                    palette37(
+                      'Farbton der Chatliste',
+                      p.color('${k}Tint') ?? Colors.black,
+                      (v) => p.set('${k}Tint', v.toARGB32()),
                     ),
                   ListTile(
                     leading: const Icon(Icons.auto_awesome),
@@ -437,11 +420,11 @@ class _PaperPickerState extends State<PaperPicker> {
                             : Icons.palette,
                       ),
                       children: [
-                        ColorPicker(
+                        Spectrum(
                           pickerColor:
                               p.color('room') ??
                               Color(currentSkin().background),
-                          enableAlpha: false,
+
                           hexInputBar: true,
                           onColorChanged: (v) {
                             p.options.remove('wallpaperTint');
@@ -560,135 +543,96 @@ class HeadPicker extends StatelessWidget {
           title: Text(tr(c, 'Chat-Kopfzeile', 'Chat header')),
           actions: const [HomeButton()],
         ),
-        body: DesignBody(
-          ListView(
-            padding: const EdgeInsets.all(14),
-            children: [
-              for (final mode in ['Clean', 'Compact', 'Luxury 3D'])
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => p.set('header', mode),
-                  child: Column(
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: Column(
+              children: [
+                const Text('Live-Vorschau'),
+                SizedBox(
+                  height: 120,
+                  child: Stack(
+                    fit: StackFit.expand,
                     children: [
-                      ListTile(
-                        title: Text(
-                          mode == 'Compact'
-                              ? tr(c, 'Kompakt', 'Compact')
-                              : mode,
-                        ),
-                        trailing: (p.options['header'] ?? 'Clean') == mode
-                            ? const Icon(Icons.check_circle)
-                            : null,
+                      BackdropScene(
+                        p,
+                        p.skin,
+                        area: PaperArea.chat,
+                        preview: true,
                       ),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(22),
-                        child: Stack(
+                      Center(
+                        child: Row(
                           children: [
-                            Positioned.fill(
-                              child: BackdropScene(
-                                p,
-                                p.skin,
-                                area: PaperArea.chat,
-                                preview: true,
-                              ),
-                            ),
-                            Padding(
-                              padding: const EdgeInsets.all(8),
-                              child: Finish(
-                                trim: trimOf(p),
-                                soft: mode != 'Luxury 3D' && Finish.matte(c),
-                                bubbles: Finish.orbs(c),
-                                child: Column(
-                                  children: [
-                                    Row(
-                                      children: [
-                                        const Glass(
-                                          Padding(
-                                            padding: EdgeInsets.all(10),
-                                            child: Icon(
-                                              Icons.arrow_back_ios_new,
-                                              size: 16,
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 5),
-                                        Expanded(
-                                          child: Glass(
-                                            Padding(
-                                              padding: EdgeInsets.all(
-                                                mode == 'Compact' ? 5 : 10,
-                                              ),
-                                              child: Text(
-                                                display(s.me),
-                                                textAlign: TextAlign.center,
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 5),
-                                        Avatar(
-                                          s,
-                                          s.me,
-                                          size: mode == 'Compact' ? 34 : 44,
-                                        ),
-                                      ],
-                                    ),
-                                    if (mode != 'Compact')
-                                      Glass(
-                                        ListTile(
-                                          dense: true,
-                                          leading: const Icon(
-                                            Icons.push_pin,
-                                            size: 16,
-                                          ),
-                                          title: Text(
-                                            tr(c, 'Angeheftet', 'Pinned'),
-                                          ),
-                                        ),
+                            const Icon(Icons.arrow_back),
+                            Expanded(
+                              child: Glass(
+                                Padding(
+                                  padding: EdgeInsets.all(
+                                    p.options['header'] == 'Compact' ? 4 : 10,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Avatar(
+                                        s,
+                                        s.me,
+                                        size: p.options['header'] == 'Compact'
+                                            ? 30
+                                            : 36,
                                       ),
-                                    Glass(
-                                      Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.spaceEvenly,
-                                        children: [
-                                          for (final icon in [
-                                            if (mode == 'Compact')
-                                              Icons.push_pin,
-                                            Icons.translate,
-                                            Icons.search,
-                                          ])
-                                            if (mode == 'Luxury 3D')
-                                              Glass(
-                                                Padding(
-                                                  padding: const EdgeInsets.all(
-                                                    9,
-                                                  ),
-                                                  child: Icon(icon, size: 18),
-                                                ),
-                                              )
-                                            else
-                                              Padding(
-                                                padding: const EdgeInsets.all(
-                                                  6,
-                                                ),
-                                                child: Icon(icon, size: 18),
-                                              ),
-                                        ],
+                                      const SizedBox(width: 6),
+                                      Expanded(
+                                        child: Text(display(s.me), maxLines: 1),
                                       ),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
+                                color: p.color('headTone'),
                               ),
                             ),
+                            if (p.options['header'] == 'Luxury 3D')
+                              const Glass(Icon(Icons.more_vert))
+                            else
+                              const Icon(Icons.more_vert),
                           ],
                         ),
                       ),
                     ],
                   ),
                 ),
-            ],
+                Expanded(
+                  child: ListView(
+                    children: [
+                      for (final mode in ['Clean', 'Compact', 'Luxury 3D'])
+                        ListTile(
+                          title: Text(
+                            mode == 'Compact'
+                                ? tr(c, 'Kompakt', 'Compact')
+                                : mode,
+                          ),
+                          trailing: Icon(
+                            (p.options['header'] ?? 'Clean') == mode
+                                ? Icons.check_circle
+                                : Icons.radio_button_unchecked,
+                          ),
+                          onTap: () => p.set('header', mode),
+                        ),
+                      palette37(
+                        'Kopfzeilenfarbe',
+                        p.color('headTone') ?? Theme.of(c).colorScheme.surface,
+                        (v) => p.set('headTone', v.toARGB32()),
+                      ),
+                    ],
+                  ),
+                ),
+                TextButton(
+                  onPressed: () {
+                    p.options.remove('headTone');
+                    p.set('header', 'Clean');
+                  },
+                  child: const Text('Standard wiederherstellen'),
+                ),
+              ],
+            ),
           ),
         ),
       ),

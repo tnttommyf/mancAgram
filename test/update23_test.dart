@@ -140,10 +140,13 @@ void main() {
       expect(draft.preferences.forChat(2).options['sent'], isNull);
       await tap(choice(2));
       expect(find.byType(BubbleSettings), findsOneWidget);
-      await tap(find.text('Classic'));
+      await t.ensureVisible(find.byType(Slider).first);
+      await t.pumpAndSettle();
+      await t.drag(find.byType(Slider).first, const Offset(85, 0));
+      await t.pumpAndSettle();
       await tap(find.byIcon(Icons.check).last);
       check(2);
-      expect(draft.preferences.forChat(2).options['bubble'], 'Classic');
+      expect(draft.preferences.forChat(2).options['sentRadius'], isNotNull);
       await tap(choice(0));
       check(0);
       expect(draft.preferences.overridesFor(2), before['roomOverrides-2']);

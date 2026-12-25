@@ -285,6 +285,19 @@ extension Personal on Preferences {
       'soft',
       'orbs',
       'displayScale',
+      ...directionalFields,
+      'effects37',
+      'surfaceGloss',
+      'surfaceRadius',
+      'surfaceFrost',
+      'symbolSize',
+      'orbColor',
+      'orbStrength',
+      'orbGloss',
+      'headTone',
+      'profileBase38',
+      'profileSurface38',
+      'profileAccent38',
       'glassTransparency',
       'header',
       'sent',
@@ -389,6 +402,18 @@ class SceneArt extends StatelessWidget {
     final id = skin.art;
     if (id == null) {
       return const SizedBox.shrink();
+    }
+    if (preview && skin.full) {
+      final ext =
+          skin.originalHeight != null || skin.portrait || !id.startsWith('f')
+          ? 'jpg'
+          : 'webp';
+      return Image.asset(
+        'assets/scenes/$id-full.$ext',
+        fit: BoxFit.cover,
+        cacheWidth: 520,
+        errorBuilder: (_, _, _) => SceneArt(skin, prefs),
+      );
     }
     if (skin.cover20) {
       return LayoutBuilder(

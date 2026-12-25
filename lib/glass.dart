@@ -13,7 +13,7 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
-import 'hsv.dart';
+import 'effects.dart';
 
 import 'session.dart';
 import 'appearance.dart';
@@ -66,7 +66,7 @@ class Glass extends StatelessWidget {
                 side: WidgetStatePropertyAll(BorderSide.none),
               ),
             ),
-            child: child,
+            child: Material(type: MaterialType.transparency, child: child),
           ),
         ),
       );
@@ -507,6 +507,55 @@ class Bubble extends StatelessWidget {
 
     final style = o['bubble'] ?? 'Standard';
     final bg = bubbleColor(c, prefs, own);
+    final direction = own ? 'sent' : 'received';
+    if (!selected &&
+        directionalFields.any(
+          (key) => key.startsWith(direction) && o[key] != null,
+        )) {
+      final values = bubbleFinish(c, prefs, own);
+      final blur = bubbleBlur(prefs, own);
+      final tone = Color.lerp(
+        bg,
+        Theme.of(c).colorScheme.primary,
+        .22 * values.frost,
+      )!;
+      final panel = ColoredBox(
+        color: tone.withValues(
+          alpha: values.opacity * (1 - .28 * values.frost),
+        ),
+        child: CustomPaint(
+          painter: FinishPainter(values, Theme.of(c).colorScheme.outline),
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              vertical: switch (o['density']) {
+                'spacious' => 9,
+                'normal' => 6,
+                _ => 4,
+              },
+              horizontal: 11,
+            ),
+            child: DefaultTextStyle.merge(
+              style: TextStyle(
+                color:
+                    prefs.color('${direction}Font') ??
+                    readable(bg, prefs.color('font')),
+                fontSize: value('size', 16, 10, 40),
+              ),
+              child: child,
+            ),
+          ),
+        ),
+      );
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(values.radius),
+        child: blur == 0
+            ? panel
+            : BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+                child: panel,
+              ),
+      );
+    }
     final v = o['catalogBubble'];
     if (!selected && v is Json) {
       final rad = Radius.circular(
@@ -594,164 +643,204 @@ class Bubble extends StatelessWidget {
   }
 }
 
-class BubbleSettings extends StatelessWidget {
+SurfaceValues bubbleFinish(BuildContext c, Preferences p, bool outgoing) {
+  final k = outgoing ? 'sent' : 'received';
+  final o = p.options;
+  double value(String name, double fallback, double max) =>
+      ((o[k + name] as num?)?.toDouble() ?? fallback).clamp(0, max);
+  final liquid = o['bubble'] == 'Liquid Glass';
+  final width = value('Width', (o['edge'] ?? liquid) ? 1.0 : 0.0, 4);
+  return SurfaceValues(
+    value(
+          'Gloss',
+          o['bubble'] == 'Metallic 3D'
+              ? 100
+              : liquid
+              ? 48
+              : 0,
+          100,
+        ) /
+        100,
+    value('Glass', liquid ? 60 : 0, 100) / 100,
+    value('Radius', switch (o['bubble']) {
+      'Classic' => 5,
+      'Soft Rounded' => 22,
+      'Liquid Glass' => 18,
+      _ => 12,
+    }, 48),
+    bubbleAlpha(p, outgoing),
+    (
+      enabled: width > 0,
+      width: width,
+      light: value('Metal', 70, 100) / 100,
+      color: p.color('${k}Rim') ?? Theme.of(c).colorScheme.outline,
+      second: null,
+    ),
+  );
+}
+
+double bubbleBlur(Preferences p, bool outgoing) =>
+    ((p.options[outgoing ? 'sentBlur' : 'receivedBlur'] as num?)?.toDouble() ??
+            (p.options['blur'] as num?)?.toDouble() ??
+            (p.options['bubble'] == 'Liquid Glass' ? 12 : 0))
+        .clamp(0, 24);
+
+class BubbleSettings extends StatefulWidget {
   final Preferences p;
   final Skin? skin;
   final bool nested;
   const BubbleSettings(this.p, {super.key, this.skin, this.nested = false});
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: p,
-    builder: (c, _) {
-      final o = p.options;
-      final glass = o['bubble'] == 'Liquid Glass';
-      return Scaffold(
-        appBar: AppBar(
-          actions: nested ? null : const [HomeButton()],
-          title: Text(tr(c, 'Sprechblasen', 'Chat Bubble Style')),
-        ),
-        body: SafeArea(
-          child: Column(
-            children: [
-              ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxHeight: MediaQuery.sizeOf(c).height * .36,
-                ),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: SizedBox(
-                    width: MediaQuery.sizeOf(c).width,
-                    child: Padding(
-                      padding: const EdgeInsets.all(10),
-                      child: MaterialSample(p, skin: skin),
-                    ),
+  State<BubbleSettings> createState() => _BubbleSettingsState();
+}
+
+class _BubbleSettingsState extends State<BubbleSettings> {
+  bool own = true;
+  @override
+  Widget build(BuildContext context) {
+    final p = widget.p;
+    return ListenableBuilder(
+      listenable: p,
+      builder: (c, _) {
+        final k = own ? 'sent' : 'received';
+        final v = bubbleFinish(c, p, own);
+        final bg = bubbleColor(c, p, own);
+        final rim = v.trim.color!;
+        void put(String key, Object val) {
+          p.options.remove('catalogBubble');
+          p.options.putIfAbsent('${k}Radius', () => v.radius);
+          p.set(k + key, val);
+        }
+
+        return Scaffold(
+          appBar: AppBar(
+            leading: const BackButton(),
+            actions: widget.nested ? null : const [HomeButton()],
+            title: Text(tr(c, 'Sprechblasen', 'Chat Bubble Style')),
+          ),
+          body: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Column(
+                children: [
+                  const Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text('Live-Vorschau'),
                   ),
-                ),
-              ),
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  children: [
-                    Wrap(
-                      spacing: 6,
-                      children: [
-                        for (final s in styles)
-                          ChoiceChip(
-                            label: Text(s),
-                            selected: (o['bubble'] ?? 'Standard') == s,
-                            onSelected: (_) {
-                              p.options.remove('catalogBubble');
-                              p.set('bubble', s);
-                            },
+                  SizedBox(
+                    height: (MediaQuery.sizeOf(c).height * .175).clamp(80, 148),
+                    child: MaterialSample(p, skin: widget.skin),
+                  ),
+                  sample37(v, rim),
+                  Row(
+                    children: [
+                      for (final sent in [true, false])
+                        Expanded(
+                          child: ChoiceChip(
+                            label: Text(sent ? 'Gesendet' : 'Empfangen'),
+                            selected: own == sent,
+                            onSelected: (_) => setState(() => own = sent),
                           ),
+                        ),
+                    ],
+                  ),
+                  Expanded(
+                    child: ListView(
+                      key: ValueKey(k),
+                      padding: const EdgeInsets.only(bottom: 10),
+                      children: [
+                        palette37(
+                          'Sprechblasenfarbe',
+                          bg,
+                          (x) => put('', x.toARGB32()),
+                        ),
+                        palette37(
+                          'Schriftfarbe',
+                          p.color('${k}Font') ?? readable(bg, p.color('font')),
+                          (x) => put('Font', x.toARGB32()),
+                        ),
+                        level(
+                          'Deckkraft',
+                          100 * v.opacity,
+                          (x) => put('Opacity', x / 100),
+                        ),
+                        level(
+                          'Transparenz',
+                          100 * (1 - v.opacity),
+                          (x) => put('Opacity', 1 - x / 100),
+                        ),
+                        level(
+                          'Unschärfe',
+                          bubbleBlur(p, own),
+                          (x) => put('Blur', x),
+                          max: 24,
+                        ),
+                        level(
+                          'Glaseffekt',
+                          v.frost * 100,
+                          (x) => put('Glass', x),
+                        ),
+                        glossLevel(
+                          'Oberflächenglanz',
+                          v.gloss * 100,
+                          (x) => put('Gloss', x),
+                        ),
+                        level(
+                          'Umrandungsstärke',
+                          v.trim.width,
+                          (x) => put('Width', x),
+                          max: 4,
+                        ),
+                        palette37(
+                          'Rahmenfarbe',
+                          rim,
+                          (x) => put('Rim', x.toARGB32()),
+                        ),
+                        glossLevel(
+                          'Metallic-Glanz',
+                          v.trim.light * 100,
+                          (x) => put('Metal', x),
+                        ),
+                        level(
+                          'Eckenrundung',
+                          v.radius,
+                          (x) => put('Radius', x),
+                          max: 48,
+                        ),
                       ],
                     ),
-                    for (final item in [
-                      (
-                        'blur',
-                        tr(c, 'Unschärfe', 'Blur'),
-                        24.0,
-                        glass ? 12.0 : 0.0,
-                      ),
-                    ]) ...[
-                      Text(item.$2),
-                      Slider(
-                        value: (o[item.$1] ?? item.$4).toDouble(),
-                        min: item.$1 == 'opacity' ? 0.35 : 0,
-                        max: item.$3,
-                        onChanged: (v) => p.set(item.$1, v),
-                      ),
-                    ],
-                    transparency(
-                      p,
-                      c,
-                      'sentOpacity',
-                      'Transparenz · gesendet',
-                      'Transparency · sent',
+                  ),
+                  TextButton(
+                    onPressed: () {
+                      p.options.removeWhere(
+                        (k, _) =>
+                            directionalFields.contains(k) ||
+                            const {
+                              'catalogBubble',
+                              'sent',
+                              'received',
+                              'sentOpacity',
+                              'receivedOpacity',
+                              'edge',
+                              'opacity',
+                              'blur',
+                              'bubble',
+                            }.contains(k),
+                      );
+                      p.changed();
+                    },
+                    child: Text(
+                      tr(c, 'Standard wiederherstellen', 'Reset to Default'),
                     ),
-                    transparency(
-                      p,
-                      c,
-                      'receivedOpacity',
-                      'Transparenz · empfangen',
-                      'Transparency · received',
-                    ),
-                    SwitchListTile(
-                      title: Text(tr(c, 'Konturen', 'Outline')),
-                      value: o['edge'] ?? glass,
-                      onChanged: (v) => p.set('edge', v),
-                    ),
-                    for (final pair in [
-                      ('sent', tr(c, 'Gesendet', 'Sent')),
-                      ('received', tr(c, 'Empfangen', 'Received')),
-                      if (!nested) ('room', tr(c, 'Hintergrund', 'Background')),
-                      ('font', tr(c, 'Schrift', 'Text')),
-                    ])
-                      ExpansionTile(
-                        title: Text(pair.$2),
-                        leading: CircleAvatar(
-                          radius: 12,
-                          backgroundColor: p.color(pair.$1),
-                        ),
-                        children: [
-                          Wrap(
-                            spacing: 6,
-                            children: [
-                              for (final color in [
-                                ...Colors.primaries,
-                                Colors.white,
-                                Colors.black,
-                              ])
-                                GestureDetector(
-                                  onTap: () => p.set(pair.$1, color.toARGB32()),
-                                  child: CircleAvatar(
-                                    radius: 12,
-                                    backgroundColor: color,
-                                  ),
-                                ),
-                            ],
-                          ),
-                          Spectrum(
-                            pickerColor:
-                                p.color(pair.$1) ??
-                                Theme.of(c).colorScheme.primary,
-                            onColorChanged: (v) => p.set(pair.$1, v.toARGB32()),
-
-                            hexInputBar: true,
-                          ),
-                        ],
-                      ),
-                    TextButton(
-                      onPressed: () {
-                        for (final k in [
-                          'bubble',
-                          'sent',
-                          'received',
-                          'font',
-                          if (!nested) 'room',
-                          'sentOpacity',
-                          'receivedOpacity',
-                          'opacity',
-                          'blur',
-                          'edge',
-                        ]) {
-                          o.remove(k);
-                        }
-                        p.changed();
-                      },
-                      child: Text(
-                        tr(c, 'Standard wiederherstellen', 'Reset to Default'),
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
-        ),
-      );
-    },
-  );
+        );
+      },
+    );
+  }
 }
 
 class DensitySettings extends StatelessWidget {
@@ -791,25 +880,12 @@ class DensitySettings extends StatelessWidget {
                   ),
                 ),
               ),
-            ListTile(title: Text(tr(c, 'Vorschau', 'Preview'))),
-            for (final own in [false, true])
-              Padding(
-                padding: EdgeInsets.symmetric(
-                  vertical: switch (p.options['density']) {
-                    'spacious' => 4,
-                    'normal' => 2,
-                    _ => 1,
-                  },
-                ),
-                child: Align(
-                  alignment: own ? Alignment.centerRight : Alignment.centerLeft,
-                  child: Bubble(
-                    p,
-                    own,
-                    Text(own ? 'Your Style.' : 'Your Chats.'),
-                  ),
-                ),
+            TextButton(
+              onPressed: () => p.set('density', 'compact'),
+              child: Text(
+                tr(c, 'Standard wiederherstellen', 'Reset to Default'),
               ),
+            ),
           ],
         ),
       ),

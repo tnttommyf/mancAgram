@@ -5,7 +5,6 @@ import 'profile_share.dart';
 import 'profile_banner.dart';
 import 'design_draft.dart';
 import 'public21.dart';
-import 'material_settings.dart';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -107,8 +106,8 @@ List<DesignLink> designLinks(BuildContext c, Session s) {
       () => pickPalette(c, s),
     ),
     (
-      'Schrift und Farben',
-      'Text and colors',
+      'App-Farben und Modus',
+      'App colors and mode',
       Icons.palette,
       () => designEdit(c, s, (s) => Appearance(s.preferences, s.slot)),
     ),
@@ -116,38 +115,7 @@ List<DesignLink> designLinks(BuildContext c, Session s) {
       '3D-Seifenblasen',
       'Glass Bubble Avatars',
       Icons.bubble_chart,
-      () => designEdit(
-        c,
-        s,
-        (s) => Scaffold(
-          appBar: AppBar(leading: const BackButton()),
-          body: OrbSwitch(s.preferences),
-        ),
-      ),
-    ),
-    (
-      'Glastransparenz',
-      'Glass transparency',
-      Icons.opacity,
-      () => designEdit(c, s, (s) => DesignMenu(s, glassOnly: true)),
-    ),
-    (
-      'Symbolgröße',
-      'Icon size',
-      Icons.aspect_ratio,
-      () => designEdit(c, s, (s) => DisplayOptions(s)),
-    ),
-    (
-      'Umrandungen',
-      'Borders',
-      Icons.border_style,
-      () => designEdit(c, s, (s) => MaterialSettings(s, borders: true)),
-    ),
-    (
-      'Transparenz',
-      'Transparency',
-      Icons.opacity,
-      () => designEdit(c, s, (s) => MaterialSettings(s)),
+      () => designEdit(c, s, (s) => OrbSettings(s)),
     ),
     (
       connected
@@ -205,13 +173,14 @@ class DesignMenu extends StatelessWidget {
   });
   @override
   Widget build(BuildContext context) {
+    if (glassOnly || sectionId == 2) return Effects(session.preferences);
     catalog.refresh();
     final p = session.preferences;
     return ListenableBuilder(
       listenable: p,
       builder: (c, _) {
         final entries = designLinks(c, session);
-        final value = (p.options['glassTransparency'] as num?)?.round() ?? 45;
+
         Widget row(DesignLink e) => ListTile(
           leading: Icon(e.$3, color: Theme.of(c).colorScheme.primary),
           title: Text(tr(c, e.$1, e.$2)),
@@ -297,34 +266,6 @@ class DesignMenu extends StatelessWidget {
                   section([
                     for (final i in [0, 1, 2, entries.length - 1])
                       row(entries[i]),
-                  ]),
-                if (sectionId == 2)
-                  section([
-                    for (final i in [7, 5, 9, 10, 12, 11, 13, 14, 15, 16])
-                      row(entries[i]),
-                  ]),
-                if (glassOnly)
-                  section([
-                    MaterialSample(p, session: session),
-                    OrbSwitch(p),
-                    Column(
-                      children: [
-                        ListTile(
-                          dense: true,
-                          title: Text(
-                            tr(c, 'Glastransparenz', 'Glass transparency'),
-                          ),
-                          trailing: Text('$value%'),
-                        ),
-                        Slider(
-                          min: 0,
-                          max: 100,
-
-                          value: value.toDouble().clamp(0, 100),
-                          onChanged: (v) => p.set('glassTransparency', v),
-                        ),
-                      ],
-                    ),
                   ]),
                 if (sectionId == 1) section([row(entries.last)]),
               ],

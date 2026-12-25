@@ -121,7 +121,9 @@ class CaptionSurface extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(12, 9, 12, 8),
       child: DefaultTextStyle.merge(
         style: TextStyle(
-          color: readable(bg, preferences.color('font')),
+          color:
+              preferences.color(own ? 'sentFont' : 'receivedFont') ??
+              readable(bg, preferences.color('font')),
           fontWeight: FontWeight.w600,
         ),
         child: child,
@@ -181,7 +183,9 @@ class _RichMessage extends State<RichMessage> {
     if (session != null && id != null) {
       final p = session.preferences.forChat(id);
       final ground = CaptionSurface.ground(c, p, widget.photoOwn);
-      final ink = readable(ground, p.color('font'));
+      final ink =
+          p.color(widget.photoOwn ? 'sentFont' : 'receivedFont') ??
+          readable(ground, p.color('font'));
       linkColor = readable(ground, theme.colorScheme.primary);
       caption = TextStyle(
         color: ink,

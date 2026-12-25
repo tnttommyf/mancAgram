@@ -9,7 +9,7 @@ class Spectrum extends StatefulWidget {
     required this.pickerColor,
     required this.onColorChanged,
     this.hexInputBar = true,
-    this.rainbow = false,
+    this.rainbow = true,
   });
   @override
   State<Spectrum> createState() => _Spectrum();
@@ -91,7 +91,7 @@ class _Spectrum extends State<Spectrum> {
       ])
         Row(
           children: [
-            SizedBox(width: 90, child: Text(pair.$1)),
+            SizedBox(width: 94, child: Text(pair.$1)),
             Expanded(
               child: Stack(
                 alignment: Alignment.center,
@@ -130,6 +130,15 @@ class _Spectrum extends State<Spectrum> {
                     onChanged: (v) => change(pair.$4(v)),
                   ),
                 ],
+              ),
+            ),
+            SizedBox(
+              width: 46,
+              child: Text(
+                pair.$3 == 360
+                    ? '${pair.$2.round()}°'
+                    : '${(pair.$2 * 100).round()}%',
+                textAlign: TextAlign.end,
               ),
             ),
           ],

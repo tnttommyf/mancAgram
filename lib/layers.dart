@@ -28,6 +28,7 @@ const layerNames = {
   'paper': 'Chat-Hintergründe',
 };
 const bubbleFields = {
+  ...directionalFields,
   'bubble',
   'blur',
   'sent',

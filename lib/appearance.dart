@@ -1,9 +1,7 @@
-import 'hsv.dart';
-import 'glass_sheet.dart';
+import 'effects.dart';
 import 'catalog.dart';
 import 'design_draft.dart';
 import 'lang21.dart';
-import 'material_settings.dart';
 import 'home_button.dart';
 import 'finish.dart';
 
@@ -144,10 +142,10 @@ extension Design on Preferences {
       backgroundColor: WidgetStatePropertyAll(
         neutral.withValues(alpha: alpha(soft ? .67 : .85)),
       ),
-      foregroundColor: WidgetStatePropertyAll(primary),
+      foregroundColor: WidgetStatePropertyAll(color("icon") ?? primary),
     );
     final theme = ThemeData(
-      extensions: [CoverLight(highlight), ?effects],
+      extensions: [CoverLight(highlight), OrbLook.from(this), ?effects],
       splashFactory: NoSplash.splashFactory,
       splashColor: Colors.transparent,
       highlightColor: Colors.transparent,
@@ -203,7 +201,7 @@ extension Design on Preferences {
       iconTheme: IconThemeData(
         size: icon,
         color: preset == null
-            ? primary
+            ? color("icon") ?? primary
             : readable(neutral, color("icon") ?? toneOf(preset, "icon")),
         shadows: const [],
       ),
@@ -410,7 +408,7 @@ class Appearance extends StatelessWidget {
       return Scaffold(
         appBar: AppBar(
           actions: const [HomeButton()],
-          title: Text(tr(c, 'Schrift und Farben', 'Text and colors')),
+          title: Text(tr(c, 'App-Farben und Modus', 'App colors and mode')),
         ),
         body: DesignBody(
           ListView(
@@ -456,84 +454,38 @@ class Appearance extends StatelessWidget {
                   prefs.set('derived', null);
                 },
               ),
-              Text(
-                tr(c, 'Farben und Sprechblasen', 'Colors & Chat Bubble Colors'),
-                style: Theme.of(c).textTheme.titleMedium,
-              ),
               for (final entry in {
-                'accent': tr(c, 'Akzent', 'Accent'),
-                'list': tr(c, 'Chatübersicht', 'Chat list'),
-                'room': tr(c, 'Grundfarbe im Chat', 'Chat base color'),
-                'sent': tr(c, 'Gesendet', 'Sent'),
-                'received': tr(c, 'Empfangen', 'Received'),
-                'font': tr(c, 'Schriftfarbe', 'Text color'),
+                'accent': 'Akzent',
+                'icon': 'Symbole',
+                'list': 'Chatübersicht',
+                'room': 'Grundfarbe im Chat',
               }.entries)
-                ListTile(
-                  title: Text(entry.value),
-                  trailing: CircleAvatar(
-                    backgroundColor: prefs.color(entry.key),
-                    child: prefs.color(entry.key) == null
-                        ? const Icon(Icons.auto_awesome)
-                        : null,
-                  ),
-                  onTap: () async {
-                    final value = await showDialog<String>(
-                      context: c,
-                      builder: (ctx) => GlassChoices(
-                        title: Text(entry.value),
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.all(16),
-                            child: Builder(
-                              builder: (_) {
-                                var selected =
-                                    prefs.color(entry.key) ??
-                                    Theme.of(c).colorScheme.primary;
-                                return Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Spectrum(
-                                      pickerColor: selected,
-                                      onColorChanged: (v) => selected = v,
-                                    ),
-                                    TextButton(
-                                      onPressed: () => Navigator.pop(ctx, ''),
-                                      child: const Text('Zurücksetzen'),
-                                    ),
-                                    FilledButton(
-                                      onPressed: () => Navigator.pop(
-                                        ctx,
-                                        selected.toARGB32().toRadixString(16),
-                                      ),
-                                      child: const Text('Speichern'),
-                                    ),
-                                  ],
-                                );
-                              },
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                    if (value != null) {
-                      prefs.set(entry.key, int.tryParse(value, radix: 16));
-                      if (entry.key == 'accent') prefs.set('auto', false);
-                    }
+                palette37(
+                  entry.value,
+                  prefs.color(entry.key) ??
+                      (entry.key == 'accent'
+                          ? Theme.of(c).colorScheme.primary
+                          : Theme.of(c).colorScheme.surface),
+                  (v) {
+                    if (entry.key == 'accent') o['auto'] = false;
+                    prefs.set(entry.key, v.toARGB32());
                   },
                 ),
-              ListTile(
-                title: Text(tr(c, 'Schriftgröße', 'Font size')),
-                trailing: Text('${o['size'] ?? 16}'),
-              ),
-              MaterialSample(prefs),
-              Slider(
-                min: 12,
-                max: 28,
-                divisions: 16,
-                value: o['size'] is num
-                    ? (o['size'] as num).clamp(12, 28).toDouble()
-                    : 16,
-                onChanged: (v) => prefs.set('size', v.round()),
+              TextButton(
+                onPressed: () {
+                  for (final key in [
+                    'accent',
+                    'icon',
+                    'list',
+                    'room',
+                    'auto',
+                    'mode',
+                  ]) {
+                    o.remove(key);
+                  }
+                  prefs.changed();
+                },
+                child: const Text('Standard wiederherstellen'),
               ),
             ],
           ),
