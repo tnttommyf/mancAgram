@@ -34,7 +34,7 @@ Trim trimOf(Preferences p) {
   final o = p.options;
   Color? read(String key) => o[key] is int ? Color(o[key]) : null;
   return (
-    enabled: o['rimEnabled'] != false,
+    enabled: o['rimEnabled'] != false && (o['rimWidth'] ?? .9) > 0,
     color:
         read('rimColor') ??
         (p.skin.preset == null
@@ -43,7 +43,10 @@ Trim trimOf(Preferences p) {
     second: o['rimMulti'] == true
         ? read('rimSecond') ?? const Color(0xffffcc83)
         : null,
-    width: ((o['rimWidth'] as num?) ?? .9).toDouble().clamp(.5, 4),
+    width: ((o['rimWidth'] as num?) ?? .9).toDouble().clamp(
+      o['effects37'] == true ? .05 : .5,
+      4,
+    ),
     light: ((o['rimLight'] as num?) ?? 1).toDouble().clamp(0, 1),
   );
 }
@@ -357,12 +360,14 @@ class PolishedBorder extends RoundedRectangleBorder {
   final double radius;
   final bool soft;
   final Trim trim;
+  final SurfaceValues? surface;
   final Color? highlight;
   PolishedBorder(
     this.accent,
     this.radius,
     this.soft, {
     this.trim = defaultTrim,
+    this.surface,
     this.highlight,
     super.side,
   }) : super(borderRadius: BorderRadius.circular(radius));
@@ -376,10 +381,15 @@ class PolishedBorder extends RoundedRectangleBorder {
     soft,
     highlight: highlight,
     trim: trim,
+    surface: surface,
     side: side ?? this.side,
   );
   @override
   void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) {
+    if (surface != null) {
+      paintFinish(canvas, rect, surface!, accent);
+      return;
+    }
     if (!trim.enabled) return;
     if (soft && trim == defaultTrim) {
       super.paint(canvas, rect, textDirection: textDirection);
@@ -394,6 +404,7 @@ class PolishedBorder extends RoundedRectangleBorder {
   @override
   bool operator ==(Object other) =>
       other is PolishedBorder &&
+      other.surface == surface &&
       other.highlight == highlight &&
       other.trim == trim &&
       other.accent == accent &&
@@ -401,7 +412,8 @@ class PolishedBorder extends RoundedRectangleBorder {
       other.soft == soft &&
       other.side == side;
   @override
-  int get hashCode => Object.hash(accent, radius, soft, side, trim, highlight);
+  int get hashCode =>
+      Object.hash(accent, radius, soft, side, trim, highlight, surface);
 }
 
 class DisplayScale extends StatelessWidget {
@@ -509,4 +521,132 @@ class OpticalInput extends OutlineInputBorder {
     Rim(accent, 22, 1, trim, soft, highlight).paint(canvas, rect.size);
     canvas.restore();
   }
+}
+
+// An explicit edit opts into independent face, edge and frost settings.
+// Without an edit the legacy material remains byte-for-byte unchanged.
+class SurfaceValues extends ThemeExtension<SurfaceValues> {
+  final double gloss, frost, radius, opacity;
+  final Trim trim;
+  const SurfaceValues(
+    this.gloss,
+    this.frost,
+    this.radius,
+    this.opacity,
+    this.trim,
+  );
+  factory SurfaceValues.of(Preferences p) {
+    final o = p.options;
+    double value(String key, double fallback) =>
+        ((o[key] as num?)?.toDouble() ?? fallback).clamp(0, 100);
+    final soft = o['soft'] == true;
+    return SurfaceValues(
+      value('surfaceGloss', soft ? 0 : 65) / 100,
+      value('surfaceFrost', soft ? 60 : 25) / 100,
+      value('surfaceRadius', 24).clamp(0, 48),
+      1 -
+          value(
+                'glassTransparency',
+                (p.skin.preset?['transparency'] as num?)?.toDouble() ?? 45,
+              ) /
+              100,
+      trimOf(p),
+    );
+  }
+  @override
+  SurfaceValues copyWith() => this;
+  @override
+  SurfaceValues lerp(SurfaceValues? other, double t) =>
+      t < .5 ? this : other ?? this;
+}
+
+void paintFinish(
+  Canvas c,
+  Rect bounds,
+  SurfaceValues v,
+  Color accent, {
+  bool edge = true,
+  bool sample = false,
+}) {
+  if (bounds.shortestSide <= 0) return;
+  final radius = Radius.circular(sample ? 10 : v.radius);
+  final shape = RRect.fromRectAndRadius(bounds, radius).scaleRadii();
+  if (!sample && v.gloss > 0) {
+    final g = v.gloss;
+    c.drawRRect(
+      shape,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Colors.white.withValues(alpha: .58 * g),
+            Colors.white.withValues(alpha: .13 * g),
+            Colors.transparent,
+            Colors.black.withValues(alpha: .24 * g),
+            Colors.white.withValues(alpha: .18 * g),
+          ],
+          stops: const [0, .16, .51, .88, 1],
+        ).createShader(bounds),
+    );
+  }
+  final t = v.trim;
+  if (!sample && (!edge || !t.enabled)) return;
+  final a = t.color ?? accent, b = t.second ?? a;
+  final l = t.light;
+  final stripe = Paint()
+    ..shader = LinearGradient(
+      begin: const Alignment(-1, -.28),
+      end: const Alignment(1, .28),
+      colors: [
+        a,
+        Color.lerp(a, Colors.white, l * .97)!,
+        Color.lerp(a, Colors.black, l * .71)!,
+        a,
+        Color.lerp(a, Colors.white, l)!,
+        b,
+        Color.lerp(b, Colors.black, l * .76)!,
+        Color.lerp(b, Colors.white, l * .95)!,
+        a,
+      ],
+      stops: const [0, .09, .21, .38, .43, .50, .75, .91, 1],
+    ).createShader(bounds);
+  if (sample) {
+    c.drawRRect(shape, stripe);
+    return;
+  }
+  final w = t.width.clamp(.01, bounds.shortestSide / 2);
+  c.drawRRect(
+    shape.deflate(w / 2),
+    stripe
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = w,
+  );
+}
+
+class FinishPainter extends CustomPainter {
+  final SurfaceValues values;
+  final Color accent;
+  final bool edge, sample;
+  FinishPainter(
+    this.values,
+    this.accent, {
+    this.edge = true,
+    this.sample = false,
+  });
+  @override
+  void paint(Canvas canvas, Size size) => paintFinish(
+    canvas,
+    Offset.zero & size,
+    values,
+    accent,
+    edge: edge,
+    sample: sample,
+  );
+  @override
+  bool shouldRepaint(FinishPainter old) =>
+      values != old.values ||
+      accent != old.accent ||
+      edge != old.edge ||
+      sample != old.sample;
 }

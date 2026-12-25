@@ -50,6 +50,40 @@ class Glass extends StatelessWidget {
     final profile =
         c.dependOnInheritedWidgetOfExactType<ProfileFinish>() != null;
     final overlay = ModalRoute.of(c) is PopupRoute;
+    final material = Theme.of(c).extension<SurfaceValues>();
+    if (material != null && !profile && !bubble) {
+      final scheme = Theme.of(c).colorScheme;
+      final r = BorderRadius.circular(material.radius);
+      final panel = ColoredBox(
+        color: (color ?? scheme.surface).withValues(alpha: material.opacity),
+        child: CustomPaint(
+          painter: FinishPainter(material, scheme.outline, edge: this.edge),
+          child: IconButtonTheme(
+            data: const IconButtonThemeData(
+              style: ButtonStyle(
+                backgroundColor: WidgetStatePropertyAll(Colors.transparent),
+                shape: WidgetStatePropertyAll(CircleBorder()),
+                side: WidgetStatePropertyAll(BorderSide.none),
+              ),
+            ),
+            child: child,
+          ),
+        ),
+      );
+      final sigma = material.frost * 16;
+      return ClipRRect(
+        borderRadius: r,
+        child:
+            sigma > 0 &&
+                blur > 0 &&
+                c.findAncestorWidgetOfExactType<Glass>() == null
+            ? BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+                child: panel,
+              )
+            : panel,
+      );
+    }
     if ((profile || overlay) && !bubble) {
       return ProfileSurface(
         child,

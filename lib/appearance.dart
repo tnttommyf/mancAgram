@@ -108,23 +108,36 @@ extension Design on Preferences {
     final highlight = design.motifHeight != null && custom == null
         ? Color(design.accent)
         : primary;
+    final effects = options['effects37'] == true
+        ? SurfaceValues.of(this)
+        : null;
+    final font = effects == null ? null : color('font');
+    final icon = effects == null
+        ? 21.0
+        : ((options['symbolSize'] as num?) ?? 21).toDouble().clamp(14.0, 34.0);
+    final textFactor = effects == null
+        ? 1.0
+        : ((options['size'] as num?) ?? 16).clamp(12, 28) / 16;
     final shape = PolishedBorder(
       stroke,
-      24,
+      effects?.radius ?? 24,
       soft,
+      surface: effects,
       highlight: highlight,
       trim: trim,
       side: line,
     );
     final pill = PolishedBorder(
       stroke,
-      40,
+      effects?.radius ?? 40,
       soft,
+      surface: effects,
       highlight: highlight,
       trim: trim,
       side: line,
     );
     final action = ButtonStyle(
+      iconSize: effects == null ? null : WidgetStatePropertyAll(icon),
       animationDuration: Duration.zero,
       elevation: const WidgetStatePropertyAll(0),
       shape: WidgetStatePropertyAll(pill),
@@ -133,8 +146,8 @@ extension Design on Preferences {
       ),
       foregroundColor: WidgetStatePropertyAll(primary),
     );
-    return ThemeData(
-      extensions: [CoverLight(highlight)],
+    final theme = ThemeData(
+      extensions: [CoverLight(highlight), ?effects],
       splashFactory: NoSplash.splashFactory,
       splashColor: Colors.transparent,
       highlightColor: Colors.transparent,
@@ -188,7 +201,7 @@ extension Design on Preferences {
         ),
       ),
       iconTheme: IconThemeData(
-        size: 21,
+        size: icon,
         color: preset == null
             ? primary
             : readable(neutral, color("icon") ?? toneOf(preset, "icon")),
@@ -253,9 +266,11 @@ extension Design on Preferences {
         backgroundColor: neutral.withValues(alpha: .97),
       ),
       colorScheme: scheme.copyWith(
-        onSurface: preset == null
-            ? null
-            : readable(neutral, color('font') ?? toneOf(preset, 'font')),
+        onSurface:
+            font ??
+            (preset == null
+                ? null
+                : readable(neutral, color('font') ?? toneOf(preset, 'font'))),
         surface: neutral,
         primary: primary,
         onPrimary: readable(primary, null),
@@ -291,6 +306,38 @@ extension Design on Preferences {
         filled: true,
         fillColor: neutral.withValues(alpha: alpha(.73)),
         border: OpticalInput(stroke, soft, trim, highlight),
+      ),
+    );
+    if (effects == null) return theme;
+    TextStyle? fontStyle(TextStyle? style, double base) => style?.copyWith(
+      fontSize: (style.fontSize ?? base) * textFactor,
+      color: font,
+    );
+    TextTheme scale(TextTheme base) => base.copyWith(
+      bodySmall: fontStyle(base.bodySmall, 12),
+      bodyMedium: fontStyle(base.bodyMedium, 14),
+      bodyLarge: fontStyle(base.bodyLarge, 16),
+      labelSmall: fontStyle(base.labelSmall, 11),
+      labelMedium: fontStyle(base.labelMedium, 12),
+      labelLarge: fontStyle(base.labelLarge, 14),
+      titleSmall: fontStyle(base.titleSmall, 14),
+      titleMedium: fontStyle(base.titleMedium, 16),
+      titleLarge: fontStyle(base.titleLarge, 22),
+    );
+    return theme.copyWith(
+      textTheme: scale(theme.textTheme),
+      primaryTextTheme: scale(theme.primaryTextTheme),
+      navigationBarTheme: theme.navigationBarTheme.copyWith(
+        iconTheme: WidgetStatePropertyAll(IconThemeData(size: icon)),
+        labelTextStyle: WidgetStatePropertyAll(
+          TextStyle(fontSize: 10 * textFactor.clamp(.75, 1.3), color: font),
+        ),
+      ),
+      listTileTheme: theme.listTileTheme.copyWith(
+        textColor: font,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(effects.radius),
+        ),
       ),
     );
   }

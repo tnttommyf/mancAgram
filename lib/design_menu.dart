@@ -1,3 +1,4 @@
+import 'effects.dart';
 import 'layers.dart';
 import 'catalog.dart';
 import 'profile_share.dart';
@@ -51,10 +52,10 @@ List<DesignLink> designLinks(BuildContext c, Session s) {
       () => show(MySchemes(s, () => gallery(2))),
     ),
     (
-      'Oberflächenstil',
-      'Interface Style',
-      Icons.layers,
-      () => designEdit(c, s, (s) => StylePicker(s)),
+      'Darstellung & Effekte',
+      'Appearance & effects',
+      Icons.tune,
+      () => show(Effects(p)),
     ),
     (
       'Individuelle Designzuordnung',
@@ -115,7 +116,14 @@ List<DesignLink> designLinks(BuildContext c, Session s) {
       '3D-Seifenblasen',
       'Glass Bubble Avatars',
       Icons.bubble_chart,
-      () => designEdit(c, s, (s) => StylePicker(s)),
+      () => designEdit(
+        c,
+        s,
+        (s) => Scaffold(
+          appBar: AppBar(leading: const BackButton()),
+          body: OrbSwitch(s.preferences),
+        ),
+      ),
     ),
     (
       'Glastransparenz',
@@ -177,7 +185,7 @@ List<DesignLink> designLinks(BuildContext c, Session s) {
 }
 
 String designTerms(DesignLink e) => switch (e.$1) {
-  'Oberflächenstil' => 'Luxury 3D Soft Glass',
+  'Darstellung & Effekte' => 'Luxury 3D Glastransparenz Schriftgröße Symbolgröße Umrandungen Metallic Rahmenfarbe',
   'Chat-Hintergründe' => 'Chat-Hintergrund Chat wallpaper',
   'Chat-Darstellung' => 'Nachrichtendichte Message density',
   'Bannerfarben und Schrift' => 'Darstellung Appearance Hell Dunkel System Light Dark Mode Schriftgröße Akzent Accent Automatische Farben',
@@ -208,9 +216,6 @@ class DesignMenu extends StatelessWidget {
           leading: Icon(e.$3, color: Theme.of(c).colorScheme.primary),
           title: Text(tr(c, e.$1, e.$2)),
           subtitle: switch (e.$1) {
-            'Oberflächenstil' => Text(
-              p.options['soft'] == true ? 'Soft Glass' : 'Luxury 3D',
-            ),
             'Chat-Hintergründe' => Text(
               tr(c, 'Nur hinter den Nachrichten', 'Only behind messages'),
             ),
@@ -245,7 +250,11 @@ class DesignMenu extends StatelessWidget {
                   ? tr(c, 'Glastransparenz', 'Glass transparency')
                   : switch (sectionId) {
                       1 => tr(c, 'App-Designs', 'App designs'),
-                      2 => tr(c, 'Farben & Effekte', 'Colors & effects'),
+                      2 => tr(
+                        c,
+                        'Darstellung & Effekte',
+                        'Appearance & effects',
+                      ),
                       _ => 'Designs',
                     },
             ),
@@ -257,24 +266,32 @@ class DesignMenu extends StatelessWidget {
               children: [
                 if (!glassOnly && sectionId == 0)
                   section([
-                    for (final i in [0, 4, 6, 8, 2, 3, entries.length - 2])
-                      if (i == 0 || i == 2)
-                        row((
-                          i == 0 ? 'App-Designs' : 'Farben & Effekte',
-                          i == 0 ? 'App designs' : 'Colors & effects',
-                          i == 0 ? Icons.palette : Icons.tune,
-                          () => Navigator.push(
-                            c,
-                            MaterialPageRoute(
-                              builder: (_) => DesignMenu(
-                                session,
-                                sectionId: i == 0 ? 1 : 2,
-                              ),
-                            ),
-                          ),
-                        ))
-                      else
-                        row(entries[i]),
+                    row((
+                      'App-Designs',
+                      'App designs',
+                      Icons.palette,
+                      () => Navigator.push(
+                        c,
+                        MaterialPageRoute(
+                          builder: (_) => DesignMenu(session, sectionId: 1),
+                        ),
+                      ),
+                    )),
+                    for (final i in [
+                      4,
+                      6,
+                      8,
+                      3,
+                      entries.length - 2,
+                      7,
+                      5,
+                      9,
+                      10,
+                      12,
+                      11,
+                      13,
+                    ])
+                      row(entries[i]),
                   ]),
                 if (sectionId == 1)
                   section([

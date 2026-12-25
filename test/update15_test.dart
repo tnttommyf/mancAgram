@@ -125,11 +125,11 @@ void main() {
     s.preferences.selectSkin(
       specialSkins.firstWhere((s) => s.name == 'Deep Rose Luxury'),
     );
-    await t.pumpWidget(MaterialApp(home: StylePicker(s)));
+    await t.pumpWidget(
+      MaterialApp(home: Scaffold(body: OrbSwitch(s.preferences))),
+    );
     await t.pumpAndSettle();
-    await t.tap(find.text('Soft Glass – Clean Style'));
-    await t.pump();
-    expect(s.preferences.options['soft'], true);
+    expect(find.text('Soft Glass – Clean Style'), findsNothing);
     await t.tap(find.text('Glass Bubble Avatars'));
     await t.pumpAndSettle();
     expect(s.preferences.options['orbs'], false);

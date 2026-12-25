@@ -13,7 +13,7 @@ import 'package:flutter/foundation.dart';
 import 'package:mancagram/login.dart';
 import 'package:mancagram/profile.dart';
 import 'package:mancagram/session.dart';
-import 'package:mancagram/style_picker.dart';
+import 'package:mancagram/effects.dart';
 import 'package:mancagram/telegram.dart';
 
 import 'room_test.dart' show TestSession;
@@ -160,7 +160,7 @@ void main() {
           Scaffold(body: Login(Session(1)..state = 'WaitPhoneNumber')),
           Appearance(p, s.slot),
           DesignMenu(s),
-          StylePicker(s),
+          Effects(p),
           Profile(s, 1),
           app.Room(s, s.chats[1]!),
         ]) {

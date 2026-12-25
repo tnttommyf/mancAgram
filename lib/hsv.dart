@@ -3,12 +3,13 @@ import 'package:material_ui/material_ui.dart';
 class Spectrum extends StatefulWidget {
   final Color pickerColor;
   final ValueChanged<Color> onColorChanged;
-  final bool hexInputBar;
+  final bool hexInputBar, rainbow;
   const Spectrum({
     super.key,
     required this.pickerColor,
     required this.onColorChanged,
     this.hexInputBar = true,
+    this.rainbow = false,
   });
   @override
   State<Spectrum> createState() => _Spectrum();
@@ -92,10 +93,43 @@ class _Spectrum extends State<Spectrum> {
           children: [
             SizedBox(width: 90, child: Text(pair.$1)),
             Expanded(
-              child: Slider(
-                value: pair.$2,
-                max: pair.$3,
-                onChanged: (v) => change(pair.$4(v)),
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  if (widget.rainbow && pair.$1 == 'Farbton')
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 22),
+                      child: Container(
+                        height: 9,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(9),
+                          gradient: LinearGradient(
+                            colors: [
+                              for (int h = 0; h <= 360; h += 30)
+                                HSVColor.fromAHSV(
+                                  1,
+                                  h.toDouble(),
+                                  1,
+                                  1,
+                                ).toColor(),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  Slider(
+                    activeColor: widget.rainbow && pair.$1 == 'Farbton'
+                        ? Colors.transparent
+                        : null,
+                    inactiveColor: widget.rainbow && pair.$1 == 'Farbton'
+                        ? Colors.transparent
+                        : null,
+                    thumbColor: Theme.of(context).colorScheme.primary,
+                    value: pair.$2,
+                    max: pair.$3,
+                    onChanged: (v) => change(pair.$4(v)),
+                  ),
+                ],
               ),
             ),
           ],
