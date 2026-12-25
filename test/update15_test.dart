@@ -189,9 +189,9 @@ void main() {
     }
   });
   testWidgets(
-    'History fills viewport, stops on repeated page, no manual button',
+    'History fills viewport, confirms the repeated boundary once then stops, no manual button',
     (t) async {
-      final calls = <int>[];
+      final calls = <(int, int, bool)>[];
       final s = TestSession()..me = {'id': 1};
       final chat = <String, dynamic>{
         'id': 7,
@@ -202,7 +202,7 @@ void main() {
       s.api = Telegram((r) async {
         if (r['@type'] == 'getChatHistory') {
           final cursor = r['from_message_id'] as int;
-          calls.add(cursor);
+          calls.add((cursor, r['limit'] as int, r['only_local'] as bool));
           final id = cursor == 0 ? 4 : 3;
           return {
             'messages': [
@@ -226,7 +226,12 @@ void main() {
       });
       await t.pumpWidget(MaterialApp(home: app.Room(s, chat)));
       await t.pumpAndSettle();
-      expect(calls, [0, 4, 3]);
+      expect(calls, [
+        (0, 50, false),
+        (4, 50, false),
+        (3, 50, false),
+        (3, 100, false),
+      ]);
       expect(find.text('page 3'), findsOneWidget);
       expect(find.text('Older messages'), findsNothing);
     },
