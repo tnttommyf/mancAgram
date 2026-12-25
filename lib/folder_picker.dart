@@ -1,3 +1,9 @@
+import 'chat_candidates.dart';
+import 'finish.dart';
+import 'glass.dart';
+import 'history.dart';
+import 'preferences.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'appearance.dart';
@@ -93,6 +99,173 @@ Future<void> showFolderPicker(
             ],
           );
         },
+      ),
+    ),
+  );
+}
+
+class FolderChatPicker extends StatefulWidget {
+  final Session session;
+  final Folder folder;
+  const FolderChatPicker(this.session, this.folder, {super.key});
+  @override
+  State<FolderChatPicker> createState() => _FolderChatPickerState();
+}
+
+class _FolderChatPickerState extends State<FolderChatPicker> {
+  final selected = <int>{};
+  String query = '';
+  bool busy = false;
+  int failures = 0;
+  late final s = widget.session;
+  late final folder = widget.folder;
+
+  Future<void> save() async {
+    if (busy || selected.isEmpty) return;
+    setState(() {
+      busy = true;
+      failures = 0;
+    });
+    for (final id in selected.toList()) {
+      if (!mounted) return;
+      try {
+        final chat = s.chats[id];
+        if (chat == null) throw StateError('Unavailable');
+        await s.chatFolders.setMembership(folder, chat, true);
+        if (!s.preferences.folders.contains(folder) ||
+            !s.chatFolders.contains(folder, chat)) {
+          throw StateError('Unconfirmed');
+        }
+        selected.remove(id);
+      } catch (_) {
+        failures++;
+      }
+    }
+    if (!mounted) return;
+    setState(() => busy = false);
+    if (failures == 0) Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext c) => Finish.from(
+    s.preferences,
+    PopScope(
+      canPop: !busy,
+      child: Scaffold(
+        appBar: AppBar(
+          leading: BackButton(onPressed: busy ? () {} : null),
+          title: Text(tr(c, 'Chats hinzufügen', 'Add chats')),
+        ),
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+            child: Column(
+              children: [
+                Glass(
+                  TextField(
+                    enabled: !busy,
+                    onChanged: (v) => setState(() => query = v),
+                    decoration: InputDecoration(
+                      prefixIcon: const Icon(Icons.search),
+                      hintText: tr(
+                        c,
+                        'Name oder @Benutzername',
+                        'Name or @username',
+                      ),
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Expanded(
+                  child: Glass(
+                    ListenableBuilder(
+                      listenable: s,
+                      builder: (c, _) {
+                        final rows = chatCandidates(s).values
+                            .where((m) => matchesChat(s, m, query))
+                            .toList();
+                        if (rows.isEmpty) {
+                          return Center(
+                            child: Text(
+                              tr(c, 'Keine Chats gefunden', 'No chats found'),
+                            ),
+                          );
+                        }
+                        return ListView.builder(
+                          key: ValueKey(query),
+                          itemCount: rows.length,
+                          keyboardDismissBehavior:
+                              ScrollViewKeyboardDismissBehavior.onDrag,
+                          itemBuilder: (c, i) {
+                            final chat = rows[i];
+                            final int id = chat['id'];
+                            final handle = username(peerFor(s, chat));
+                            final exists = s.chatFolders.contains(folder, chat);
+                            final checked = exists || selected.contains(id);
+                            final detail = [
+                              if (handle != null) '@$handle',
+                              if (exists)
+                                tr(c, 'Bereits im Ordner', 'Already in folder'),
+                            ].join(' · ');
+                            return Semantics(
+                              checked: checked,
+                              child: ListTile(
+                                key: ValueKey(id),
+                                leading: Avatar(s, chat, size: 40),
+                                title: Text(chat['title'] ?? ''),
+                                subtitle: detail.isEmpty ? null : Text(detail),
+                                trailing: Icon(
+                                  checked
+                                      ? Icons.check_circle
+                                      : Icons.radio_button_unchecked,
+                                  color: checked
+                                      ? Theme.of(c).colorScheme.primary
+                                      : null,
+                                ),
+                                onTap: exists || busy
+                                    ? null
+                                    : () => setState(() {
+                                        if (!selected.add(id)) {
+                                          selected.remove(id);
+                                        }
+                                      }),
+                              ),
+                            );
+                          },
+                        );
+                      },
+                    ),
+                  ),
+                ),
+                if (failures > 0)
+                  Text(
+                    tr(
+                      c,
+                      '$failures Zuordnungen fehlgeschlagen. Bitte Verbindung, Speicher und Ordnerlimit prüfen.',
+                      '$failures assignments failed. Check connection, storage and folder limit.',
+                    ),
+                  ),
+                const SizedBox(height: 10),
+                Glass(
+                  SizedBox(
+                    width: double.infinity,
+                    child: TextButton.icon(
+                      onPressed: busy || selected.isEmpty ? null : save,
+                      icon: const Icon(Icons.check),
+                      label: Text(
+                        "${tr(c, 'Hinzufügen', 'Add')} (${selected.length})",
+                      ),
+                    ),
+                  ),
+                  metal: true,
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     ),
   );

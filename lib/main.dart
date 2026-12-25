@@ -1032,20 +1032,50 @@ class _Home extends State<Home> {
         onDoubleTap: f.key.startsWith('custom-') ? () => manage(f) : null,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: ChoiceChip(
-            label: Text(count == 0 ? title : '$title · $count'),
-            selected: !boxing && f == folder,
-            showCheckmark: false,
-            onSelected: (_) {
-              if (f == folder && !boxing && f.key.startsWith("custom-")) {
-                manage(f);
-                return;
-              }
-              setState(() {
-                boxing = false;
-                selected = f;
-              });
-            },
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ChoiceChip(
+                label: Text(count == 0 ? title : '$title · $count'),
+                selected: !boxing && f == folder,
+                showCheckmark: false,
+                onSelected: (_) {
+                  if (f == folder && !boxing && f.key.startsWith("custom-")) {
+                    manage(f);
+                    return;
+                  }
+                  setState(() {
+                    boxing = false;
+                    selected = f;
+                  });
+                },
+              ),
+              if (!boxing &&
+                  f == folder &&
+                  (f.key.startsWith('custom-') || f.telegramId != null))
+                Glass(
+                  IconButton(
+                    key: const ValueKey('folder-add-chats'),
+                    tooltip: tr(c, 'Chats hinzufügen', 'Add chats'),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 36,
+                      minHeight: 32,
+                    ),
+                    icon: const Icon(Icons.add),
+                    onPressed: () async {
+                      await Navigator.push(
+                        c,
+                        MaterialPageRoute<void>(
+                          builder: (_) => FolderChatPicker(session, f),
+                        ),
+                      );
+                      if (mounted) setState(() {});
+                    },
+                  ),
+                  metal: true,
+                ),
+            ],
           ),
         ),
       );
