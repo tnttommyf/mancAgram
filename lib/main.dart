@@ -2879,7 +2879,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
     }
     if (mounted) {
       setState(() => busy = false);
-      if (locating || initialJump) {
+      if (locating || initialJump || (!done && !failedLoad && historyLoaded)) {
         scheduleFill();
       }
     }
@@ -2971,6 +2971,8 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
           }
           messages[m['id']] = m;
         case 'updateDeleteMessages':
+          // Local cache eviction isn't a Telegram deletion or loss of access.
+          if (u['from_cache'] == true && u['is_permanent'] != true) return;
           for (final mid in u['message_ids']) {
             picked.remove(mid);
             translations.remove(mid);
@@ -3324,15 +3326,16 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
     }
   }
 
+  // Advance only through contiguous history pages. Live events, temporary
+  // outgoing IDs and deletions must never move the pagination boundary.
+  int historyCursor = 0;
   bool historyLoaded = false;
   bool failedLoad = false;
   bool opened = false;
   void load() => run(() async {
     failedLoad = false;
     try {
-      final cursor = !historyLoaded || messages.isEmpty
-          ? 0
-          : messages.keys.reduce((a, b) => a < b ? a : b);
+      final cursor = historyCursor;
       if (!opened) {
         await api
             .call('openChat', {'chat_id': id})
@@ -3342,14 +3345,14 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
         }
         opened = true;
       }
-      Future<List> page(int from, {int offset = 0}) async {
+      Future<List> page(int from, {int offset = 0, int limit = 50}) async {
         final result = await api
             .call('getChatHistory', {
               'chat_id': id,
               'from_message_id': from,
               'offset': offset,
-              'limit': 50,
-              if (widget.fromAlert) 'only_local': false,
+              'limit': limit,
+              'only_local': false,
             })
             .timeout(const Duration(seconds: 15));
         final list = result['messages'] as List;
@@ -3362,14 +3365,20 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
 
       var rows = await page(cursor);
       if (!mounted) return;
+      bool valid(dynamic m) =>
+          m is Json &&
+          (m['chat_id'] == null || m['chat_id'] == id) &&
+          m['date'] is int &&
+          m['content'] is Json &&
+          m['id'] is int &&
+          m['id'] > 0;
+      bool advances(dynamic m) => valid(m) && (cursor == 0 || m['id'] < cursor);
+      // TDLib may return only the inclusive boundary while filling its cache.
+      if (!rows.any(advances)) {
+        rows = await page(cursor, limit: 100);
+        if (!mounted) return;
+      }
       if (widget.fromAlert) {
-        // Retry an empty/cache-only boundary before treating it as terminal.
-        bool advances(dynamic m) =>
-            m is Json && m['id'] is int && (cursor == 0 || m['id'] < cursor);
-        if (!rows.any(advances)) {
-          rows = await page(cursor);
-          if (!mounted) return;
-        }
         final target = widget.highlight!;
         if (cursor == 0 &&
             !rows.any((m) => m is Json && m['id'] is int && m['id'] > target)) {
@@ -3391,23 +3400,15 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
           }
         }
       }
-      done = rows.isEmpty;
-      for (final m in rows) {
-        if (m is! Json ||
-            m['id'] is! int ||
-            m['date'] is! int ||
-            m['content'] is! Json) {
-          continue;
-        }
+      final pageIds = rows.where(advances).map<int>((m) => m['id']).toList();
+      if (rows.isNotEmpty && !rows.any(valid))
+        throw StateError('Invalid history');
+      done = pageIds.isEmpty;
+      if (!done) historyCursor = pageIds.reduce(math.min);
+      for (final m in rows.where(valid)) {
         if (!removed.contains(m['id'])) {
           messages.putIfAbsent(m['id'], () => m);
         }
-      }
-      if (rows.isNotEmpty && messages.isEmpty) {
-        throw StateError('Invalid history');
-      }
-      if (cursor != 0 && !messages.keys.any((mid) => mid < cursor)) {
-        done = true;
       }
       historyLoaded = true;
       final boundary = unreadBoundary;
@@ -3575,6 +3576,13 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                     NotificationListener<ScrollStartNotification>(
                       onNotification: (n) {
                         if (n.dragDetails != null) {
+                          if (done &&
+                              n.metrics.extentAfter < 180 &&
+                              !busy &&
+                              !failedLoad) {
+                            done = false;
+                            scheduleFill();
+                          }
                           unreadBoundary = null;
                           initialJump = false;
                           locating = false;
