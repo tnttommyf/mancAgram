@@ -6,6 +6,8 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'appearance.dart';
 import 'glass.dart';
+import 'folder_picker.dart';
+import 'glass_sheet.dart';
 import 'history.dart';
 import 'session.dart';
 import 'telegram.dart';
@@ -245,7 +247,7 @@ class _Lookup extends State<GlobalLookup> {
     });
   }
 
-  Future<void> remember(Json chat) async {
+  Future<Json?> realChat(Json chat) async {
     if (chat['_contact'] == true) {
       try {
         chat = await call('createPrivateChat', {
@@ -254,11 +256,53 @@ class _Lookup extends State<GlobalLookup> {
         });
       } catch (_) {
         if (mounted) setState(() => failed = true);
-        return;
+        return null;
       }
-      if (!mounted) return;
     }
-    chat = Map<String, dynamic>.of(chat)..remove('_peer');
+    if (chat['id'] is! int || chat['type'] is! Json) {
+      if (mounted) setState(() => failed = true);
+      return null;
+    }
+    return Map<String, dynamic>.of(chat)..remove('_peer');
+  }
+
+  Future<void> folderActions(Json item, bool previous) async {
+    final add = await glassSheet<bool>(
+      context: context,
+      builder: (c) => ListView(
+        shrinkWrap: true,
+        children: [
+          ListTile(leading: const BackButton(), title: Text(item['title'])),
+          sheetOption(
+            ListTile(
+              leading: const Icon(Icons.create_new_folder_outlined),
+              title: Text(tr(c, 'Zum Ordner hinzufügen', 'Add to folder')),
+              onTap: () => Navigator.pop(c, true),
+            ),
+          ),
+          if (previous)
+            sheetOption(
+              ListTile(
+                leading: const Icon(Icons.close),
+                title: Text(tr(c, 'Entfernen', 'Remove')),
+                onTap: () => Navigator.pop(c, false),
+              ),
+            ),
+        ],
+      ),
+    );
+    if (!mounted || add == null) return;
+    if (!add) {
+      await forget(item['id']);
+      return;
+    }
+    final chat = await realChat(item);
+    if (mounted && chat != null) await showFolderPicker(context, s, chat);
+  }
+
+  Future<void> remember(Json item) async {
+    final chat = await realChat(item);
+    if (chat == null || !mounted) return;
     call('addRecentlyFoundChat', {'chat_id': chat['id']}).ignore();
     Navigator.pop(context, chat);
   }
@@ -348,7 +392,7 @@ class _Lookup extends State<GlobalLookup> {
     final colors = Theme.of(context).colorScheme;
     return InkWell(
       onTap: () => remember(chat),
-      onLongPress: previous ? () => forget(chat['id']) : null,
+      onLongPress: () => folderActions(chat, previous),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 6),
         child: Row(

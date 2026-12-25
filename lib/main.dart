@@ -3369,7 +3369,8 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
       }
       final pageIds = rows.where(advances).map<int>((m) => m['id']).toList();
       if (rows.isNotEmpty && !rows.any(valid)) {
-        throw StateError('Invalid history'); }
+        throw StateError('Invalid history');
+      }
       done = pageIds.isEmpty;
       if (!done) historyCursor = pageIds.reduce(math.min);
       for (final m in rows.where(valid)) {

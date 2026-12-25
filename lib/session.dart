@@ -353,7 +353,8 @@ class Session extends ChangeNotifier {
     switch (u.type) {
       case 'updateChatFolders':
         if (u['chat_folders'] is List) {
-          chatFolders.update(List<Json>.from(u['chat_folders'])); }
+          chatFolders.update(List<Json>.from(u['chat_folders']));
+        }
       case 'updateReactionNotificationSettings':
         reactionSettings = u['notification_settings'];
       case 'updateFreezeState':
