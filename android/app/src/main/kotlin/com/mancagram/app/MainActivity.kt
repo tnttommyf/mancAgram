@@ -194,6 +194,33 @@ class MainActivity : AudioServiceFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger,"com.mancagram.app/clip35").setMethodCallHandler { call,result ->
+            val path=call.argument<String>("path")
+            val dir=call.argument<String>("directory")
+            val count=call.argument<Int>("frames") ?: 0
+            val start=call.argument<Int>("start") ?: -1
+            if (call.method!="extract" || path==null || dir==null || count !in 10..100 || start<0 || !File(dir).canonicalPath.startsWith(cacheDir.canonicalPath+File.separator)) {
+                result.error("INVALID","clip",null)
+            } else Thread {
+                try {
+                    val reader=android.media.MediaMetadataRetriever()
+                    try {
+                        reader.setDataSource(path)
+                        for (i in 0 until count) {
+                            val time=(start.toLong()+100*i)*1000L
+                            val mode=android.media.MediaMetadataRetriever.OPTION_CLOSEST
+                            val bitmap=reader.getFrameAtTime(time,mode) ?: error("No frame")
+                            val scale=minOf(1.0,960.0/maxOf(bitmap.width,bitmap.height))
+                            val scaled=android.graphics.Bitmap.createScaledBitmap(bitmap,maxOf(1,(bitmap.width*scale).toInt()),maxOf(1,(bitmap.height*scale).toInt()),true)
+                            File(dir,"$i.jpg").outputStream().use { out -> check(scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG,93,out)) }
+                            if (scaled!==bitmap) scaled.recycle()
+                            bitmap.recycle()
+                        }
+                    } finally { reader.release() }
+                    runOnUiThread { result.success(true) }
+                } catch (_:Exception){ runOnUiThread { result.error("DECODE","clip",null) } }
+            }.start()
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger,"com.mancagram.app/permissions").setMethodCallHandler { call,result ->
             when(call.method){
                 "status" -> {

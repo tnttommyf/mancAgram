@@ -220,14 +220,12 @@ void main() {
       await tap(find.byIcon(Icons.sentiment_satisfied_alt));
       await tap(find.text('Stickers'));
       for (final (id, f) in [
-        (5, null),
+        (5, find.byIcon(Icons.history)),
         (6, find.byIcon(Icons.star_outline)),
         (7, find.text('Set').first),
         (8, find.text('GIFs')),
       ]) {
-        if (f != null) {
-          await tap(f);
-        }
+        await tap(f);
         await tap(find.byKey(ValueKey('media-$id-0')));
         expect(sent.length, id - 4);
         expect(visible.length, sent.length);

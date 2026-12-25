@@ -1,3 +1,6 @@
+import 'creative_editor.dart';
+import 'creative_library.dart';
+import 'popover.dart';
 import 'glass_sheet.dart';
 import 'bot_commands.dart';
 import 'spotify21.dart';
@@ -946,7 +949,6 @@ class _Picker extends State<Picker> {
           }
         case 'updateRecentStickers':
           if (index == 1 &&
-              source == 0 &&
               query.text.isEmpty &&
               event['is_attached'] != true) {
             load();
@@ -980,6 +982,7 @@ class _Picker extends State<Picker> {
       Json result;
       if (index == 0) {
         if (q.isEmpty) {
+          sections.clear();
           result = await api.call('getSavedAnimations');
         } else {
           final option = await api.call('getOption', {
@@ -1103,7 +1106,7 @@ class _Picker extends State<Picker> {
     }
   }
 
-  Widget tile(Json d, int i) {
+  Widget tile(Json d, int i, [int n = -3]) {
     final gif = index == 0;
     final file = d[gif ? 'animation' : 'sticker'];
     final kind = gif ? 'Animation' : 'Sticker';
@@ -1111,9 +1114,7 @@ class _Picker extends State<Picker> {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       key: ValueKey('media-${file["id"]}-$i'),
-      onLongPress: remote(d, gif).isEmpty
-          ? null
-          : () => widget.s.guard(() => favorite(d, gif)),
+      onLongPress: () => widget.s.guard(() => options(d, n)),
       onTap: () {
         final id = remote(d, gif);
         if (id.isNotEmpty) {
@@ -1124,6 +1125,7 @@ class _Picker extends State<Picker> {
           scores[id] = (scores[id] ?? 0) + 1;
           pref.set('mediaFrequency', scores);
         }
+        if (gif) rememberAnimation(widget.s, d);
         widget.send(
           d['query_id'] != null
               ? {'query_id': d['query_id'], 'result_id': d['result_id']}
@@ -1131,7 +1133,9 @@ class _Picker extends State<Picker> {
                   '@type': 'inputMessage$kind',
                   field: {
                     '@type': 'input$kind',
-                    field: {'@type': 'inputFileId', 'id': file['id']},
+                    field: d['_path'] != null
+                        ? {'@type': 'inputFileLocal', 'path': d['_path']}
+                        : {'@type': 'inputFileId', 'id': file['id']},
                     'width': d['width'],
                     'height': d['height'],
                     if (gif) ...{
@@ -1144,43 +1148,166 @@ class _Picker extends State<Picker> {
         );
       },
       child: IgnorePointer(
-        child: gif
+        child: d['_path'] != null
+            ? Image.file(File(d['_path']), fit: BoxFit.contain)
+            : gif
             ? MediaPart(widget.s, {'@type': 'messageAnimation', 'animation': d})
             : StickerTile(widget.s, d, size: 62),
       ),
     );
   }
 
+  Future<void> create() async {
+    final gif = index == 0;
+    final result = await createMedia35(context, widget.s, gif);
+    if (result == null || !mounted) return;
+    final input = {'@type': 'inputFileLocal', 'path': result.path};
+    final field = gif ? 'animation' : 'sticker';
+    final kind = gif ? 'Animation' : 'Sticker';
+    final size = gif ? 320 : 512;
+    final data = <String, dynamic>{
+      'width': size,
+      'height': size,
+      if (gif) ...{
+        'duration': result.seconds,
+        'mime_type': 'image/gif',
+      } else ...{
+        'emoji': '🙂',
+        'format': {'@type': 'stickerFormatWebp'},
+      },
+      '_path': result.path,
+      field: {
+        'remote': {'id': 'local35:${result.path.split('/').last}'},
+      },
+    };
+    if (result.action == 'send') {
+      widget.send({
+        '@type': 'inputMessage$kind',
+        field: {
+          '@type': 'input$kind',
+          field: input,
+          'width': size,
+          'height': size,
+          if (gif) ...{
+            'duration': result.seconds,
+            'added_sticker_file_ids': <int>[],
+          },
+        },
+        if (!gif) 'emoji': data['emoji'],
+      });
+      if (gif) rememberAnimation(widget.s, data);
+    } else if (result.action == 'star') {
+      await toggleMedia(context, widget.s, data, gif, onlyAdd: true);
+    } else {
+      final sticker = {
+        '@type': 'newSticker',
+        'sticker': input,
+        'format': data['format'],
+        'emojis': data['emoji'],
+        'keywords': <String>[],
+      };
+      final add = result.action == 'pack';
+      await api.call(add ? 'addStickerToSet' : 'createNewStickerSet', {
+        'user_id': widget.s.me!['id'],
+        if (add) ...{
+          'name': result.pack!['name'],
+          'sticker': sticker,
+        } else ...{
+          'title': result.title,
+          'name': '',
+          'sticker_type': type,
+          'needs_repainting': false,
+          'stickers': [sticker],
+          'source': 'mancAgram',
+        },
+      });
+      packs = [];
+      source = 1;
+      if (mounted) await mediaNote(context, 'Stickerpaket gespeichert.');
+    }
+    if (mounted) await load();
+  }
+
+  Future<void> options(Json d, int n) async {
+    final gif = index == 0;
+    final owned =
+        !gif &&
+        n >= 2 &&
+        n - 2 < packs.length &&
+        packs[n - 2]['is_owned'] == true;
+    final action = await popover(context, [
+      ('back', Icons.arrow_back, 'Zurück'),
+      (
+        'star',
+        Icons.star_outline,
+        n == 1 || n == -2 ? 'Favorit entfernen' : 'Favorit ändern',
+      ),
+      if (n == 0) ('recent', Icons.history, 'Aus Verlauf entfernen'),
+      if (owned) ('remove', Icons.delete_outline, 'Aus Paket entfernen'),
+    ]);
+    if (!mounted || action == null || action == 'back') return;
+    if (action == 'star') {
+      await toggleMedia(context, widget.s, d, gif);
+    } else if (gif) {
+      widget.s.preferences.set(
+        gifRecent,
+        storedMedia(widget.s, gifRecent)..remove(remote(d, true)),
+      );
+    } else {
+      if (action == 'remove' &&
+          !await confirm(context, 'Sticker aus eigenem Paket entfernen?')) {
+        return;
+      }
+      await api.call(
+        action == 'remove' ? 'removeStickerFromSet' : 'removeRecentSticker',
+        {
+          if (action == 'recent') 'is_attached': false,
+          'sticker': {'@type': 'inputFileId', 'id': d['sticker']['id']},
+        },
+      );
+    }
+    if (mounted) await load();
+  }
+
+  Future<void> clearRecent() async {
+    final gif = index == 0;
+    if (!await confirm(context, 'Verlauf leeren?')) return;
+    if (gif) {
+      widget.s.preferences.set(gifRecent, <String, dynamic>{});
+    } else {
+      await api.call('clearRecentStickers', {'is_attached': false});
+    }
+    if (mounted) await load();
+  }
+
   final sections = <int, Future<List<Json>>>{};
   Future<List<Json>> section(int n) async {
+    if (index == 0) {
+      if (n == 1) return items;
+      return library([], true, request, history: true);
+    }
     if (n == 1) {
       final list = await api.call('getFavoriteStickers');
       return library((list['stickers'] as List).cast<Json>(), false, request);
     }
-    if (n == 0 || n == -1) {
+    if (n == 0) {
       final data = await api.call('getRecentStickers', {'is_attached': false});
-      final recent = (data['stickers'] as List).cast<Json>();
-      if (n == 0) return recent;
-      final scores =
-          widget.s.preferences.options['mediaFrequency'] as Json? ?? {};
-      final ranked = recent
-          .where((v) => scores.containsKey(remote(v, false)))
-          .toList();
-      ranked.sort(
-        (a, b) => scores[remote(b, false)].compareTo(scores[remote(a, false)]),
-      );
-      return ranked;
+      return (data['stickers'] as List).cast<Json>();
     }
     final set = await api.call('getStickerSet', {'set_id': packs[n - 2]['id']});
     return (set['stickers'] as List).cast<Json>();
   }
 
   Widget stickerShelf(BuildContext c) {
-    final order = [1, -1, 0, for (int i = 0; i < packs.length; i++) i + 2];
-    if (source != 1) {
-      order.remove(source);
-      order.insert(0, source);
-    }
+    final gif = index == 0;
+    final order = [
+      1,
+      0,
+      if (!gif)
+        for (int i = 0; i < packs.length; i++) i + 2,
+      -2,
+    ];
+    if (source >= 0 && order.remove(source)) order.insert(0, source);
     return ListView.builder(
       key: ValueKey('shelf-$source-$request'),
       itemCount: order.length,
@@ -1188,48 +1315,108 @@ class _Picker extends State<Picker> {
         final n = order[i];
         final label = switch (n) {
           1 => tr(c, 'Favoriten', 'Favorites'),
-          -1 => tr(c, 'Häufig verwendet', 'Frequent'),
-          0 => tr(c, 'Zuletzt verwendet', 'Recent'),
+          -2 => tr(c, 'Weitere gespeicherte Medien', 'More saved media'),
+          0 => tr(c, 'Kürzlich benutzt', 'Recent'),
           _ => packs[n - 2]['title'] as String,
         };
+        final key = n == -2 ? 1 : n;
         return FutureBuilder<List<Json>>(
           future: sections.putIfAbsent(
-            n,
-            () => section(n).timeout(const Duration(seconds: 15)),
+            key,
+            () => section(key).timeout(const Duration(seconds: 15)),
           ),
           builder: (context, snap) {
             if (snap.hasError) {
               return TextButton(
-                onPressed: () => setState(() => sections.remove(n)),
+                onPressed: () => setState(() => sections.remove(key)),
                 child: Text('$label · ${tr(context, "Wiederholen", "Retry")}'),
               );
             }
             if (!snap.hasData) {
               return const SizedBox(
-                height: 65,
+                height: 32,
                 child: Center(child: CircularProgressIndicator()),
               );
             }
-            final list = snap.data!;
-            if (list.isEmpty) return const SizedBox.shrink();
+            final all = snap.data!;
+            final list = n == 1
+                ? all.take(20).toList()
+                : n == -2
+                ? all.skip(20).toList()
+                : all;
+            if (list.isEmpty && n != 0) return const SizedBox.shrink();
+            final cols = gif ? 3 : 5;
+            final cells = list.length + (n == 0 ? 1 : 0);
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Padding(
-                  padding: const EdgeInsets.only(left: 8),
-                  child: Text(
-                    label,
-                    style: Theme.of(context).textTheme.labelSmall,
-                  ),
+                Row(
+                  children: [
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        label,
+                        style: Theme.of(context).textTheme.labelSmall,
+                      ),
+                    ),
+                    if (n == 0 && list.isNotEmpty)
+                      IconButton(
+                        icon: const Icon(Icons.close),
+                        tooltip: 'Verlauf leeren',
+                        constraints: const BoxConstraints.tightFor(
+                          width: 34,
+                          height: 30,
+                        ),
+                        padding: EdgeInsets.zero,
+                        onPressed: () => widget.s.guard(clearRecent),
+                      ),
+                  ],
                 ),
-                for (int j = 0; j < list.length; j += 5)
+                for (int j = 0; j < cells; j += cols)
                   Row(
                     children: [
-                      for (int k = j; k < j + 5; k++)
+                      for (int k = j; k < j + cols; k++)
                         Expanded(
                           child: SizedBox(
-                            height: 62,
-                            child: k < list.length ? tile(list[k], k) : null,
+                            height: gif ? 94 : 68,
+                            child: Builder(
+                              builder: (c) {
+                                if (k >= cells) return const SizedBox.shrink();
+                                if (n == 0 && k == 0) {
+                                  return Glass(
+                                    TextButton(
+                                      style: TextButton.styleFrom(
+                                        padding: EdgeInsets.zero,
+                                      ),
+                                      onPressed: () => widget.s.guard(create),
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            const Icon(Icons.add),
+                                            Text(
+                                              gif
+                                                  ? 'GIF erstellen'
+                                                  : 'Sticker erstellen',
+                                              style: Theme.of(c)
+                                                  .textTheme
+                                                  .labelSmall,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                }
+                                final offset = k - (n == 0 ? 1 : 0);
+                                return tile(
+                                  list[offset],
+                                  offset + (n == -2 ? 20 : 0),
+                                  n,
+                                );
+                              },
+                            ),
                           ),
                         ),
                     ],
@@ -1242,120 +1429,23 @@ class _Picker extends State<Picker> {
     );
   }
 
-  String mediaKey(bool gif) => gif ? 'savedAnimations17' : 'savedStickers17';
-  Json local(bool gif) => Map<String, dynamic>.from(
-    widget.s.preferences.options[mediaKey(gif)] ?? {},
-  );
-  String remote(Json item, bool gif) =>
-      item[gif ? 'animation' : 'sticker']?['remote']?['id'] ?? '';
-  final serverIds = <bool, Set<String>>{};
-  Future<void> favorite(Json item, bool gif) async {
-    final id = remote(item, gif);
-    if (id.isEmpty) return;
-    final db = local(gif);
-    final server = serverIds[gif]?.contains(id) == true;
-    final remove = db.containsKey(id) || server;
-    if (!await confirm(
-          context,
-          remove
-              ? tr(context, 'Favorit entfernen?', 'Remove favorite?')
-              : tr(
-                  context,
-                  'Lokal als Favorit speichern?',
-                  'Save as local favorite?',
-                ),
-        ) ||
-        !mounted) {
-      return;
-    }
-    if (remove) {
-      if (server) {
-        final field = gif ? 'animation' : 'sticker';
-        try {
-          await api.call(
-            gif ? 'removeSavedAnimation' : 'removeFavoriteSticker',
-            {
-              field: {'@type': 'inputFileId', 'id': item[field]['id']},
-            },
-          );
-          serverIds[gif]?.remove(id);
-        } catch (_) {
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(
-                  tr(context, 'Entfernen fehlgeschlagen', 'Removal failed'),
-                ),
-              ),
-            );
-          }
-          return;
-        }
-      }
-      db.remove(id);
-    } else {
-      if (!gif) {
-        final favorites = await api
-            .call('getFavoriteStickers')
-            .timeout(const Duration(seconds: 10));
-        final all = (favorites['stickers'] as List).cast<Json>();
-        if (!mounted) return;
-        final count =
-            all.length +
-            db.keys.where((v) => !all.any((f) => remote(f, false) == v)).length;
-        if (count >= 30) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                tr(context, '30 Favoriten erreicht', '30 favorites reached'),
-              ),
-            ),
-          );
-          return;
-        }
-      }
-      db[id] = {
-        for (final k in [
-          'duration',
-          'width',
-          'height',
-          'mime_type',
-          'emoji',
-          'format',
-        ])
-          if (item[k] != null) k: item[k],
-      };
-    }
-    widget.s.preferences.set(mediaKey(gif), db);
-    if (mounted) await load();
-  }
-
-  Future<List<Json>> library(List<Json> data, bool gif, int seq) async {
-    final ids = serverIds[gif] = {for (final d in data) remote(d, gif)};
-    final saved = local(gif);
+  String remote(Json item, bool gif) => mediaRemote(item, gif);
+  Future<List<Json>> library(
+    List<Json> data,
+    bool gif,
+    int seq, {
+    bool history = false,
+  }) async {
+    final ids = {for (final d in data) remote(d, gif)};
+    final saved = storedMedia(widget.s, history ? gifRecent : savedKey(gif));
     final keys = saved.keys.where((id) => !ids.contains(id)).toList();
     final list = <Json>[];
     for (int i = 0; i < keys.length && mounted && seq == request; i += 8) {
       final files = await Future.wait(
-        keys.skip(i).take(8).map((id) async {
-          try {
-            final f = await api
-                .call('getRemoteFile', {
-                  'remote_file_id': id,
-                  'file_type': {
-                    '@type': gif ? 'fileTypeAnimation' : 'fileTypeSticker',
-                  },
-                })
-                .timeout(const Duration(seconds: 5));
-            if (f['id'] is int) {
-              return <String, dynamic>{
-                ...saved[id],
-                (gif ? 'animation' : 'sticker'): f,
-              };
-            }
-          } catch (_) {}
-          return null;
-        }),
+        keys
+            .skip(i)
+            .take(8)
+            .map((id) => resolveMedia(widget.s, id, saved[id], gif)),
       );
       list.addAll(files.whereType<Json>());
     }
@@ -1370,6 +1460,10 @@ class _Picker extends State<Picker> {
         builder: (ctx) => StatefulBuilder(
           builder: (c, update) => Column(
             children: [
+              const ListTile(
+                leading: BackButton(),
+                title: Text('Stickerpakete'),
+              ),
               sheetOption(
                 ListTile(
                   leading: const Icon(Icons.add),
@@ -1452,6 +1546,43 @@ class _Picker extends State<Picker> {
   @override
   Widget build(BuildContext c) => Column(
     children: [
+      Glass(
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (int i = 2; i >= (widget.stickers ? 0 : 2); i--)
+              TextButton(
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(40, 34),
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  backgroundColor: index == i
+                      ? Theme.of(c).colorScheme.primary.withValues(alpha: .26)
+                      : Colors.transparent,
+                ),
+                onPressed: () {
+                  setState(() {
+                    index = i;
+                    source = 1;
+                    query.clear();
+                  });
+                  load();
+                },
+                child: Text(
+                  ['GIFs', tr(c, 'Sticker', 'Stickers'), 'Emoji'][i],
+                  style: TextStyle(
+                    fontWeight: index == i
+                        ? FontWeight.bold
+                        : FontWeight.normal,
+                  ),
+                ),
+              ),
+            IconButton(
+              onPressed: widget.expand,
+              icon: Icon(widget.large ? Icons.expand_more : Icons.expand_less),
+            ),
+          ],
+        ),
+      ),
       if (index != 2) ...[
         SizedBox(
           height: 39,
@@ -1531,7 +1662,7 @@ class _Picker extends State<Picker> {
         Expanded(
           child: busy
               ? const Center(child: CircularProgressIndicator())
-              : index == 1 && query.text.isEmpty && error == null
+              : query.text.isEmpty && error == null
               ? stickerShelf(c)
               : items.isEmpty
               ? Center(
@@ -1556,43 +1687,6 @@ class _Picker extends State<Picker> {
         ),
       ] else
         Expanded(child: EmojiLibrary(widget.s.preferences, widget.insert)),
-      Glass(
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (int i = widget.stickers ? 0 : 2; i < 3; i++)
-              TextButton(
-                style: TextButton.styleFrom(
-                  minimumSize: const Size(40, 34),
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  backgroundColor: index == i
-                      ? Theme.of(c).colorScheme.primary.withValues(alpha: .26)
-                      : Colors.transparent,
-                ),
-                onPressed: () {
-                  setState(() {
-                    index = i;
-                    source = i == 1 ? 1 : 0;
-                    query.clear();
-                  });
-                  load();
-                },
-                child: Text(
-                  ['GIFs', 'Stickers', 'Emoji'][i],
-                  style: TextStyle(
-                    fontWeight: index == i
-                        ? FontWeight.bold
-                        : FontWeight.normal,
-                  ),
-                ),
-              ),
-            IconButton(
-              onPressed: widget.expand,
-              icon: Icon(widget.large ? Icons.expand_more : Icons.expand_less),
-            ),
-          ],
-        ),
-      ),
     ],
   );
 }

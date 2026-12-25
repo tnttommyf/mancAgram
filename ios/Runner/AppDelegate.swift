@@ -138,6 +138,32 @@ import UserNotifications
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     guard let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "LocalArtwork") else { return }
+    FlutterMethodChannel(name: "com.mancagram.app/clip35", binaryMessenger: registrar.messenger()).setMethodCallHandler { call,result in
+      guard call.method == "extract", let args = call.arguments as? [String:Any],
+        let path = args["path"] as? String, let dir = args["directory"] as? String,
+        let start = args["start"] as? Int, start >= 0,
+        let frames = args["frames"] as? Int, (10...100).contains(frames),
+        URL(fileURLWithPath:dir).resolvingSymlinksInPath().path.hasPrefix(URL(fileURLWithPath:NSHomeDirectory()).resolvingSymlinksInPath().path + "/") else {
+        result(FlutterError(code:"INVALID",message:"clip",details:nil));return
+      }
+      DispatchQueue.global(qos:.userInitiated).async {
+        let reader = AVAssetImageGenerator(asset:AVURLAsset(url:URL(fileURLWithPath:path)))
+        reader.appliesPreferredTrackTransform = true
+        reader.maximumSize = CGSize(width:960,height:960)
+        reader.requestedTimeToleranceBefore = CMTime(value:50,timescale:1000)
+        reader.requestedTimeToleranceAfter = reader.requestedTimeToleranceBefore
+        do {
+          for i in 0..<frames {
+            try autoreleasepool {
+              let frame = try reader.copyCGImage(at:CMTime(value:Int64(start+100*i),timescale:1000),actualTime:nil)
+              guard let data = UIImage(cgImage:frame).jpegData(compressionQuality:0.93) else { throw CocoaError(.fileReadCorruptFile) }
+              try data.write(to:URL(fileURLWithPath:dir).appendingPathComponent("\(i).jpg"))
+            }
+          }
+          DispatchQueue.main.async { result(true) }
+        } catch { DispatchQueue.main.async { result(FlutterError(code:"DECODE",message:"clip",details:nil)) } }
+      }
+    }
     FlutterMethodChannel(name: "com.mancagram.app/permissions", binaryMessenger: registrar.messenger()).setMethodCallHandler { call, result in
       if call.method == "open" {
         UIApplication.shared.open(URL(string:UIApplication.openSettingsURLString)!)

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'appearance.dart';
 import 'glass.dart';
+import 'creative_library.dart';
 import 'session.dart';
 import 'telegram.dart';
 import 'timeline.dart';
@@ -143,6 +144,7 @@ class _Search extends State<GifSearch> {
         'query_id': item['query_id'],
         'result_id': item['id'],
       });
+      rememberAnimation(widget.s, item['animation']);
       if (mounted) {
         FocusScope.of(context).unfocus();
         widget.close(true);
@@ -238,6 +240,9 @@ class _Search extends State<GifSearch> {
                   key: ValueKey<String>(r['id'].toString()),
                   behavior: HitTestBehavior.opaque,
                   onTap: () => choose(r),
+                  onLongPress: () => widget.s.guard(
+                    () => toggleMedia(context, widget.s, r['animation'], true),
+                  ),
                   child: IgnorePointer(
                     child: MediaPart(widget.s, {
                       '@type': 'messageAnimation',

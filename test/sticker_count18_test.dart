@@ -103,6 +103,23 @@ void main() {
       await tap(find.text('Stickers'));
 
       await tap(find.byIcon(Icons.star_outline));
+      expect(find.byKey(const ValueKey('media-119-19')), findsOneWidget);
+      final extra = find.byKey(const ValueKey('media-129-29'));
+      await t.scrollUntilVisible(
+        extra,
+        190,
+        scrollable: find.byWidget(
+          t.widget(
+            find
+                .ancestor(
+                  of: find.byKey(const ValueKey('media-119-19')),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          ),
+        ),
+      );
+      expect(find.text('More saved media'), findsOneWidget);
       expect(find.byKey(const ValueKey('media-129-29')), findsOneWidget);
       await tap(find.text('Set').first);
       final end = find.byKey(const ValueKey('media-264-64'));
