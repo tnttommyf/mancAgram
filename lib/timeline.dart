@@ -1033,6 +1033,87 @@ class MessageRow extends StatelessWidget {
     final body = scale == null
         ? content
         : Text(summary(m), style: TextStyle(fontSize: scale, height: 1.16));
+    final data = m['content'] as Json;
+    final type = data['@type'];
+    final compact =
+        !log &&
+        const {
+          'messageSticker',
+          'messageAnimation',
+          'messageVideo',
+          'messagePhoto',
+        }.contains(type);
+    final caption =
+        compact &&
+        (data['caption']?['text'] as String? ?? '').trim().isNotEmpty;
+    final sticker = type == 'messageSticker';
+    final gif = type == 'messageAnimation';
+    final video = type == 'messageVideo';
+    final Json? details = sticker
+        ? data['sticker']
+        : gif
+        ? data['animation']
+        : video
+        ? data['video']
+        : null;
+    final num width = details?['width'] ?? 0, height = details?['height'] ?? 0;
+    final aspect = width > 0 && height > 0
+        ? width / height
+        : video
+        ? 16 / 9
+        : 1.0;
+    final maxHeight = sticker
+        ? 140.0
+        : gif
+        ? 210.0
+        : (mediaHeight ?? size.height * .35).clamp(48.0, double.infinity);
+    final maxWidth = sticker
+        ? 140.0
+        : gif
+        ? 236.0
+        : size.width * .75;
+    final previewWidth = (maxHeight * aspect).clamp(0.0, maxWidth).toDouble();
+    Widget displayMedia(Widget child) {
+      if (!compact ||
+          details == null ||
+          data['has_spoiler'] == true ||
+          data['is_secret'] == true) {
+        return child;
+      }
+      return SizedBox(
+        key: const ValueKey('compact-preview'),
+        width: previewWidth,
+        child: AspectRatio(
+          aspectRatio: aspect,
+          child: gif
+              ? Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    child,
+                    const Positioned(
+                      left: 4,
+                      top: 4,
+                      child: IgnorePointer(
+                        child: Text(
+                          'GIF',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                            shadows: [
+                              Shadow(color: Colors.black, blurRadius: 3),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                )
+              : child,
+        ),
+      );
+    }
+
     final stamp = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -1057,7 +1138,35 @@ class MessageRow extends StatelessWidget {
     Widget fitMessage(Widget child) =>
         fitText ? IntrinsicWidth(child: child) : child;
     final Widget footer;
-    if (reactions == null) {
+    if (compact) {
+      final time = Align(alignment: Alignment.centerRight, child: stamp);
+      final meta = LayoutBuilder(
+        builder: (c, b) {
+          if (b.maxWidth < 145) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [?reactions, time],
+            );
+          }
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Expanded(child: reactions ?? const SizedBox.shrink()),
+              const SizedBox(width: 4),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: b.maxWidth * .52),
+                child: stamp,
+              ),
+            ],
+          );
+        },
+      );
+      footer = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [if (caption) body, if (reactions == null) time else meta],
+      );
+    } else if (reactions == null) {
       footer = Wrap(
         alignment: WrapAlignment.end,
         crossAxisAlignment: WrapCrossAlignment.end,
@@ -1142,6 +1251,8 @@ class MessageRow extends StatelessWidget {
                   Column(
                     crossAxisAlignment: fitText
                         ? CrossAxisAlignment.stretch
+                        : compact && own
+                        ? CrossAxisAlignment.end
                         : CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -1195,34 +1306,59 @@ class MessageRow extends StatelessWidget {
                           onOriginal: onOriginal,
                           key: ValueKey(m['reply_to']['message_id']),
                         ),
-                      ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth:
-                              MediaQuery.sizeOf(c).width *
-                              (m['content']['@type'] == 'messagePhoto'
-                                  ? .88
-                                  : .75),
-                          maxHeight: m['content']['@type'] == 'messagePhoto'
-                              ? MediaQuery.sizeOf(c).height * .83
-                              : const {
-                                  'messagePhoto',
-                                  'messageVideo',
-                                  'messageVideoNote',
-                                }.contains(m['content']['@type'])
-                              ? (mediaHeight ??
-                                        MediaQuery.sizeOf(c).height * .35)
-                                    .clamp(48.0, double.infinity)
-                              : double.infinity,
-                        ),
-                        child: MediaPart(
-                          session,
-                          m['content'],
-                          key: ValueKey(m['content']),
-                          message: m,
-                          onPhoto: onPhoto,
+                      displayMedia(
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth:
+                                MediaQuery.sizeOf(c).width *
+                                (m['content']['@type'] == 'messagePhoto'
+                                    ? .88
+                                    : .75),
+                            maxHeight: m['content']['@type'] == 'messagePhoto'
+                                ? MediaQuery.sizeOf(c).height * .83
+                                : const {
+                                    'messagePhoto',
+                                    'messageVideo',
+                                    'messageVideoNote',
+                                  }.contains(m['content']['@type'])
+                                ? (mediaHeight ??
+                                          MediaQuery.sizeOf(c).height * .35)
+                                      .clamp(48.0, double.infinity)
+                                : double.infinity,
+                          ),
+                          child: MediaPart(
+                            session,
+                            m['content'],
+                            key: ValueKey(m['content']),
+                            message: m,
+                            onPhoto: onPhoto,
+                          ),
                         ),
                       ),
-                      if (hasCaption)
+                      if (compact)
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: details == null
+                                ? photoWidth * .70
+                                : previewWidth.clamp(
+                                    caption
+                                        ? 160.0
+                                        : reactions != null
+                                        ? 145.0
+                                        : 105.0,
+                                    size.width.clamp(160.0, double.infinity),
+                                  ),
+                          ),
+                          child: caption
+                              ? CaptionSurface(
+                                  session.preferences.forChat(m['chat_id']),
+                                  own,
+                                  footer,
+                                  expand: false,
+                                )
+                              : footer,
+                        )
+                      else if (hasCaption)
                         CaptionSurface(
                           session.preferences.forChat(m['chat_id']),
                           own,
@@ -1237,6 +1373,7 @@ class MessageRow extends StatelessWidget {
                   ),
                 ),
                 bare:
+                    compact ||
                     hasCaption ||
                     scale != null ||
                     m['content']['@type'] == 'messagePhoto' ||
