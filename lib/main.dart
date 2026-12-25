@@ -3653,7 +3653,10 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                                         reactions: reactions(m).isEmpty
                                             ? null
                                             : Wrap(
-                                                spacing: 4,
+                                                spacing: 6,
+                                                runSpacing: 4,
+                                                crossAxisAlignment:
+                                                    WrapCrossAlignment.center,
                                                 children: [
                                                   if (m['interaction_info']?['reactions']?['can_get_added_reactions'] ==
                                                       true)
@@ -3691,25 +3694,14 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                                                             r['type']['emoji'],
                                                           ),
                                                         ),
-                                                        child: Glass(
-                                                          Padding(
-                                                            padding:
-                                                                const EdgeInsets.symmetric(
-                                                                  horizontal: 6,
-                                                                  vertical: 2,
-                                                                ),
-                                                            child: Text(
-                                                              "${r['type']['emoji']} ${r['total_count']}",
-                                                              style: TextStyle(
-                                                                fontSize: 12,
-                                                                color: Theme.of(c)
-                                                                    .colorScheme
-                                                                    .onSurface,
-                                                              ),
+                                                        behavior:
+                                                            HitTestBehavior
+                                                                .opaque,
+                                                        child:
+                                                            MessageReactionLabel(
+                                                              r['type']['emoji'],
+                                                              r['total_count'],
                                                             ),
-                                                          ),
-                                                          blur: 0,
-                                                        ),
                                                       ),
                                                 ],
                                               ),
@@ -3985,6 +3977,32 @@ class _MemberSearch extends State<MemberSearch> {
             ),
         ],
       ),
+    ),
+  );
+}
+
+class MessageReactionLabel extends StatelessWidget {
+  final String emoji;
+  final int count;
+  const MessageReactionLabel(this.emoji, this.count, {super.key});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(emoji, style: const TextStyle(fontSize: 14.4)),
+        const SizedBox(width: 4),
+        Text(
+          '$count',
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: Theme.of(context).colorScheme.onSurface,
+          ),
+        ),
+      ],
     ),
   );
 }
