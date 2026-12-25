@@ -1,3 +1,4 @@
+import 'folder_picker.dart';
 import 'own.dart' show StatusSticker;
 import 'security_settings.dart';
 import 'layers.dart';
@@ -382,7 +383,8 @@ class _Home extends State<Home> {
   bool pressed = false;
   bool dragged = false;
   Folder? selected;
-  Folder get folder => selected ?? prefs.folders.first;
+  Folder get folder =>
+      prefs.folders.contains(selected) ? selected! : prefs.folders.first;
   void openDesigns() => Navigator.push(
     context,
     MaterialPageRoute(builder: (_) => DesignMenu(session)),
@@ -513,7 +515,7 @@ class _Home extends State<Home> {
         (
           'folders',
           Icons.folder_open,
-          t('Zu Ordnern hinzufügen', 'Add to folders'),
+          t('Zum Ordner hinzufügen', 'Add to folder'),
         ),
         (
           'mute',
@@ -590,43 +592,8 @@ class _Home extends State<Home> {
           });
         });
       case 'folders':
-        await showDialog<void>(
-          context: context,
-          builder: (c) => Center(
-            child: Material(
-              type: MaterialType.transparency,
-              child: SizedBox(
-                width: 290,
-                child: Glass(
-                  ListenableBuilder(
-                    listenable: prefs,
-                    builder: (c, _) => ListView(
-                      shrinkWrap: true,
-                      children: [
-                        for (final item
-                            in prefs.folders
-                                .skip(1)
-                                .take(prefs.folders.length - 2))
-                          CheckboxListTile(
-                            value: item.members.contains(id),
-                            title: Text(item.title),
-                            onChanged: (_) {
-                              item.toggleMember(id);
-                              prefs.changed();
-                            },
-                          ),
-                        TextButton(
-                          onPressed: () => Navigator.pop(c),
-                          child: Text(t('Fertig', 'Done')),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
+        await showFolderPicker(context, session, chat);
+        if (mounted) setState(() {});
     }
   }
 
@@ -1029,7 +996,7 @@ class _Home extends State<Home> {
     final archived = session.visible(true, '');
     final lists = {
       for (final f in prefs.folders)
-        f: f.collect(f.key == 'archive' ? archived : main),
+        f: session.chatFolders.entries(f, main: main, archive: archived),
     };
     final chats = lists[folder]!
         .where(
@@ -3401,8 +3368,8 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
         }
       }
       final pageIds = rows.where(advances).map<int>((m) => m['id']).toList();
-      if (rows.isNotEmpty && !rows.any(valid))
-        throw StateError('Invalid history');
+      if (rows.isNotEmpty && !rows.any(valid)) {
+        throw StateError('Invalid history'); }
       done = pageIds.isEmpty;
       if (!done) historyCursor = pageIds.reduce(math.min);
       for (final m in rows.where(valid)) {

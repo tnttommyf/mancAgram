@@ -347,9 +347,8 @@ class _GroupProfile extends State<GroupProfile> {
           for (final v in s.preferences.folders)
             if (!['archive', 'all'].contains(v.key)) v: v.title,
         });
-        if (f != null && !f.members.contains(id)) {
-          f.toggleMember(id);
-          s.preferences.changed();
+        if (f != null && !s.chatFolders.contains(f, chat)) {
+          await s.chatFolders.setMembership(f, chat, true);
         }
       case 'report':
         await report(context, s, id);

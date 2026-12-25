@@ -15,7 +15,11 @@ import 'preferences.dart';
 import 'history.dart';
 import 'appearance.dart';
 
+part 'folder_sync.dart';
+
 class Session extends ChangeNotifier {
+  late final chatFolders = ChatFolders(this);
+
   static void Function(Session)? onSent;
   static void Function(Session, Json)? onStories;
   static void Function(Session, Json)? onIncoming;
@@ -142,6 +146,7 @@ class Session extends ChangeNotifier {
     preferences.addListener(notifyListeners);
     me = account;
     identified = true;
+    chatFolders.sync();
     onReady?.call(this);
     activePages();
     History(preferences).observe(account, DateTime.now());
@@ -346,6 +351,9 @@ class Session extends ChangeNotifier {
       reactionRevision[id] = (reactionRevision[id] ?? 0) + 1;
     }
     switch (u.type) {
+      case 'updateChatFolders':
+        if (u['chat_folders'] is List) {
+          chatFolders.update(List<Json>.from(u['chat_folders'])); }
       case 'updateReactionNotificationSettings':
         reactionSettings = u['notification_settings'];
       case 'updateFreezeState':
@@ -557,7 +565,7 @@ class Session extends ChangeNotifier {
         final p = u['position'];
         if (c != null) {
           c['positions'] = [
-            for (final old in c['positions'])
+            for (final old in c['positions'] ?? const [])
               if (old['list']['@type'] != p['list']['@type'] ||
                   old['list']['chat_folder_id'] != p['list']['chat_folder_id'])
                 old,
@@ -572,7 +580,7 @@ class Session extends ChangeNotifier {
 
   List<Json> visible(bool archived, String query) {
     int order(Json chat) {
-      for (final p in chat['positions']) {
+      for (final p in chat['positions'] ?? const []) {
         if (p['list']['@type'] ==
             (archived ? 'chatListArchive' : 'chatListMain')) {
           return int.parse(p['order'].toString());

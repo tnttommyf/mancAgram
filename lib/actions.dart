@@ -25,7 +25,7 @@ class _Recipients extends State<Recipients> {
   Widget build(BuildContext c) {
     final s = widget.session;
     final folder = active ?? s.preferences.folders.first;
-    final list = folder.collect(s.visible(folder.key == 'archive', query));
+    final list = s.chatFolders.entries(folder, query: query);
     return Scaffold(
       appBar: AppBar(
         title: Text(tr(c, 'Weiterleiten', 'Forward')),

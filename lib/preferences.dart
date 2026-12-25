@@ -7,6 +7,8 @@ import 'telegram.dart';
 class Folder {
   final String key;
   String title;
+  int? get telegramId =>
+      key.startsWith('telegram-') ? int.tryParse(key.substring(9)) : null;
   final List<int> members;
   final List<int> pins;
   Folder(this.key, this.title, {List<int>? members, List<int>? pins})
@@ -40,11 +42,14 @@ class Folder {
     }
   }
 
-  List<Json> collect(List<Json> source) {
+  List<Json> collect(List<Json> source, {bool preselected = false}) {
     final included = members.toSet();
     final index = <int, Json>{
       for (final c in source)
-        if (key == 'all' || key == 'archive' || included.contains(c['id']))
+        if (preselected ||
+            key == 'all' ||
+            key == 'archive' ||
+            included.contains(c['id']))
           c['id']: c,
     };
     final result = <Json>[];
