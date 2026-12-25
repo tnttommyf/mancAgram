@@ -148,9 +148,13 @@ void main() {
       await t.pumpAndSettle();
       for (final key in ['archive', 'new', 'all']) {
         final old = s.preferences.strip.indexOf(key);
+        await t.longPress(find.byKey(ValueKey(key)));
+        await t.pumpAndSettle();
+        expect(s.preferences.strip.indexOf(key), old);
+        await t.tap(find.text('Move folder'));
+        await t.pumpAndSettle();
         final pos = t.getCenter(find.byKey(ValueKey(key)));
         final g = await t.startGesture(pos);
-        await t.pump(const Duration(milliseconds: 600));
         await g.moveBy(Offset(old == 0 ? 25 : -25, 0));
         await t.pump();
         for (int j = 0; j < 10; j++) {

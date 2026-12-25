@@ -195,3 +195,84 @@ Future<String> _request(Telegram api, String text, String target) async {
   if (translated.isEmpty) throw const FormatException();
   return translated;
 }
+
+// Translate complete editorial fields. Title case alone does not identify a
+// person in English headlines. Keep retries and cached results account-local.
+final _worldCache = Expando<Map<String, Future<String>>>();
+final _queue = Expando<Future<void>>();
+final _numbers = RegExp(r'\d+(?:[.,]\d+)?');
+final _englishWords = RegExp(
+  r"\b(the|and|with|from|your|this|that|these|their|which|about|into|until|minutes|hours|tablespoons?|teaspoons?|ingredients|preheat|bake|cook|serves|recipe|according|would|should|could|have|were|after|before|while|will|says|reveals|makes|best way)\b",
+  caseSensitive: false,
+);
+bool _validGerman(String input, String output) {
+  String digits(String v) =>
+      (_numbers.allMatches(v).map((m) => m[0]!.replaceAll(',', '.')).toList()
+            ..sort())
+          .join('|');
+  return output.isNotEmpty &&
+      digits(input) == digits(output) &&
+      !_englishWords.hasMatch(output) &&
+      (input.toLowerCase() != output.toLowerCase() ||
+          !RegExp(r'\b[a-z]{3,}\b').hasMatch(input)) &&
+      (input.length < 50 || output.length * 2 >= input.length);
+}
+
+Future<String> worldGerman(Telegram api, Json row) {
+  final fields = <String>{
+    for (final k in [
+      'title',
+      'summary',
+      'excerpt',
+      'description',
+      'mediaDescription',
+      'recipeDescription',
+      'body',
+      'text',
+      'ingredients',
+      'instructions',
+    ]) ...[
+      if (row[k] is String && (row[k] as String).trim().isNotEmpty)
+        (row[k] as String).trim().replaceAll(RegExp(r'\s+'), ' '),
+      if (row[k] is List) ...(row[k] as List).whereType<String>(),
+    ],
+  };
+  final key = fields.join('\n');
+  final cache = _worldCache[api] ??= {};
+  if (cache.containsKey(key)) return cache[key]!;
+  if (cache.length >= 300) cache.remove(cache.keys.first);
+  final job = () async {
+    final result = <String>[];
+    for (final field in fields) {
+      if (!RegExp('[a-zA-Z]').hasMatch(field)) {
+        result.add(field);
+        continue;
+      }
+      for (var attempt = 0; ; attempt++) {
+        try {
+          final previous = _queue[api] ?? Future<void>.value();
+          final pending = previous.then((_) => _request(api, field, 'de'));
+          _queue[api] = pending.then<void>((_) {}, onError: (Object _) {});
+          final de = (await pending).replaceAll(RegExp(r'\s+'), ' ');
+          if (!_validGerman(field, de)) {
+            throw const FormatException('Unvollständige Übersetzung');
+          }
+          result.add(de);
+          break;
+        } catch (_) {
+          if (attempt >= 2) rethrow;
+          await Future<void>.delayed(Duration(seconds: attempt == 0 ? 2 : 8));
+        }
+      }
+    }
+    return result.join('\n');
+  }();
+  cache[key] = job;
+  job.then<void>(
+    (_) {},
+    onError: (Object _) {
+      if (identical(cache[key], job)) cache.remove(key);
+    },
+  );
+  return job;
+}

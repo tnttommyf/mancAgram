@@ -1074,11 +1074,13 @@ extension SkinPrefs on Preferences {
   Skin get skin => withScheme(rawSkin, options['scheme']);
   Skin get rawSkin =>
       catalog.skins[options["skin"]] ??
-      [...standardSkins, ...specialSkins].firstWhere(
-        (s) => !s.local && s.name == options['skin'],
-        orElse: () => options['skin'] == null
-            ? standardSkins.first
-            : specialSkins.firstWhere((s) => s.name == 'Manchester Luxury'),
+      catalog.resolve(
+        [...standardSkins, ...specialSkins].firstWhere(
+          (s) => !s.local && s.name == options['skin'],
+          orElse: () => options['skin'] == null
+              ? standardSkins.first
+              : specialSkins.firstWhere((s) => s.name == 'Manchester Luxury'),
+        ),
       );
   void selectSkin(Skin s) {
     options['skin'] = s.key;

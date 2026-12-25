@@ -8,6 +8,8 @@ import 'hsv.dart';
 import 'package:file_selector/file_selector.dart' show openFiles, XTypeGroup;
 
 import 'catalog.dart';
+import 'designs.dart' show SceneArt;
+import 'skins.dart';
 import 'profile_glass.dart' show ProfileSetting;
 import 'profile_share.dart';
 import 'public21.dart' show dashboardAllowed;
@@ -94,7 +96,9 @@ Future<Json> commitDesign(
 }) async {
   if (!access(s)) throw StateError('permission');
   final uri = Uri(
-    path: '$adminPath/${x['id']}',
+    path: x['art'] != null
+        ? '/v1/owner/bundled/${x['art']}'
+        : '$adminPath/${x['id']}',
     queryParameters: {'action': action, 'rev': x['rev'], 'image': ?image},
   );
   final result = await s.api('PUT', uri.toString(), {
@@ -142,6 +146,13 @@ class _Admin extends State<CatalogAdmin> {
   Future<void> fetch() async {
     final data = await s.api('GET', adminPath);
     rows = (data['items'] as List).whereType<Json>().where(validItem).toList();
+    if (data['bundled'] is Json && !widget.upload) {
+      final meta = data['bundled'] as Json;
+      for (final skin in specialSkins.where((s) => !s.local)) {
+        final entry = bundledEntry(skin, meta[skin.art] ?? <String, dynamic>{});
+        if (!{'removed', 'replaced'}.contains(entry['state'])) rows.add(entry);
+      }
+    }
     space = data['available'];
   }
 
@@ -157,8 +168,12 @@ class _Admin extends State<CatalogAdmin> {
   Future<void> change(Json x, String action) => run(() async {
     if (action == 'delete') {
       if (!await confirm(context, '„${x['name']}“ wirklich löschen?')) return;
-      await s.api('DELETE', '$adminPath/${x['id']}?rev=${x['rev']}');
-      await catalog.afterPublish();
+      if (x['art'] != null) {
+        await commitDesign(s, x, 'delete');
+      } else {
+        await s.api('DELETE', '$adminPath/${x['id']}?rev=${x['rev']}');
+        await catalog.afterPublish();
+      }
     } else {
       await commitDesign(s, x, action);
     }
@@ -212,7 +227,13 @@ class _Admin extends State<CatalogAdmin> {
       Column(
         children: [
           ListTile(
-            leading: x['bytes'] == 0
+            leading: x['art'] != null
+                ? SizedBox(
+                    width: 44,
+                    height: 54,
+                    child: OwnerImage(s, x, key: ValueKey(x['art'])),
+                  )
+                : x['bytes'] == 0
                 ? Icon(Icons.palette, color: toneOf(x['style'], 'button'))
                 : SizedBox(
                     width: 44,
@@ -358,12 +379,18 @@ class OwnerImage extends StatefulWidget {
 class _Image extends State<OwnerImage> {
   late final Future<Uint8List> data = widget.s.designPreview(widget.item);
   @override
-  Widget build(BuildContext c) => FutureBuilder<Uint8List>(
-    future: data,
-    builder: (_, a) => a.hasData
-        ? Image.memory(a.requireData, fit: BoxFit.contain)
-        : Icon(a.hasError ? Icons.broken_image : Icons.image),
-  );
+  Widget build(BuildContext c) => widget.item['art'] != null
+      ? SceneArt(
+          specialSkins.firstWhere((s) => s.art == widget.item['art']),
+          widget.s.prefs,
+          preview: true,
+        )
+      : FutureBuilder<Uint8List>(
+          future: data,
+          builder: (_, a) => a.hasData
+              ? Image.memory(a.requireData, fit: BoxFit.contain)
+              : Icon(a.hasError ? Icons.broken_image : Icons.image),
+        );
 }
 
 Json defaultStyle(BuildContext c) {
@@ -578,7 +605,8 @@ class _Editor extends State<CatalogEditor> {
                     spacing: 5,
                     children: [
                       for (final k in ['special', 'paper'])
-                        if (['paper', 'special'].contains(k) == photo)
+                        if ((item['art'] == null || k == 'special') &&
+                            ['paper', 'special'].contains(k) == photo)
                           ChoiceChip(
                             label: Text(categories[k]!),
                             selected: kind == k,
@@ -670,10 +698,11 @@ class _Editor extends State<CatalogEditor> {
               Wrap(
                 spacing: 6,
                 children: [
-                  OutlinedButton(
-                    onPressed: () => save('draft'),
-                    child: const Text('Entwurf speichern'),
-                  ),
+                  if (item['art'] == null)
+                    OutlinedButton(
+                      onPressed: () => save('draft'),
+                      child: const Text('Entwurf speichern'),
+                    ),
                   FilledButton(
                     onPressed: () => save('publish'),
                     child: const Text('Veröffentlichen'),

@@ -719,6 +719,14 @@ class _ArtGrid extends State<ArtGrid> {
       return;
     }
     await widget.s.guard(() async {
+      for (final skin
+          in catalog.available.where((s) => marked.contains(s.key)).toList()) {
+        await commitDesign(
+          share,
+          bundledEntry(skin, catalog.bundled[skin.art] ?? <String, dynamic>{}),
+          'delete',
+        );
+      }
       for (final item
           in catalog.items
               .where((x) => marked.contains(catalogKey(x)))
@@ -774,10 +782,10 @@ class _ArtGrid extends State<ArtGrid> {
           final data = <(String, String, Skin?, Json?)>[
             for (final item in catalog.live(widget.kind))
               (catalogKey(item), item['name'], null, item),
-            if (!deleting) ...[
+            if (!deleting || special) ...[
               if (special)
-                for (final skin in specialSkins.where((x) => !x.local))
-                  (skin.key, skin.name, skin, null)
+                for (final skin in catalog.available)
+                  (skin.key, catalog.label(skin), skin, null)
               else
                 for (final name in [
                   ...papers,
@@ -894,12 +902,67 @@ class PublicLayers extends StatefulWidget {
 class _PublicLayers extends State<PublicLayers> {
   Session get s => widget.s;
   int get id => widget.id;
-  late Future<Json> current = readLayers(s, id);
+  late Future<Json> current = load();
+  Future<Json> load() async {
+    final share = ProfileShare(s);
+    if (!share.valid || id >= 0) throw StateError('account');
+    if (!share.allowed) {
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted || !await profileAccess(context, share)) {
+        throw StateError('access');
+      }
+    }
+    return readLayers(s, id);
+  }
+
+  String reason(Object? e) {
+    final message = e.toString();
+    if (e is TimeoutException) {
+      return 'Zeitüberschreitung beim Abruf der Gruppenrechte.';
+    }
+    if (message.contains('(401)') ||
+        message.contains('proof') ||
+        message.contains('identity')) {
+      return 'Telegram-Anmeldung bei mancAgram Connect konnte nicht bestätigt werden.';
+    }
+    if (message.contains('(403)')) {
+      return 'Telegram hat den Zugriff auf diese Gruppe verweigert.';
+    }
+    if (message.contains('(424)')) {
+      return 'Telegram konnte die Gruppenrechte nicht bestätigen. Prüfe, ob @mancAgramConnectBot Zugriff auf die Gruppe hat.';
+    }
+    if (message.contains('(409)')) {
+      return 'Die Zuordnung hat sich geändert. Bitte den aktuellen Stand erneut öffnen.';
+    }
+    if (message.contains('(422)')) {
+      return 'Ungültige Gruppe oder nicht mehr verfügbares Design.';
+    }
+    if (message.contains('(429)')) {
+      return 'Zu viele Anfragen. Bitte etwas später erneut versuchen.';
+    }
+    if (message.contains('(503)')) {
+      return 'Telegram ist für Blitz derzeit nicht erreichbar.';
+    }
+    if (message.contains('account')) {
+      return 'Telegram-Konto oder Gruppen-ID nicht verfügbar.';
+    }
+    if (message.contains('access')) {
+      return 'Für das Gruppendesign ist die Verbindung mit mancAgram Connect erforderlich.';
+    }
+    if (message.contains('Gruppeninhaber')) {
+      return 'Nur der bestätigte Gruppeninhaber darf das Design ändern.';
+    }
+    if (message.contains('bot')) {
+      return 'Der Telegram-Verbindungsbot ist nicht erreichbar.';
+    }
+    return 'Das Gruppendesign konnte nicht geladen werden. Bitte erneut versuchen.';
+  }
+
   bool busy = false;
   Future<void> save(Json state, String k, Json? v, bool lock) async {
     if (busy) return;
     setState(() => busy = true);
-    await s.guard(() async {
+    try {
       if (!await verifyRole(s, id)) throw StateError('Nur für Gruppeninhaber');
       final response = await ProfileShare(s).api(
         'PUT',
@@ -907,7 +970,12 @@ class _PublicLayers extends State<PublicLayers> {
         {'revision': state['revision'], 'kind': k, 'value': v, 'locked': lock},
       );
       if (mounted) s.preferences.set('blitzLayers-$id', response);
-    });
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Glass(Text(reason(error)))));
+      }
+    }
     if (mounted) {
       setState(() {
         busy = false;
@@ -924,14 +992,16 @@ class _PublicLayers extends State<PublicLayers> {
       builder: (_, a) {
         if (a.hasError) {
           return Center(
-            child: TextButton(
-              onPressed: () async {
-                if (await profileAccess(c, ProfileShare(s)) && mounted) {
-                  setState(() => current = readLayers(s, id));
-                }
-              },
-              child: const Text(
-                'Verbindung und Gruppenrechte prüfen · Erneut versuchen',
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Glass(
+                TextButton(
+                  onPressed: () => setState(() => current = load()),
+                  child: Text(
+                    '${reason(a.error)}\nErneut versuchen',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
               ),
             ),
           );
@@ -955,6 +1025,7 @@ class _PublicLayers extends State<PublicLayers> {
                   final name = v == null
                       ? 'Nicht festgelegt'
                       : catalog.saved[v['key']]?['name'] ??
+                            catalog.bundledLabel(v['key']) ??
                             v['key'] ??
                             v['bubble'] ??
                             'Farbschema';

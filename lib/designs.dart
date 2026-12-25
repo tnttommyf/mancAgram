@@ -1046,7 +1046,9 @@ class DesignPicker extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 6),
               child: Text(
-                locked ? 'Lisa · ${tr(c, "lokal", "local")}' : skin.name,
+                locked
+                    ? 'Lisa · ${tr(c, "lokal", "local")}'
+                    : catalog.label(skin),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontWeight: FontWeight.w600),
@@ -1148,13 +1150,19 @@ class DesignPicker extends StatelessWidget {
                                 },
                               ),
                               Expanded(
-                                child: GridView.extent(
-                                  maxCrossAxisExtent: 235,
-                                  mainAxisExtent: 218,
-                                  crossAxisSpacing: 12,
-                                  mainAxisSpacing: 6,
-                                  padding: const EdgeInsets.all(14),
-                                  children: [for (final s in group) tile(c, s)],
+                                child: ListenableBuilder(
+                                  listenable: catalog,
+                                  builder: (_, a) => GridView.extent(
+                                    maxCrossAxisExtent: 235,
+                                    mainAxisExtent: 218,
+                                    crossAxisSpacing: 12,
+                                    mainAxisSpacing: 6,
+                                    padding: const EdgeInsets.all(14),
+                                    children: [
+                                      for (final s in group)
+                                        if (catalog.offered(s)) tile(c, s),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ],

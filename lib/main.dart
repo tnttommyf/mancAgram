@@ -370,7 +370,6 @@ class _Home extends State<Home> {
 
   @override
   void dispose() {
-    hold?.cancel();
     publisher.clear();
     homeSignal.removeListener(returnHome);
     super.dispose();
@@ -381,10 +380,7 @@ class _Home extends State<Home> {
   bool get boxing => centre != null;
   set boxing(bool v) => centre = v ? 'boxing' : null;
   String? moving;
-  Offset? pointer;
-  Timer? hold;
-  bool pressed = false;
-  bool dragged = false;
+
   Folder? selected;
   Folder get folder =>
       prefs.folders.contains(selected) ? selected! : prefs.folders.first;
@@ -645,7 +641,11 @@ class _Home extends State<Home> {
         ),
       ],
       if (prefs.strip.contains(key))
-        ('move', Icons.swap_horiz, tr(context, 'Verschieben', 'Move')),
+        (
+          'move',
+          Icons.swap_horiz,
+          tr(context, 'Ordner verschieben', 'Move folder'),
+        ),
       if (key != 'all' && key != 'mancWorld')
         (
           'hide',
@@ -1369,6 +1369,7 @@ class _Home extends State<Home> {
                 buildDefaultDragHandles: false,
                 padding: const EdgeInsets.symmetric(horizontal: 6),
                 autoScrollerVelocityScalar: 28,
+                onReorderEnd: (_) => setState(() => moving = null),
                 onReorderItem: (a, b) {
                   final list = [...order];
                   list.insert(b, list.removeAt(a));
@@ -1392,39 +1393,25 @@ class _Home extends State<Home> {
                 ),
                 children: [
                   for (final (i, key) in order.indexed)
-                    Listener(
+                    GestureDetector(
                       key: ValueKey(key),
-                      onPointerDown: (e) {
-                        pointer = e.position;
-                        hold?.cancel();
-                        pressed = false;
-                        hold = Timer(const Duration(milliseconds: 480), () {
-                          pressed = true;
-                        });
-                        dragged = false;
-                      },
-                      onPointerMove: (e) {
-                        if (pointer != null &&
-                            (e.position - pointer!).distance > 10) {
-                          dragged = true;
-                        }
-                      },
-                      onPointerCancel: (_) => hold?.cancel(),
-                      onPointerUp: (e) {
-                        hold?.cancel();
-                        if (!dragged && pressed) {
-                          final entries = key == 'saved'
-                              ? main
-                                    .where((m) => m['id'] == session.me?['id'])
-                                    .toList()
-                              : lists.entries
-                                        .where((v) => v.key.key == key)
-                                        .firstOrNull
-                                        ?.value ??
-                                    <Json>[];
-                          folderMenu(key, entries, pointer);
-                        }
-                      },
+                      behavior: HitTestBehavior.opaque,
+                      onLongPressStart: moving == key
+                          ? null
+                          : (details) {
+                              final entries = key == 'saved'
+                                  ? main
+                                        .where(
+                                          (m) => m['id'] == session.me?['id'],
+                                        )
+                                        .toList()
+                                  : lists.entries
+                                            .where((v) => v.key.key == key)
+                                            .firstOrNull
+                                            ?.value ??
+                                        <Json>[];
+                              folderMenu(key, entries, details.globalPosition);
+                            },
                       child: Builder(
                         builder: (_) {
                           final item = Center(
@@ -1451,10 +1438,7 @@ class _Home extends State<Home> {
                                   index: i,
                                   child: Glass(item),
                                 )
-                              : ReorderableDelayedDragStartListener(
-                                  index: i,
-                                  child: item,
-                                );
+                              : item;
                         },
                       ),
                     ),

@@ -33,8 +33,28 @@ const topics = {
   'tech': ('Tech & AI', Icons.memory),
   'mystery': ('Mystery', Icons.nights_stay),
   'fun': ('Fun & Viral', Icons.sentiment_very_satisfied),
+  'food': ('Food & Cooking', Icons.restaurant),
 };
 const worldFilters = <String, List<(String, String)>>{
+  'food': [
+    ('Schnelle Rezepte', 'schnell|einfach|quick|easy|minutes|minuten'),
+    (
+      'Hauptgerichte',
+      'braten|fleisch|fisch|steak|huhn|chicken|beef|fish|main course|pasta|eintopf',
+    ),
+    ('Vegetarische Rezepte', 'vegetar|vegan|gemüse|vegetable|tofu|salat|salad'),
+    (
+      'Backen und Desserts',
+      'backen|kuchen|dessert|plätzchen|torte|cake|baking|cookie|nachtisch',
+    ),
+    ('Airfryer', 'air.?fry|heißluft'),
+    (
+      'Internationale Küche',
+      'international|italien|asian|asiatisch|indisch|british|britisch|mexik|mexic|thai|indian',
+    ),
+    ('Kochvideos', 'video'),
+    ('Küchentipps', 'trick|tipp|kitchen tip|how to|küchentipp'),
+  ],
   'lifestyle': [
     ('Mode', 'mode|fashion|kleid|style|outfit|jeans'),
     ('Beauty', 'beauty|haut|hair|haar|parfum|make.up'),
@@ -91,6 +111,14 @@ int categoryFor(String k, Json row) {
   if (k == 'fun' && row['tag'] == 'Satire') return 5;
   if (k == 'health' && row['tag'].toString().contains('Supplements')) return 3;
   final filters = worldFilters[k] ?? [];
+  if (k == 'food') {
+    for (final i in [7, 5, 8, 4, 3, 6, 1, 2]) {
+      if (RegExp(filters[i - 1].$2, caseSensitive: false).hasMatch(text)) {
+        return i;
+      }
+    }
+    return 2;
+  }
   for (final (i, entry) in filters.indexed) {
     if (RegExp(entry.$2, caseSensitive: false).hasMatch(text)) return i + 1;
   }
@@ -269,7 +297,11 @@ List<Json> savedWorld(Preferences p) {
   final byUrl = <String, Json>{};
   for (final k in topics.keys) {
     for (final r in List<Json>.from(p.options['${prefix(k)}Bookmarks'] ?? [])) {
-      byUrl[r['url']] = {...r, 'topic': k};
+      final current = editions(
+        p,
+        k,
+      ).where((v) => v['url'] == r['url']).firstOrNull;
+      byUrl[r['url']] = {...r, ...?current, 'topic': k};
     }
   }
   return byUrl.values.toList();
@@ -583,10 +615,28 @@ class World extends StatelessWidget {
                           return Padding(
                             padding: const EdgeInsets.only(bottom: 9),
                             child: FutureBuilder<String>(
-                              future: r['en'] == true
-                                  ? footballTranslation(s.api, r, 'de')
+                              key: ValueKey((
+                                r['url'],
+                                r['title'],
+                                r['summary'],
+                              )),
+                              future: r['en'] == true || r['lang'] == 'en'
+                                  ? worldGerman(s.api, r)
                                   : null,
                               builder: (c, snap) {
+                                if ((r['en'] == true || r['lang'] == 'en') &&
+                                    !snap.hasData) {
+                                  return Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 6,
+                                    ),
+                                    child: Text(
+                                      snap.hasError
+                                          ? 'Übersetzung vorübergehend nicht verfügbar'
+                                          : 'Wird übersetzt …',
+                                    ),
+                                  );
+                                }
                                 final lines = (snap.data ?? original).split(
                                   '\n',
                                 );
@@ -710,10 +760,7 @@ class World extends StatelessWidget {
                                                 .trim()
                                                 .isNotEmpty)
                                               Text(lines.skip(1).join('\n')),
-                                            if (snap.hasError)
-                                              const Text(
-                                                'Übersetzung nicht verfügbar',
-                                              ),
+
                                             Row(
                                               children: [
                                                 const Expanded(

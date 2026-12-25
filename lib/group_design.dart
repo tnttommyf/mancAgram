@@ -22,7 +22,7 @@ import 'profile_parts.dart';
 List<Skin> groupSkins(Session s) => [
   ...standardSkins,
   ...catalog.skins.values,
-  ...specialSkins.where((skin) => !skin.local),
+  ...specialSkins.where((skin) => !skin.local).map(catalog.resolve),
 ];
 Skin? individualDesign(Session s, int id) {
   final t = s.chats[id]?['type'];

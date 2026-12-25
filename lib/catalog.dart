@@ -60,6 +60,56 @@ bool validItem(Json x) {
       ['automatic', 'rim', 'shadow', 'glass'].every((k) => v[k] is bool);
 }
 
+Json bundledEntry(Skin skin, Json meta) {
+  final palette = <String, dynamic>{
+    for (final name in tones.keys)
+      name:
+          (switch (name) {
+            'background' || 'gradient' => skin.background,
+            'surface' || 'incoming' || 'incomingEnd' => skin.surface,
+            'border' || 'metal' => skin.border,
+            'font' => skin.muted,
+            _ => skin.accent,
+          }) &
+          0xffffff,
+    'radius': 16,
+    'shape': 'round',
+    'transparency': 8,
+    'glass': true,
+    'automatic': false,
+    'rim': true,
+    'shadow': true,
+  };
+  return {
+    'id': 'builtin-${skin.art}',
+    'art': skin.art,
+    'name': skin.name,
+    'rev': '',
+    'kind': 'special',
+    'state': 'live',
+    'bytes': 0,
+    'style': palette,
+    ...meta,
+  };
+}
+
+class _BundledStyle extends Skin {
+  final Skin original;
+  final Json style;
+  _BundledStyle(this.original, this.style)
+    : super(
+        original.name,
+        toneOf(style, 'background').toARGB32(),
+        toneOf(style, 'surface').toARGB32(),
+        toneOf(style, 'button').toARGB32(),
+        toneOf(style, 'border').toARGB32(),
+        toneOf(style, 'font').toARGB32(),
+        original.art,
+      );
+  @override
+  Json get preset => style;
+}
+
 class PublishedSkin extends Skin {
   final String ref;
   final Json values;
@@ -97,6 +147,37 @@ class DesignCatalog extends ChangeNotifier {
   final skins = <String, PublishedSkin>{};
   final saved = <String, Json>{};
   List<Json> items = [];
+  Json bundled = {};
+  final _overrides = <String, Skin>{};
+  Skin resolve(Skin skin) => _overrides[skin.key] ?? skin;
+  void _loadBundled(Json data) {
+    bundled = data;
+    _overrides.clear();
+    for (final original in specialSkins.where((skin) => !skin.local)) {
+      final meta = bundled[original.art];
+      if (meta is! Json || meta['state'] != 'live' || meta['style'] is! Json) {
+        continue;
+      }
+      final initial = bundledEntry(original, {})['style'] as Json;
+      final style = meta['style'] as Json;
+      if (initial.keys.any((k) => initial[k] != style[k]) &&
+          validItem({...meta, 'id': '0' * 32})) {
+        _overrides[original.key] = _BundledStyle(original, style);
+      }
+    }
+  }
+
+  bool offered(Skin skin) =>
+      bundled[skin.art] == null || bundled[skin.art]['state'] == 'live';
+  String label(Skin skin) =>
+      offered(skin) ? (bundled[skin.art]?['name'] ?? skin.name) : skin.name;
+  String? bundledLabel(String? key) {
+    final skin = specialSkins.where((s) => s.key == key).firstOrNull;
+    return skin == null ? null : label(skin);
+  }
+
+  Iterable<Skin> get available =>
+      specialSkins.where((skin) => !skin.local && offered(skin));
   Timer? _timer;
   @override
   void addListener(VoidCallback listener) {
@@ -149,6 +230,14 @@ class DesignCatalog extends ChangeNotifier {
           final data = jsonDecode(await f.readAsString());
           if (data is List) {
             items = data.whereType<Json>().where(validItem).toList();
+          } else if (data is Json &&
+              data['bundled'] is Json &&
+              f.path.endsWith('/index.json')) {
+            _loadBundled(data['bundled']);
+            items = (data['items'] as List)
+                .whereType<Json>()
+                .where(validItem)
+                .toList();
           } else if (data is Json && validItem(data)) {
             register(data);
           }
@@ -207,20 +296,25 @@ class DesignCatalog extends ChangeNotifier {
   Future<void> _refresh() async {
     if (root == null) return;
     try {
-      final rows =
-          jsonDecode(utf8.decode(await read('', 2000000)))['items'] as List;
+      final payload = jsonDecode(utf8.decode(await read('', 2000000))) as Json;
+      final rows = payload['items'] as List;
+      final originals = payload['bundled'] as Json? ?? bundled;
       final index = <String, Json>{};
       for (final x in rows.whereType<Json>()) {
         if (validItem(x) && x['state'] == 'live') index[x['id']] = x;
       }
       final next = index.values.toList();
-      if (jsonEncode(next) == jsonEncode(items)) return;
+      if (jsonEncode(next) == jsonEncode(items) &&
+          jsonEncode(originals) == jsonEncode(bundled)) {
+        return;
+      }
+      _loadBundled(originals);
       items = next;
       for (final row in items) {
         if (saved.containsKey(catalogKey(row))) register(row);
       }
       try {
-        await write('index', items);
+        await write('index', {'items': items, 'bundled': bundled});
       } on FileSystemException {
         /* use live data */
       }
