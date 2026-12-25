@@ -126,10 +126,18 @@ class _Live extends State<LiveLayers> {
   Widget build(BuildContext context) => widget.child;
 }
 
-const _legacyKeys = ['privateSkin', 'groupSkin', 'channelSkin', 'botSkin'];
-Json? legacyColors(Preferences p, int id, {bool detach = false}) {
+List<String> _legacyKeys(int id, Json? chat) {
+  final type = chat?['type'];
+  if (type?['is_channel'] == true) return ['channelSkin', 'groupSkin'];
+  if (type?['user_id'] != null || type == null && id > 0) {
+    return ['privateSkin', 'botSkin'];
+  }
+  return ['groupSkin'];
+}
+
+Json? legacyColors(Preferences p, int id, {bool detach = false, Json? chat}) {
   Json? values;
-  for (final prefix in _legacyKeys) {
+  for (final prefix in _legacyKeys(id, chat)) {
     final key = '$prefix-$id';
     final skin = standardSkins
         .where((x) => x.key == p.options[key])
@@ -147,17 +155,17 @@ Json? legacyColors(Preferences p, int id, {bool detach = false}) {
   return values;
 }
 
-bool customized(Preferences p, int id, String k) {
+bool customized(Preferences p, int id, String k, {Json? chat}) {
   final o = p.options;
   if (k == 'special') {
-    return ['privateSkin', 'groupSkin', 'channelSkin', 'botSkin'].any(
+    return _legacyKeys(id, chat).any(
       (v) =>
           o['$v-$id'] != null &&
           !standardSkins.any((x) => x.key == o['$v-$id']),
     );
   }
   if (k == 'colors') {
-    return o['scheme-$id'] != null || legacyColors(p, id) != null;
+    return o['scheme-$id'] != null || legacyColors(p, id, chat: chat) != null;
   }
   return p
       .overridesFor(id)
@@ -165,7 +173,7 @@ bool customized(Preferences p, int id, String k) {
       .any((k == 'bubble' ? bubbleFields : backgroundFields).contains);
 }
 
-bool applyLayer(Preferences p, int? id, String k, Json? v) {
+bool applyLayer(Preferences p, int? id, String k, Json? v, {Json? chat}) {
   if (id != null && locked(p, id, k)) return false;
   final o = p.options;
   if (k == 'special') {
@@ -173,7 +181,7 @@ bool applyLayer(Preferences p, int? id, String k, Json? v) {
       o['skin'] = v!['key'];
       o['specialHeader'] = true;
     } else {
-      final previous = legacyColors(p, id);
+      final previous = legacyColors(p, id, chat: chat);
       if (previous != null) o['scheme-$id'] ??= previous;
       for (final key in [
         'privateSkin',
@@ -184,7 +192,7 @@ bool applyLayer(Preferences p, int? id, String k, Json? v) {
         o.remove('$key-$id');
       }
       if (v != null) {
-        if (id > 0) {
+        if (_legacyKeys(id, chat).first == 'privateSkin') {
           o['privateSkin-$id'] = v['key'];
           o['roomOverrides-$id'] = {
             ...?o['roomOverrides-$id'] as Json?,
@@ -196,7 +204,7 @@ bool applyLayer(Preferences p, int? id, String k, Json? v) {
       }
     }
   } else if (k == 'colors') {
-    if (id != null) legacyColors(p, id, detach: true);
+    if (id != null) legacyColors(p, id, detach: true, chat: chat);
     final key = id == null ? 'scheme' : 'scheme-$id';
     if (v == null) {
       o.remove(key);
@@ -274,7 +282,7 @@ Future<void> assignLayer(
           }
         }
       }
-      if (!applyLayer(p, id, k, value)) skipped++;
+      if (!applyLayer(p, id, k, value, chat: s.chats[id])) skipped++;
     }
   }
   p.changed();
@@ -311,7 +319,8 @@ Future<Json?> editLayer(
             current ??
             (id == null
                 ? null
-                : p.options['scheme-$id'] ?? legacyColors(p, id)),
+                : p.options['scheme-$id'] ??
+                      legacyColors(s.preferences, id, chat: s.chats[id])),
       ),
     );
   }
@@ -463,7 +472,8 @@ class _Targets extends State<Targets> {
                             [
                               if (handle != '') handle,
                               for (final k in layerNames.keys)
-                                if (customized(p, id, k)) layerNames[k]!,
+                                if (customized(p, id, k, chat: chat))
+                                  layerNames[k]!,
                             ].join(' · '),
                           ),
                           value: ids.contains(id),
@@ -541,7 +551,9 @@ class AssignmentAreas extends StatelessWidget {
                       }
                     },
                   ),
-                  if (ids.any((id) => customized(s.preferences, id, k)))
+                  if (ids.any(
+                    (id) => customized(s.preferences, id, k, chat: s.chats[id]),
+                  ))
                     TextButton(
                       onPressed: () => assignLayer(c, s, k, null, ids),
                       child: const Text('Allgemeines Design übernehmen'),

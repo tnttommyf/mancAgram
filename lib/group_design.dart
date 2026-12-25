@@ -52,10 +52,10 @@ Skin? assigned(Session s, int id) {
   final colors =
       lockedValue(p, id, 'colors') ??
       p.options['scheme-$id'] ??
-      (fixed == null ? null : legacyColors(p, id)) ??
+      (fixed == null ? null : legacyColors(p, id, chat: s.chats[id])) ??
       (base != null &&
               standardSkins.contains(base) &&
-              legacyColors(p, id) != null
+              legacyColors(p, id, chat: s.chats[id]) != null
           ? null
           : p.options["scheme"]);
   return colors == null ? base : withScheme(base ?? p.rawSkin, colors);
@@ -97,7 +97,7 @@ Future<void> assign(Session s, Json chat, Skin? skin) async {
   if (skin == null) {
     p.options.remove('groupSkin-$id');
   } else {
-    final old = legacyColors(p, id);
+    final old = legacyColors(p, id, chat: s.chats[id]);
     if (old != null && !standardSkins.contains(skin)) {
       p.options['scheme-$id'] ??= old;
     }
@@ -169,7 +169,7 @@ class _GroupDesigns extends State<GroupDesigns> {
         if (!isPersonal(chat) || s.me == null || skin?.local == true) {
           throw StateError('Private chat required');
         }
-        final old = legacyColors(s.preferences, chat['id']);
+        final old = legacyColors(s.preferences, chat['id'], chat: chat);
         if (skin != null && old != null) {
           s.preferences.options["scheme-${chat['id']}"] ??= old;
         }
