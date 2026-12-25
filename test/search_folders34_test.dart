@@ -1,3 +1,5 @@
+import "dart:async";
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mancagram/preferences.dart';
@@ -62,6 +64,72 @@ void main() {
         ),
         isEmpty,
       );
+    });
+    testWidgets('$platform local first, deduplicate and drop stale replies', (
+      t,
+    ) async {
+      final s = TestSession()
+        ..me = {'id': 1}
+        ..state = 'Ready';
+      addTearDown(s.events.close);
+      final slow = Completer<Json>();
+      for (final id in [2, 3, 4]) {
+        s.users[id] = {
+          'id': id,
+          'usernames': {
+            'active_usernames': ['rose$id'],
+          },
+          'type': {'@type': 'userTypeRegular'},
+        };
+        s.chats[id] = {
+          'id': id,
+          'title': 'Entry $id',
+          'type': {'@type': 'chatTypePrivate', 'user_id': id},
+          'positions': [
+            if (id == 2)
+              {
+                'list': {'@type': 'chatListArchive'},
+                'order': '42',
+              },
+          ],
+        };
+      }
+      s.api = Telegram((r) async {
+        if (r['@type'] == 'searchPublicChats') {
+          if (r['query'] == 'ro') return slow.future;
+          return {
+            'chat_ids': [3, 2, 2],
+          };
+        }
+        return {};
+      });
+      await t.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(platform: platform),
+          home: GlobalLookup(s, initial: 'ro'),
+        ),
+      );
+      await t.pump();
+      expect(find.text('MY CHATS'), findsOneWidget);
+      expect(find.text('Entry 2'), findsOneWidget);
+      expect(find.text('Entry 3'), findsNothing);
+      await t.enterText(find.byType(TextField).first, '@Rose');
+      await t.pump(const Duration(milliseconds: 300));
+      await t.pumpAndSettle();
+      slow.complete({
+        'chat_ids': [4],
+      });
+      await t.pumpAndSettle();
+      expect(find.text('Entry 2'), findsOneWidget);
+      expect(find.text('Entry 4'), findsNothing);
+      expect(
+        t.getTopLeft(find.text('Entry 2')).dy,
+        lessThan(t.getTopLeft(find.text('GLOBAL SEARCH')).dy),
+      );
+      expect(find.text('Entry 3'), findsOneWidget);
+      await t.longPress(find.text('Entry 2'));
+      await t.pumpAndSettle();
+      expect(find.text('Add to folder'), findsOneWidget);
     });
   }
 }

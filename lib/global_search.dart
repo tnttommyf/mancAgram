@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'appearance.dart';
 import 'glass.dart';
+import 'chat_candidates.dart';
 import 'folder_picker.dart';
 import 'glass_sheet.dart';
 import 'history.dart';
@@ -159,7 +160,7 @@ class _Lookup extends State<GlobalLookup> {
     Future<void> peers() async {
       if (more || tab > 2) return;
       final requests = <String, Future<Json>>{
-        if (tab == 0)
+        if (tab == 0 && name.isEmpty)
           'last': tryCall('searchRecentlyFoundChats', {
             'query': name,
             'limit': 20,
@@ -382,13 +383,15 @@ class _Lookup extends State<GlobalLookup> {
     final handle = username(p);
     final users = bot ? type['active_user_count'] ?? 0 : 0;
     final count = chat['unread_count'] ?? 0;
-    final label = bot
+    final stats = bot
         ? (users > 0
               ? '$users ${tr(context, 'monatliche Nutzer', 'monthly users')} · Bot'
               : 'Bot')
-        : handle == null
-        ? ''
-        : '@$handle';
+        : '';
+    final label = [
+      if (handle != null) '@$handle',
+      if (stats.isNotEmpty) stats,
+    ].join(' · ');
     final colors = Theme.of(context).colorScheme;
     return InkWell(
       onTap: () => remember(chat),
@@ -460,6 +463,24 @@ class _Lookup extends State<GlobalLookup> {
   @override
   Widget build(BuildContext context) {
     final c = context, scheme = Theme.of(c).colorScheme;
+    final searching = index == 0 && input.text.trim().isNotEmpty;
+    final mine = <int, Json>{};
+    final others = <Json>[];
+    if (searching) {
+      final candidates = chatCandidates(s);
+      for (final entry in candidates.entries) {
+        if (matchesChat(s, entry.value, input.text)) {
+          mine[entry.key] = {...entry.value, '_peer': peerFor(s, entry.value)};
+        }
+      }
+      for (final hit in hits) {
+        if (candidates.containsKey(hit['id'])) {
+          mine[hit['id']] = hit;
+        } else {
+          others.add(hit);
+        }
+      }
+    }
     Widget title(String de, String en) => Padding(
       padding: const EdgeInsets.fromLTRB(9, 12, 4, 8),
       child: Text(
@@ -479,6 +500,7 @@ class _Lookup extends State<GlobalLookup> {
             children: [
               Row(
                 children: [
+                  const BackButton(),
                   Expanded(
                     child: Glass(
                       TextField(
@@ -534,9 +556,17 @@ class _Lookup extends State<GlobalLookup> {
                       ),
                       for (final x in recent) row(x, true),
                     ],
-                    if (index == 0)
-                      title('Chats und Kontakte', 'Chats and contacts'),
-                    for (final x in hits) row(x, false),
+                    if (searching) ...[
+                      if (mine.isNotEmpty) title('Meine Chats', 'My chats'),
+                      for (final x in mine.values) row(x, false),
+                      if (others.isNotEmpty)
+                        title('Globale Suche', 'Global search'),
+                      for (final x in others) row(x, false),
+                    ] else ...[
+                      if (index == 0)
+                        title('Chats und Kontakte', 'Chats and contacts'),
+                      for (final x in hits) row(x, false),
+                    ],
                     if (messages.isNotEmpty && index == 0)
                       title('Nachrichten', 'Messages'),
                     for (final m in messages)
@@ -577,7 +607,10 @@ class _Lookup extends State<GlobalLookup> {
                           tr(c, 'Weitere Ergebnisse', 'More results'),
                         ),
                       )
-                    else if (hits.isEmpty && recent.isEmpty && messages.isEmpty)
+                    else if (mine.isEmpty &&
+                        hits.isEmpty &&
+                        recent.isEmpty &&
+                        messages.isEmpty)
                       title(
                         index == 3 && input.text.trim().isEmpty
                             ? 'Suchbegriff eingeben'
