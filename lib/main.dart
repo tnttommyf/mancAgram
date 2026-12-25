@@ -1,3 +1,4 @@
+import 'updates.dart';
 import 'chat_candidates.dart';
 import 'chat_exit.dart';
 import 'folder_picker.dart';
@@ -106,7 +107,7 @@ Future<void> main() async {
             (m) => m.name == p.options['mode'],
             orElse: () => ThemeMode.system,
           ),
-          home: WelcomeGate(s, const Home()),
+          home: WelcomeGate(s, const UpdateWatch(Home())),
         );
       },
     ),
@@ -1057,6 +1058,8 @@ class _Home extends State<Home> {
                         blur: 4,
                       ),
                     ),
+                if (i == 0 && 'update'.contains(settingsQuery.trim()))
+                  const UpdateTile(),
               ],
               if (settingsQuery.trim().isEmpty ||
                   'app-version app version app-entwicklung mancagram'.contains(

@@ -1,3 +1,4 @@
+import 'update_owner.dart';
 import 'profile_share.dart';
 import 'app_information.dart';
 
@@ -644,6 +645,18 @@ class _OwnerState extends State<_OwnerStatus> {
               ),
             ),
           ),
+          if (stats != null)
+            Glass(
+              ListTile(
+                leading: const Icon(Icons.system_update_alt),
+                title: const Text('Update-Verwaltung'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(
+                  c,
+                  MaterialPageRoute(builder: (_) => UpdateOwner(service)),
+                ),
+              ),
+            ),
           Glass(
             ListTile(
               leading: const Icon(Icons.download),

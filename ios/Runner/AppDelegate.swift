@@ -197,6 +197,10 @@ import UserNotifications
       }
     FlutterMethodChannel(name: "com.mancagram.app/info", binaryMessenger: registrar.messenger())
       .setMethodCallHandler { call, result in
+        if call.method == "build" {
+          result(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String)
+          return
+        }
         guard call.method == "version" else { result(FlutterMethodNotImplemented); return }
         result(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
       }
@@ -210,7 +214,9 @@ import UserNotifications
               let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
         else { result(FlutterMethodNotImplemented); return }
         let src = URL(fileURLWithPath:path).resolvingSymlinksInPath()
-        guard src.path.hasPrefix(base.resolvingSymlinksInPath().path + "/td-"), src.path.contains("/files/") else {
+        let update = base.appendingPathComponent("manc-update/release.ipa").standardizedFileURL
+        guard (src.path.hasPrefix(base.resolvingSymlinksInPath().path + "/td-") && src.path.contains("/files/")) ||
+          (name == "mancAgram.ipa" && src.path == update.resolvingSymlinksInPath().path) else {
           result(FlutterError(code:"document",message:"Invalid path",details:nil));return
         }
         let fm = FileManager.default

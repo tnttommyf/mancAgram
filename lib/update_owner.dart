@@ -1,0 +1,256 @@
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:crypto/crypto.dart';
+import 'package:file_selector/file_selector.dart' show openFile, XTypeGroup;
+import 'package:material_ui/material_ui.dart';
+
+import 'glass.dart';
+import 'glass_sheet.dart';
+import 'profile_share.dart';
+import 'telegram.dart' show Json;
+import 'updates.dart';
+
+class UpdateOwner extends StatefulWidget {
+  final ProfileShare service;
+  const UpdateOwner(this.service, {super.key});
+  @override
+  State<UpdateOwner> createState() => _Owner();
+}
+
+class _Owner extends State<UpdateOwner> {
+  static const base = '/v1/owner/updates';
+  final version = TextEditingController(),
+      buildCode = TextEditingController(),
+      notes = TextEditingController();
+  List<Json>? rows;
+  String? status;
+  bool busy = false;
+  @override
+  void dispose() {
+    for (final c in [version, buildCode, notes]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    run(refresh);
+  }
+
+  Future<void> run(Future<void> Function() task) async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      status = null;
+    });
+    try {
+      await task();
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          final text = e.toString();
+          status = text.contains('(409)')
+              ? 'Stand geändert oder Buildnummer bereits vergeben. Liste neu laden.'
+              : text.contains('(422)')
+              ? 'Datei, Identität, Signatur oder Versionsangaben ungültig.'
+              : text.contains('(403)')
+              ? 'Keine Owner-Berechtigung.'
+              : 'Vorgang nicht bestätigt. Bitte Verbindung und Veröffentlichungsstand prüfen.';
+        });
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> refresh() async {
+    final result = await widget.service.api('GET', base);
+    if (mounted) setState(() => rows = (result['items'] as List).cast<Json>());
+  }
+
+  Future<void> upload(String platform) async {
+    final v = version.text.trim(),
+        b = int.tryParse(buildCode.text.trim()),
+        n = notes.text.trim();
+    if (!RegExp(r'^[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}$').hasMatch(v) ||
+        b == null ||
+        b <= 0 ||
+        n.isEmpty) {
+      setState(
+        () => status =
+            'Version, positive Buildnummer und Änderungsbeschreibung eingeben.',
+      );
+      return;
+    }
+    final android = platform == 'android', api = widget.service.api;
+    final pick = await openFile(
+      acceptedTypeGroups: [
+        XTypeGroup(
+          label: android ? 'APK' : 'IPA',
+          extensions: [android ? 'apk' : 'ipa'],
+          uniformTypeIdentifiers: const ['public.data'],
+          mimeTypes: const ['*/*'],
+        ),
+      ],
+    );
+    if (pick == null || !mounted) return;
+    final file = File(pick.path), size = await pick.length();
+    if (size < 1 || size > 536870912) {
+      setState(() => status = 'Dateigröße ungültig. Maximal 512 MB.');
+      return;
+    }
+    setState(() => status = '${updateSize(size)} · Prüfsumme wird berechnet …');
+    final sum = await sha256.bind(file.openRead()).first;
+    if (!mounted) return;
+    final draft = await api('POST', base, {
+      'platform': platform,
+      'version': v,
+      'build': b,
+      'notes': n,
+      'sha256': sum.toString(),
+      'size': size,
+    });
+    final path = '$base/${draft["id"]}';
+    final input = await file.open();
+    try {
+      var offset = 0;
+      while (offset < size && mounted) {
+        final bytes = await input.read(
+          math.min(6 * 1024 * 1024, size - offset),
+        );
+        if (bytes.isEmpty || !mounted) return;
+        final result = await api('PUT', '$path/part?offset=$offset', bytes);
+        offset += bytes.length;
+        if (result['offset'] != offset) throw const FormatException();
+        if (mounted) {
+          setState(
+            () => status =
+                'Upload · ${offset * 100 ~/ size} % · ${updateSize(size)}',
+          );
+        }
+      }
+    } finally {
+      await input.close();
+    }
+    if (!mounted) return;
+    setState(() => status = 'Blitz prüft die Datei …');
+    await api('POST', '$path/verify');
+    await refresh();
+    if (mounted) {
+      setState(
+        () => status =
+            'Upload geprüft. Bitte Veröffentlichung separat bestätigen.',
+      );
+    }
+  }
+
+  Future<void> change(Json r) async {
+    final live = r['state'] == 'live',
+        verb = live ? 'Zurückziehen' : 'Veröffentlichen';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => GlassAlert(
+        scrollable: true,
+        title: Text('$verb?'),
+        content: Text(
+          '${r["platform"]} · ${r["version"]} · Build ${r["build"]}\n${r["notes"]}',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('Abbrechen'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(c, true),
+            child: Text(verb),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || ok != true) return;
+    await widget.service.api(
+      'POST',
+      '$base/${r["id"]}/${live ? "withdraw" : "publish"}',
+    );
+    await refresh();
+    await updates.check();
+  }
+
+  Widget action(String label, Future<void> Function() task) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    child: Glass(
+      TextButton(onPressed: busy ? null : () => run(task), child: Text(label)),
+    ),
+  );
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      leading: const BackButton(),
+      title: const Text('Update-Verwaltung'),
+    ),
+    body: SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.all(14),
+        children: [
+          if (status != null) Text(status!),
+          action('Stand aktualisieren', refresh),
+          if (rows != null && widget.service.allowed) ...[
+            Glass(
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  children: [
+                    for (final e in [
+                      (version, 'Version'),
+                      (buildCode, 'Buildnummer'),
+                      (notes, 'Änderungsbeschreibung'),
+                    ])
+                      TextField(
+                        enabled: !busy,
+                        controller: e.$1,
+                        maxLines: e.$1 == notes ? 4 : 1,
+                        maxLength: e.$1 == notes ? 4000 : null,
+                        decoration: InputDecoration(labelText: e.$2),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            action('Android-APK hochladen', () => upload('android')),
+            action('iOS-IPA hochladen', () => upload('ios')),
+            for (final platform in platforms59) ...[
+              Text(
+                platform == 'android' ? 'Android' : 'iOS',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              if (!rows!.any(
+                (r) => r['platform'] == platform && r['state'] == 'live',
+              ))
+                const Text('Keine veröffentlichte Version'),
+              for (final r in rows!.where(
+                (r) => r['platform'] == platform,
+              )) ...[
+                Text(
+                  '${r["version"]} · Build ${r["build"]} · ${updateSize(r["size"])}',
+                ),
+                Text(
+                  r['state'] == 'live'
+                      ? 'Veröffentlicht · ${updateTime(r["published"])}'
+                      : 'Geprüft · unveröffentlicht',
+                ),
+                Text(r['notes']),
+                action(
+                  r['state'] == 'live' ? 'Zurückziehen' : 'Veröffentlichen',
+                  () => change(r),
+                ),
+              ],
+            ],
+          ],
+        ],
+      ),
+    ),
+  );
+}

@@ -263,6 +263,12 @@ class MainActivity : AudioServiceFragmentActivity() {
                     @Suppress("DEPRECATION")
                     val version = packageManager.getPackageInfo(packageName, 0).versionName
                     result.success(version)
+                } else if (call.method == "build") {
+                    @Suppress("DEPRECATION")
+                    val version = packageManager.getPackageInfo(packageName, 0)
+                    result.success(version.buildNumber().toString())
+                } else if (call.method == "installUpdate" || call.method == "updatePermission") {
+                    updateAction(call, result)
                 } else result.notImplemented()
             }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger,"com.mancagram.app/photos").setMethodCallHandler { call, result -> photos(call,result) }
