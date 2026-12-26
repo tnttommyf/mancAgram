@@ -485,17 +485,7 @@ class _Button extends State<WorldButton> {
         final n = unreadWorld(widget.s.preferences);
         return ActionChip(
           chipAnimationStyle: folderChipMotion,
-          label: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('mancWorld'),
-              if (n > 0)
-                Padding(
-                  padding: const EdgeInsets.only(left: 5),
-                  child: Badge.count(count: n),
-                ),
-            ],
-          ),
+          label: folderLabel('mancWorld', count: n, badge: true),
           onPressed: () => Navigator.push(
             c,
             MaterialPageRoute(builder: (_) => World(widget.s)),

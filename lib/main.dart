@@ -1217,13 +1217,13 @@ class _Home extends State<Home> {
       };
       return GestureDetector(
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
+          padding: EdgeInsets.zero,
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               ChoiceChip(
                 chipAnimationStyle: folderChipMotion,
-                label: Text(count == 0 ? title : '$title · $count'),
+                label: folderLabel(title, count: count),
                 selected: !boxing && f == folder,
                 showCheckmark: false,
                 onSelected: (_) {
@@ -1493,27 +1493,34 @@ class _Home extends State<Home> {
                               builder: (_) {
                                 final item = Center(
                                   key: moving == key ? movingTab : null,
-                                  child: switch (key) {
-                                    'new' => ActionChip(
-                                      chipAnimationStyle: folderChipMotion,
-                                      label: Text(tr(c, '+ Neu', '+ New')),
-                                      onPressed: () => editFolder(),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 4,
                                     ),
-                                    'saved' => ActionChip(
-                                      chipAnimationStyle: folderChipMotion,
-                                      label: Text('mancSpace'),
-                                      onPressed: saved,
-                                    ),
-                                    'mancWorld' => WorldButton(
-                                      session,
-                                      key: ObjectKey(session),
-                                    ),
-                                    _ => chip(
-                                      prefs.folders.firstWhere(
-                                        (f) => f.key == key,
+                                    child: switch (key) {
+                                      'new' => ActionChip(
+                                        chipAnimationStyle: folderChipMotion,
+                                        label: folderLabel(
+                                          tr(c, '+ Neu', '+ New'),
+                                        ),
+                                        onPressed: () => editFolder(),
                                       ),
-                                    ),
-                                  },
+                                      'saved' => ActionChip(
+                                        chipAnimationStyle: folderChipMotion,
+                                        label: folderLabel('mancSpace'),
+                                        onPressed: saved,
+                                      ),
+                                      'mancWorld' => WorldButton(
+                                        session,
+                                        key: ObjectKey(session),
+                                      ),
+                                      _ => chip(
+                                        prefs.folders.firstWhere(
+                                          (f) => f.key == key,
+                                        ),
+                                      ),
+                                    },
+                                  ),
                                 );
                                 return moving == key
                                     ? ReorderableDragStartListener(

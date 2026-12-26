@@ -111,6 +111,9 @@ class _Privacy extends State<Privacy> {
       }
     }
     if (mode == 'RestrictAll' && ids.isNotEmpty) mode = 'Selected';
+    if (discovery && mode != 'AllowAll' && mode != 'AllowContacts') {
+      mode = 'custom';
+    }
     if (pictures) {
       final uid = widget.session.me!['id'];
       fallback = (await api.call('getUserFullInfo', {
@@ -380,6 +383,17 @@ class _Privacy extends State<Privacy> {
                       ),
                     ),
                   ],
+                  if (discovery)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                      child: Text(
+                        tr(
+                          c,
+                          'Für die Auffindbarkeit über deine Telefonnummer erlaubt Telegram nur „Alle“ oder „Meine Kontakte“. Am strengsten ist „Meine Kontakte“. Wer deine Nummer sehen darf, legst du getrennt unter „Telefonnummer“ fest. Dort kannst du „Niemand“ wählen.',
+                          'Telegram only allows Everyone or My contacts to find you by phone number. My contacts is the most restrictive option. To hide your number, choose Nobody under Phone number.',
+                        ),
+                      ),
+                    ),
                   if (mode == 'custom')
                     Text(
                       tr(

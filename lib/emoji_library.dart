@@ -105,12 +105,6 @@ class _EmojiLibrary extends State<EmojiLibrary> {
                       icon: const Icon(Icons.search),
                       onPressed: () => setState(() => search = true),
                     ),
-                    if (widget.backspace != null)
-                      IconButton(
-                        icon: const Icon(Icons.backspace_outlined, size: 19),
-                        tooltip: 'Löschen',
-                        onPressed: widget.backspace,
-                      ),
                     IconButton(
                       icon: const Icon(Icons.history),
                       onPressed: () => setState(() => tab = -1),
@@ -124,26 +118,50 @@ class _EmojiLibrary extends State<EmojiLibrary> {
                 ),
         ),
         Expanded(
-          child: entries.isEmpty
-              ? Center(child: Text(tr(c, 'Keine Einträge', 'No entries')))
-              : GridView.builder(
-                  key: ValueKey('$tab-$q'),
-                  padding: EdgeInsets.zero,
-                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                    maxCrossAxisExtent: 51,
-                    mainAxisExtent: 44,
-                  ),
-                  itemCount: entries.length,
-                  itemBuilder: (_, i) => InkWell(
-                    onTap: () => widget.pick(entries[i]),
-                    child: Center(
-                      child: Text(
-                        entries[i],
-                        style: const TextStyle(fontSize: 24),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              entries.isEmpty
+                  ? Center(child: Text(tr(c, 'Keine Einträge', 'No entries')))
+                  : GridView.builder(
+                      key: ValueKey('$tab-$q'),
+                      padding: widget.backspace == null
+                          ? EdgeInsets.zero
+                          : const EdgeInsets.only(bottom: 52),
+                      gridDelegate:
+                          const SliverGridDelegateWithMaxCrossAxisExtent(
+                            maxCrossAxisExtent: 51,
+                            mainAxisExtent: 44,
+                          ),
+                      itemCount: entries.length,
+                      itemBuilder: (_, i) => InkWell(
+                        onTap: () => widget.pick(entries[i]),
+                        child: Center(
+                          child: Text(
+                            entries[i],
+                            style: const TextStyle(fontSize: 24),
+                          ),
+                        ),
                       ),
+                    ),
+              if (widget.backspace != null)
+                Positioned(
+                  right: 3,
+                  bottom: 3,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Theme.of(c).colorScheme.surface,
+                    ),
+                    child: IconButton(
+                      icon: const Icon(Icons.backspace_outlined, size: 19),
+                      tooltip: tr(c, 'Löschen', 'Delete'),
+                      onPressed: widget.backspace,
                     ),
                   ),
                 ),
+            ],
+          ),
         ),
       ],
     );

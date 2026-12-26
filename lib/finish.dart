@@ -706,3 +706,55 @@ final folderChipMotion = ChipAnimationStyle(
   avatarDrawerAnimation: AnimationStyle.noAnimation,
   deleteDrawerAnimation: AnimationStyle.noAnimation,
 );
+
+// Give every folder the same label height. Reserve a stable count slot even
+// at zero, so incoming messages never move a neighbouring drag target.
+Widget folderLabel(String title, {int? count, bool badge = false}) {
+  final label = Text(
+    count == null || count == 0 || badge ? title : '$title · $count',
+    maxLines: 1,
+    softWrap: false,
+  );
+  return SizedBox(
+    height: 28,
+    child: Stack(
+      alignment: Alignment.center,
+      children: [
+        if (count == null)
+          Center(widthFactor: 1, child: label)
+        else ...[
+          ExcludeSemantics(
+            child: Opacity(
+              opacity: 0,
+              child: Builder(
+                builder: (c) => RichText(
+                  text: TextSpan(
+                    text: '$title · 888',
+                    style: DefaultTextStyle.of(c).style,
+                  ),
+                  maxLines: 1,
+                  textScaler: MediaQuery.textScalerOf(c),
+                ),
+              ),
+            ),
+          ),
+          Positioned.fill(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: badge && count > 0
+                  ? Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        label,
+                        const SizedBox(width: 5),
+                        Badge.count(count: count),
+                      ],
+                    )
+                  : label,
+            ),
+          ),
+        ],
+      ],
+    ),
+  );
+}
