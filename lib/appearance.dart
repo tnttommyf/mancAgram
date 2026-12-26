@@ -106,8 +106,9 @@ extension Design on Preferences {
             color: trim.color ?? stroke.withValues(alpha: soft ? .21 : .62),
             width: trim.width,
           );
-    final highlight = design.motifHeight != null && custom == null
-        ? Color(design.accent)
+    final highlight = custom == null
+        ? motif?.accent ??
+              (design.motifHeight != null ? Color(design.accent) : primary)
         : primary;
     final effects =
         motif != null ||

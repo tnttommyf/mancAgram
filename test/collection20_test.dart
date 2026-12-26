@@ -1,3 +1,4 @@
+import 'package:mancagram/motif.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mancagram/appearance.dart';
@@ -34,8 +35,15 @@ void main() {
         expect(p.options, {...saved, 'skin': skin.name});
         for (final mode in Brightness.values) {
           final theme = p.theme(mode);
-          expect(theme.extension<CoverLight>()?.highlight, Color(skin.accent));
-          expect(theme.colorScheme.outline, Color(skin.border));
+          expect(
+            theme.extension<CoverLight>()?.highlight,
+            Motif.of(skin, mode == Brightness.dark)!.accent,
+          );
+          expect(
+            theme.colorScheme.outline,
+            Motif.of(skin, mode == Brightness.dark)!.accent,
+          );
+          expect(trimOf(p).color, const Color(0xff345678));
           expect(theme.badgeTheme.backgroundColor, theme.colorScheme.primary);
         }
       }

@@ -187,7 +187,7 @@ const _bundled = <String, int>{
   'f76': 0xffffae61,
   'f77': 0xffffdf61,
   'f78': 0xff6184ff,
-  'f79': 0xff61b5ff,
+  'f79': 0xffe5e5e5,
   'f80': 0xffff61d3,
   'f81': 0xff61a7ff,
   'f82': 0xffffad61,

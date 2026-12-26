@@ -218,24 +218,34 @@ bool _validGerman(String input, String output) {
       (input.length < 50 || output.length * 2 >= input.length);
 }
 
+// The service sends licensed article bodies separately from RSS teasers.
+bool hasArticle(Json row) {
+  if (row['fullTextAllowed'] == false || row['truncated'] == true) return false;
+  for (final k in ['body', 'fullText', 'articleBody']) {
+    final body = row[k];
+    if (body is String &&
+        body.trim().isNotEmpty &&
+        !RegExp(r'(?:…|\.\.\.|\[\.\.\.\])$').hasMatch(body.trim()) &&
+        !['summary', 'excerpt', 'title'].any((key) => row[key] == body)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 String worldText(Json row) {
   final fields = <String>{
     for (final k in [
       'title',
-      'summary',
-      'excerpt',
-      'description',
+      if (!hasArticle(row)) ...['summary', 'excerpt', 'description'],
       'mediaDescription',
       'recipeDescription',
-      'body',
-      'text',
-      'content',
-      'fullText',
+      if (hasArticle(row)) ...['body', 'fullText', 'articleBody'],
       'ingredients',
       'instructions',
     ]) ...[
       if (row[k] is String && (row[k] as String).trim().isNotEmpty)
-        (row[k] as String).trim().replaceAll(RegExp(r'\s+'), ' '),
+        (row[k] as String).trim().replaceAll(RegExp(r'[^\S\n]+'), ' '),
       if (row[k] is List) ...(row[k] as List).whereType<String>(),
     ],
   };

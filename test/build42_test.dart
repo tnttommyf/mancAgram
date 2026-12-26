@@ -110,39 +110,65 @@ void main() {
     expect(unreadWorld(q), 1);
   });
   for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
-    testWidgets('Inline body and collapse on $platform', (t) async {
-      debugDefaultTargetPlatformOverride = platform;
-      addTearDown(() => debugDefaultTargetPlatformOverride = null);
-      final s = Session(0)..me = {'id': 8};
-      final body = List.filled(
-        20,
-        'Ein weiterer Absatz des Beitrags.',
-      ).join(' ');
-      s.preferences.options['world-gaming'] = [
-        {
-          'topic': 'gaming',
-          'url': 'https://example.org/original',
-          'title': 'Artikel',
-          'summary': 'Einleitung',
-          'source': 'Test',
-          'body': body,
-          'time': 1700000000000,
-        },
-      ];
-      await t.pumpWidget(MaterialApp(home: World(s, topic: 'gaming')));
-      await t.pumpAndSettle();
-      final content = find.textContaining('Ein weiterer Absatz');
-      expect(t.widget<Text>(content).maxLines, 4);
-      await t.tap(find.text('Weiterlesen'));
-      await t.pumpAndSettle();
-      expect(t.widget<Text>(content).maxLines, isNull);
-      expect(unreadWorld(s.preferences), 0);
-      await t.ensureVisible(find.text('Weniger anzeigen'));
-      await t.pumpAndSettle();
-      await t.tap(find.text('Weniger anzeigen'));
-      await t.pumpAndSettle();
-      expect(t.widget<Text>(content).maxLines, 4);
-    });
+    for (final topic in topics.keys) {
+      testWidgets('Inline body and collapse for $topic on $platform', (
+        t,
+      ) async {
+        debugDefaultTargetPlatformOverride = platform;
+        addTearDown(() => debugDefaultTargetPlatformOverride = null);
+        final s = Session(0)..me = {'id': 8};
+        final body = List.filled(
+          20,
+          'Ein weiterer Absatz des Beitrags.',
+        ).join(' ');
+        s.preferences.options['world-$topic'] = [
+          {
+            'topic': topic,
+            'url': 'https://example.org/original',
+            'title': 'Artikel',
+            'summary': 'Einleitung',
+            'source': 'Test',
+            'body': body,
+            'time': 1700000000000,
+          },
+        ];
+        await t.pumpWidget(MaterialApp(home: World(s, topic: topic)));
+        await t.pumpAndSettle();
+        expect(find.byIcon(Icons.view_list), findsNothing);
+        final content = find.textContaining('Ein weiterer Absatz');
+        expect(t.widget<Text>(content).maxLines, 4);
+        await t.tap(find.text('Weiterlesen'));
+        await t.pumpAndSettle();
+        expect(t.widget<Text>(content).maxLines, isNull);
+        expect(unreadWorld(s.preferences), 0);
+        expect(find.textContaining('Quelle · Test'), findsOneWidget);
+        await t.ensureVisible(find.text('Weniger anzeigen'));
+        await t.pumpAndSettle();
+        await t.tap(find.text('Weniger anzeigen'));
+        await t.pumpAndSettle();
+        expect(t.widget<Text>(content).maxLines, 4);
+      });
+      testWidgets('Preview only $topic on $platform', (t) async {
+        debugDefaultTargetPlatformOverride = platform;
+        addTearDown(() => debugDefaultTargetPlatformOverride = null);
+        final s = Session(0)..me = {'id': 8};
+        s.preferences.options['world-$topic'] = [
+          {
+            'topic': topic,
+            'url': 'https://example.org/news',
+            'title': 'Titel',
+            'source': 'Test',
+            'summary': 'Kurzfassung',
+            'time': 1700000000000,
+          },
+        ];
+        await t.pumpWidget(MaterialApp(home: World(s, topic: topic)));
+        await t.pumpAndSettle();
+        expect(find.text('Weiterlesen'), findsNothing);
+        expect(find.text('Originalartikel'), findsOneWidget);
+        expect(find.byType(WorldRefresh), findsOneWidget);
+      });
+    }
     testWidgets('Compact and large cards during notifications on $platform', (
       t,
     ) async {

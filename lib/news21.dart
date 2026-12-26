@@ -664,7 +664,9 @@ class _Article extends State<Article> {
           );
           void open() {
             widget.mark();
-            setState(() => expanded = !expanded);
+            if (hasArticle(r)) {
+              setState(() => expanded = !expanded);
+            }
           }
 
           return GestureDetector(
@@ -717,7 +719,7 @@ class _Article extends State<Article> {
                         alignment: Alignment.topLeft,
                         child: Text(
                           lines.skip(1).join('\n'),
-                          maxLines: expanded ? null : 4,
+                          maxLines: expanded || !hasArticle(r) ? null : 4,
                           overflow: expanded ? null : TextOverflow.ellipsis,
                         ),
                       ),
@@ -741,15 +743,17 @@ class _Article extends State<Article> {
                     ),
                   Row(
                     children: [
-                      IconButton(
-                        tooltip: 'Quelle öffnen',
-                        onPressed: () => launchUrl(
-                          Uri.parse(r['url']),
-                          mode: LaunchMode.externalApplication,
-                        ),
-                        icon: const Icon(Icons.open_in_new, size: 16),
-                      ),
-                      if (lines.length > 1)
+                      if (!hasArticle(r))
+                        Flexible(
+                          child: TextButton(
+                            onPressed: () => launchUrl(
+                              Uri.parse(r['url']),
+                              mode: LaunchMode.externalApplication,
+                            ),
+                            child: const Text('Originalartikel'),
+                          ),
+                        )
+                      else
                         Expanded(
                           child: TextButton(
                             onPressed: open,

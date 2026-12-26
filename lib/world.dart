@@ -626,23 +626,11 @@ class World extends StatelessWidget {
         return Scaffold(
           appBar: AppBar(
             leading: const BackButton(),
+            centerTitle: k == null ? null : true,
             title: Text(
               saved ? 'Gespeicherte Beiträge' : topics[k]?.$1 ?? 'mancWorld',
             ),
-            actions: [
-              if (!settings && !saved) WorldRefresh(s),
-              if (originalTopics.contains(k))
-                IconButton(
-                  tooltip: 'Weitere Inhalte',
-                  icon: const Icon(Icons.view_list),
-                  onPressed: () => open(
-                    Scaffold(
-                      appBar: AppBar(title: Text(topics[k]!.$1)),
-                      body: k == 'boxing' ? BoxFeed(s) : NewsCentre(s, k!),
-                    ),
-                  ),
-                ),
-            ],
+            actions: [if (!settings && !saved) WorldRefresh(s)],
           ),
           body: Stack(
             fit: StackFit.expand,
@@ -811,6 +799,14 @@ class World extends StatelessWidget {
                           final r = rows[i];
                           final key = r['topic'] as String;
                           final original = worldText(r);
+                          final article = hasArticle(r);
+                          final url = Uri.tryParse(r['url'] ?? '');
+                          final validUrl =
+                              url != null &&
+                              url.scheme == 'https' &&
+                              url.host.isNotEmpty &&
+                              url.userInfo.isEmpty;
+
                           return Padding(
                             padding: const EdgeInsets.only(bottom: 9),
                             child: FutureBuilder<String>(
@@ -853,7 +849,7 @@ class World extends StatelessWidget {
                                         '${prefix(key)}Read',
                                         {...seen(p, key), r['url']}.toList(),
                                       );
-                                      if (lines.skip(1).join().isNotEmpty) {
+                                      if (article) {
                                         toggle();
                                       }
                                     }
@@ -977,22 +973,59 @@ class World extends StatelessWidget {
                                                         Alignment.topLeft,
                                                     child: Text(
                                                       lines.skip(1).join('\n'),
-                                                      maxLines: expanded
+                                                      maxLines:
+                                                          expanded || !article
                                                           ? null
                                                           : 4,
-                                                      overflow: expanded
+                                                      overflow:
+                                                          expanded || !article
                                                           ? null
                                                           : TextOverflow
                                                                 .ellipsis,
                                                     ),
                                                   ),
+                                                if (expanded) ...[
+                                                  if (r['articleImages']
+                                                      is List)
+                                                    for (final image
+                                                        in (r['articleImages']
+                                                                as List)
+                                                            .whereType<String>()
+                                                            .toSet())
+                                                      if (image != r['image'] &&
+                                                          Uri.tryParse(image)
+                                                                  ?.scheme ==
+                                                              'https')
+                                                        Image.network(
+                                                          image,
+                                                          cacheWidth: 740,
+                                                          fit: BoxFit.contain,
+                                                          errorBuilder: (
+                                                            _,
+                                                            a,
+                                                            b,
+                                                          ) => const SizedBox.shrink(),
+                                                        ),
+                                                  Text(
+                                                    [
+                                                      'Quelle',
+                                                      r['source'],
+                                                      r['author'],
+                                                      r['license'],
+                                                      if (r['translated'] ==
+                                                          true)
+                                                        'Übersetzt',
+                                                    ].whereType<String>().join(
+                                                      ' · ',
+                                                    ),
+                                                    style: Theme.of(c)
+                                                        .textTheme
+                                                        .bodySmall,
+                                                  ),
+                                                ],
                                                 Row(
                                                   children: [
-                                                    if (lines
-                                                        .skip(1)
-                                                        .join()
-                                                        .trim()
-                                                        .isNotEmpty)
+                                                    if (article)
                                                       Expanded(
                                                         child: Align(
                                                           alignment: Alignment
@@ -1006,25 +1039,59 @@ class World extends StatelessWidget {
                                                             ),
                                                           ),
                                                         ),
-                                                      )
-                                                    else
-                                                      const Spacer(),
-                                                    if (Uri.tryParse(r['url'])
-                                                            ?.scheme ==
-                                                        'https')
-                                                      IconButton(
-                                                        tooltip:
-                                                            'Quelle öffnen',
-                                                        icon: const Icon(
-                                                          Icons.open_in_new,
-                                                          size: 16,
-                                                        ),
-                                                        onPressed: () => launchUrl(
-                                                          Uri.parse(r['url']),
-                                                          mode: LaunchMode
-                                                              .externalApplication,
+                                                      ),
+                                                    if (validUrl)
+                                                      Flexible(
+                                                        child: TextButton(
+                                                          onPressed: () async {
+                                                            try {
+                                                              if (await launchUrl(
+                                                                url,
+                                                                mode: LaunchMode
+                                                                    .externalApplication,
+                                                              )) {
+                                                                if (c.mounted &&
+                                                                    !expanded) {
+                                                                  p.set(
+                                                                    '${prefix(key)}Read',
+                                                                    {
+                                                                      ...seen(
+                                                                        p,
+                                                                        key,
+                                                                      ),
+                                                                      r['url'],
+                                                                    }.toList(),
+                                                                  );
+                                                                }
+                                                                return;
+                                                              }
+                                                            } catch (_) {}
+                                                            if (c.mounted) {
+                                                              ScaffoldMessenger.of(
+                                                                c,
+                                                              ).showSnackBar(
+                                                                const SnackBar(
+                                                                  content: Text(
+                                                                    'Die Quelle konnte nicht geöffnet werden.',
+                                                                  ),
+                                                                ),
+                                                              );
+                                                            }
+                                                          },
+                                                          child: article
+                                                              ? const Icon(
+                                                                  Icons
+                                                                      .open_in_new,
+                                                                  size: 16,
+                                                                  semanticLabel: 'Quelle öffnen',
+                                                                )
+                                                              : const Text(
+                                                                  'Originalartikel',
+                                                                ),
                                                         ),
                                                       ),
+                                                    if (!article)
+                                                      const Spacer(),
                                                     if (r['time'] != null)
                                                       Text(
                                                         local.formatTimeOfDay(
@@ -1206,6 +1273,24 @@ class _InlineReading extends StatefulWidget {
 class _InlineReadingState extends State<_InlineReading> {
   bool expanded = false;
   @override
-  Widget build(BuildContext c) =>
-      widget.builder(expanded, () => setState(() => expanded = !expanded));
+  Widget build(BuildContext c) => widget.builder(expanded, () {
+    final nested = Scrollable.maybeOf(c);
+    final position = nested == null
+        ? null
+        : (Scrollable.maybeOf(nested.context) ?? nested).position;
+    if (!expanded) {
+      initialOffset = position?.pixels;
+    } else if (position != null &&
+        initialOffset != null &&
+        position.hasPixels) {
+      position.jumpTo(
+        initialOffset!.clamp(
+          position.minScrollExtent,
+          position.maxScrollExtent,
+        ),
+      );
+    }
+    setState(() => expanded = !expanded);
+  });
+  double? initialOffset;
 }

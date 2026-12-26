@@ -551,6 +551,7 @@ class _BoxFeed extends State<BoxFeed> {
       if (!read.contains(row['url'])) {
         setState(() => settings.set('boxRead', [row['url'], ...read]));
       }
+      if (!hasArticle(row)) return;
       setState(() {
         if (expanded) {
           expandedRows.remove(row['url']);
@@ -652,7 +653,7 @@ class _BoxFeed extends State<BoxFeed> {
                             AnimatedSize(
                               duration: const Duration(milliseconds: 200),
                               alignment: Alignment.topLeft,
-                              child: !hero && !expanded
+                              child: !hero && !expanded && hasArticle(row)
                                   ? const SizedBox.shrink()
                                   : Padding(
                                       padding: const EdgeInsets.only(top: 6),
@@ -664,8 +665,10 @@ class _BoxFeed extends State<BoxFeed> {
                                                       .skip(1)
                                                       .join('\n')
                                                 : row['excerpt']),
-                                        maxLines: expanded ? null : 4,
-                                        overflow: expanded
+                                        maxLines: expanded || !hasArticle(row)
+                                            ? null
+                                            : 4,
+                                        overflow: expanded || !hasArticle(row)
                                             ? null
                                             : TextOverflow.ellipsis,
                                         style: const TextStyle(
@@ -699,15 +702,17 @@ class _BoxFeed extends State<BoxFeed> {
                 const Divider(thickness: .4, height: 12),
                 Row(
                   children: [
-                    IconButton(
-                      tooltip: 'Quelle öffnen',
-                      onPressed: () => launchUrl(
-                        Uri.parse(row['url']),
-                        mode: LaunchMode.externalApplication,
-                      ),
-                      icon: const Icon(Icons.open_in_new, size: 16),
-                    ),
-                    if ((row['excerpt'] ?? '').isNotEmpty)
+                    if (!hasArticle(row))
+                      Flexible(
+                        child: TextButton(
+                          onPressed: () => launchUrl(
+                            Uri.parse(row['url']),
+                            mode: LaunchMode.externalApplication,
+                          ),
+                          child: const Text('Originalartikel'),
+                        ),
+                      )
+                    else
                       Expanded(
                         child: Align(
                           alignment: Alignment.centerLeft,
