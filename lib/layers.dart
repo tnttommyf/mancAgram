@@ -513,8 +513,9 @@ class _Targets extends State<Targets> {
                           widget.value,
                           ids,
                         );
-                        if (c.mounted && !s.preferences.failed)
+                        if (c.mounted && !s.preferences.failed) {
                           Navigator.pop(c, true);
+                        }
                         return;
                       }
                       await route<void>(c, AssignmentAreas(s, {...ids}));
