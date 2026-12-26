@@ -1303,7 +1303,8 @@ class _Home extends State<Home> {
                                   },
                             ),
                       child:
-                          (skin.art?.startsWith('f') ?? false) ||
+                          skin.full ||
+                              (skin.art?.startsWith('f') ?? false) ||
                               paper(prefs, 'listArt') != null
                           ? null
                           : ColoredBox(

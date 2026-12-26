@@ -149,7 +149,18 @@ class BackdropScene extends StatelessWidget {
                         errorBuilder: (_, _, _) => const SizedBox.shrink(),
                       )
                     else if (!solid && skin.art != null) ...[
-                      SceneArt(skin, p, preview: preview),
+                      if (!room &&
+                          !preview &&
+                          skin.full &&
+                          skin.art!.startsWith('f') &&
+                          skin.cover20)
+                        Image.asset(
+                          'assets/scenes/${skin.art}-full.${skin.originalHeight == null ? 'webp' : 'jpg'}',
+                          fit: BoxFit.cover,
+                          alignment: Alignment.topCenter,
+                        )
+                      else
+                        SceneArt(skin, p, preview: preview),
                       if (room &&
                           !skin.full &&
                           !(skin.art?.startsWith('f') ?? false))

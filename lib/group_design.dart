@@ -44,20 +44,31 @@ Skin? individualDesign(Session s, int id) {
 
 Skin? assigned(Session s, int id) {
   final p = s.preferences;
-  final key = lockedValue(p, id, 'special')?['key'];
+  Json? applicable(String kind) {
+    final layer = groupLayers(p, id)[kind];
+    if (layer == null ||
+        layer['locked'] != true && customized(p, id, kind, chat: s.chats[id])) {
+      return null;
+    }
+    return layer['value'] as Json?;
+  }
+
+  final key = applicable('special')?['key'];
   final fixed = key == null
       ? null
       : groupSkins(s).where((v) => v.key == key).firstOrNull;
   final base = fixed ?? _personal(s, id);
   final colors =
-      lockedValue(p, id, 'colors') ??
+      applicable('colors') ??
       p.options['scheme-$id'] ??
       (fixed == null ? null : legacyColors(p, id, chat: s.chats[id])) ??
       (base != null &&
               standardSkins.contains(base) &&
               legacyColors(p, id, chat: s.chats[id]) != null
           ? null
-          : p.options["scheme"]);
+          : fixed == null
+          ? p.options["scheme"]
+          : null);
   return colors == null ? base : withScheme(base ?? p.rawSkin, colors);
 }
 

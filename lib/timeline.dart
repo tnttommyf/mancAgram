@@ -211,6 +211,7 @@ class _RichMessage extends State<RichMessage> {
       final value = text.substring(a, b);
       TextStyle style = const TextStyle();
       String? link;
+      String? custom;
       bool hidden = false;
       final lines = <TextDecoration>[];
       for (final e in entities) {
@@ -218,6 +219,8 @@ class _RichMessage extends State<RichMessage> {
         if (start > a || start + e['length'] < b) continue;
         final t = e['type'];
         switch (t['@type']) {
+          case 'textEntityTypeCustomEmoji':
+            custom = t['custom_emoji_id']?.toString();
           case 'textEntityTypeBold':
             style = style.copyWith(
               fontWeight: caption == null ? FontWeight.bold : FontWeight.w800,
@@ -350,6 +353,21 @@ class _RichMessage extends State<RichMessage> {
           }
         }
       }
+      if (custom != null && !hidden && tap == null && widget.session != null) {
+        spans.add(
+          WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: MessageEmoji(
+              widget.session!,
+              value,
+              caption?.fontSize ?? DefaultTextStyle.of(c).style.fontSize ?? 16,
+              custom: custom,
+              key: ValueKey((custom, a)),
+            ),
+          ),
+        );
+        continue;
+      }
       spans.add(
         TextSpan(
           text: hidden
@@ -371,6 +389,118 @@ class _RichMessage extends State<RichMessage> {
   }
 }
 
+// TDLib transports animated emoji as sticker files, but their layout stays inline.
+class MessageEmoji extends StatefulWidget {
+  final Session session;
+  final String text;
+  final double size;
+  final Json? animation;
+  final String? custom;
+  const MessageEmoji(
+    this.session,
+    this.text,
+    this.size, {
+    this.animation,
+    this.custom,
+    super.key,
+  });
+  @override
+  State<MessageEmoji> createState() => _MessageEmoji();
+}
+
+class _MessageEmoji extends State<MessageEmoji> {
+  ScrollPosition? position;
+  bool visible = false, scheduled = false, active = true;
+  Future<Json?>? data;
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final next = Scrollable.maybeOf(context)?.position;
+    if (next != position) {
+      position?.removeListener(check);
+      position = next;
+      position?.addListener(check);
+    }
+    active = TickerMode.valuesOf(context).enabled;
+    check();
+  }
+
+  void check() {
+    if (scheduled) return;
+    scheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      scheduled = false;
+      if (!mounted) return;
+      final box = context.findRenderObject();
+      if (box is! RenderBox || !box.hasSize) return;
+      final view = Scrollable.maybeOf(context)?.context.findRenderObject();
+      final rect = box.localToGlobal(Offset.zero) & box.size;
+      final area = view is RenderBox && view.hasSize
+          ? view.localToGlobal(Offset.zero) & view.size
+          : Offset.zero & MediaQuery.sizeOf(context);
+      final show = active && rect.overlaps(area);
+      if (show != visible) setState(() => visible = show);
+    });
+  }
+
+  Future<Json?> resolve() async {
+    if (widget.custom != null) {
+      final r = await widget.session.api.call('getCustomEmojiStickers', {
+        'custom_emoji_ids': [widget.custom],
+      });
+      return (r['stickers'] as List).whereType<Json>().firstOrNull;
+    }
+    final a =
+        widget.animation ??
+        await widget.session.api.call('getAnimatedEmoji', {
+          'emoji': widget.text,
+        });
+    return a['sticker'];
+  }
+
+  @override
+  void dispose() {
+    position?.removeListener(check);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fallback = Text(
+      widget.text,
+      style: TextStyle(fontSize: widget.size, height: 1.16),
+    );
+    if (!visible || !active) return fallback;
+    return FutureBuilder<Json?>(
+      future: data ??= resolve(),
+      builder: (c, snapshot) {
+        final st = snapshot.data;
+        final file = st?['sticker'];
+        final format = st?['format']?['@type'];
+        if (file is! Json || format == null) return fallback;
+        final size = MediaQuery.textScalerOf(c).scale(widget.size);
+        return SizedBox.square(
+          dimension: size,
+          child: format == 'stickerFormatWebp'
+              ? RemoteImage(
+                  widget.session,
+                  file,
+                  size: size,
+                  fit: BoxFit.contain,
+                )
+              : Playback(
+                  widget.session,
+                  file,
+                  format == 'stickerFormatTgs' ? 'tgs' : 'webm',
+                  emojiFallback: fallback,
+                  key: ValueKey(file['id']),
+                ),
+        );
+      },
+    );
+  }
+}
+
 class Playback extends StatefulWidget {
   final Session session;
   final Json file;
@@ -378,11 +508,13 @@ class Playback extends StatefulWidget {
   final bool preview;
   final VoidCallback? expand;
   final Json? details;
+  final Widget? emojiFallback;
   const Playback(
     this.session,
     this.file,
     this.kind, {
     super.key,
+    this.emojiFallback,
     this.preview = false,
     this.expand,
     this.details,
@@ -443,20 +575,32 @@ class _Playback extends State<Playback> {
 
   @override
   Widget build(BuildContext c) {
-    if (failed) return const Icon(Icons.broken_image_outlined);
+    if (failed) {
+      return widget.emojiFallback ?? const Icon(Icons.broken_image_outlined);
+    }
     if (loading) {
-      return const SizedBox.square(
-        dimension: 22,
-        child: CircularProgressIndicator(strokeWidth: 2),
+      return widget.emojiFallback ??
+          const SizedBox.square(
+            dimension: 22,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          );
+    }
+    if (tgs != null) {
+      return Lottie.memory(
+        tgs!,
+        fit: BoxFit.contain,
+        errorBuilder: widget.emojiFallback == null
+            ? null
+            : (_, _, _) => widget.emojiFallback!,
       );
     }
-    if (tgs != null) return Lottie.memory(tgs!, fit: BoxFit.contain);
     if (webm != null) {
       return animated.Sticker(
         source: animated.StickerSource.file(webm!),
         width: 120,
         height: 120,
-        errorBuilder: (_, _, _) => const Icon(Icons.broken_image_outlined),
+        errorBuilder: (_, _, _) =>
+            widget.emojiFallback ?? const Icon(Icons.broken_image_outlined),
       );
     }
     final v = video;
@@ -1078,6 +1222,14 @@ class MessageRow extends StatelessWidget {
     }
     final body = scale == null
         ? content
+        : scale == 64
+        ? MessageEmoji(
+            session,
+            summary(m),
+            scale,
+            animation: m['content']['animated_emoji'],
+            key: ValueKey((m['chat_id'], m['id'], summary(m))),
+          )
         : Text(summary(m), style: TextStyle(fontSize: scale, height: 1.16));
     final data = m['content'] as Json;
     final type = data['@type'];

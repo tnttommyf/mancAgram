@@ -10,7 +10,7 @@ import 'catalog_owner.dart';
 import 'designs.dart';
 import 'glass.dart';
 import 'glass_sheet.dart';
-import 'group.dart' show choose;
+import 'group.dart' show choose, allowed;
 import 'history.dart';
 import 'main.dart' show confirm, ask;
 import 'papers.dart';
@@ -64,13 +64,19 @@ Future<Json> readLayers(Session s, int id) async {
     final ref = result['layers'][kind]?['value']?['key'];
     if (ref is String &&
         ref.startsWith('collection-') &&
-        !catalog.saved.containsKey(ref)) {
+        (!catalog.saved.containsKey(ref) || !catalog.file(ref).existsSync())) {
       await catalog.refresh();
       final row = catalog.items
           .where((e) => catalogKey(e) == ref && e['kind'] == kind)
           .firstOrNull;
-      if (row != null) {
+      if (row == null) throw StateError('Gruppenmotiv fehlt');
+      if (catalog.saved.containsKey(ref)) {
+        await catalog.image(row);
+      } else {
         await catalog.install(row);
+      }
+      if (!catalog.file(ref).existsSync()) {
+        throw StateError('Gruppenmotiv fehlt');
       }
     }
   }
@@ -951,6 +957,15 @@ class _PublicLayers extends State<PublicLayers> {
     if (message.contains('access')) {
       return 'Für das Gruppendesign ist die Verbindung mit mancAgram Connect erforderlich.';
     }
+    if (message.contains('Gruppenmotiv')) {
+      return 'Das Gruppenmotiv konnte nicht geladen werden.';
+    }
+    if (message.contains('Gruppenrechte fehlen')) {
+      return 'Dir fehlt das Recht, die Gruppen-Info zu ändern.';
+    }
+    if (message.contains('Speicherfehler')) {
+      return 'Das Design konnte lokal nicht gespeichert werden.';
+    }
     if (message.contains('Gruppeninhaber')) {
       return 'Nur der bestätigte Gruppeninhaber darf das Design ändern.';
     }
@@ -965,13 +980,27 @@ class _PublicLayers extends State<PublicLayers> {
     if (busy) return;
     setState(() => busy = true);
     try {
-      if (!await verifyRole(s, id)) throw StateError('Nur für Gruppeninhaber');
+      final uid = s.me?['id'];
+      if (uid == null) throw StateError('account');
+      final role = await s.api.call('getChatMember', {
+        'chat_id': id,
+        'member_id': user(uid),
+      });
+      if (s.me?['id'] != uid || !allowed(role['status'], 'can_change_info')) {
+        throw StateError('Gruppenrechte fehlen');
+      }
       final response = await ProfileShare(s).api(
         'PUT',
         '/v1/groups/$id/layers',
         {'revision': state['revision'], 'kind': k, 'value': v, 'locked': lock},
       );
-      if (mounted) s.preferences.set('blitzLayers-$id', response);
+      if (!mounted || s.me?['id'] != uid) return;
+      final confirmed = await readLayers(s, id);
+      if (confirmed['revision'] != response['revision']) {
+        throw StateError('(409)');
+      }
+      await s.preferences.pending;
+      if (s.preferences.failed) throw StateError('Speicherfehler');
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context)
@@ -1023,6 +1052,8 @@ class _PublicLayers extends State<PublicLayers> {
                 builder: (c) {
                   final obj = state['layers'][k],
                       locked = obj?['locked'] == true;
+                  final edit =
+                      owner || !busy && !locked && state['can_design'] == true;
                   final Json? v = obj?['value'];
                   final name = v == null
                       ? 'Nicht festgelegt'
@@ -1045,13 +1076,13 @@ class _PublicLayers extends State<PublicLayers> {
                                 ? () => save(state, k, v, !locked)
                                 : null,
                           ),
-                          trailing: owner && v != null
+                          trailing: edit && v != null
                               ? IconButton(
                                   icon: const Icon(Icons.clear),
                                   onPressed: () => save(state, k, null, false),
                                 )
                               : null,
-                          onTap: !owner
+                          onTap: !edit
                               ? null
                               : () async {
                                   final result = await editLayer(
