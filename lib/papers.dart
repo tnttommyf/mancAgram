@@ -109,13 +109,22 @@ class BackdropScene extends StatelessWidget {
     final alpha =
         ((p.options['${key}Shade'] as num?) ?? (room ? (dark ? 42 : 25) : 6)) /
         100;
-    return IgnorePointer(
+    final light = percent(p, '${key}Brightness', 50);
+    final scene = IgnorePointer(
       child: RepaintBoundary(
         child: Stack(
           fit: StackFit.expand,
           children: [
             if (room)
-              ColoredBox(color: base)
+              ColoredBox(
+                color: solid
+                    ? skin.tone(
+                        skin.background,
+                        Theme.of(c).brightness,
+                        base: true,
+                      )
+                    : base,
+              )
             else
               DecoratedBox(
                 decoration: BoxDecoration(
@@ -136,7 +145,11 @@ class BackdropScene extends StatelessWidget {
                   ),
                 ),
               ),
-            if (room || src != null || skin.art != null || solid)
+            if (room ||
+                src != null ||
+                skin.art != null ||
+                solid ||
+                p.options.containsKey('${key}Shade'))
               Opacity(
                 opacity: strength,
                 child: Stack(
@@ -189,6 +202,33 @@ class BackdropScene extends StatelessWidget {
         ),
       ),
     );
+    if (light == 50) return scene;
+    final bias = (light - 50) * 2.55;
+    return ColorFiltered(
+      colorFilter: ColorFilter.matrix([
+        1,
+        0,
+        0,
+        0,
+        bias,
+        0,
+        1,
+        0,
+        0,
+        bias,
+        0,
+        0,
+        1,
+        0,
+        bias,
+        0,
+        0,
+        0,
+        1,
+        0,
+      ]),
+      child: scene,
+    );
   }
 }
 
@@ -196,7 +236,14 @@ class PaperPicker extends StatefulWidget {
   final Session s;
   final PaperArea area;
   final int? chatId;
-  const PaperPicker(this.s, this.area, {super.key, this.chatId});
+  final bool combined;
+  const PaperPicker(
+    this.s,
+    this.area, {
+    super.key,
+    this.chatId,
+    this.combined = false,
+  });
   @override
   State<PaperPicker> createState() => _PaperPickerState();
 }
@@ -204,7 +251,8 @@ class PaperPicker extends StatefulWidget {
 class _PaperPickerState extends State<PaperPicker> {
   Session get s => widget.s;
   int? get chatId => widget.chatId;
-  PaperArea get area => widget.area;
+  PaperArea? selectedArea;
+  PaperArea get area => selectedArea ?? widget.area;
   late final initial = chatId == null
       ? <String, dynamic>{}
       : s.preferences.overridesFor(chatId!);
@@ -230,7 +278,9 @@ class _PaperPickerState extends State<PaperPicker> {
           appBar: AppBar(
             actions: const [HomeButton()],
             title: Text(
-              room
+              widget.combined
+                  ? t('Hintergrund & Anpassung', 'Background & adjustments')
+                  : room
                   ? tr(c, 'Chat-Hintergrund', 'Chat background')
                   : tr(c, 'Hintergrund der Chatliste', 'Chat list background'),
             ),
@@ -240,26 +290,22 @@ class _PaperPickerState extends State<PaperPicker> {
               child: ListView(
                 padding: const EdgeInsets.all(14),
                 children: [
-                  level(
-                    t('Abdunklung', 'Shade'),
-                    percent(
-                      p,
-                      '${k}Shade',
-                      room
-                          ? (Theme.of(c).brightness == Brightness.dark
-                                ? 42
-                                : 25)
-                          : 6,
+                  if (widget.combined)
+                    SegmentedButton<PaperArea>(
+                      segments: [
+                        ButtonSegment(
+                          value: PaperArea.chat,
+                          label: Text(t('Chats', 'Chats')),
+                        ),
+                        ButtonSegment(
+                          value: PaperArea.list,
+                          label: Text(t('Chatliste', 'Chat list')),
+                        ),
+                      ],
+                      selected: {area},
+                      onSelectionChanged: (v) =>
+                          setState(() => selectedArea = v.single),
                     ),
-                    (v) => p.set('${k}Shade', v),
-                    key: '${k}Shade',
-                  ),
-                  level(
-                    'Deckkraft',
-                    percent(p, '${k}Strength', 100),
-                    (v) => p.set('${k}Strength', v),
-                  ),
-
                   if (room && chatId != null)
                     Column(
                       children: [
@@ -427,13 +473,45 @@ class _PaperPickerState extends State<PaperPicker> {
                       onTap: () => Appearance(p, s.slot).gallery(c, k),
                     ),
                   ],
+                  level(
+                    t('Helligkeit', 'Brightness'),
+                    percent(p, '${k}Brightness', 50),
+                    (v) => p.set('${k}Brightness', v),
+                    key: '${k}Brightness',
+                  ),
+                  level(
+                    t('Abdunklung', 'Shade'),
+                    percent(
+                      p,
+                      '${k}Shade',
+                      room
+                          ? (Theme.of(c).brightness == Brightness.dark
+                                ? 42
+                                : 25)
+                          : 6,
+                    ),
+                    (v) => p.set('${k}Shade', v),
+                    key: '${k}Shade',
+                  ),
+                  level(
+                    'Deckkraft',
+                    percent(p, '${k}Strength', 100),
+                    (v) => p.set('${k}Strength', v),
+                  ),
+
                   TextButton.icon(
                     icon: const Icon(Icons.restore),
                     label: Text(tr(c, 'Zurücksetzen', 'Reset')),
                     onPressed: () {
                       p.options.remove('${k}Auto');
                       if (room) p.options.remove('room');
-                      for (final suffix in ['', 'Tint', 'Shade', 'Strength']) {
+                      for (final suffix in [
+                        '',
+                        'Tint',
+                        'Shade',
+                        'Strength',
+                        'Brightness',
+                      ]) {
                         p.options.remove(k + suffix);
                       }
                       p.changed();
@@ -442,6 +520,7 @@ class _PaperPickerState extends State<PaperPicker> {
                 ],
               ),
             ),
+            area: area,
           ),
         ),
       ),
@@ -503,9 +582,22 @@ class HeadPicker extends StatelessWidget {
                                         ),
                                         const SizedBox(width: 6),
                                         Expanded(
-                                          child: Text(
-                                            display(s.me),
-                                            maxLines: 1,
+                                          child: Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                display(s.me),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                              const Text(
+                                                'Online',
+                                                maxLines: 1,
+                                                style: TextStyle(fontSize: 11),
+                                              ),
+                                            ],
                                           ),
                                         ),
                                       ],

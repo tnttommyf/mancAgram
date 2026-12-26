@@ -55,7 +55,7 @@ List<DesignLink> designLinks(BuildContext c, Session s) {
       'Darstellung & Effekte',
       'Appearance & effects',
       Icons.tune,
-      () => show(Effects(p)),
+      () => show(DesignMenu(s, sectionId: 2)),
     ),
     (
       'Individuelle Designzuordnung',
@@ -64,41 +64,15 @@ List<DesignLink> designLinks(BuildContext c, Session s) {
       () => show(Targets(s)),
     ),
     (
-      'Chat-Hintergründe',
-      'Chat backgrounds',
+      'Hintergrund & Anpassung',
+      'Background & adjustments',
       Icons.wallpaper,
-      () =>
-          designEdit(c, s, (d) => PaperPicker(d, PaperArea.chat), paper: true),
-    ),
-    (
-      'Hintergrund der Chatliste',
-      'Chat list background',
-      Icons.view_list,
-      () => designEdit(c, s, (s) => PaperPicker(s, PaperArea.list), list: true),
-    ),
-    (
-      'Sprechblasen',
-      'Chat Bubble Style',
-      Icons.chat_bubble_outline,
-      () => pickAssignment(c, s, 'bubble'),
-    ),
-    (
-      'Chat-Kopfzeile',
-      'Chat header',
-      Icons.view_agenda,
-      () => designEdit(c, s, (s) => HeadPicker(s)),
-    ),
-    (
-      'Chat-Darstellung',
-      'Chat appearance',
-      Icons.format_line_spacing,
-      () => designEdit(c, s, (s) => DensitySettings(s.preferences)),
-    ),
-    (
-      '3D-Seifenblasen',
-      'Glass Bubble Avatars',
-      Icons.bubble_chart,
-      () => designEdit(c, s, (s) => OrbSettings(s)),
+      () => designEdit(
+        c,
+        s,
+        (d) => PaperPicker(d, PaperArea.chat, combined: true),
+        paper: true,
+      ),
     ),
     (
       connected
@@ -135,12 +109,53 @@ List<DesignLink> designLinks(BuildContext c, Session s) {
   ];
 }
 
+List<DesignLink> effectLinks(BuildContext c, Session s) {
+  DesignLink part(EffectPart key, String english, IconData icon) => (
+    key.label,
+    english,
+    icon,
+    () => Navigator.push(
+      c,
+      MaterialPageRoute(
+        builder: (_) => Effects(s.preferences, part: key, session: s),
+      ),
+    ),
+  );
+  return [
+    part(EffectPart.rim, 'Borders', Icons.border_outer),
+    part(EffectPart.cards, 'Chat cards', Icons.view_list),
+    part(EffectPart.surface, 'Surfaces & buttons', Icons.layers_outlined),
+    part(EffectPart.type, 'Text & icons', Icons.text_fields),
+    part(EffectPart.mode, 'App appearance', Icons.brightness_6),
+    (
+      'Chat-Kopfzeile',
+      'Chat header',
+      Icons.view_agenda,
+      () => designEdit(c, s, (d) => HeadPicker(d)),
+    ),
+    (
+      'Chat-Darstellung',
+      'Chat appearance',
+      Icons.format_line_spacing,
+      () => designEdit(c, s, (d) => DensitySettings(d.preferences)),
+    ),
+    (
+      'Sprechblasen & 3D-Effekte',
+      'Bubbles & 3D effects',
+      Icons.bubble_chart,
+      () => designEdit(c, s, (d) => BubbleEffects(d)),
+    ),
+    part(EffectPart.waves, 'Profile waves', Icons.waves),
+  ];
+}
+
 String designTerms(DesignLink e) => switch (e.$1) {
   'Darstellung & Effekte' => 'Luxury 3D Glastransparenz Schriftgröße Symbolgröße Umrandungen Metallic Rahmenfarbe',
-  'Chat-Hintergründe' => 'Chat-Hintergrund Chat wallpaper',
+  'Hintergrund & Anpassung' => 'Chat-Hintergründe Chat backgrounds Chat wallpaper Hintergrund der Chatliste Chat list background',
   'Chat-Darstellung' => 'Nachrichtendichte Message density',
   'Bannerfarben und Schrift' => 'Darstellung Appearance Hell Dunkel System Light Dark Mode Schriftgröße Akzent Accent Automatische Farben',
-  'Sprechblasen' => 'Chat Bubble Colors Nachrichtenblasen',
+  'Sprechblasen & 3D-Effekte' =>
+    'Chat Bubble Colors Nachrichtenblasen 3D-Seifenblasen Glass Bubble Avatars',
   _ => '',
 };
 
@@ -156,7 +171,7 @@ class DesignMenu extends StatelessWidget {
   });
   @override
   Widget build(BuildContext context) {
-    if (glassOnly || sectionId == 2) return Effects(session.preferences);
+    if (glassOnly) return DesignMenu(session, sectionId: 2);
     catalog.refresh();
     final p = session.preferences;
     return ListenableBuilder(
@@ -167,15 +182,6 @@ class DesignMenu extends StatelessWidget {
         Widget row(DesignLink e) => ListTile(
           leading: Icon(e.$3, color: Theme.of(c).colorScheme.primary),
           title: Text(tr(c, e.$1, e.$2)),
-          subtitle: switch (e.$1) {
-            'Chat-Hintergründe' => Text(
-              tr(c, 'Nur hinter den Nachrichten', 'Only behind messages'),
-            ),
-            'Hintergrund der Chatliste' => Text(
-              tr(c, 'Nur in der Übersicht', 'Only in the list'),
-            ),
-            _ => null,
-          },
           trailing: const Icon(Icons.chevron_right),
           onTap: e.$4,
         );
@@ -229,41 +235,15 @@ class DesignMenu extends StatelessWidget {
                         ),
                       ),
                     )),
-                    for (final i in [4, 5, 6]) row(entries[i]),
-                    row((
-                      entries[3].$1,
-                      entries[3].$2,
-                      entries[3].$3,
-                      () => Navigator.push(
-                        c,
-                        MaterialPageRoute(
-                          builder: (_) => Effects(
-                            p,
-                            sections: [
-                              row(entries[8]),
-                              row(entries[9]),
-                              Text(
-                                tr(
-                                  c,
-                                  'Sprechblasen & 3D-Effekte',
-                                  'Bubbles & 3D effects',
-                                ),
-                                style: Theme.of(c).textTheme.titleLarge
-                                    ?.copyWith(fontWeight: FontWeight.bold),
-                              ),
-                              row(entries[7]),
-                              row(entries[10]),
-                            ],
-                          ),
-                        ),
-                      ),
-                    )),
+                    for (final i in [4, 5, 3]) row(entries[i]),
                     PublicLookLink(session),
                     row(entries[entries.length - 2]),
                   ]),
+                if (sectionId == 2)
+                  section([for (final e in effectLinks(c, session)) row(e)]),
                 if (sectionId == 1)
                   section([
-                    for (final i in [0, 1, 2, 11]) row(entries[i]),
+                    for (final i in [0, 1, 2, 6]) row(entries[i]),
                   ]),
                 if (sectionId == 1) section([row(entries.last)]),
               ],

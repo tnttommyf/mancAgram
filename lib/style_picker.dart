@@ -23,6 +23,49 @@ class OrbSwitch extends StatelessWidget {
   );
 }
 
+class BubbleEffects extends StatefulWidget {
+  final Session s;
+  const BubbleEffects(this.s, {super.key});
+  @override
+  State<BubbleEffects> createState() => _BubbleEffectsState();
+}
+
+class _BubbleEffectsState extends State<BubbleEffects> {
+  bool orbs = false;
+  @override
+  Widget build(BuildContext c) => Scaffold(
+    appBar: AppBar(
+      title: Text(tr(c, 'Sprechblasen & 3D-Effekte', 'Bubbles & 3D effects')),
+    ),
+    body: SafeArea(
+      child: Column(
+        children: [
+          SegmentedButton<bool>(
+            showSelectedIcon: false,
+            segments: [
+              ButtonSegment(
+                value: false,
+                label: Text(tr(c, 'Sprechblasen', 'Chat bubbles')),
+              ),
+              ButtonSegment(
+                value: true,
+                label: Text(tr(c, '3D-Seifenblasen', 'Glass Bubble Avatars')),
+              ),
+            ],
+            selected: {orbs},
+            onSelectionChanged: (v) => setState(() => orbs = v.single),
+          ),
+          Expanded(
+            child: orbs
+                ? OrbSettings(widget.s)
+                : BubbleSettings(widget.s.preferences, embedded: true),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
 class OrbSettings extends StatelessWidget {
   final Session s;
   const OrbSettings(this.s, {super.key});
@@ -34,10 +77,6 @@ class OrbSettings extends StatelessWidget {
       builder: (c, _) {
         final look = OrbLook.from(p);
         return Scaffold(
-          appBar: AppBar(
-            leading: const BackButton(),
-            title: Text(tr(c, '3D-Seifenblasen', 'Glass Bubble Avatars')),
-          ),
           body: SafeArea(
             child: Column(
               children: [
@@ -67,11 +106,6 @@ class OrbSettings extends StatelessWidget {
                           'Seifenblasenfarbe',
                           look.color ?? Theme.of(c).colorScheme.primary,
                           (v) => p.set('orbColor', v.toARGB32()),
-                        ),
-                        level(
-                          'Deckkraft',
-                          100 * look.strength,
-                          (x) => p.set('orbStrength', x),
                         ),
                         level(
                           'Transparenz',

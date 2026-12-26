@@ -947,7 +947,10 @@ class _Home extends State<Home> {
           MaterialPageRoute(builder: (_) => QuickSettings(prefs)),
         ),
       ),
-      if (settingsQuery.trim().isNotEmpty) ...designLinks(c, session),
+      if (settingsQuery.trim().isNotEmpty) ...[
+        ...designLinks(c, session),
+        ...effectLinks(c, session),
+      ],
       (
         'mancWorld',
         'mancWorld',

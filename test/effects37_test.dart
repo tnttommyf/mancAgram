@@ -19,6 +19,7 @@ void main() {
         final p = Preferences((json) async {
           saved = json;
         }, {});
+        var part = EffectPart.rim;
         await t.pumpWidget(
           MaterialApp(
             theme: p.theme(Brightness.dark).copyWith(platform: platform),
@@ -27,7 +28,7 @@ void main() {
                 body: TextButton(
                   onPressed: () => Navigator.push(
                     c,
-                    MaterialPageRoute(builder: (_) => Effects(p)),
+                    MaterialPageRoute(builder: (_) => Effects(p, part: part)),
                   ),
                   child: const Text('Open'),
                 ),
@@ -53,58 +54,89 @@ void main() {
         await t.pageBack();
         await t.pumpAndSettle();
         expect(p.options['effects37'], isNull);
-        await tap('Open');
-        for (final name in [
-          'Umrandungsstärke',
-          'Metallic-Glanz',
-          'Rahmentransparenz',
-          'Eckenradius',
-          'Oberflächenglanz',
-          'Deckkraft',
-          'Transparenz',
-          'Glaseffekt',
-          'Button-Rundung',
-          'Schriftgröße',
-          'Symbolgröße',
-        ]) {
-          final f = find.byKey(ValueKey(name));
-          await t.scrollUntilVisible(
-            f,
-            150,
-            scrollable: find.byType(Scrollable).first,
-          );
-          await t.pumpAndSettle();
-          for (final sign in [-1, 1]) {
-            await Scrollable.ensureVisible(t.element(f), alignment: .5);
+        for (final group in EffectPart.values) {
+          part = group;
+          await tap('Open');
+          if (group == EffectPart.mode) {
+            await t.tap(find.text('Hell').last);
             await t.pumpAndSettle();
-            await t.timedDrag(
+          }
+          if (group == EffectPart.waves) await tap('Keine');
+          for (final name in switch (group) {
+            EffectPart.rim => [
+              'Umrandungsstärke',
+              'Metallic-Glanz',
+              'Rahmentransparenz',
+            ],
+            EffectPart.cards => [
+              'Eckenradius',
+              'cardHeight',
+              'cardWidth',
+              'cardGap',
+            ],
+            EffectPart.surface => [
+              'Oberflächenglanz',
+
+              'Transparenz',
+              'Glaseffekt',
+              'Button-Rundung',
+            ],
+            EffectPart.type => ['Schriftgröße', 'Symbolgröße'],
+            _ => <String>[],
+          }) {
+            final f = find.byKey(ValueKey(name));
+            await t.scrollUntilVisible(
               f,
-              Offset(sign * 250.0, 0),
-              const Duration(milliseconds: 130),
+              150,
+              scrollable: find.byType(Scrollable).first,
             );
             await t.pumpAndSettle();
-            final slider = t.widget<Slider>(f);
-            expect(
-              slider.value,
-              closeTo(sign < 0 ? slider.min : slider.max, .01),
-              reason: name,
-            );
-            if (name == 'Deckkraft') expect(values().opacity, sign < 0 ? 0 : 1);
-            if (name == 'Umrandungsstärke') {
-              expect(values().trim.enabled, sign > 0);
+            for (final sign in [-1, 1]) {
+              await Scrollable.ensureVisible(t.element(f), alignment: .5);
+              await t.pumpAndSettle();
+              await t.timedDrag(
+                f,
+                Offset(sign * 250.0, 0),
+                const Duration(milliseconds: 130),
+              );
+              await t.pumpAndSettle();
+              final slider = t.widget<Slider>(f);
+              expect(
+                slider.value,
+                closeTo(sign < 0 ? slider.min : slider.max, .01),
+                reason: name,
+              );
+              if (name == 'Transparenz') {
+                expect(
+                  Theme.of(t.element(find.text('Senden')))
+                      .extension<SurfaceValues>()!
+                      .opacity,
+                  sign < 0 ? 1 : 0,
+                );
+              }
+              if (name == 'Umrandungsstärke') {
+                expect(values().trim.enabled, sign > 0);
+              }
             }
           }
+          await tap('Speichern');
         }
-        await tap('Speichern');
         final restored = Preferences((_) async {}, jsonDecode(saved));
         final theme = restored.theme(Brightness.light);
         expect(theme.extension<SurfaceValues>()!.radius, 48);
         expect(theme.iconTheme.size, 34);
         expect(restored.options['size'], 28);
         await tap('Open');
-        await tap('Alles zurücksetzen');
+        await tap('Standard wiederherstellen');
         await tap('Speichern');
-        expect(p.options['symbolSize'], isNull);
+        expect(p.options['waveShape'], isNull);
+        expect(p.options['mode'], 'light');
+        expect(p.options['symbolSize'], 34);
+        expect(p.options['cardWidth'], 100);
+        part = EffectPart.rim;
+        await tap('Open');
+        await tap('Standard wiederherstellen');
+        await tap('Speichern');
         expect(p.options['rimWidth'], isNull);
       },
     );

@@ -773,7 +773,14 @@ class BubbleSettings extends StatefulWidget {
   final Preferences p;
   final Skin? skin;
   final bool nested;
-  const BubbleSettings(this.p, {super.key, this.skin, this.nested = false});
+  final bool embedded;
+  const BubbleSettings(
+    this.p, {
+    super.key,
+    this.skin,
+    this.embedded = false,
+    this.nested = false,
+  });
   @override
   State<BubbleSettings> createState() => _BubbleSettingsState();
 }
@@ -797,11 +804,13 @@ class _BubbleSettingsState extends State<BubbleSettings> {
         }
 
         return Scaffold(
-          appBar: AppBar(
-            leading: const BackButton(),
-            actions: widget.nested ? null : const [HomeButton()],
-            title: Text(tr(c, 'Sprechblasen', 'Chat Bubble Style')),
-          ),
+          appBar: widget.embedded
+              ? null
+              : AppBar(
+                  leading: const BackButton(),
+                  actions: widget.nested ? null : const [HomeButton()],
+                  title: Text(tr(c, 'Sprechblasen', 'Chat Bubble Style')),
+                ),
           body: SafeArea(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -842,11 +851,6 @@ class _BubbleSettingsState extends State<BubbleSettings> {
                           'Schriftfarbe',
                           p.color('${k}Font') ?? readable(bg, p.color('font')),
                           (x) => put('Font', x.toARGB32()),
-                        ),
-                        level(
-                          'Deckkraft',
-                          100 * v.opacity,
-                          (x) => put('Opacity', x / 100),
                         ),
                         level(
                           'Transparenz',

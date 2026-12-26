@@ -1,3 +1,4 @@
+import 'session.dart';
 import 'chat_dimensions.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -63,54 +64,74 @@ Widget sample37(SurfaceValues v, Color accent) => Padding(
   ),
 );
 
-class Effects extends StatefulWidget {
-  final Preferences prefs;
-  final List<Widget> sections;
-  const Effects(this.prefs, {super.key, this.sections = const []});
-  @override
-  State<Effects> createState() => _EffectsState();
-}
-
-class _EffectsState extends State<Effects> {
-  static const keys = {
-    'waveShape',
-    'waveManual',
-    'waveA',
-    'waveB',
-    'waveC',
-    'effects37',
-    'mode',
-    'cardGap',
-    'cardWidth',
-    'cardHeight',
-    'cardRadius',
-    'cardColor',
-    'cardOpacity',
-    'icon',
-    'rimTransparency',
-    'surfaceGloss',
-    'surfaceRadius',
-    'surfaceFrost',
-    'glassTransparency',
+enum EffectPart {
+  rim('Umrandungen', {
     'rimLight',
     'rimEnabled',
     'rimWidth',
     'rimColor',
     'rimMulti',
     'rimSecond',
-    'font',
-    'size',
-    'symbolSize',
-    'soft',
-  };
+    'rimTransparency',
+    'effects37',
+  }),
+  cards('Chatkarten', {
+    'cardGap',
+    'cardWidth',
+    'cardHeight',
+    'cardRadius',
+    'cardColor',
+    'cardOpacity',
+  }),
+  surface('Oberflächen & Buttons', {
+    'surfaceGloss',
+    'surfaceRadius',
+    'surfaceFrost',
+    'glassTransparency',
+  }),
+  type('Schrift & Symbole', {'font', 'icon', 'size', 'symbolSize'}),
+  mode('App-Darstellung', {'mode'}),
+  waves('Profilwellen', {'waveShape', 'waveManual', 'waveA', 'waveB', 'waveC'});
+
+  const EffectPart(this.label, this.keys);
+  final String label;
+  final Set<String> keys;
+}
+
+class Effects extends StatefulWidget {
+  final Preferences prefs;
+  final EffectPart part;
+  final Session? session;
+  const Effects(
+    this.prefs, {
+    super.key,
+    this.part = EffectPart.rim,
+    this.session,
+  });
+  @override
+  State<Effects> createState() => _EffectsState();
+}
+
+class _EffectsState extends State<Effects> {
   late final p = Preferences((_) async {}, {
-    'options': <String, dynamic>{...widget.prefs.options, 'effects37': true},
+    'options': <String, dynamic>{
+      ...widget.prefs.options,
+      if (widget.part == EffectPart.rim) 'effects37': true,
+    },
   });
   void put(String key, Object value) => setState(() => p.options[key] = value);
   bool saving = false;
   @override
   Widget build(BuildContext context) {
-    final theme = p.theme(Theme.of(context).brightness);
+    final part = widget.part, keys = part.keys;
+    final theme = p.theme(switch (p.options['mode']) {
+      'light' => Brightness.light,
+      'dark' => Brightness.dark,
+      _ =>
+        part == EffectPart.mode
+            ? MediaQuery.platformBrightnessOf(context)
+            : Theme.of(context).brightness,
+    });
     final v = SurfaceValues.of(p), t = v.trim;
     final o = p.options;
     final accent = t.color ?? theme.colorScheme.outline;
@@ -138,12 +159,7 @@ class _EffectsState extends State<Effects> {
       ),
     );
     return Scaffold(
-      appBar: AppBar(
-        leading: const BackButton(),
-        title: Text(
-          tr(context, 'Darstellung & Effekte', 'Appearance & effects'),
-        ),
-      ),
+      appBar: AppBar(leading: const BackButton(), title: Text(part.label)),
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -158,277 +174,321 @@ class _EffectsState extends State<Effects> {
                 ),
                 child: Theme(
                   data: theme,
-                  child: Finish.from(
-                    p,
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(16),
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          FittedBox(
-                            fit: BoxFit.cover,
-                            clipBehavior: Clip.hardEdge,
-                            child: SizedBox(
-                              width: 375,
-                              height: 812,
-                              child: SceneBackground(p),
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: Finish.from(
+                      p,
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(16),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            FittedBox(
+                              fit: BoxFit.cover,
+                              clipBehavior: Clip.hardEdge,
+                              child: SizedBox(
+                                width: 375,
+                                height: 812,
+                                child: SceneBackground(p),
+                              ),
                             ),
-                          ),
-                          ColoredBox(
-                            color: theme.colorScheme.primary.withValues(
-                              alpha: .09,
+                            ColoredBox(
+                              color: theme.colorScheme.primary.withValues(
+                                alpha: .09,
+                              ),
                             ),
-                          ),
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: SizedBox(
-                              width: 314,
-                              child: Column(
-                                children: [
-                                  demo(Icons.search, 'Globale Suche'),
-                                  const SizedBox(height: 6),
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: demo(
-                                          Icons.person_outline,
-                                          'Mein Profil',
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: SizedBox(
+                                width: 314,
+                                child: Column(
+                                  children: [
+                                    if (part == EffectPart.cards) ...[
+                                      Theme(
+                                        data: theme,
+                                        child: Column(
+                                          children: [
+                                            for (final sample in [
+                                              ('Lisa', 'Bis gleich!'),
+                                              ('mancSpace', 'Notiz'),
+                                            ])
+                                              ChatDimensions(
+                                                p,
+                                                child: Glass(
+                                                  ListTile(
+                                                    leading: const CircleAvatar(
+                                                      child: Icon(Icons.person),
+                                                    ),
+                                                    title: Text(
+                                                      sample.$1,
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                    ),
+                                                    subtitle: Text(
+                                                      sample.$2,
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                    ),
+                                                  ),
+                                                  chatCard: p,
+                                                ),
+                                              ),
+                                          ],
                                         ),
                                       ),
-                                      const SizedBox(width: 5),
-                                      Expanded(
-                                        child: demo(
-                                          Icons.settings_outlined,
-                                          'Einstellungen',
+                                    ] else if (part == EffectPart.waves) ...[
+                                      Theme(
+                                        data: theme,
+                                        child: AspectRatio(
+                                          aspectRatio: 3,
+                                          child: Stack(
+                                            alignment: Alignment.center,
+                                            children: [
+                                              Positioned.fill(
+                                                child: ProfileWave(o),
+                                              ),
+                                              if (widget.session
+                                                  case final user?)
+                                                Avatar(user, user.me, size: 64),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ] else if (part == EffectPart.type) ...[
+                                      demo(
+                                        Icons.text_fields,
+                                        'Schrift & Symbole',
+                                      ),
+                                      const SizedBox(height: 8),
+                                      demo(
+                                        Icons.notifications_outlined,
+                                        'Benachrichtigungen',
+                                      ),
+                                    ] else if (part == EffectPart.mode)
+                                      Material(
+                                        color: theme.colorScheme.surface,
+                                        child: ListTile(
+                                          leading: Icon(
+                                            theme.brightness == Brightness.light
+                                                ? Icons.light_mode
+                                                : Icons.dark_mode,
+                                          ),
+                                          title: const Text('mancAgram'),
+                                          subtitle: Text(
+                                            theme.brightness == Brightness.light
+                                                ? 'Hell'
+                                                : 'Dunkel',
+                                          ),
+                                        ),
+                                      )
+                                    else ...[
+                                      if (part == EffectPart.rim) ...[
+                                        demo(Icons.search, 'Globale Suche'),
+                                      ],
+                                      const SizedBox(height: 6),
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: demo(
+                                              Icons.person_outline,
+                                              'Mein Profil',
+                                            ),
+                                          ),
+                                          const SizedBox(width: 5),
+                                          Expanded(
+                                            child: demo(
+                                              Icons.settings_outlined,
+                                              'Einstellungen',
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      if (part == EffectPart.surface)
+                                        demo(Icons.send, 'Senden'),
+                                    ],
+                                    if (part == EffectPart.rim ||
+                                        part == EffectPart.surface) ...[
+                                      const SizedBox(height: 6),
+                                      const Glass(
+                                        Padding(
+                                          padding: EdgeInsets.symmetric(
+                                            vertical: 6,
+                                          ),
+                                          child: Row(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.spaceEvenly,
+                                            children: [
+                                              Icon(Icons.contacts_outlined),
+                                              Icon(Icons.chat_outlined),
+                                              Icon(Icons.settings_outlined),
+                                              Icon(Icons.person_outline),
+                                            ],
+                                          ),
                                         ),
                                       ),
                                     ],
-                                  ),
-                                  const SizedBox(height: 6),
-                                  const Glass(
-                                    Padding(
-                                      padding: EdgeInsets.symmetric(
-                                        vertical: 6,
-                                      ),
-                                      child: Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.spaceEvenly,
-                                        children: [
-                                          Icon(Icons.contacts_outlined),
-                                          Icon(Icons.chat_outlined),
-                                          Icon(Icons.settings_outlined),
-                                          Icon(Icons.person_outline),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              sample37(v, accent),
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  children: [
-                    title('Umrandungen'),
-                    level('Umrandungsstärke', t.enabled ? t.width : 0, (x) {
-                      o['rimEnabled'] = x > 0;
-                      put('rimWidth', x);
-                    }, max: 4),
-                    glossLevel(
-                      'Metallic-Glanz',
-                      t.light * 100,
-                      (x) => put('rimLight', x / 100),
-                    ),
-                    palette37('Rahmenfarbe', accent, (x) {
-                      o['rimMulti'] = false;
-                      put('rimColor', x.toARGB32());
-                    }),
-                    level(
-                      'Rahmentransparenz',
-                      percent(p, 'rimTransparency', 0),
-                      (x) => put('rimTransparency', x),
-                    ),
-                    title('Form der Chatkarten'),
-                    Theme(
-                      data: theme,
-                      child: Column(
-                        children: [
-                          for (final sample in [
-                            ('Lisa', 'Bis gleich!'),
-                            ('mancSpace', 'Notiz'),
-                          ])
-                            ChatDimensions(
-                              p,
-                              child: Glass(
-                                ListTile(
-                                  leading: const CircleAvatar(
-                                    child: Icon(Icons.person),
-                                  ),
-                                  title: Text(
-                                    sample.$1,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  subtitle: Text(
-                                    sample.$2,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
+                                  ],
                                 ),
-                                chatCard: p,
                               ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    sizeControls(p, put),
-                    level(
-                      'Eckenradius',
-                      percent(p, 'cardRadius', v.radius * 2.5),
-                      (x) => put('cardRadius', x),
-                    ),
-                    level(
-                      'Deckkraft der Chatkarten',
-                      percent(p, 'cardOpacity', v.opacity * 100),
-                      (x) => put('cardOpacity', x),
-                    ),
-                    palette37(
-                      'Hintergrund der Chatkarten',
-                      p.color('cardColor') ?? theme.colorScheme.surface,
-                      (x) => put('cardColor', x.toARGB32()),
-                    ),
-                    title('Profilwellen'),
-                    Theme(
-                      data: theme,
-                      child: AspectRatio(
-                        aspectRatio: 3,
-                        child: Stack(
-                          alignment: Alignment.center,
-                          children: [
-                            Positioned.fill(child: ProfileWave(o)),
-                            const CircleAvatar(
-                              radius: 32,
-                              child: Icon(Icons.person),
                             ),
                           ],
                         ),
                       ),
                     ),
-                    Wrap(
-                      spacing: 4,
-                      children: [
-                        for (int i = -1; i <= waveAssets.length; i++)
-                          ChoiceChip(
-                            label: Text(
-                              i < 0
-                                  ? 'Keine'
-                                  : i == 0
-                                  ? 'Standard'
-                                  : waveAssets[i - 1]
-                                        .substring(3)
-                                        .replaceAll('-', ' '),
-                            ),
-                            selected: (o['waveShape'] ?? 0) == i,
-                            onSelected: (_) => put('waveShape', i),
-                          ),
-                      ],
-                    ),
-                    if (o['waveShape'] != -1) ...[
-                      SwitchListTile(
-                        title: const Text('Individuelle Farben'),
-                        subtitle: o['waveManual'] == true
-                            ? null
-                            : const Text('Dem Design anpassen'),
-                        value: o['waveManual'] == true,
-                        onChanged: (v) => put('waveManual', v),
+                  ),
+                ),
+              ),
+              if (part == EffectPart.rim) sample37(v, accent),
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  children: [
+                    if (part == EffectPart.rim) ...[
+                      level('Umrandungsstärke', t.enabled ? t.width : 0, (x) {
+                        o['rimEnabled'] = x > 0;
+                        put('rimWidth', x);
+                      }, max: 4),
+                      glossLevel(
+                        'Metallic-Glanz',
+                        t.light * 100,
+                        (x) => put('rimLight', x / 100),
                       ),
-                      if (o['waveManual'] == true)
-                        for (final pair in [
-                          ('waveA', theme.colorScheme.primary),
-                          ('waveB', theme.colorScheme.secondary),
-                          ('waveC', theme.colorScheme.outline),
-                        ])
-                          WaveBar(
-                            p.color(pair.$1) ?? pair.$2,
-                            (v) => put(pair.$1, v.toARGB32()),
-                          ),
+                      palette37('Rahmenfarbe', accent, (x) {
+                        o['rimMulti'] = false;
+                        put('rimColor', x.toARGB32());
+                      }),
+                      level(
+                        'Rahmentransparenz',
+                        percent(p, 'rimTransparency', 0),
+                        (x) => put('rimTransparency', x),
+                      ),
                     ],
-                    title('Oberflächeneffekte'),
-                    glossLevel(
-                      'Oberflächenglanz',
-                      v.gloss * 100,
-                      (x) => put('surfaceGloss', x),
-                    ),
-                    level(
-                      'Deckkraft',
-                      100 * v.opacity,
-                      (x) => put('glassTransparency', 100 - x),
-                    ),
-                    level(
-                      'Transparenz',
-                      100 * (1 - v.opacity),
-                      (x) => put('glassTransparency', x),
-                    ),
-                    level(
-                      'Glaseffekt',
-                      v.frost * 100,
-                      (x) => put('surfaceFrost', x),
-                    ),
-                    level(
-                      'Button-Rundung',
-                      v.radius,
-                      (x) => put('surfaceRadius', x),
-                      max: 48,
-                    ),
-                    title('Schrift und Symbole'),
-                    level(
-                      'Schriftgröße',
-                      ((o['size'] as num?) ?? 16).toDouble(),
-                      (x) => put('size', x),
-                      min: 12,
-                      max: 28,
-                    ),
-                    level(
-                      'Symbolgröße',
-                      ((o['symbolSize'] as num?) ?? 21).toDouble(),
-                      (x) => put('symbolSize', x),
-                      min: 14,
-                      max: 34,
-                    ),
-                    palette37(
-                      'Schriftfarbe',
-                      p.color('font') ?? theme.colorScheme.onSurface,
-                      (x) => put('font', x.toARGB32()),
-                    ),
-                    palette37(
-                      'Symbolfarbe',
-                      p.color('icon') ?? theme.colorScheme.primary,
-                      (x) => put('icon', x.toARGB32()),
-                    ),
-                    SegmentedButton<String>(
-                      segments: [
-                        for (final mode in ThemeMode.values)
-                          ButtonSegment(
-                            value: mode.name,
-                            label: Text(switch (mode) {
-                              ThemeMode.system => 'System',
-                              ThemeMode.light => 'Hell',
-                              ThemeMode.dark => 'Dunkel',
-                            }),
-                          ),
+                    if (part == EffectPart.cards) ...[
+                      sizeControls(p, put),
+                      level(
+                        'Eckenradius',
+                        percent(p, 'cardRadius', v.radius * 2.5),
+                        (x) => put('cardRadius', x),
+                      ),
+                      level(
+                        'Deckkraft der Chatkarten',
+                        percent(p, 'cardOpacity', v.opacity * 100),
+                        (x) => put('cardOpacity', x),
+                      ),
+                      palette37(
+                        'Hintergrund der Chatkarten',
+                        p.color('cardColor') ?? theme.colorScheme.surface,
+                        (x) => put('cardColor', x.toARGB32()),
+                      ),
+                    ],
+                    if (part == EffectPart.waves) ...[
+                      Wrap(
+                        spacing: 4,
+                        children: [
+                          for (int i = -1; i <= waveAssets.length; i++)
+                            ChoiceChip(
+                              label: Text(
+                                i < 0
+                                    ? 'Keine'
+                                    : i == 0
+                                    ? 'Standard'
+                                    : waveAssets[i - 1]
+                                          .substring(3)
+                                          .replaceAll('-', ' '),
+                              ),
+                              selected: (o['waveShape'] ?? 0) == i,
+                              onSelected: (_) => put('waveShape', i),
+                            ),
+                        ],
+                      ),
+                      if (o['waveShape'] != -1) ...[
+                        SwitchListTile(
+                          title: const Text('Individuelle Farben'),
+                          subtitle: o['waveManual'] == true
+                              ? null
+                              : const Text('Dem Design anpassen'),
+                          value: o['waveManual'] == true,
+                          onChanged: (v) => put('waveManual', v),
+                        ),
+                        if (o['waveManual'] == true)
+                          for (final pair in [
+                            ('waveA', theme.colorScheme.primary),
+                            ('waveB', theme.colorScheme.secondary),
+                            ('waveC', theme.colorScheme.outline),
+                          ])
+                            WaveBar(
+                              p.color(pair.$1) ?? pair.$2,
+                              (v) => put(pair.$1, v.toARGB32()),
+                            ),
                       ],
-                      selected: {o['mode'] ?? 'system'},
-                      onSelectionChanged: (v) => put('mode', v.first),
-                    ),
-                    ...widget.sections,
+                    ],
+                    if (part == EffectPart.surface) ...[
+                      glossLevel(
+                        'Oberflächenglanz',
+                        v.gloss * 100,
+                        (x) => put('surfaceGloss', x),
+                      ),
+                      level(
+                        'Transparenz',
+                        100 * (1 - v.opacity),
+                        (x) => put('glassTransparency', x),
+                      ),
+                      level(
+                        'Glaseffekt',
+                        v.frost * 100,
+                        (x) => put('surfaceFrost', x),
+                      ),
+                      level(
+                        'Button-Rundung',
+                        v.radius,
+                        (x) => put('surfaceRadius', x),
+                        max: 48,
+                      ),
+                    ],
+                    if (part == EffectPart.type) ...[
+                      level(
+                        'Schriftgröße',
+                        ((o['size'] as num?) ?? 16).toDouble(),
+                        (x) => put('size', x),
+                        min: 12,
+                        max: 28,
+                      ),
+                      level(
+                        'Symbolgröße',
+                        ((o['symbolSize'] as num?) ?? 21).toDouble(),
+                        (x) => put('symbolSize', x),
+                        min: 14,
+                        max: 34,
+                      ),
+                      palette37(
+                        'Schriftfarbe',
+                        p.color('font') ?? theme.colorScheme.onSurface,
+                        (x) => put('font', x.toARGB32()),
+                      ),
+                      palette37(
+                        'Symbolfarbe',
+                        p.color('icon') ?? theme.colorScheme.primary,
+                        (x) => put('icon', x.toARGB32()),
+                      ),
+                    ],
+                    if (part == EffectPart.mode)
+                      SegmentedButton<String>(
+                        segments: [
+                          for (final mode in ThemeMode.values)
+                            ButtonSegment(
+                              value: mode.name,
+                              label: Text(switch (mode) {
+                                ThemeMode.system => 'System',
+                                ThemeMode.light => 'Hell',
+                                ThemeMode.dark => 'Dunkel',
+                              }),
+                            ),
+                        ],
+                        selected: {o['mode'] ?? 'system'},
+                        onSelectionChanged: (v) => put('mode', v.first),
+                      ),
                   ],
                 ),
               ),
@@ -440,9 +500,9 @@ class _EffectsState extends State<Effects> {
                           ? null
                           : () => setState(() {
                               o.removeWhere((k, _) => keys.contains(k));
-                              o['effects37'] = true;
+                              if (part == EffectPart.rim) o['effects37'] = true;
                             }),
-                      child: const Text('Alles zurücksetzen'),
+                      child: const Text('Standard wiederherstellen'),
                     ),
                   ),
                   Expanded(

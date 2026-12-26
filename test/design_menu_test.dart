@@ -15,6 +15,55 @@ import 'package:mancagram/skins.dart';
 void main() {
   for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
     testWidgets(
+      '$platform nine effect destinations have their own preview and save',
+      (t) async {
+        t.view.physicalSize = const Size(320, 640);
+        t.view.devicePixelRatio = 1;
+        addTearDown(t.view.reset);
+        final s = Session(0)..me = {'id': 7, 'first_name': 'Test'};
+        await t.pumpWidget(
+          MaterialApp(
+            theme: s.preferences
+                .theme(Brightness.dark)
+                .copyWith(platform: platform),
+            home: DesignMenu(s, sectionId: 2),
+          ),
+        );
+        await t.pumpAndSettle();
+        final items = effectLinks(t.element(find.byType(DesignMenu)), s);
+        expect(items.map((e) => e.$1), [
+          'Umrandungen',
+          'Chatkarten',
+          'Oberflächen & Buttons',
+          'Schrift & Symbole',
+          'App-Darstellung',
+          'Chat-Kopfzeile',
+          'Chat-Darstellung',
+          'Sprechblasen & 3D-Effekte',
+          'Profilwellen',
+        ]);
+        for (final item in items) {
+          final link = find.text(item.$2);
+          await t.ensureVisible(link);
+          await t.pumpAndSettle();
+          await t.tap(link);
+          await t.pumpAndSettle();
+          expect(
+            find.textContaining(RegExp('^(Save|Speichern)\$')),
+            findsOneWidget,
+            reason: item.$1,
+          );
+          if (item.$1 == 'Sprechblasen & 3D-Effekte') {
+            await t.tap(find.text('Glass Bubble Avatars'));
+            await t.pumpAndSettle();
+          }
+          expect(t.takeException(), isNull);
+          await t.pageBack();
+          await t.pumpAndSettle();
+        }
+      },
+    );
+    testWidgets(
       '$platform cover pencil opens full Designs and returns to list',
       (t) async {
         final s = Session(0)
@@ -86,14 +135,13 @@ void main() {
       for (final title in [
         'App designs',
         'Individual assignments',
-        'Chat backgrounds',
-        'Chat list background',
+        'Background & adjustments',
         'Appearance & effects',
         'Profile banner',
       ]) {
         expect(find.text(title), findsOneWidget);
       }
-      await t.tap(find.text('Chat backgrounds'));
+      await t.tap(find.text('Background & adjustments'));
       await t.pumpAndSettle();
       expect(
         t.widget<PaperPicker>(find.byType(PaperPicker)).area,
@@ -113,12 +161,10 @@ void main() {
       }
       await t.enterText(find.byType(EditableText), 'Hintergrund der Chatliste');
       await t.pumpAndSettle();
-      await t.tap(find.text('Chat list background'));
+      await t.tap(find.text('Background & adjustments'));
       await t.pumpAndSettle();
-      expect(
-        t.widget<PaperPicker>(find.byType(PaperPicker)).area,
-        PaperArea.list,
-      );
+      await t.tap(find.text('Chat list'));
+      await t.pumpAndSettle();
       await t.tap(find.text('Use current design'));
       await t.pumpAndSettle();
       await t.tap(find.text('Save'));

@@ -269,6 +269,7 @@ const roomKeys = {
   'wallpaperShade',
   'wallpaperTint',
   'wallpaperStrength',
+  'wallpaperBrightness',
   'wallpaperAuto',
   'room',
   'sentOpacity',
@@ -329,6 +330,7 @@ extension RoomPreferences on Preferences {
         (k, _) => const {
           'wallpaperShade',
           'wallpaperStrength',
+          'wallpaperBrightness',
           'wallpaperAuto',
           'wallpaperTint',
           'room',

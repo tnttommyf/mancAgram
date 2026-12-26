@@ -56,7 +56,6 @@ void main() {
           await t.pumpAndSettle();
         }
         for (final name in [
-          'Deckkraft',
           'Transparenz',
           'Unschärfe',
           'Glaseffekt',

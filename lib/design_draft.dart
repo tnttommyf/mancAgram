@@ -1,3 +1,5 @@
+import 'layers.dart' show pickAssignment, bubbleFields;
+import 'style_picker.dart';
 import 'glass_sheet.dart';
 
 import 'dart:convert';
@@ -21,6 +23,7 @@ const paperKeys = {
   'wallpaper',
   'wallpaperShade',
   'wallpaperStrength',
+  'wallpaperBrightness',
   'wallpaperAuto',
   'wallpaperTint',
   'room',
@@ -344,10 +347,42 @@ class DesignEditor extends State<DesignStage> {
           );
         }
       }
+      bool modified(Set<String> keys) => keys.any(
+        (k) =>
+            before.containsKey(k) != staged.containsKey(k) ||
+            before[k] != staged[k],
+      );
+      if (page is BubbleEffects && modified(bubbleFields)) {
+        if (uid != real.me?['id']) return;
+        final assigned = await pickAssignment(
+          context,
+          real,
+          'bubble',
+          value: {
+            'bubble': 'Standard',
+            for (final k in bubbleFields)
+              if (k != 'catalogBubble' && staged[k] != null) k: staged[k],
+          },
+        );
+        if (!assigned || !mounted) return;
+        for (final k in bubbleFields) {
+          if (before.containsKey(k)) {
+            staged[k] = before[k];
+          } else {
+            staged.remove(k);
+          }
+        }
+      }
       if (!cover) {
         for (final keys in [bubbleKeys, paperKeys]) {
           final paper = keys == paperKeys;
-          if (!cover && !(widget.paper && paper && widget.room == null)) {
+          if (!cover &&
+              !(widget.paper &&
+                  paper &&
+                  widget.room == null &&
+                  (page is! PaperPicker ||
+                      !(page as PaperPicker).combined ||
+                      modified(paperKeys)))) {
             continue;
           }
           if (!mounted) return;
@@ -472,22 +507,27 @@ class DesignEditor extends State<DesignStage> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        IconButton(
-                          tooltip: t('Zurücksetzen', 'Reset'),
-                          icon: const Icon(Icons.restore),
-                          onPressed: busy || !dirty
-                              ? null
-                              : () {
-                                  options
-                                    ..clear()
-                                    ..addAll(cloneOptions(before));
-                                  setState(() {
-                                    selection = null;
-                                    pickedCover = false;
-                                  });
-                                  s.preferences.changed();
-                                },
-                        ),
+                        if (page is! BubbleEffects &&
+                            page is! DensitySettings &&
+                            page is! HeadPicker &&
+                            !(page is PaperPicker &&
+                                (page as PaperPicker).combined))
+                          IconButton(
+                            tooltip: t('Zurücksetzen', 'Reset'),
+                            icon: const Icon(Icons.restore),
+                            onPressed: busy || !dirty
+                                ? null
+                                : () {
+                                    options
+                                      ..clear()
+                                      ..addAll(cloneOptions(before));
+                                    setState(() {
+                                      selection = null;
+                                      pickedCover = false;
+                                    });
+                                    s.preferences.changed();
+                                  },
+                          ),
                         Flexible(
                           child: TextButton.icon(
                             onPressed: busy ? null : save,
@@ -510,7 +550,8 @@ class DesignEditor extends State<DesignStage> {
 
 class DesignBody extends StatelessWidget {
   final Widget child;
-  const DesignBody(this.child, {super.key});
+  final PaperArea? area;
+  const DesignBody(this.child, {this.area, super.key});
   @override
   Widget build(BuildContext c) {
     final editor = c.findAncestorStateOfType<DesignEditor>();
@@ -531,6 +572,8 @@ class DesignBody extends StatelessWidget {
         final skin = room == null ? p.skin : assigned(s, room) ?? p.skin;
         return Column(
           children: [
+            if (area != null || editor.page is DensitySettings)
+              const Text('Live-Vorschau'),
             SizedBox(
               height: (MediaQuery.sizeOf(c).height * .175).clamp(65, 150),
               child: FittedBox(
@@ -540,8 +583,13 @@ class DesignBody extends StatelessWidget {
                   child: MaterialSample(
                     preview,
                     skin: skin,
-                    session: s,
-                    area: editor.widget.list ? PaperArea.list : PaperArea.chat,
+                    session:
+                        editor.page is DensitySettings || area == PaperArea.chat
+                        ? null
+                        : s,
+                    area:
+                        area ??
+                        (editor.widget.list ? PaperArea.list : PaperArea.chat),
                   ),
                 ),
               ),

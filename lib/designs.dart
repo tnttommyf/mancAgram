@@ -320,11 +320,13 @@ extension Personal on Preferences {
       'listArtShade',
       'listArtTint',
       'listArtStrength',
+      'listArtBrightness',
       'room',
       'wallpaper',
       'wallpaperShade',
       'wallpaperTint',
       'wallpaperStrength',
+      'wallpaperBrightness',
     };
     options.removeWhere(
       (k, v) =>

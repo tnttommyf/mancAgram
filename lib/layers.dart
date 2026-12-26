@@ -43,6 +43,7 @@ const backgroundFields = {
   'wallpaper',
   'wallpaperShade',
   'wallpaperStrength',
+  'wallpaperBrightness',
   'wallpaperAuto',
   'wallpaperTint',
   'room',
@@ -365,28 +366,29 @@ Future<Json?> editLayer(
   );
 }
 
-Future<void> pickAssignment(
+Future<bool> pickAssignment(
   BuildContext c,
   Session s,
   String k, {
   Json? value,
 }) async {
   final v = value ?? await editLayer(c, s, k);
-  if (v == null || !c.mounted) return;
+  if (v == null || !c.mounted) return false;
   final choice = await choose(c, 'Zuordnung', {
     'all': 'Für alle Chats übernehmen',
     'groups': 'Gruppen',
     'private': 'Privatchats',
   });
-  if (!c.mounted || choice == null) return;
+  if (!c.mounted || choice == null) return false;
   if (choice == 'all') {
     await assignLayer(c, s, k, v, null);
-    return;
+    return !s.preferences.failed;
   }
-  await route<void>(
-    c,
-    Targets(s, groups: choice == 'groups', kind: k, value: v),
-  );
+  return await route<bool>(
+        c,
+        Targets(s, groups: choice == 'groups', kind: k, value: v),
+      ) ==
+      true;
 }
 
 class Targets extends StatefulWidget {
@@ -511,7 +513,8 @@ class _Targets extends State<Targets> {
                           widget.value,
                           ids,
                         );
-                        if (c.mounted) Navigator.pop(c);
+                        if (c.mounted && !s.preferences.failed)
+                          Navigator.pop(c, true);
                         return;
                       }
                       await route<void>(c, AssignmentAreas(s, {...ids}));
