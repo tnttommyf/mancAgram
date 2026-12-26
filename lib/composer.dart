@@ -218,6 +218,7 @@ class _Composer extends State<Composer> {
       recorder?.cancel();
     }
     recorder?.dispose();
+    if (start != null || pending) AudioBus.endRecording();
     super.dispose();
   }
 
@@ -268,6 +269,7 @@ class _Composer extends State<Composer> {
   bool? released;
   String? recorded;
   void resetMic() {
+    AudioBus.endRecording();
     elapsed.stop();
     elapsed.reset();
     pulse?.cancel();
@@ -294,7 +296,7 @@ class _Composer extends State<Composer> {
       if (!await mic.hasPermission()) {
         throw StateError('Microphone permission');
       }
-      await AudioBus.stop();
+      await AudioBus.beginRecording();
       final dir = await getTemporaryDirectory();
       if (!mounted || released != null) {
         return;
@@ -334,6 +336,7 @@ class _Composer extends State<Composer> {
       micError();
     } finally {
       pending = false;
+      if (start == null) AudioBus.endRecording();
     }
     if (released != null && mounted && start != null) {
       await finishMic(released!);

@@ -1,3 +1,4 @@
+import 'cover_motion.dart';
 import 'color_mode.dart';
 import 'chat_dimensions.dart';
 import 'catalog.dart';
@@ -196,6 +197,11 @@ class BackdropScene extends StatelessWidget {
                           alpha: alpha.clamp(0, 1),
                         ),
                       ),
+                    if (!solid &&
+                        auto &&
+                        skin.art != null &&
+                        p.options["coverMotion"]?["enabled"] == true)
+                      CoverMotion(p.options["coverMotion"], skin),
                   ],
                 ),
               ),

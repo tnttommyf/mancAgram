@@ -293,7 +293,9 @@ Future<bool> permitAlerts() async {
 List<Json> reminders(Session s) =>
     List<Json>.from(s.preferences.options['fightTimes'] ?? []);
 Future<void> remind(BuildContext c, Session s, Json row) async {
+  final start = DateTime.tryParse(row['start'] ?? '')?.toLocal();
   final dt = await showDatePicker(
+    initialDate: start != null && start.isAfter(DateTime.now()) ? start : null,
     context: c,
     firstDate: DateTime.now(),
     lastDate: DateTime.now().add(const Duration(days: 3650)),
@@ -302,7 +304,7 @@ Future<void> remind(BuildContext c, Session s, Json row) async {
   if (dt == null || !c.mounted) return;
   final time = await showTimePicker(
     context: c,
-    initialTime: TimeOfDay.now(),
+    initialTime: TimeOfDay.fromDateTime(start ?? DateTime.now()),
     helpText: tr(c, 'Start in deiner Ortszeit', 'Start in your local time'),
   );
   if (time == null || !c.mounted) return;
@@ -344,7 +346,7 @@ Future<void> remind(BuildContext c, Session s, Json row) async {
   final id = row['id'] ?? Random.secure().nextInt(2147483647);
   await notifications.zonedSchedule(
     id: id,
-    title: 'mancAgram · Boxing',
+    title: row['area'] ?? 'mancAgram · Boxing',
     body: row['title'],
     scheduledDate: tz.TZDateTime.from(at, tz.UTC),
     notificationDetails: details,

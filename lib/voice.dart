@@ -99,6 +99,21 @@ class Wave extends CustomPainter {
 
 class AudioBus {
   static final player = AudioPlayer();
+  static Future<void> Function()? suspendHub;
+  static VoidCallback? resumeHub;
+  static bool recording = false;
+  static Future<void> beginRecording() async {
+    recording = true;
+    await suspendHub?.call();
+    await stop();
+  }
+
+  static void endRecording() {
+    if (!recording) return;
+    recording = false;
+    resumeHub?.call();
+  }
+
   static final active = ValueNotifier<Object?>(null);
   static int revision = 0;
   static final preparing = ValueNotifier<Object?>(null);
@@ -113,6 +128,7 @@ class AudioBus {
     final old = converted;
     converted = null;
     await player.stop();
+    if (!recording && key != null) resumeHub?.call();
     if (old != null && await old.exists()) {
       await old.delete(recursive: true);
     }
@@ -130,8 +146,14 @@ class AudioBus {
         return;
       }
       await player.play();
+      if (active.value == key &&
+          player.processingState == ProcessingState.completed &&
+          !recording) {
+        resumeHub?.call();
+      }
       return;
     }
+    await suspendHub?.call();
     await stop();
     final token = ++revision;
     preparing.value = key;
@@ -213,7 +235,14 @@ class AudioBus {
           .timeout(const Duration(seconds: 20));
       if (token == revision) {
         preparing.value = null;
+        await player.setSpeed(1);
+        await player.setVolume(1);
         await player.play();
+        if (token == revision &&
+            player.processingState == ProcessingState.completed &&
+            !recording) {
+          resumeHub?.call();
+        }
       }
     } catch (_) {
       if (token == revision) {

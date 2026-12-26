@@ -1,3 +1,6 @@
+import 'hub.dart';
+import 'hub_audio.dart' show HubOverlay;
+import 'rotation.dart';
 import 'typefaces.dart';
 import 'chat_dimensions.dart';
 import 'updates.dart';
@@ -101,7 +104,19 @@ Future<void> main() async {
           title: 'mancAgram',
           builder: (_, child) => DisplayScale(
             p,
-            Finish.from(p, DeviceShield(KeyboardDismiss(child: child!))),
+            Finish.from(
+              p,
+              ScheduleWatch(
+                p,
+                DeviceShield(
+                  HubOverlay(
+                    s,
+                    KeyboardDismiss(child: child!),
+                    key: ObjectKey(p),
+                  ),
+                ),
+              ),
+            ),
           ),
           debugShowCheckedModeBanner: false,
           locale: lang == null ? null : appLocale(lang),
@@ -804,7 +819,7 @@ class _Home extends State<Home> {
         children: [
           ListTile(title: Text(tr(c, 'Sichtbare Ordner', 'Visible folders'))),
           for (final key in prefs.strip)
-            if (key != 'all' && !originalTopics.contains(key))
+            if (key != 'all' && key != 'saved' && !originalTopics.contains(key))
               Glass(
                 SwitchListTile(
                   value: !prefs.hiddenTabs.contains(key),
@@ -902,7 +917,15 @@ class _Home extends State<Home> {
           visibilityMenu,
         ),
       ('Konten', 'Accounts', Icons.manage_accounts, () => accountMenu(c)),
-      ('mancSpace', 'mancSpace', Icons.bookmark, saved),
+      (
+        'mancHub',
+        'mancHub',
+        Icons.hub,
+        () => route<void>(
+          c,
+          HubSettings(session, () => setState(() => page = 4)),
+        ),
+      ),
       if (settingsQuery.trim().isNotEmpty)
         (
           'Alles als gelesen markieren',
@@ -1156,13 +1179,11 @@ class _Home extends State<Home> {
         )
         .toList();
     final visible = prefs.visibleStrip
-        .where((k) => !originalTopics.contains(k))
+        .where(
+          (k) =>
+              !originalTopics.contains(k) && k != 'saved' && k != 'mancWorld',
+        )
         .toList();
-    final slot = prefs.strip.indexWhere(originalTopics.contains);
-    visible.insert(
-      prefs.strip.take(slot < 0 ? 0 : slot).where(visible.contains).length,
-      'mancWorld',
-    );
     final order = <String>{
       if (moving != null && draftOrder != null)
         ...draftOrder!.where(visible.contains),
@@ -1171,19 +1192,18 @@ class _Home extends State<Home> {
     void confirmOrder() {
       if (draggingFolder) return;
       if (draftOrder != null && order.contains(moving)) {
-        final tabs = prefs.strip;
-        final arranged = [
-          for (final k in order)
-            if (k == 'mancWorld') ...tabs.where(originalTopics.contains) else k,
-        ].iterator;
-        prefs.saveStrip([
-          for (final k in tabs)
-            if ((originalTopics.contains(k) || visible.contains(k)) &&
-                arranged.moveNext())
-              arranged.current
-            else
-              k,
-        ]);
+        final key = moving!;
+        final index = order.indexOf(key);
+        if (index != visible.indexOf(key)) {
+          final tabs = [...prefs.strip]..remove(key);
+          final next = index == 0
+              ? 0
+              : index + 1 == order.length
+              ? tabs.length
+              : tabs.indexOf(order[index + 1]);
+          tabs.insert(next, key);
+          prefs.saveStrip(tabs);
+        }
       }
       setState(() {
         draftOrder = null;
@@ -1421,6 +1441,14 @@ class _Home extends State<Home> {
                     onSubmitted: (_) => globalSearch(),
                     trailing: [
                       IconButton(
+                        icon: const Icon(Icons.contacts_outlined),
+                        tooltip: 'Kontakte',
+                        onPressed: () => setState(() {
+                          contacts = fetchContacts();
+                          page = 0;
+                        }),
+                      ),
+                      IconButton(
                         icon: const Icon(Icons.travel_explore),
                         onPressed: globalSearch,
                       ),
@@ -1509,15 +1537,6 @@ class _Home extends State<Home> {
                                           tr(c, '+ Neu', '+ New'),
                                         ),
                                         onPressed: () => editFolder(),
-                                      ),
-                                      'saved' => ActionChip(
-                                        chipAnimationStyle: folderChipMotion,
-                                        label: folderLabel('mancSpace'),
-                                        onPressed: saved,
-                                      ),
-                                      'mancWorld' => WorldButton(
-                                        session,
-                                        key: ObjectKey(session),
                                       ),
                                       _ => chip(
                                         prefs.folders.firstWhere(
@@ -1626,6 +1645,7 @@ class _Home extends State<Home> {
     listenable: session,
     builder: (c, _) {
       final ready = session.initialized;
+      final nav = navigationOrder(prefs);
       if (ready && session.identified) {
         publisher.observe(ProfileShare(session), Theme.of(c).brightness);
       } else {
@@ -1644,9 +1664,14 @@ class _Home extends State<Home> {
         appBar: ready && page == 1
             ? null
             : AppBar(
+                leading: ready && (page == 0 || page == 4)
+                    ? BackButton(onPressed: returnHome)
+                    : null,
                 title: Text(
                   !ready
                       ? 'mancAgram'
+                      : page == 4
+                      ? "mancHub"
                       : page == 0
                       ? tr(c, 'Kontakte', 'Contacts')
                       : tr(c, 'Einstellungen', 'Settings'),
@@ -1669,8 +1694,9 @@ class _Home extends State<Home> {
                   padding: const EdgeInsets.fromLTRB(12, 2, 12, 5),
                   child: Glass(
                     NavigationBar(
-                      selectedIndex: page,
-                      onDestinationSelected: (i) {
+                      selectedIndex: nav.indexOf(page).clamp(0, nav.length - 1),
+                      onDestinationSelected: (index) {
+                        final i = nav[index];
                         if (i == 3) {
                           Navigator.push(
                             c,
@@ -1685,31 +1711,33 @@ class _Home extends State<Home> {
                           page = i;
                           query = '';
                           settingsQuery = '';
-                          if (i == 0) contacts = fetchContacts();
                         });
                       },
                       destinations: [
-                        NavigationDestination(
-                          icon: const Icon(Icons.people_outline),
-                          label: tr(c, 'Kontakte', 'Contacts'),
-                        ),
-                        const NavigationDestination(
-                          icon: Icon(Icons.forum_outlined),
-                          label: 'Chats',
-                        ),
-                        NavigationDestination(
-                          icon: const Icon(Icons.settings_outlined),
-                          label: tr(c, 'Einstellungen', 'Settings'),
-                        ),
-                        NavigationDestination(
-                          icon: Avatar(
-                            session,
-                            session.me,
-                            size: 26,
-                            key: ValueKey(session.me!['id']),
-                          ),
-                          label: tr(c, 'Mein Profil', 'My Profile'),
-                        ),
+                        for (final i in nav)
+                          switch (i) {
+                            4 => const NavigationDestination(
+                              icon: Icon(Icons.hub_outlined),
+                              label: 'mancHub',
+                            ),
+                            1 => const NavigationDestination(
+                              icon: Icon(Icons.forum_outlined),
+                              label: 'Chats',
+                            ),
+                            2 => NavigationDestination(
+                              icon: const Icon(Icons.settings_outlined),
+                              label: tr(c, 'Einstellungen', 'Settings'),
+                            ),
+                            _ => NavigationDestination(
+                              icon: Avatar(
+                                session,
+                                session.me,
+                                size: 26,
+                                key: ValueKey(session.me!['id']),
+                              ),
+                              label: tr(c, 'Mein Profil', 'My Profile'),
+                            ),
+                          },
                       ],
                     ),
                     radius: 30,
@@ -1731,6 +1759,8 @@ class _Home extends State<Home> {
                             ? const CircularProgressIndicator()
                             : Login(session, key: ValueKey(session.state)),
                       )
+                    : page == 4
+                    ? Hub(session, saved)
                     : page == 2
                     ? settings(c)
                     : page == 1
@@ -3129,12 +3159,18 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
   Widget speech(Json m) {
     final result = m['content']['voice_note']['speech_recognition_result'];
     final mid = m['id'];
+    final open = transcripts.contains(mid);
+    final full = result?['text'] as String?;
+    final lang = target ?? 'de';
+    final cache = (mid as int, lang);
     return Column(
       children: [
         TextButton.icon(
           icon: const Icon(Icons.subtitles),
           label: Text(
-            tr(context, 'Telegram-Transkript', 'Telegram transcript'),
+            open
+                ? tr(context, 'Weniger anzeigen', 'Show less')
+                : tr(context, 'Als Text anzeigen', 'Show as text'),
           ),
           onPressed: () => run(() async {
             if (transcripts.remove(mid)) return;
@@ -3146,24 +3182,61 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                     args,
                   ))['can_recognize_speech'] !=
                   true) {
-                throw StateError('Telegram · unavailable');
+                throw StateError(
+                  'Telegram bietet für diese Nachricht keine Transkription an.',
+                );
               }
               await api.call('recognizeSpeech', args);
             }
             transcripts.add(mid);
           }),
         ),
-        if (transcripts.contains(mid))
+        if (!open && full == null)
           Text(
-            result?['text'] ??
-                result?['partial_text'] ??
-                result?['error']?['message'] ??
-                '…',
+            tr(
+              context,
+              'Spracherkennung durch Telegram beim Antippen',
+              'Telegram processes audio on request',
+            ),
+            style: Theme.of(context).textTheme.bodySmall,
           ),
+        if (open) ...[
+          SelectableText(
+            full ??
+                result?['partial_text'] ??
+                (result?['error'] != null
+                    ? 'Transkription fehlgeschlagen. Zum Wiederholen erneut öffnen.'
+                    : '…'),
+          ),
+          if (full != null && full.isNotEmpty)
+            if (noteTranslations.containsKey(cache))
+              SelectableText(noteTranslations[cache]!)
+            else
+              TextButton.icon(
+                icon: const Icon(Icons.translate),
+                label: Text('Telegram · $lang'),
+                onPressed: () => run(() async {
+                  final response = await api.call('translateText', {
+                    'text': {
+                      '@type': 'formattedText',
+                      'text': full,
+                      'entities': [],
+                    },
+                    'to_language_code': lang,
+                    'tone': '',
+                  });
+                  if (messages[mid]?['content']?['voice_note']?['speech_recognition_result']?['text'] ==
+                      full) {
+                    noteTranslations[cache] = response["text"];
+                  }
+                }),
+              ),
+        ],
       ],
     );
   }
 
+  final noteTranslations = <(int, String), String>{};
   final messages = <int, Json>{};
   final input = EntityInput();
   int? editing;
@@ -3306,6 +3379,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
             picked.remove(mid);
             translations.remove(mid);
             transcripts.remove(mid);
+            noteTranslations.removeWhere((k, v) => k.$1 == mid);
             buffered.remove(mid);
             messages.remove(mid);
             if (editing == mid) stopEdit();
@@ -3334,6 +3408,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
           }
           messages[u['message_id']]?['edit_date'] = u['edit_date'];
         case 'updateMessageContent':
+          noteTranslations.removeWhere((k, v) => k.$1 == u['message_id']);
           translations.remove(u['message_id']);
           attempted.remove(u['message_id']);
           messages[u['message_id']]?['content'] = u['new_content'];

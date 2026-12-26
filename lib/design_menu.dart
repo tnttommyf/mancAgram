@@ -1,3 +1,5 @@
+import 'cover_motion.dart';
+import 'rotation.dart';
 import 'typeface_picker.dart';
 import 'effects.dart';
 import 'public_look.dart';
@@ -88,6 +90,18 @@ List<DesignLink> designLinks(BuildContext c, Session s) {
       'Font family',
       Icons.font_download_outlined,
       () => show(TypefacePicker(s)),
+    ),
+    (
+      'Automatischer Designwechsel',
+      'Automatic design rotation',
+      Icons.schedule,
+      () => show(CoverSchedule(p)),
+    ),
+    (
+      'Animierte Effekte',
+      'Animated effects',
+      Icons.auto_awesome,
+      () => show(MotionSettings(p)),
     ),
     (
       'Profilbanner',
@@ -235,7 +249,7 @@ class DesignMenu extends StatelessWidget {
                         ),
                       ),
                     )),
-                    for (final i in [4, 5, 3, 7]) row(entries[i]),
+                    for (final i in [4, 5, 3, 7, 8, 9]) row(entries[i]),
                     PublicLookLink(session),
                     row(entries[entries.length - 2]),
                   ]),
