@@ -140,9 +140,12 @@ void main() {
       expect(draft.preferences.forChat(2).options['sent'], isNull);
       await tap(choice(2));
       expect(find.byType(BubbleSettings), findsOneWidget);
-      await t.ensureVisible(find.byType(Slider).first);
+      await t.ensureVisible(find.byKey(const ValueKey('Transparenz')));
       await t.pumpAndSettle();
-      await t.drag(find.byType(Slider).first, const Offset(85, 0));
+      await t.drag(
+        find.byKey(const ValueKey('Transparenz')),
+        const Offset(85, 0),
+      );
       await t.pumpAndSettle();
       await tap(find.byIcon(Icons.check).last);
       check(2);

@@ -127,9 +127,12 @@ void main() {
       MaterialApp(theme: p.theme(Brightness.dark), home: BubbleSettings(p)),
     );
     await t.pumpAndSettle();
-    await t.ensureVisible(find.byType(Slider).first);
+    await t.ensureVisible(find.byKey(const ValueKey('Transparenz')));
     await t.pumpAndSettle();
-    await t.drag(find.byType(Slider).first, const Offset(85, 0));
+    await t.drag(
+      find.byKey(const ValueKey('Transparenz')),
+      const Offset(85, 0),
+    );
     await t.pumpAndSettle();
     await t.pumpAndSettle();
     expect(p.options['sentRadius'], isNotNull);

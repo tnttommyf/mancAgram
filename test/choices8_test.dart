@@ -71,7 +71,11 @@ void main() {
           ),
         );
         await t.pumpAndSettle();
-        await t.scrollUntilVisible(find.text('Use current design'), 110);
+        await t.scrollUntilVisible(
+          find.text('Use current design'),
+          110,
+          scrollable: find.byType(Scrollable).first,
+        );
         await t.pumpAndSettle();
         await t.tap(find.text('Use current design'));
         await t.pumpAndSettle();

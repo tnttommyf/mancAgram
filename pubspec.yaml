@@ -55,6 +55,7 @@ flutter:
     - assets/papers/
     - assets/tones/
     - assets/type/Roboto_LICENSE.txt
+    # Each bundled typeface retains its own original OFL license.
     - assets/type/manrope/OFL.txt
     - assets/type/outfit/OFL.txt
     - assets/type/urbanist/OFL.txt
