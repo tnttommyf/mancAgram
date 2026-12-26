@@ -1,3 +1,5 @@
+import 'package:mancagram/motif.dart';
+
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -53,7 +55,7 @@ void main() {
       );
       for (final s in [first, second]) {
         p.selectSkin(s);
-        expect(trimOf(p).color, Color(s.border));
+        expect(trimOf(p).color, Motif.of(s, true)!.accent);
       }
       await p.pending;
       final restored = Preferences((_) async {}, jsonDecode(saved));
@@ -116,7 +118,12 @@ void main() {
         );
         await t.pumpAndSettle();
         for (final name in ['Individuell einstellen', 'Dem Design anpassen']) {
-          final choice = find.text(name);
+          final choice = part == EffectPart.waves
+              ? find.text(name)
+              : find.descendant(
+                  of: find.byKey(ValueKey('color-mode-${part.name}')),
+                  matching: find.text(name),
+                );
           await t.scrollUntilVisible(
             choice,
             95,

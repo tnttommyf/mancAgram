@@ -1,3 +1,4 @@
+import 'color_mode.dart';
 import 'layers.dart' show pickAssignment, bubbleFields;
 import 'style_picker.dart';
 import 'glass_sheet.dart';
@@ -70,6 +71,121 @@ void applyScope(Json out, Set<String> keys, Json values, Set<int>? ids) {
       };
     }
   }
+}
+
+const coverParts = <String, String>{
+  'all': 'Alle Chats',
+  'links': 'Linkfarben',
+  'rim': 'Umrandungen',
+  'bubbles': 'Sprechblasen',
+  'cards': 'Chatkarten',
+  'surface': 'Oberflächen & Buttons',
+  'type': 'Schrift & Symbole',
+  'header': 'Chat-Kopfzeile',
+  'orb': '3D-Effekte',
+  'waves': 'Profilwellen',
+  'paper': 'Hintergrund & Anpassung',
+};
+
+void takeCoverColors(Json values, Set<String> selected) {
+  void clear(String section, List<String> fields) {
+    if (!selected.contains(section)) return;
+    for (final field in fields) {
+      values.remove(field);
+    }
+    values.remove(colorMemory(section));
+  }
+
+  // A custom palette masks every motif. Keep its unselected overrides.
+  final scheme = values['scheme'];
+  if (scheme is Map && selected.any((k) => k != 'all')) {
+    for (final entry in const {
+      'rimColor': 'border',
+      'cardColor': 'surface',
+      'surfaceColor': 'surface',
+      'headTone': 'surface',
+      'accent': 'accent',
+      'linkColor': 'accent',
+      'sent': 'accent',
+      'received': 'surface',
+    }.entries) {
+      if (scheme[entry.value] is int) {
+        values.putIfAbsent(entry.key, () => scheme[entry.value]);
+      }
+    }
+    values.remove('scheme');
+  }
+  clear('links', ['linkColor']);
+  clear('rim', ['rimColor', 'rimSecond', 'rimMulti']);
+  clear('cards', [
+    'cardColor',
+    'cardInk',
+    'cardRimColor',
+    colorMemory('cardInk'),
+    colorMemory('cardRim'),
+  ]);
+  clear('surface', ['surfaceColor']);
+  clear('type', ['font', 'icon', 'accent', 'derived']);
+  clear('header', ['headTone']);
+  clear('orb', ['orbColor']);
+  clear('waves', ['waveA', 'waveB', 'waveC', 'waveManual']);
+  if (selected.contains('paper')) {
+    values['wallpaperAuto'] = true;
+    values['listArtAuto'] = true;
+  }
+  if (selected.contains('bubbles')) {
+    for (final side in ['sent', 'received']) {
+      values.remove(colorMemory(side));
+      for (final suffix in ['', 'Font', 'Rim']) {
+        values.remove(side + suffix);
+      }
+    }
+  }
+}
+
+Future<Set<String>?> chooseCoverParts(BuildContext c) {
+  final selected = coverParts.keys.toSet();
+  return showDialog<Set<String>>(
+    context: c,
+    builder: (d) => StatefulBuilder(
+      builder: (c, update) => GlassAlert(
+        scrollable: true,
+        title: const Text('Was möchtest du übernehmen?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'Für ausgewählte Bereiche ersetzen die Designfarben deine manuellen Farben. Größen, Abstände und Effekte bleiben erhalten.',
+            ),
+            for (final entry in coverParts.entries)
+              CheckboxListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                title: Text(entry.value),
+                value: selected.contains(entry.key),
+                onChanged: (v) => update(() {
+                  if (v == true) {
+                    selected.add(entry.key);
+                  } else {
+                    selected.remove(entry.key);
+                  }
+                }),
+              ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(d),
+            child: const Text('Abbrechen'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(d, selected),
+            child: const Text('Übernehmen'),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 enum CoverTarget { all, groups, private, pick, keep }
@@ -282,29 +398,49 @@ class DesignEditor extends State<DesignStage> {
           widget.cover && (pickedCover || before['skin'] != options['skin']);
       Set<int>? limited;
       if (cover) {
-        final scope = await choose<CoverTarget>(
-          context,
-          t('Chatdesign übernehmen', 'Apply chat design'),
-          {
-            CoverTarget.all: t(
-              'Für alle Chats übernehmen',
-              'Apply to all chats',
-            ),
-            CoverTarget.groups: t(
-              'Für alle Gruppen übernehmen',
-              'Apply to all groups',
-            ),
-            CoverTarget.private: t(
-              'Für alle Privatchats übernehmen',
-              'Apply to all private chats',
-            ),
-            CoverTarget.pick: t('Individuell zuordnen', 'Assign individually'),
-            CoverTarget.keep: t(
-              'Bisherige Einstellungen beibehalten',
-              'Keep current settings',
-            ),
-          },
-        );
+        final parts = s.preferences.skin.art == null
+            ? null
+            : await chooseCoverParts(context);
+        if (!mounted || (s.preferences.skin.art != null && parts == null)) {
+          return;
+        }
+        if (parts != null) {
+          takeCoverColors(staged, parts);
+          if (!parts.contains('all')) {
+            staged['chatFallback42'] =
+                before['chatFallback42'] ?? real.preferences.rawSkin.key;
+          } else {
+            staged.remove('chatFallback42');
+          }
+        }
+        final scope = parts != null
+            ? CoverTarget.all
+            : await choose<CoverTarget>(
+                context,
+                t('Chatdesign übernehmen', 'Apply chat design'),
+                {
+                  CoverTarget.all: t(
+                    'Für alle Chats übernehmen',
+                    'Apply to all chats',
+                  ),
+                  CoverTarget.groups: t(
+                    'Für alle Gruppen übernehmen',
+                    'Apply to all groups',
+                  ),
+                  CoverTarget.private: t(
+                    'Für alle Privatchats übernehmen',
+                    'Apply to all private chats',
+                  ),
+                  CoverTarget.pick: t(
+                    'Individuell zuordnen',
+                    'Assign individually',
+                  ),
+                  CoverTarget.keep: t(
+                    'Bisherige Einstellungen beibehalten',
+                    'Keep current settings',
+                  ),
+                },
+              );
         if (scope == null || !mounted) return;
         if (scope == CoverTarget.pick) {
           limited = await select();

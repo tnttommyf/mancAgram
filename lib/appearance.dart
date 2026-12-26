@@ -1,3 +1,4 @@
+import 'motif.dart';
 import 'effects.dart';
 import 'catalog.dart';
 import 'design_draft.dart';
@@ -69,14 +70,16 @@ extension Design on Preferences {
     }
     final dark = brightness == Brightness.dark;
     final base = design.tone(design.background, brightness, base: true);
-    final neutral = design.tone(design.surface, brightness, base: true);
+    final motif = Motif.of(design, dark);
+    final neutral =
+        motif?.glass ?? design.tone(design.surface, brightness, base: true);
     final custom =
         (options['auto'] != false &&
                 (design.art == null || options['specialHeader'] == false)
             ? color('derived')
             : null) ??
         color('accent');
-    final accent = design.tone(design.accent, brightness);
+    final accent = motif?.accent ?? design.tone(design.accent, brightness);
     final seed = custom == null
         ? accent
         : Color.lerp(accent, custom, options['auto'] == false ? 1 : .32)!;
@@ -89,7 +92,7 @@ extension Design on Preferences {
       brightness: brightness,
     );
     final primary = readable(neutral, seed) == seed ? seed : scheme.primary;
-    final stroke = Color(design.border);
+    final stroke = motif?.accent ?? Color(design.border);
     final soft = previewSoft ?? options['soft'] == true;
     final trim = trimOf(this);
     final preset = design.preset;
@@ -106,7 +109,16 @@ extension Design on Preferences {
     final highlight = design.motifHeight != null && custom == null
         ? Color(design.accent)
         : primary;
-    final effects = options['effects37'] == true
+    final effects =
+        motif != null ||
+            options['effects37'] == true ||
+            const [
+              'surfaceGloss',
+              'surfaceFrost',
+              'surfaceRadius',
+              'surfaceColor',
+              'glassTransparency',
+            ].any(options.containsKey)
         ? SurfaceValues.of(this)
         : null;
     final font = color('font');
@@ -147,7 +159,11 @@ extension Design on Preferences {
     );
     final theme = ThemeData(
       extensions: [
-        CoverLight(highlight, color('surfaceColor')),
+        CoverLight(
+          highlight,
+          color('surfaceColor'),
+          color('linkColor') ?? readable(neutral, accent),
+        ),
         OrbLook.from(this),
         ?effects,
       ],
@@ -216,7 +232,7 @@ extension Design on Preferences {
       chipTheme: ChipThemeData(
         side: line,
         shape: pill,
-        backgroundColor: neutral.withValues(alpha: alpha(.77)),
+        backgroundColor: panel.withValues(alpha: alpha(.77)),
         selectedColor: Color.alphaBlend(
           primary.withValues(alpha: .31),
           neutral,
@@ -236,7 +252,7 @@ extension Design on Preferences {
         elevation: const WidgetStatePropertyAll(0),
         constraints: const BoxConstraints(minHeight: 43),
         backgroundColor: WidgetStatePropertyAll(
-          neutral.withValues(alpha: alpha(.82)),
+          panel.withValues(alpha: alpha(.82)),
         ),
       ),
       badgeTheme: BadgeThemeData(
@@ -310,7 +326,7 @@ extension Design on Preferences {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: neutral.withValues(alpha: alpha(.73)),
-        border: OpticalInput(stroke, soft, trim, highlight),
+        border: OpticalInput(stroke, soft, trim, highlight, effects),
       ),
     );
     if (effects == null) return theme;
@@ -513,3 +529,60 @@ Widget heading37(BuildContext c, String text) => Padding(
     ),
   ),
 );
+
+// Session notifications (messages, presence, counters) don't change the palette.
+final _themes = Expando<({String key, ThemeData light, ThemeData dark})>();
+({String key, ThemeData light, ThemeData dark}) appThemes(Preferences p) {
+  final key = jsonEncode([
+    p.rawSkin.key,
+    p.rawSkin.preset,
+    for (final k in const [
+      'scheme',
+      'mode',
+      'auto',
+      'derived',
+      'specialHeader',
+      'accent',
+      'soft',
+      'rimColor',
+      'rimSecond',
+      'rimMulti',
+      'rimWidth',
+      'rimEnabled',
+      'rimLight',
+      'rimTransparency',
+      'effects37',
+      'manualColors41-rim',
+      'surfaceColor',
+      'surfaceRadius',
+      'surfaceGloss',
+      'surfaceFrost',
+      'glassTransparency',
+      'orbs',
+      'orbColor',
+      'orbStrength',
+      'orbGloss',
+      'size',
+      'symbolSize',
+      'font',
+      'icon',
+      'linkColor',
+      'cardRadius',
+      'cardOpacity',
+      'cardGloss',
+      'cardColor',
+      'cardRimWidth',
+      'cardRimColor',
+      'cardRimTransparency',
+      'cardRimLight',
+    ])
+      p.options[k],
+  ]);
+  final saved = _themes[p];
+  if (saved != null && saved.key == key) return saved;
+  return _themes[p] = (
+    key: key,
+    light: p.theme(Brightness.light),
+    dark: p.theme(Brightness.dark),
+  );
+}

@@ -1,3 +1,5 @@
+import 'preferences.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'appearance.dart';
@@ -15,6 +17,7 @@ class ChatRow extends StatelessWidget {
   final Session session;
   final Json chat;
   final Color foreground;
+  final Preferences? draft;
   final bool pinned;
   final VoidCallback open, options;
   final VoidCallback? openMention, openReaction;
@@ -25,6 +28,7 @@ class ChatRow extends StatelessWidget {
     this.pinned,
     this.open,
     this.options, {
+    this.draft,
     this.openMention,
     this.openReaction,
     super.key,
@@ -32,6 +36,12 @@ class ChatRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext c) {
+    final p = draft ?? session.preferences;
+    final scale =
+        ((p.options['cardTextScale'] as num?) ?? 100).clamp(75, 135) / 100;
+    final avatar =
+        ((p.options['cardAvatar'] as num?) ?? 100).clamp(65, 130) / 100;
+    final foreground = p.color('cardInk') ?? this.foreground;
     final type = chat['type'];
     final group =
         type?['@type'] == 'chatTypeBasicGroup' ||
@@ -57,7 +67,7 @@ class ChatRow extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
             color: color,
-            fontSize: size,
+            fontSize: size * scale,
             fontWeight: weight,
             height: 1.2,
           ),
@@ -66,7 +76,12 @@ class ChatRow extends StatelessWidget {
       onTap: open,
       onLongPress: options,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        padding: EdgeInsets.fromLTRB(
+          10,
+          5,
+          16 + ((p.options['cardRadius'] as num?) ?? 0).clamp(0, 100) * .055,
+          5,
+        ),
         child: Row(
           children: [
             GestureDetector(
@@ -106,42 +121,50 @@ class ChatRow extends StatelessWidget {
                 );
               },
               child: SizedBox.square(
-                dimension: 60,
-                child: Stack(
-                  children: [
-                    Center(child: DualAvatar(session, chat)),
-                    if (chat['id'] != session.me?['id'] &&
-                        type?['@type'] == 'chatTypePrivate' &&
-                        session.users[type?['user_id']]?['type']?['@type'] !=
-                            'userTypeBot' &&
-                        session.users[type?['user_id']]?['status']?['@type'] ==
-                            'userStatusOnline' &&
-                        (session.users[type?['user_id']]?['status']?['expires'] ??
-                                0) >
-                            DateTime.now().millisecondsSinceEpoch ~/ 1000)
-                      const Positioned(
-                        right: 0,
-                        top: 25.5,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.fromBorderSide(
-                              BorderSide(color: Color(0xaaffffff), width: .6),
-                            ),
-                            gradient: RadialGradient(
-                              center: Alignment(-.3, -.4),
-                              radius: .85,
-                              colors: [
-                                Color(0xffa0ffdb),
-                                Color(0xff00ac72),
-                                Color(0xff00684a),
-                              ],
+                dimension: 60 * avatar,
+                child: FittedBox(
+                  child: SizedBox.square(
+                    dimension: 60,
+                    child: Stack(
+                      children: [
+                        Center(child: DualAvatar(session, chat)),
+                        if (chat['id'] != session.me?['id'] &&
+                            type?['@type'] == 'chatTypePrivate' &&
+                            session.users[type?['user_id']]?['type']?['@type'] !=
+                                'userTypeBot' &&
+                            session.users[type?['user_id']]?['status']?['@type'] ==
+                                'userStatusOnline' &&
+                            (session.users[type?['user_id']]?['status']?['expires'] ??
+                                    0) >
+                                DateTime.now().millisecondsSinceEpoch ~/ 1000)
+                          const Positioned(
+                            right: 0,
+                            top: 25.5,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                border: Border.fromBorderSide(
+                                  BorderSide(
+                                    color: Color(0xaaffffff),
+                                    width: .6,
+                                  ),
+                                ),
+                                gradient: RadialGradient(
+                                  center: Alignment(-.3, -.4),
+                                  radius: .85,
+                                  colors: [
+                                    Color(0xffa0ffdb),
+                                    Color(0xff00ac72),
+                                    Color(0xff00684a),
+                                  ],
+                                ),
+                              ),
+                              child: SizedBox.square(dimension: 9),
                             ),
                           ),
-                          child: SizedBox.square(dimension: 9),
-                        ),
-                      ),
-                  ],
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -208,6 +231,36 @@ class ChatRow extends StatelessWidget {
                           ],
                         ),
                       ),
+                    ],
+                  ),
+                  if (sender.isNotEmpty)
+                    line(sender, 14, FontWeight.w600, foreground),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: line(preview, 13, FontWeight.w400, secondary),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            if (date > 0 ||
+                pinned ||
+                unread > 0 ||
+                chat['is_marked_as_unread'] == true ||
+                mention ||
+                hearts > 0)
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: MediaQuery.sizeOf(c).width * .28,
+                ),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
                       if (date > 0)
                         Padding(
                           padding: const EdgeInsets.only(left: 5),
@@ -233,60 +286,68 @@ class ChatRow extends StatelessWidget {
                             ),
                           ),
                         ),
+                      if (pinned ||
+                          unread > 0 ||
+                          chat['is_marked_as_unread'] == true ||
+                          mention ||
+                          hearts > 0)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 3),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (pinned)
+                                Padding(
+                                  padding: const EdgeInsets.only(left: 4),
+                                  child: Icon(
+                                    Icons.push_pin_rounded,
+                                    size: 14,
+                                    color: secondary,
+                                  ),
+                                ),
+                              if (unread > 0)
+                                Padding(
+                                  padding: const EdgeInsets.only(left: 4),
+                                  child: Badge(
+                                    label: Text(
+                                      unread > 999 ? '999+' : '$unread',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 11 * scale,
+                                      ),
+                                    ),
+                                  ),
+                                )
+                              else if (chat['is_marked_as_unread'] == true)
+                                const Badge(),
+                              if (mention)
+                                Padding(
+                                  padding: const EdgeInsets.only(left: 4),
+                                  child: MentionButton(
+                                    onTap: openMention ?? open,
+                                  ),
+                                ),
+                              if (hearts > 0)
+                                Padding(
+                                  padding: const EdgeInsets.only(
+                                    left: 4,
+                                    right: 6,
+                                  ),
+                                  child: MentionButton(
+                                    key: ValueKey("heart-${chat['id']}"),
+                                    heart: true,
+                                    compact: true,
+                                    count: hearts,
+                                    onTap: openReaction ?? open,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
                     ],
                   ),
-                  if (sender.isNotEmpty)
-                    line(sender, 14, FontWeight.w600, foreground),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: line(preview, 13, FontWeight.w400, secondary),
-                      ),
-                      if (pinned)
-                        Padding(
-                          padding: const EdgeInsets.only(left: 4),
-                          child: Icon(
-                            Icons.push_pin_rounded,
-                            size: 14,
-                            color: secondary,
-                          ),
-                        ),
-                      if (unread > 0)
-                        Padding(
-                          padding: const EdgeInsets.only(left: 4),
-                          child: Badge(
-                            label: Text(
-                              unread > 999 ? '999+' : '$unread',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w600,
-                                fontSize: 11,
-                              ),
-                            ),
-                          ),
-                        )
-                      else if (chat['is_marked_as_unread'] == true)
-                        const Badge(),
-                      if (mention)
-                        Padding(
-                          padding: const EdgeInsets.only(left: 4),
-                          child: MentionButton(onTap: openMention ?? open),
-                        ),
-                      if (hearts > 0)
-                        Padding(
-                          padding: const EdgeInsets.only(left: 4, right: 6),
-                          child: MentionButton(
-                            key: ValueKey("heart-${chat['id']}"),
-                            heart: true,
-                            compact: true,
-                            count: hearts,
-                            onTap: openReaction ?? open,
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
+                ),
               ),
-            ),
           ],
         ),
       ),

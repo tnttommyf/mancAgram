@@ -62,8 +62,11 @@ Widget colorModes(
   final manual =
       colors.keys.any((key) => p.options[key] is int) ||
       (scope == 'rim' && p.options['rimMulti'] == true);
-  return modeChoices(manual, (next) {
-    changeColorMode(p, scope, colors, next, extra: extra);
-    changed();
-  });
+  return KeyedSubtree(
+    key: ValueKey('color-mode-$scope'),
+    child: modeChoices(manual, (next) {
+      changeColorMode(p, scope, colors, next, extra: extra);
+      changed();
+    }),
+  );
 }

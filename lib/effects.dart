@@ -1,3 +1,4 @@
+import 'chat_row.dart';
 import 'color_mode.dart';
 import 'session.dart';
 import 'chat_dimensions.dart';
@@ -77,6 +78,14 @@ enum EffectPart {
     'effects37',
   }),
   cards('Chatkarten', {
+    'cardAvatar',
+    'cardTextScale',
+    'cardInk',
+    'cardRimWidth',
+    'cardRimLight',
+    'cardRimColor',
+    'cardRimTransparency',
+    'cardGloss',
     'cardGap',
     'cardWidth',
     'cardHeight',
@@ -91,7 +100,13 @@ enum EffectPart {
     'surfaceFrost',
     'glassTransparency',
   }),
-  type('Schrift & Symbole', {'font', 'icon', 'size', 'symbolSize'}),
+  type('Schrift & Symbole', {
+    'linkColor',
+    'font',
+    'icon',
+    'size',
+    'symbolSize',
+  }),
   mode('App-Darstellung', {'mode'}),
   waves('Profilwellen', {'waveShape', 'waveManual', 'waveA', 'waveB', 'waveC'});
 
@@ -122,11 +137,20 @@ class _EffectsState extends State<Effects> {
     },
   });
   void put(String key, Object value) => setState(() => p.options[key] = value);
+  late final previewSession = widget.session ?? Session(0);
   bool saving = false;
   @override
   Widget build(BuildContext context) {
     final part = widget.part;
-    final keys = {...part.keys, colorMemory(part.name)};
+    final keys = {
+      ...part.keys,
+      colorMemory(part.name),
+      if (part == EffectPart.cards) ...[
+        colorMemory('cardInk'),
+        colorMemory('cardRim'),
+      ],
+      if (part == EffectPart.type) colorMemory('links'),
+    };
     final theme = p.theme(switch (p.options['mode']) {
       'light' => Brightness.light,
       'dark' => Brightness.dark,
@@ -218,21 +242,46 @@ class _EffectsState extends State<Effects> {
                                               ChatDimensions(
                                                 p,
                                                 child: Glass(
-                                                  ListTile(
-                                                    leading: const CircleAvatar(
-                                                      child: Icon(Icons.person),
-                                                    ),
-                                                    title: Text(
-                                                      sample.$1,
-                                                      maxLines: 1,
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
-                                                    ),
-                                                    subtitle: Text(
-                                                      sample.$2,
-                                                      maxLines: 1,
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
+                                                  IgnorePointer(
+                                                    child: ChatRow(
+                                                      previewSession,
+                                                      {
+                                                        'id':
+                                                            sample.$1 == 'Lisa'
+                                                            ? -101
+                                                            : -102,
+                                                        'title': sample.$1,
+                                                        'type': {
+                                                          '@type':
+                                                              'chatTypePrivate',
+                                                          'user_id': -101,
+                                                        },
+                                                        'unread_count':
+                                                            sample.$1 == 'Lisa'
+                                                            ? 3
+                                                            : 0,
+                                                        'last_message': {
+                                                          'date': 1700000000,
+                                                          'content': {
+                                                            '@type':
+                                                                'messageText',
+                                                            'text': {
+                                                              'text': sample.$2,
+                                                            },
+                                                          },
+                                                        },
+                                                      },
+                                                      readable(
+                                                        p.color('cardColor') ??
+                                                            theme
+                                                                .colorScheme
+                                                                .surface,
+                                                        p.color('font'),
+                                                      ),
+                                                      sample.$1 == 'Lisa',
+                                                      () {},
+                                                      () {},
+                                                      draft: p,
                                                     ),
                                                   ),
                                                   chatCard: p,
@@ -265,6 +314,14 @@ class _EffectsState extends State<Effects> {
                                         'Schrift & Symbole',
                                       ),
                                       const SizedBox(height: 8),
+                                      Text(
+                                        '@mancAgram',
+                                        style: TextStyle(
+                                          color: theme
+                                              .extension<CoverLight>()
+                                              ?.link,
+                                        ),
+                                      ),
                                       demo(
                                         Icons.notifications_outlined,
                                         'Benachrichtigungen',
@@ -383,6 +440,20 @@ class _EffectsState extends State<Effects> {
                         percent(p, 'cardRadius', v.radius * 2.5),
                         (x) => put('cardRadius', x),
                       ),
+                      title('Profilbilder'),
+                      level(
+                        'Größe der Profilbilder',
+                        ((o['cardAvatar'] as num?) ?? 100).toDouble(),
+                        (x) => put('cardAvatar', x),
+                        min: 65,
+                        max: 130,
+                      ),
+                      title('Oberfläche'),
+                      glossLevel(
+                        'Oberflächenglanz',
+                        percent(p, 'cardGloss', v.gloss * 100),
+                        (x) => put('cardGloss', x),
+                      ),
                       level(
                         'Deckkraft der Chatkarten',
                         percent(p, 'cardOpacity', v.opacity * 100),
@@ -396,6 +467,57 @@ class _EffectsState extends State<Effects> {
                           'Hintergrund der Chatkarten',
                           p.color('cardColor') ?? theme.colorScheme.surface,
                           (x) => put('cardColor', x.toARGB32()),
+                        ),
+                    ],
+                    if (part == EffectPart.cards) ...[
+                      title('Umrandungen der Chatkarten'),
+                      level(
+                        'Umrandungsstärke',
+                        ((o['cardRimWidth'] as num?) ??
+                                (t.enabled ? t.width : 0))
+                            .toDouble(),
+                        (x) => put('cardRimWidth', x),
+                        max: 4,
+                      ),
+                      colorModes(p, 'cardRim', {
+                        'cardRimColor': accent,
+                      }, () => setState(() {})),
+                      if (o['cardRimColor'] is int)
+                        palette37(
+                          'Rahmenfarbe',
+                          p.color('cardRimColor')!,
+                          (x) => put('cardRimColor', x.toARGB32()),
+                        ),
+                      level(
+                        'Rahmentransparenz',
+                        percent(
+                          p,
+                          'cardRimTransparency',
+                          (1 - v.rimOpacity) * 100,
+                        ),
+                        (x) => put('cardRimTransparency', x),
+                      ),
+                      glossLevel(
+                        'Metallic-Glanz',
+                        percent(p, 'cardRimLight', t.light * 100),
+                        (x) => put('cardRimLight', x),
+                      ),
+                      title('Schrift'),
+                      level(
+                        'Schriftgröße',
+                        ((o['cardTextScale'] as num?) ?? 100).toDouble(),
+                        (x) => put('cardTextScale', x),
+                        min: 75,
+                        max: 135,
+                      ),
+                      colorModes(p, 'cardInk', {
+                        'cardInk': theme.colorScheme.onSurface,
+                      }, () => setState(() {})),
+                      if (o['cardInk'] is int)
+                        palette37(
+                          'Schriftfarbe',
+                          p.color('cardInk')!,
+                          (x) => put('cardInk', x.toARGB32()),
                         ),
                     ],
                     if (part == EffectPart.waves) ...[
@@ -504,6 +626,18 @@ class _EffectsState extends State<Effects> {
                           (x) => put('icon', x.toARGB32()),
                         ),
                       ],
+                    ],
+                    if (part == EffectPart.type) ...[
+                      title('Linkfarben'),
+                      colorModes(p, 'links', {
+                        'linkColor': theme.colorScheme.primary,
+                      }, () => setState(() {})),
+                      if (o['linkColor'] is int)
+                        palette37(
+                          'Linkfarbe',
+                          p.color('linkColor')!,
+                          (x) => put('linkColor', x.toARGB32()),
+                        ),
                     ],
                     if (part == EffectPart.mode)
                       SegmentedButton<String>(

@@ -1,3 +1,4 @@
+import 'football_translation.dart';
 import 'world.dart';
 import 'glass_sheet.dart';
 import 'sounds.dart';
@@ -548,9 +549,7 @@ class _BoxFeed extends State<BoxFeed> {
     final expanded = expandedRows.contains(row['url']);
     void open() {
       if (!read.contains(row['url'])) {
-        setState(
-          () => settings.set('boxRead', [row['url'], ...read.take(299)]),
-        );
+        setState(() => settings.set('boxRead', [row['url'], ...read]));
       }
       setState(() {
         if (expanded) {
@@ -659,7 +658,12 @@ class _BoxFeed extends State<BoxFeed> {
                                       padding: const EdgeInsets.only(top: 6),
                                       child: Text(
                                         (de ? row['deExcerpt'] : null) ??
-                                            row['excerpt'],
+                                            (expanded
+                                                ? worldText(row)
+                                                      .split('\n')
+                                                      .skip(1)
+                                                      .join('\n')
+                                                : row['excerpt']),
                                         maxLines: expanded ? null : 4,
                                         overflow: expanded
                                             ? null

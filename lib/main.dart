@@ -91,6 +91,7 @@ Future<void> main() async {
         final s = accounts.current;
         final p = s.preferences;
         final lang = p.options['lang'];
+        final themes = appThemes(p);
         return MaterialApp(
           themeAnimationDuration: Duration.zero,
           navigatorKey: alertNav(s),
@@ -104,8 +105,8 @@ Future<void> main() async {
           locale: lang == null ? null : appLocale(lang),
           supportedLocales: languages.keys.map(appLocale).toList(),
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
-          theme: p.theme(Brightness.light),
-          darkTheme: p.theme(Brightness.dark),
+          theme: themes.light,
+          darkTheme: themes.dark,
           themeMode: ThemeMode.values.firstWhere(
             (m) => m.name == p.options['mode'],
             orElse: () => ThemeMode.system,
@@ -734,15 +735,9 @@ class _Home extends State<Home> {
       return;
     }
     if (result != 'read') return;
-    if (key == 'mancWorld') {
-      for (final k in topics.keys) {
-        prefs.options['${prefix(k)}Read'] = {
-          ...seen(prefs, k),
-          for (final r in editions(prefs, k)) r['url'],
-        }.toList();
-      }
-      prefs.changed();
-      return;
+    if (key == 'all' || key == 'mancWorld') {
+      await markWorldRead(prefs);
+      if (key == 'mancWorld' || !mounted) return;
     }
     if (key == 'all' || key == 'private' || key == 'bots') {
       chats = chatCandidates(session).values.where((chat) {
@@ -1227,6 +1222,7 @@ class _Home extends State<Home> {
             mainAxisSize: MainAxisSize.min,
             children: [
               ChoiceChip(
+                chipAnimationStyle: folderChipMotion,
                 label: Text(count == 0 ? title : '$title · $count'),
                 selected: !boxing && f == folder,
                 showCheckmark: false,
@@ -1499,10 +1495,12 @@ class _Home extends State<Home> {
                                   key: moving == key ? movingTab : null,
                                   child: switch (key) {
                                     'new' => ActionChip(
+                                      chipAnimationStyle: folderChipMotion,
                                       label: Text(tr(c, '+ Neu', '+ New')),
                                       onPressed: () => editFolder(),
                                     ),
                                     'saved' => ActionChip(
+                                      chipAnimationStyle: folderChipMotion,
                                       label: Text('mancSpace'),
                                       onPressed: saved,
                                     ),

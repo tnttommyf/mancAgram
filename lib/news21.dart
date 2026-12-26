@@ -634,9 +634,7 @@ class Article extends StatefulWidget {
 class _Article extends State<Article> {
   bool expanded = false;
   late final r = widget.data;
-  late final text = widget.crime
-      ? '${r["title"]}\n${r["summary"]}'.trim()
-      : footballText(r);
+  late final text = widget.crime ? worldText(r) : footballText(r);
   late final translation = !widget.crime
       ? footballTranslation(widget.s.api, r, widget.lang)
       : widget.lang == 'original' || widget.lang == r['lang']

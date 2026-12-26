@@ -1,3 +1,4 @@
+import 'finish.dart';
 import 'creative_library.dart';
 import 'votes.dart';
 import 'stories.dart' show Stories;
@@ -184,14 +185,15 @@ class _RichMessage extends State<RichMessage> {
     TextStyle? caption;
     final session = widget.session, id = widget.photoChat;
     final theme = Theme.of(c);
-    var linkColor = theme.colorScheme.primary;
+    var linkColor =
+        theme.extension<CoverLight>()?.link ?? theme.colorScheme.primary;
     if (session != null && id != null) {
       final p = session.preferences.forChat(id);
       final ground = CaptionSurface.ground(c, p, widget.photoOwn);
       final ink =
           p.color(widget.photoOwn ? 'sentFont' : 'receivedFont') ??
           readable(ground, p.color('font'));
-      linkColor = readable(ground, theme.colorScheme.primary);
+      linkColor = readable(ground, linkColor);
       caption = TextStyle(
         color: ink,
         fontWeight: FontWeight.w600,

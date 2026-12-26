@@ -1,3 +1,5 @@
+import 'motif.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'preferences.dart';
@@ -7,17 +9,18 @@ import 'skins.dart';
 // Scoped to the active theme so a group cover can differ from the app.
 class CoverLight extends ThemeExtension<CoverLight> {
   final Color highlight;
-  final Color? panel;
-  const CoverLight(this.highlight, [this.panel]);
+  final Color? panel, link;
+  const CoverLight(this.highlight, [this.panel, this.link]);
   @override
   CoverLight copyWith({Color? highlight}) =>
-      CoverLight(highlight ?? this.highlight, panel);
+      CoverLight(highlight ?? this.highlight, panel, link);
   @override
   CoverLight lerp(CoverLight? other, double t) => other == null
       ? this
       : CoverLight(
           Color.lerp(highlight, other.highlight, t)!,
           Color.lerp(panel, other.panel, t),
+          Color.lerp(link, other.link, t),
         );
 }
 
@@ -42,6 +45,7 @@ Trim trimOf(Preferences p) {
     enabled: o['rimEnabled'] != false && (o['rimWidth'] ?? .9) > 0,
     color:
         read('rimColor') ??
+        Motif.of(p.skin, true)?.accent ??
         (p.skin.preset == null
             ? (o.containsKey(colorMemory('rim')) ? Color(p.skin.border) : null)
             : Color(0xff000000 | (p.skin.preset!['metal'] as int))),
@@ -499,6 +503,7 @@ class _ScaleText extends TextScaler {
 }
 
 class OpticalInput extends OutlineInputBorder {
+  final SurfaceValues? values;
   final Color accent;
   final bool soft;
   final Trim trim;
@@ -508,6 +513,7 @@ class OpticalInput extends OutlineInputBorder {
     this.soft, [
     this.trim = defaultTrim,
     this.highlight,
+    this.values,
   ]) : super(
          borderRadius: BorderRadius.circular(22),
          borderSide: !trim.enabled
@@ -522,7 +528,7 @@ class OpticalInput extends OutlineInputBorder {
     BorderSide? borderSide,
     BorderRadius? borderRadius,
     double? gapPadding,
-  }) => OpticalInput(accent, soft, trim, highlight);
+  }) => OpticalInput(accent, soft, trim, highlight, values);
   @override
   void paint(
     Canvas canvas,
@@ -533,6 +539,10 @@ class OpticalInput extends OutlineInputBorder {
     TextDirection? textDirection,
   }) {
     if (!trim.enabled) return;
+    if (values != null && gapExtent == 0) {
+      paintFinish(canvas, rect, values!, accent);
+      return;
+    }
     if ((soft && trim == defaultTrim) || gapExtent > 0) {
       super.paint(
         canvas,
@@ -584,6 +594,18 @@ class SurfaceValues extends ThemeExtension<SurfaceValues> {
     );
   }
   @override
+  bool operator ==(Object other) =>
+      other is SurfaceValues &&
+      gloss == other.gloss &&
+      frost == other.frost &&
+      radius == other.radius &&
+      opacity == other.opacity &&
+      trim == other.trim &&
+      rimOpacity == other.rimOpacity;
+  @override
+  int get hashCode =>
+      Object.hash(gloss, frost, radius, opacity, trim, rimOpacity);
+  @override
   SurfaceValues copyWith() => this;
   @override
   SurfaceValues lerp(SurfaceValues? other, double t) =>
@@ -631,28 +653,24 @@ void paintFinish(
       end: const Alignment(1, .28),
       colors: [
         a,
-        Color.lerp(a, Colors.white, l * .97)!,
-        Color.lerp(a, Colors.black, l * .71)!,
+        Color.lerp(a, Colors.white, l * .78)!,
+        Color.lerp(a, Colors.black, l * .43)!,
         a,
         Color.lerp(a, Colors.white, l)!,
         b,
-        Color.lerp(b, Colors.black, l * .76)!,
-        Color.lerp(b, Colors.white, l * .95)!,
+        Color.lerp(b, Colors.black, l * .48)!,
+        Color.lerp(b, Colors.white, l * .79)!,
         a,
       ],
-      stops: const [0, .09, .21, .38, .43, .50, .75, .91, 1],
+      stops: const [0, .12, .25, .37, .49, .60, .74, .88, 1],
     ).createShader(bounds);
   if (sample) {
     c.drawRRect(shape, stripe);
     return;
   }
-  final w = t.width.clamp(.01, bounds.shortestSide / 2);
-  c.drawRRect(
-    shape.deflate(w / 2),
-    stripe
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = w,
-  );
+  final w = t.width.clamp(0.0, bounds.shortestSide / 2);
+  if (w <= 0) return;
+  c.drawDRRect(shape, shape.deflate(w).scaleRadii(), stripe);
 }
 
 class FinishPainter extends CustomPainter {
@@ -681,3 +699,10 @@ class FinishPainter extends CustomPainter {
       edge != old.edge ||
       sample != old.sample;
 }
+
+final folderChipMotion = ChipAnimationStyle(
+  selectAnimation: AnimationStyle.noAnimation,
+  enableAnimation: AnimationStyle.noAnimation,
+  avatarDrawerAnimation: AnimationStyle.noAnimation,
+  deleteDrawerAnimation: AnimationStyle.noAnimation,
+);

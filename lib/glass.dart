@@ -1,3 +1,4 @@
+import 'motif.dart';
 import 'color_mode.dart';
 import 'catalog.dart';
 import 'profile_surface.dart';
@@ -63,14 +64,47 @@ class Glass extends StatelessWidget {
         (card == null && !profile && !bubble && headerAlpha == null
             ? Theme.of(c).extension<CoverLight>()?.panel
             : null);
-    if (card != null && material != null) {
+    if (card != null &&
+        (material != null ||
+            card.options.keys.any(
+              (k) =>
+                  k.startsWith('cardRim') ||
+                  const {
+                    'cardGloss',
+                    'cardColor',
+                    'cardOpacity',
+                    'cardRadius',
+                  }.contains(k),
+            ))) {
+      material ??= SurfaceValues.of(card);
+      final trim = material.trim;
+      final width =
+          (card.options['cardRimWidth'] as num?)?.toDouble().clamp(0, 4) ??
+          (trim.enabled ? trim.width : 0.0);
+      final independent =
+          card.options['cardRimColor'] != null ||
+          card.options.containsKey(colorMemory('cardRim'));
       material = SurfaceValues(
-        material.gloss,
+        percent(card, 'cardGloss', material.gloss * 100) / 100,
         material.frost,
         percent(card, 'cardRadius', material.radius * 2.5) * .4,
         percent(card, 'cardOpacity', material.opacity * 100) / 100,
-        material.trim,
-        material.rimOpacity,
+        (
+          enabled: width > 0,
+          width: width.toDouble(),
+          color: independent
+              ? (card.color('cardRimColor') ?? Theme.of(c).colorScheme.outline)
+              : trim.color,
+          second: independent ? null : trim.second,
+          light: percent(card, 'cardRimLight', trim.light * 100) / 100,
+        ),
+        1 -
+            percent(
+                  card,
+                  'cardRimTransparency',
+                  (1 - material.rimOpacity) * 100,
+                ) /
+                100,
       );
     }
     if (material != null && !profile && !bubble) {
@@ -563,7 +597,9 @@ const styles = [
 ];
 Color bubbleColor(BuildContext c, Preferences p, bool own) {
   final s = Theme.of(c).colorScheme;
+  final motif = Motif.of(p.skin, Theme.of(c).brightness == Brightness.dark);
   return p.color(own ? 'sent' : 'received') ??
+      (own ? motif?.sent : motif?.received) ??
       (p.skin.preset != null
           ? toneOf(p.skin.preset!, own ? 'outgoing' : 'incoming')
           : null) ??

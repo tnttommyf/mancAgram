@@ -15,7 +15,7 @@ import 'package:mancagram/skins.dart';
 void main() {
   for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
     testWidgets(
-      '$platform nine effect destinations have their own preview and save',
+      '$platform seven effect destinations have their own preview and save',
       (t) async {
         t.view.physicalSize = const Size(320, 640);
         t.view.devicePixelRatio = 1;
@@ -36,9 +36,7 @@ void main() {
           'Chatkarten',
           'Oberflächen & Buttons',
           'Schrift & Symbole',
-          'App-Darstellung',
           'Chat-Kopfzeile',
-          'Chat-Darstellung',
           'Sprechblasen & 3D-Effekte',
           'Profilwellen',
         ]);

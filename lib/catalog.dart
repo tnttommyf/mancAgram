@@ -1,3 +1,5 @@
+import 'motif.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -239,6 +241,9 @@ class DesignCatalog extends ChangeNotifier {
                 .where(validItem)
                 .toList();
           } else if (data is Json && validItem(data)) {
+            if (data['kind'] == 'special') {
+              await sampleUpload(catalogKey(data), file(catalogKey(data)));
+            }
             register(data);
           }
         } catch (_) {}
@@ -352,6 +357,7 @@ class DesignCatalog extends ChangeNotifier {
     final key = catalogKey(row);
     if (saved.containsKey(key)) return;
     if (['paper', 'special'].contains(row['kind'])) await image(row);
+    if (row['kind'] == 'special') await sampleUpload(key, file(key));
     if (!saved.containsKey(key)) {
       register(row);
       await write(key, row);

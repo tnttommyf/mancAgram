@@ -218,7 +218,7 @@ bool _validGerman(String input, String output) {
       (input.length < 50 || output.length * 2 >= input.length);
 }
 
-Future<String> worldGerman(Telegram api, Json row) {
+String worldText(Json row) {
   final fields = <String>{
     for (final k in [
       'title',
@@ -229,6 +229,8 @@ Future<String> worldGerman(Telegram api, Json row) {
       'recipeDescription',
       'body',
       'text',
+      'content',
+      'fullText',
       'ingredients',
       'instructions',
     ]) ...[
@@ -237,7 +239,12 @@ Future<String> worldGerman(Telegram api, Json row) {
       if (row[k] is List) ...(row[k] as List).whereType<String>(),
     ],
   };
-  final key = fields.join('\n');
+  return fields.join('\n');
+}
+
+Future<String> worldGerman(Telegram api, Json row) {
+  final key = worldText(row);
+  final fields = key.split('\n');
   final cache = _worldCache[api] ??= {};
   if (cache.containsKey(key)) return cache[key]!;
   if (cache.length >= 300) cache.remove(cache.keys.first);

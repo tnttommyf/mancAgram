@@ -126,18 +126,11 @@ List<DesignLink> effectLinks(BuildContext c, Session s) {
     part(EffectPart.cards, 'Chat cards', Icons.view_list),
     part(EffectPart.surface, 'Surfaces & buttons', Icons.layers_outlined),
     part(EffectPart.type, 'Text & icons', Icons.text_fields),
-    part(EffectPart.mode, 'App appearance', Icons.brightness_6),
     (
       'Chat-Kopfzeile',
       'Chat header',
       Icons.view_agenda,
       () => designEdit(c, s, (d) => HeadPicker(d)),
-    ),
-    (
-      'Chat-Darstellung',
-      'Chat appearance',
-      Icons.format_line_spacing,
-      () => designEdit(c, s, (d) => DensitySettings(d.preferences)),
     ),
     (
       'Sprechblasen & 3D-Effekte',
@@ -152,7 +145,7 @@ List<DesignLink> effectLinks(BuildContext c, Session s) {
 String designTerms(DesignLink e) => switch (e.$1) {
   'Darstellung & Effekte' => 'Luxury 3D Glastransparenz Schriftgröße Symbolgröße Umrandungen Metallic Rahmenfarbe',
   'Hintergrund & Anpassung' => 'Chat-Hintergründe Chat backgrounds Chat wallpaper Hintergrund der Chatliste Chat list background',
-  'Chat-Darstellung' => 'Nachrichtendichte Message density',
+
   'Bannerfarben und Schrift' => 'Darstellung Appearance Hell Dunkel System Light Dark Mode Schriftgröße Akzent Accent Automatische Farben',
   'Sprechblasen & 3D-Effekte' =>
     'Chat Bubble Colors Nachrichtenblasen 3D-Seifenblasen Glass Bubble Avatars',

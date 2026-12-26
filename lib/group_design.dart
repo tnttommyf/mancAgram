@@ -57,7 +57,14 @@ Skin? assigned(Session s, int id) {
   final fixed = key == null
       ? null
       : groupSkins(s).where((v) => v.key == key).firstOrNull;
-  final base = fixed ?? _personal(s, id);
+  final base =
+      fixed ??
+      _personal(s, id) ??
+      (p.options['chatFallback42'] == null
+          ? null
+          : groupSkins(s)
+                .where((v) => v.key == p.options['chatFallback42'])
+                .firstOrNull);
   final colors =
       applicable('colors') ??
       p.options['scheme-$id'] ??
