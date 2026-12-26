@@ -1,3 +1,5 @@
+import 'delta.dart';
+
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -25,7 +27,7 @@ class _Owner extends State<UpdateOwner> {
       notes = TextEditingController();
   List<Json>? rows;
   String? status;
-  bool busy = false;
+  bool busy = false, delta = false;
   @override
   void dispose() {
     for (final c in [version, buildCode, notes]) {
@@ -105,45 +107,100 @@ class _Owner extends State<UpdateOwner> {
     setState(() => status = '${updateSize(size)} · Prüfsumme wird berechnet …');
     final sum = await sha256.bind(file.openRead()).first;
     if (!mounted) return;
-    final draft = await api('POST', base, {
-      'platform': platform,
-      'version': v,
-      'build': b,
-      'notes': n,
-      'sha256': sum.toString(),
-      'size': size,
-    });
-    final path = '$base/${draft["id"]}';
-    final input = await file.open();
+    Directory? scratch;
     try {
-      var offset = 0;
-      while (offset < size && mounted) {
-        final bytes = await input.read(
-          math.min(6 * 1024 * 1024, size - offset),
-        );
-        if (bytes.isEmpty || !mounted) return;
-        final result = await api('PUT', '$path/part?offset=$offset', bytes);
-        offset += bytes.length;
-        if (result['offset'] != offset) throw const FormatException();
-        if (mounted) {
+      File payload = file;
+      int transfer = size;
+      String? origin;
+      if (delta) {
+        final current = rows!
+            .where(
+              (r) =>
+                  r['platform'] == platform &&
+                  r['state'] == 'live' &&
+                  r['build'] < b,
+            )
+            .firstOrNull;
+        if (current == null) {
           setState(
-            () => status =
-                'Upload · ${offset * 100 ~/ size} % · ${updateSize(size)}',
+            () => status = 'Keine passende Ausgangsversion. Bitte vollständiges Update wählen.',
           );
+          return;
         }
+        origin = current['id'];
+        final index = await api('GET', '$base/$origin/blocks');
+        if (index['sha256'] != current['sha256'] ||
+            index['build'] != current['build']) {
+          throw const FormatException();
+        }
+        scratch = await Directory.systemTemp.createTemp('manc-delta-');
+        payload = File('${scratch.path}/upload.mcd');
+        transfer = await buildPatch(file, payload, index, sum.toString());
+        if (!mounted) return;
+        if (transfer >= size) {
+          setState(
+            () =>
+                status = 'Keine Ersparnis. Bitte vollständiges Update wählen.',
+          );
+          return;
+        }
+        setState(
+          () => status =
+              'Delta ab Build ${index["build"]} · ${updateSize(transfer)}',
+        );
+      }
+      if (!mounted) return;
+      final draft = await api('POST', base, {
+        'platform': platform,
+        'version': v,
+        'build': b,
+        'notes': n,
+        'sha256': sum.toString(),
+        'size': size,
+      });
+      final path = '$base/${draft["id"]}';
+      final input = await payload.open();
+      try {
+        var offset = 0;
+        while (offset < transfer && mounted) {
+          final bytes = await input.read(
+            math.min(6 * 1024 * 1024, transfer - offset),
+          );
+          if (bytes.isEmpty || !mounted) return;
+          final result = await api(
+            'PUT',
+            "$path${delta ? '/delta' : ''}/part?offset=$offset",
+            bytes,
+          );
+          offset += bytes.length;
+          if (result['offset'] != offset) throw const FormatException();
+          if (mounted) {
+            setState(
+              () => status =
+                  'Upload · ${offset * 100 ~/ transfer} % · ${updateSize(transfer)}',
+            );
+          }
+        }
+      } finally {
+        await input.close();
+      }
+      if (!mounted) return;
+      if (origin != null) {
+        final result = await api('POST', '$path/delta/$origin');
+        if (result['size'] != transfer) throw const FormatException();
+      }
+      if (!mounted) return;
+      setState(() => status = 'Blitz prüft die Datei …');
+      await api('POST', '$path/verify');
+      await refresh();
+      if (mounted) {
+        setState(
+          () => status =
+              'Upload geprüft. Bitte Veröffentlichung separat bestätigen.',
+        );
       }
     } finally {
-      await input.close();
-    }
-    if (!mounted) return;
-    setState(() => status = 'Blitz prüft die Datei …');
-    await api('POST', '$path/verify');
-    await refresh();
-    if (mounted) {
-      setState(
-        () => status =
-            'Upload geprüft. Bitte Veröffentlichung separat bestätigen.',
-      );
+      if (scratch != null) await scratch.delete(recursive: true);
     }
   }
 
@@ -219,6 +276,20 @@ class _Owner extends State<UpdateOwner> {
                 ),
               ),
             ),
+            Wrap(
+              children: [
+                for (final option in [false, true])
+                  ChoiceChip(
+                    label: Text(
+                      option ? 'Delta-Update' : 'Vollständiges Update',
+                    ),
+                    selected: delta == option,
+                    onSelected: busy
+                        ? null
+                        : (_) => setState(() => delta = option),
+                  ),
+              ],
+            ),
             action('Android-APK hochladen', () => upload('android')),
             action('iOS-IPA hochladen', () => upload('ios')),
             for (final platform in platforms59) ...[
@@ -241,6 +312,10 @@ class _Owner extends State<UpdateOwner> {
                       ? 'Veröffentlicht · ${updateTime(r["published"])}'
                       : 'Geprüft · unveröffentlicht',
                 ),
+                if (r['delta'] is Map)
+                  Text(
+                    'Delta ab Build ${r["delta"]["build"]} · ${updateSize(r["delta"]["size"])}',
+                  ),
                 Text(r['notes']),
                 action(
                   r['state'] == 'live' ? 'Zurückziehen' : 'Veröffentlichen',

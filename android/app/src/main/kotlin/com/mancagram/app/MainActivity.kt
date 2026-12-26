@@ -293,6 +293,8 @@ class MainActivity : AudioServiceFragmentActivity() {
                     @Suppress("DEPRECATION")
                     val version = packageManager.getPackageInfo(packageName, 0)
                     result.success(version.buildNumber().toString())
+                } else if (call.method == "updateBase") {
+                    result.success(applicationInfo.sourceDir)
                 } else if (call.method == "installUpdate" || call.method == "updatePermission") {
                     updateAction(call, result)
                 } else result.notImplemented()

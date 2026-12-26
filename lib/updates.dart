@@ -1,3 +1,5 @@
+import 'delta.dart';
+
 import 'dart:typed_data';
 import 'dart:async';
 import 'dart:convert';
@@ -363,32 +365,79 @@ class _UpdatePage extends State<UpdatePage> {
         final tmp = part = File(
           '${file.path}.${DateTime.now().microsecondsSinceEpoch}.part',
         );
-        final req = await c.getUrl(updates.url(r['id']));
-        req.followRedirects = false;
-        final response = await req.close().timeout(const Duration(seconds: 30));
-        if (response.statusCode != 200 || response.contentLength != r['size']) {
-          throw const FormatException();
-        }
-        final sink = await tmp.open(mode: FileMode.write);
-        var done = 0;
-        try {
-          await for (final chunk in response.timeout(
+        Future<void> fetch(Uri url, File dest, int size, String label) async {
+          final req = await c.getUrl(url);
+          req.followRedirects = false;
+          final response = await req.close().timeout(
             const Duration(seconds: 30),
-          )) {
-            if (cancel || !mounted) return;
-            done += chunk.length;
-            if (done > r['size']) throw const FormatException();
-            await sink.writeFrom(chunk);
-            final p = done * 100 ~/ r['size'];
-            if (mounted && p != percent) {
-              setState(() {
-                percent = p;
-                message = 'Download · $p %';
-              });
-            }
+          );
+          if (response.statusCode != 200 || response.contentLength != size) {
+            throw const FormatException();
           }
-        } finally {
-          await sink.close();
+          final sink = await dest.open(mode: FileMode.write);
+          var done = 0;
+          try {
+            await for (final chunk in response.timeout(
+              const Duration(seconds: 30),
+            )) {
+              if (cancel || !mounted) return;
+              done += chunk.length;
+              if (done > size) throw const FormatException();
+              await sink.writeFrom(chunk);
+              final p = done * 100 ~/ size;
+              if (mounted && p != percent) {
+                setState(() {
+                  percent = p;
+                  message = '$label · $p %';
+                });
+              }
+            }
+          } finally {
+            await sink.close();
+          }
+        }
+
+        final uri = updates.url(r['id']);
+        bool restored = false;
+        final info = r['delta'];
+        if (info is Json &&
+            info['build'] == updates.build &&
+            info['size'] is int &&
+            info['size'] > 132 &&
+            info['size'] < r['size']) {
+          final patch = File('${tmp.path}.mcd');
+          try {
+            final baseFile = android
+                ? File((await infoChannel.invokeMethod<String>('updateBase'))!)
+                : file;
+            if (await matches(baseFile, info['base']) && mounted && !cancel) {
+              await fetch(
+                Uri.parse('$uri/delta'),
+                patch,
+                info['size'],
+                'Delta',
+              );
+              if (!mounted || cancel) return;
+              setState(() {
+                message = 'Update wird zusammengesetzt …';
+                percent = null;
+              });
+              await reconstruct(baseFile, patch, tmp, r);
+              restored = true;
+            }
+          } catch (_) {
+            if (!mounted || cancel) return;
+            setState(() {
+              message =
+                  'Delta nicht verfügbar. Vollständiges Update wird geladen …';
+              percent = null;
+            });
+          } finally {
+            if (await patch.exists()) await patch.delete();
+          }
+        }
+        if (!restored && mounted && !cancel) {
+          await fetch(uri, tmp, r['size'], 'Download');
         }
         if (!mounted || cancel) return;
         setState(() {
@@ -515,6 +564,12 @@ class _UpdatePage extends State<UpdatePage> {
                           '${updateTime(r["published"])} · ${updateSize(r["size"])}',
                         ),
                         const SizedBox(height: 10),
+                        if (r['delta'] is Json &&
+                            r['delta']['build'] == updates.build &&
+                            r['delta']['size'] is int)
+                          Text(
+                            'Delta bei passender Ausgangsdatei · ${updateSize(r["delta"]["size"])}',
+                          ),
                         Text(r['notes']),
                       ],
                       const SizedBox(height: 12),
