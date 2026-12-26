@@ -189,7 +189,7 @@ void main() {
         ),
       );
       await t.pumpAndSettle();
-      await t.tap(find.text('Entry'));
+      await t.tap(find.text(kind == 'saved' ? 'mancSpace' : 'Entry').last);
       await t.pump();
       await t.pump(const Duration(milliseconds: 500));
       expect(find.byIcon(Icons.arrow_back_ios_new), findsOneWidget);
@@ -245,7 +245,10 @@ void main() {
       }
       await t.tap(find.byIcon(Icons.arrow_back_ios_new));
       await t.pumpAndSettle();
-      expect(find.text('Entry'), findsOneWidget);
+      expect(
+        find.text(kind == 'saved' ? 'mancSpace' : 'Entry').last,
+        findsOneWidget,
+      );
       expect(find.byType(app.Room), findsNothing);
       pending.complete({'messages': []});
       await t.pump();

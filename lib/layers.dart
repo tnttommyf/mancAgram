@@ -975,6 +975,56 @@ class _PublicLayers extends State<PublicLayers> {
     return 'Das Gruppendesign konnte nicht geladen werden. Bitte erneut versuchen.';
   }
 
+  Future<void> connectBot() async {
+    if (busy) return;
+    setState(() => busy = true);
+    try {
+      final share = ProfileShare(s);
+      final role = await s.api.call('getChatMember', {
+        'chat_id': id,
+        'member_id': user(share.viewer),
+      });
+      if (!allowed(role['status'], 'can_change_info') ||
+          !allowed(role['status'], 'can_invite_users')) {
+        throw StateError(
+          'Für das Hinzufügen sind die Rechte für Gruppen-Info und Einladungen erforderlich.',
+        );
+      }
+      await share.verifyBot();
+      if (!mounted ||
+          !await confirm(
+            context,
+            '@mancAgramConnectBot als Mitglied dieser Gruppe hinzufügen? Der Bot erhält keine Administratorrechte.',
+          )) {
+        return;
+      }
+      if (!share.allowed) return;
+      final added = await s.api.call('addChatMember', {
+        'chat_id': id,
+        'user_id': bot,
+        'forward_limit': 0,
+      });
+      if ((added['failed_to_add_members'] as List?)?.isNotEmpty == true) {
+        throw StateError('Telegram hat den Beitritt abgelehnt.');
+      }
+      if (mounted) setState(() => current = load());
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Glass(
+              Text(
+                e is StateError && e.message.startsWith('Für') ? e.message : 'Telegram konnte den Bot nicht hinzufügen. Bitte Mitgliedschaft und Einladungsrechte prüfen.',
+              ),
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   bool busy = false;
   Future<void> save(Json state, String k, Json? v, bool lock) async {
     if (busy) return;
@@ -1026,12 +1076,24 @@ class _PublicLayers extends State<PublicLayers> {
             child: Padding(
               padding: const EdgeInsets.all(14),
               child: Glass(
-                TextButton(
-                  onPressed: () => setState(() => current = load()),
-                  child: Text(
-                    '${reason(a.error)}\nErneut versuchen',
-                    textAlign: TextAlign.center,
-                  ),
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextButton(
+                      onPressed: busy
+                          ? null
+                          : () => setState(() => current = load()),
+                      child: Text(
+                        '${reason(a.error)}\nErneut versuchen',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                    if (a.error.toString().contains('(424)'))
+                      TextButton(
+                        onPressed: busy ? null : connectBot,
+                        child: const Text('Verbindungsbot hinzufügen'),
+                      ),
+                  ],
                 ),
               ),
             ),

@@ -20,14 +20,24 @@ class _Spectrum extends State<Spectrum> {
   @override
   void didUpdateWidget(Spectrum old) {
     super.didUpdateWidget(old);
-    if (widget.pickerColor.toARGB32() != hsv.toColor().toARGB32()) {
+    if (!scheduled &&
+        widget.pickerColor.toARGB32() != hsv.toColor().toARGB32()) {
       hsv = HSVColor.fromColor(widget.pickerColor);
     }
   }
 
+  bool scheduled = false;
   void change(HSVColor v) {
+    if (hsv == v) return;
+    final changed = hsv.toColor() != v.toColor();
     setState(() => hsv = v);
-    widget.onColorChanged(v.toColor().withAlpha(255));
+    if (changed && !scheduled) {
+      scheduled = true;
+      WidgetsBinding.instance.scheduleFrameCallback((_) {
+        scheduled = false;
+        if (mounted) widget.onColorChanged(hsv.toColor().withAlpha(255));
+      });
+    }
   }
 
   @override
@@ -39,7 +49,7 @@ class _Spectrum extends State<Spectrum> {
           void pick(Offset p) => change(
             hsv
                 .withSaturation((p.dx / width).clamp(0, 1))
-                .withValue(1 - (p.dy / 140).clamp(0, 1)),
+                .withValue(1 - (p.dy / 76).clamp(0, 1)),
           );
           return GestureDetector(
             onTapDown: (d) => pick(d.localPosition),
@@ -49,7 +59,7 @@ class _Spectrum extends State<Spectrum> {
               child: Stack(
                 children: [
                   Container(
-                    height: 140,
+                    height: 76,
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
                         colors: [
@@ -60,7 +70,7 @@ class _Spectrum extends State<Spectrum> {
                     ),
                   ),
                   Container(
-                    height: 140,
+                    height: 76,
                     decoration: const BoxDecoration(
                       gradient: LinearGradient(
                         begin: Alignment.topCenter,
@@ -70,11 +80,11 @@ class _Spectrum extends State<Spectrum> {
                     ),
                   ),
                   Positioned(
-                    left: hsv.saturation * (width - 18),
-                    top: (1 - hsv.value) * 122,
+                    left: hsv.saturation * (width - 16),
+                    top: (1 - hsv.value) * 60,
                     child: Icon(
                       Icons.circle_outlined,
-                      size: 18,
+                      size: 16,
                       color: hsv.value > .65 ? Colors.black : Colors.white,
                     ),
                   ),
@@ -100,7 +110,7 @@ class _Spectrum extends State<Spectrum> {
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 22),
                       child: Container(
-                        height: 9,
+                        height: 6,
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(9),
                           gradient: LinearGradient(
@@ -117,17 +127,28 @@ class _Spectrum extends State<Spectrum> {
                         ),
                       ),
                     ),
-                  Slider(
-                    activeColor: widget.rainbow && pair.$1 == 'Farbton'
-                        ? Colors.transparent
-                        : null,
-                    inactiveColor: widget.rainbow && pair.$1 == 'Farbton'
-                        ? Colors.transparent
-                        : null,
-                    thumbColor: Theme.of(context).colorScheme.primary,
-                    value: pair.$2,
-                    max: pair.$3,
-                    onChanged: (v) => change(pair.$4(v)),
+                  SliderTheme(
+                    data: SliderTheme.of(context).copyWith(
+                      trackHeight: 3,
+                      thumbShape: const RoundSliderThumbShape(
+                        enabledThumbRadius: 7,
+                      ),
+                      overlayShape: const RoundSliderOverlayShape(
+                        overlayRadius: 19,
+                      ),
+                    ),
+                    child: Slider(
+                      activeColor: widget.rainbow && pair.$1 == 'Farbton'
+                          ? Colors.transparent
+                          : null,
+                      inactiveColor: widget.rainbow && pair.$1 == 'Farbton'
+                          ? Colors.transparent
+                          : null,
+                      thumbColor: Theme.of(context).colorScheme.primary,
+                      value: pair.$2,
+                      max: pair.$3,
+                      onChanged: (v) => change(pair.$4(v)),
+                    ),
                   ),
                 ],
               ),

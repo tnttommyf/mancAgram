@@ -50,10 +50,10 @@ void main() {
             home: Scaffold(body: StoryReply(s, 2, 9, hold.add)),
           ),
         );
-        await t.tap(find.text('Reply'));
+        await t.tap(find.byType(TextFormField));
         await t.pumpAndSettle();
         await t.enterText(find.byType(TextFormField), 'Hallo 😊');
-        await t.tap(find.text('Send'));
+        await t.tap(find.byIcon(Icons.send));
         await t.pumpAndSettle();
         if (scenario == 'denied') {
           expect(requests, hasLength(1));
@@ -67,7 +67,7 @@ void main() {
           });
           expect(r['input_message_content']['text']['text'], 'Hallo 😊');
           expect(r['input_message_content']['clear_draft'], false);
-          expect(hold, [true]);
+          expect(hold, [true, true]);
           s.events.add({
             '@type': scenario == 'failed'
                 ? 'updateMessageSendFailed'
@@ -78,8 +78,11 @@ void main() {
           await t.pump();
           await t.pumpAndSettle();
         }
-        expect(hold, [true, false]);
-        expect(find.text('Reply'), findsOneWidget);
+        expect(
+          hold,
+          scenario == 'sent' ? [true, true, false, false] : [true, true, false],
+        );
+        expect(find.byType(TextFormField), findsOneWidget);
         expect(
           find.textContaining(
             scenario == 'sent' ? 'Private message sent' : 'Reply failed',

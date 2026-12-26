@@ -531,6 +531,7 @@ class _BoxFeed extends State<BoxFeed> {
     }
   }
 
+  final expandedRows = <String>{};
   bool saved = false;
   List<Json> get bookmarks =>
       List<Json>.from(widget.s.preferences.options['boxBookmarks'] ?? []);
@@ -544,13 +545,20 @@ class _BoxFeed extends State<BoxFeed> {
     final category = row['category'];
     final settings = widget.s.preferences;
     final read = List<String>.from(settings.options['boxRead'] ?? []);
+    final expanded = expandedRows.contains(row['url']);
     void open() {
       if (!read.contains(row['url'])) {
         setState(
           () => settings.set('boxRead', [row['url'], ...read.take(299)]),
         );
       }
-      launchUrl(Uri.parse(row['url']), mode: LaunchMode.externalApplication);
+      setState(() {
+        if (expanded) {
+          expandedRows.remove(row['url']);
+        } else {
+          expandedRows.add(row['url']);
+        }
+      });
     }
 
     final match = [2, 3].contains(category)
@@ -641,19 +649,27 @@ class _BoxFeed extends State<BoxFeed> {
                               ),
                             ),
                           ),
-                          if (hero && row['excerpt'] != null)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 6),
-                              child: Text(
-                                (de ? row['deExcerpt'] : null) ??
-                                    row['excerpt'],
-                                maxLines: 4,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Colors.white70,
-                                  fontSize: 13,
-                                ),
-                              ),
+                          if (row['excerpt'] != null)
+                            AnimatedSize(
+                              duration: const Duration(milliseconds: 200),
+                              alignment: Alignment.topLeft,
+                              child: !hero && !expanded
+                                  ? const SizedBox.shrink()
+                                  : Padding(
+                                      padding: const EdgeInsets.only(top: 6),
+                                      child: Text(
+                                        (de ? row['deExcerpt'] : null) ??
+                                            row['excerpt'],
+                                        maxLines: expanded ? null : 4,
+                                        overflow: expanded
+                                            ? null
+                                            : TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          color: Colors.white70,
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                    ),
                             ),
                         ],
                       ),
@@ -679,15 +695,28 @@ class _BoxFeed extends State<BoxFeed> {
                 const Divider(thickness: .4, height: 12),
                 Row(
                   children: [
-                    Expanded(
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: TextButton(
-                          onPressed: open,
-                          child: Text(tr(c, 'Weiterlesen', 'Read more')),
+                    IconButton(
+                      tooltip: 'Quelle öffnen',
+                      onPressed: () => launchUrl(
+                        Uri.parse(row['url']),
+                        mode: LaunchMode.externalApplication,
+                      ),
+                      icon: const Icon(Icons.open_in_new, size: 16),
+                    ),
+                    if ((row['excerpt'] ?? '').isNotEmpty)
+                      Expanded(
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton(
+                            onPressed: open,
+                            child: Text(
+                              expanded
+                                  ? tr(c, 'Weniger anzeigen', 'Show less')
+                                  : tr(c, 'Weiterlesen', 'Read more'),
+                            ),
+                          ),
                         ),
                       ),
-                    ),
                     if (category == 2)
                       IconButton(
                         tooltip: tr(c, 'Erinnern', 'Remind me'),

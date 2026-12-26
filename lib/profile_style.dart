@@ -10,6 +10,22 @@ import 'telegram.dart';
 // Only public artwork identifiers and rendering tokens. No file paths,
 // telegram data, private assignments or device-specific settings.
 Json profileStyle(Preferences p, Brightness brightness) {
+  final stored = p.options['publicLook39'];
+  if (stored is Json) {
+    return {...stored}
+      ..removeWhere(
+        (k, v) =>
+            ['waveA', 'waveB', 'waveC', 'waveShape', 'bioEmoji'].contains(k),
+      )
+      ..addAll({
+        for (final k in ['waveShape', 'waveA', 'waveB', 'waveC'])
+          if (p.options[k] is int &&
+              (k == 'waveShape' || p.options['waveManual'] == true))
+            k: p.options[k],
+        if ((p.options['ownBioEmoji'] ?? '') != '')
+          'bioEmoji': p.options['ownBioEmoji'],
+      });
+  }
   final skin = p.skin, trim = trimOf(p);
   final o = p.options;
   final light =
@@ -17,6 +33,8 @@ Json profileStyle(Preferences p, Brightness brightness) {
   return {
     'skin': skin.local ? '' : skin.key,
     'light': light,
+    for (final k in ['waveShape', 'waveA', 'waveB', 'waveC'])
+      if (o[k] is int && (k == 'waveShape' || o['waveManual'] == true)) k: o[k],
     if ((o['ownBioEmoji'] ?? '') != '') 'bioEmoji': o['ownBioEmoji'],
     'base': o['profileBase38'] ?? skin.background,
     'surface': o['profileSurface38'] ?? skin.surface,

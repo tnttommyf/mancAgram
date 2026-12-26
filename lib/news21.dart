@@ -628,6 +628,7 @@ class Article extends StatefulWidget {
 }
 
 class _Article extends State<Article> {
+  bool expanded = false;
   late final r = widget.data;
   late final text = widget.crime
       ? '${r["title"]}\n${r["summary"]}'.trim()
@@ -661,10 +662,7 @@ class _Article extends State<Article> {
           );
           void open() {
             widget.mark();
-            launchUrl(
-              Uri.parse(r['url']),
-              mode: LaunchMode.externalApplication,
-            );
+            setState(() => expanded = !expanded);
           }
 
           return GestureDetector(
@@ -712,7 +710,15 @@ class _Article extends State<Article> {
                   if (lines.length > 1)
                     Padding(
                       padding: const EdgeInsets.only(top: 6),
-                      child: Text(lines.skip(1).join('\n')),
+                      child: AnimatedSize(
+                        duration: const Duration(milliseconds: 200),
+                        alignment: Alignment.topLeft,
+                        child: Text(
+                          lines.skip(1).join('\n'),
+                          maxLines: expanded ? null : 4,
+                          overflow: expanded ? null : TextOverflow.ellipsis,
+                        ),
+                      ),
                     ),
                   if (widget.crime)
                     Text(
@@ -733,12 +739,25 @@ class _Article extends State<Article> {
                     ),
                   Row(
                     children: [
-                      Expanded(
-                        child: TextButton(
-                          onPressed: open,
-                          child: Text(tr(c, 'Weiterlesen', 'Read more')),
+                      IconButton(
+                        tooltip: 'Quelle öffnen',
+                        onPressed: () => launchUrl(
+                          Uri.parse(r['url']),
+                          mode: LaunchMode.externalApplication,
                         ),
+                        icon: const Icon(Icons.open_in_new, size: 16),
                       ),
+                      if (lines.length > 1)
+                        Expanded(
+                          child: TextButton(
+                            onPressed: open,
+                            child: Text(
+                              expanded
+                                  ? tr(c, 'Weniger anzeigen', 'Show less')
+                                  : tr(c, 'Weiterlesen', 'Read more'),
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                 ],

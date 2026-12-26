@@ -1,4 +1,6 @@
 import 'glass_sheet.dart';
+import 'session.dart';
+import 'photo_edit39.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -44,6 +46,7 @@ class AssetEntity {
 
 typedef Photos = ({
   List<String> files,
+  Map<String, Uint8List> renders,
   bool original,
   bool album,
   bool spoiler,
@@ -53,6 +56,7 @@ typedef Photos = ({
 
 Future<Object?> attachmentSheet(
   BuildContext c, {
+  Session? session,
   required bool photos,
   required bool videos,
   required bool documents,
@@ -124,6 +128,7 @@ Future<Object?> attachmentSheet(
                         ),
                         Expanded(
                           child: PhotoGrid(
+                            session: session,
                             typing: typing,
                             expand: () {
                               if (drag.isAttached && drag.size < .78) {
@@ -230,6 +235,7 @@ Future<Object?> attachmentSheet(
 }
 
 class PhotoGrid extends StatefulWidget {
+  final Session? session;
   final bool timer;
   final bool typing;
   final VoidCallback? expand;
@@ -237,6 +243,7 @@ class PhotoGrid extends StatefulWidget {
   final bool images, videos;
   const PhotoGrid(
     this.timer, {
+    this.session,
     this.typing = false,
     this.expand,
     super.key,
@@ -249,6 +256,27 @@ class PhotoGrid extends StatefulWidget {
 }
 
 class _PhotoGrid extends State<PhotoGrid> {
+  final renders = <String, Uint8List>{};
+  Future<void> edit(AssetEntity f) async {
+    try {
+      final bytes =
+          renders[f.id] ??
+          await photosBridge.invokeMethod<Uint8List>('photo', f.id);
+      if (!mounted || bytes == null) return;
+      final result = await Navigator.push<Uint8List>(
+        context,
+        MaterialPageRoute(builder: (_) => PhotoEdit39(widget.session!, bytes)),
+      );
+      if (result != null && mounted) setState(() => renders[f.id] = result);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Bild konnte nicht geöffnet werden.')),
+        );
+      }
+    }
+  }
+
   final selected = <String, AssetEntity>{};
   final caption = TextEditingController();
   @override
@@ -344,6 +372,10 @@ class _PhotoGrid extends State<PhotoGrid> {
       if (mounted) {
         Navigator.pop<Photos>(context, (
           files: files,
+          renders: {
+            for (final k in files)
+              if (renders[k] != null) k: renders[k]!,
+          },
           original: original,
           album: album && files.length > 1 && files.length <= 10,
           spoiler: spoiler,
@@ -568,7 +600,16 @@ class _PhotoGrid extends State<PhotoGrid> {
                                     child: ListView(
                                       scrollDirection: Axis.horizontal,
                                       children: [
-                                        for (final f in selected.values)
+                                        for (final f in selected.values) ...[
+                                          if (widget.session != null &&
+                                              !f.video)
+                                            IconButton(
+                                              tooltip: 'Bearbeiten',
+                                              icon: const Icon(Icons.edit),
+                                              onPressed: sending
+                                                  ? null
+                                                  : () => edit(f),
+                                            ),
                                           GestureDetector(
                                             onTap: sending
                                                 ? null
@@ -589,10 +630,18 @@ class _PhotoGrid extends State<PhotoGrid> {
                                                           BorderRadius.circular(
                                                             10,
                                                           ),
-                                                      child: PhotoTile(
-                                                        f,
-                                                        key: ValueKey(f.id),
-                                                      ),
+                                                      child:
+                                                          renders[f.id] != null
+                                                          ? Image.memory(
+                                                              renders[f.id]!,
+                                                              fit: BoxFit.cover,
+                                                            )
+                                                          : PhotoTile(
+                                                              f,
+                                                              key: ValueKey(
+                                                                f.id,
+                                                              ),
+                                                            ),
                                                     ),
                                                     const Align(
                                                       alignment:
@@ -608,6 +657,7 @@ class _PhotoGrid extends State<PhotoGrid> {
                                               ),
                                             ),
                                           ),
+                                        ],
                                       ],
                                     ),
                                   ),

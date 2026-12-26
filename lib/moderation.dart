@@ -27,6 +27,8 @@ Future<String?> actionMenu(
     'forward': Icons.forward,
     'asCopy': Icons.forward_to_inbox,
     'save': Icons.bookmark,
+    'favorite': Icons.star_outline,
+    'gallery': Icons.photo_library_outlined,
     'select': Icons.check_circle_outline,
     'report': Icons.flag,
     'delete': Icons.delete_outline,

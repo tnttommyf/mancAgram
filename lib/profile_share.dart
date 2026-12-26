@@ -1,3 +1,4 @@
+import 'catalog.dart';
 import 'glass_sheet.dart';
 
 import 'dart:async';
@@ -60,7 +61,7 @@ class ProfileShare {
     return origin;
   }
 
-  Future<_Token> _login() async {
+  Future<void> verifyBot() async {
     // An account that has never opened the bot lacks its TDLib access hash.
     // Resolve the public handle without sending a message or starting a chat.
     final chat = await session.api
@@ -81,6 +82,10 @@ class ProfileShare {
         (user['restriction_info']?['restriction_reason'] ?? '') != '') {
       throw StateError('Connect bot unavailable');
     }
+  }
+
+  Future<_Token> _login() async {
+    await verifyBot();
     final launch = await session.api
         .call('getMainWebApp', {
           'chat_id': 0,
@@ -281,6 +286,17 @@ class ProfileShare {
     final data = jsonDecode(utf8.decode(res.bytes)) as Json;
     if (data['viewer'] != viewer || data['target'] != target) {
       throw StateError('identity');
+    }
+    final skin = data['style']?['skin'];
+    if (skin is String &&
+        skin.startsWith('collection-') &&
+        !catalog.skins.containsKey(skin)) {
+      final item = catalog.items
+          .where((r) => catalogKey(r) == skin && r['kind'] == 'special')
+          .firstOrNull;
+      if (item != null) {
+        await catalog.install(item);
+      }
     }
     if (target == viewer &&
         data['visibility'] != null &&

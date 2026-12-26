@@ -5,6 +5,7 @@ import 'glass_sheet.dart';
 import 'app_information.dart';
 import 'catalog.dart' show catalog, catalogKey;
 import 'profile_style.dart';
+import 'public_look.dart';
 import 'catalog_owner.dart';
 import 'profile_report.dart';
 import 'profile_glass.dart';
@@ -694,7 +695,7 @@ class _Profile extends State<Profile> {
       titleSpacing: 0,
       title: LayoutBuilder(
         builder: (c, b) {
-          final w = (b.maxWidth * .075).clamp(28.0, 42.0);
+          final w = (b.maxWidth * .0825).clamp(30.8, 46.2);
           Widget round(IconData icon, String label, VoidCallback tap) =>
               Padding(
                 padding: EdgeInsets.symmetric(horizontal: b.maxWidth * .004),
@@ -1131,6 +1132,7 @@ class _Profile extends State<Profile> {
                         ),
                       ),
                       const SizedBox(height: 6),
+                      PublicLookLink(widget.session),
                       ManagedGroups(widget.session),
                     ] else ...[
                       ListenableBuilder(

@@ -52,7 +52,8 @@ void countSentEmoji(Preferences p, Json message) {
 class EmojiLibrary extends StatefulWidget {
   final Preferences p;
   final ValueChanged<String> pick;
-  const EmojiLibrary(this.p, this.pick, {super.key});
+  final VoidCallback? backspace;
+  const EmojiLibrary(this.p, this.pick, {this.backspace, super.key});
   @override
   State<EmojiLibrary> createState() => _EmojiLibrary();
 }
@@ -104,6 +105,12 @@ class _EmojiLibrary extends State<EmojiLibrary> {
                       icon: const Icon(Icons.search),
                       onPressed: () => setState(() => search = true),
                     ),
+                    if (widget.backspace != null)
+                      IconButton(
+                        icon: const Icon(Icons.backspace_outlined, size: 19),
+                        tooltip: 'Löschen',
+                        onPressed: widget.backspace,
+                      ),
                     IconButton(
                       icon: const Icon(Icons.history),
                       onPressed: () => setState(() => tab = -1),

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'finish.dart';
+import 'profile_style.dart';
 
 // One geometry for the public view, own profile and positioning preview.
 class ProfileGeometry extends InheritedWidget {
@@ -28,7 +29,8 @@ class ProfileCrest extends StatelessWidget {
       final diameter = (width * .25).clamp(78.0, 170.0);
       final inset = navigationInset(width);
       final seam = inset + width / 3;
-      final band = width / 6;
+      final wave = ProfileStyle.of(c)?.settings.options ?? <String, dynamic>{};
+      final band = (wave['waveShape'] ?? 0) > 0 ? width / 3 : width / 6;
       final top = seam - diameter * .47;
       return Stack(
         alignment: Alignment.topCenter,
@@ -55,11 +57,7 @@ class ProfileCrest extends StatelessWidget {
             top: seam - band / 2,
             height: band,
             child: IgnorePointer(
-              child: RepaintBoundary(
-                child: ClipRect(
-                  child: CustomPaint(painter: ProfileFilaments.of(c)),
-                ),
-              ),
+              child: RepaintBoundary(child: ClipRect(child: ProfileWave(wave))),
             ),
           ),
           Padding(
@@ -530,4 +528,68 @@ class ProfileFilaments extends CustomPainter {
       old.footer != footer ||
       old.density != density ||
       old.silver != silver;
+}
+
+const waveAssets = [
+  '01-Silk-Waves',
+  '02-Royal-Flow',
+  '03-Diamond-Pulse',
+  '04-Twin-Orbit',
+  '05-Galaxy-Twist',
+  '06-Crystal-Arc',
+  '07-Smoke-Flow',
+  '08-Neon-Threads',
+  '09-Pearl-Wave',
+  '10-Velvet-Ribbon',
+];
+
+class ProfileWave extends StatelessWidget {
+  final Map<String, dynamic> o;
+  const ProfileWave(this.o, {super.key});
+  @override
+  Widget build(BuildContext context) {
+    final id = o['waveShape'] ?? 0;
+    if (id == -1) return const SizedBox.shrink();
+    final s = Theme.of(context).colorScheme;
+    final auto = ProfileFilaments.of(context);
+    Color tone(String k, Color fallback) =>
+        o[k] is int && o['waveManual'] != false ? Color(o[k]) : fallback;
+    final a = tone('waveA', s.primary),
+        b = tone('waveB', s.secondary),
+        c = tone('waveC', s.outline);
+    if (id == 0 || id > waveAssets.length) {
+      return CustomPaint(
+        painter: o['waveA'] == null || o['waveManual'] == false
+            ? auto
+            : ProfileFilaments(
+                a,
+                b,
+                auto.matte,
+                auto.light,
+                false,
+                auto.density,
+                c,
+              ),
+      );
+    }
+    return ColorFiltered(
+      colorFilter: ColorFilter.matrix([
+        for (final v in [
+          (a.r, b.r, c.r),
+          (a.g, b.g, c.g),
+          (a.b, b.b, c.b),
+        ]) ...[v.$1, v.$2, v.$3, 0.0, 0.0],
+        0,
+        0,
+        0,
+        1,
+        0,
+      ]),
+      child: Image.asset(
+        'assets/waves/${waveAssets[id - 1]}.png',
+        fit: BoxFit.contain,
+        gaplessPlayback: true,
+      ),
+    );
+  }
 }

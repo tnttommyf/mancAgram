@@ -229,7 +229,7 @@ import UserNotifications
     FlutterMethodChannel(name:"com.mancagram.app/photos",binaryMessenger:registrar.messenger()).setMethodCallHandler { call,result in images.handle(call,result: result) }
     FlutterMethodChannel(name: "com.mancagram.app/document", binaryMessenger: registrar.messenger())
       .setMethodCallHandler { call, result in
-        guard call.method == "export", let args = call.arguments as? [String:String],
+        guard (call.method == "export" || call.method == "gallery"), let args = call.arguments as? [String:String],
               let path = args["path"], let name = args["name"],
               !name.isEmpty, name != ".", name != "..", !name.contains("/"),
               let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
@@ -239,6 +239,23 @@ import UserNotifications
         guard (src.path.hasPrefix(base.resolvingSymlinksInPath().path + "/td-") && src.path.contains("/files/")) ||
           (name == "mancAgram.ipa" && src.path == update.resolvingSymlinksInPath().path) else {
           result(FlutterError(code:"document",message:"Invalid path",details:nil));return
+        }
+        if call.method == "gallery" {
+          guard name == "photo.jpg" else { result(FlutterMethodNotImplemented);return }
+          PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
+            guard status == .authorized || status == .limited else {
+              DispatchQueue.main.async { result(FlutterError(code:"photos",message:"Zugriff verweigert",details:nil)) }
+              return
+            }
+            PHPhotoLibrary.shared().performChanges({
+              PHAssetCreationRequest.forAsset().addResource(with: .photo, fileURL: src, options: nil)
+            }) { ok, _ in
+              DispatchQueue.main.async {
+                if ok { result(true) } else { result(FlutterError(code:"photos",message:"Speichern fehlgeschlagen",details:nil)) }
+              }
+            }
+          }
+          return
         }
         let fm = FileManager.default
         let folder = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)

@@ -300,13 +300,39 @@ class MainActivity : AudioServiceFragmentActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger,"com.mancagram.app/photos").setMethodCallHandler { call, result -> photos(call,result) }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.mancagram.app/document")
             .setMethodCallHandler { call, result ->
-                if (call.method != "export") { result.notImplemented(); return@setMethodCallHandler }
+                if (call.method != "export" && call.method != "gallery") { result.notImplemented(); return@setMethodCallHandler }
                 if (exportRequest != null) { result.error("busy","Busy",null); return@setMethodCallHandler }
                 try {
                     val file = File(requireNotNull(call.argument<String>("path"))).canonicalFile
                     require(file.isFile && file.path.startsWith(filesDir.canonicalPath + "/td-") && file.path.contains("/files/"))
                     val name = File(requireNotNull(call.argument<String>("name"))).name
                     val mime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.').lowercase()) ?: "application/octet-stream"
+                    if (call.method == "gallery" && android.os.Build.VERSION.SDK_INT >= 29) {
+                        images.execute {
+                            try {
+                                val values = android.content.ContentValues().apply {
+                                    put("_display_name", "mancAgram-${System.currentTimeMillis()}.jpg")
+                                    put("mime_type", "image/jpeg")
+                                    put("relative_path", "Pictures/mancAgram")
+                                    put("is_pending", 1)
+                                }
+                                val uri = requireNotNull(contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values))
+                                try {
+                                    requireNotNull(contentResolver.openOutputStream(uri)).use { output -> file.inputStream().use { it.copyTo(output) } }
+                                    values.clear()
+                                    values.put("is_pending", 0)
+                                    check(contentResolver.update(uri, values, null, null) == 1)
+                                    runOnUiThread { result.success(true) }
+                                } catch (e: Exception) {
+                                    contentResolver.delete(uri, null, null)
+                                    throw e
+                                }
+                            } catch (_: Exception) {
+                                runOnUiThread { result.error("photos","Speichern fehlgeschlagen",null) }
+                            }
+                        }
+                        return@setMethodCallHandler
+                    }
                     exportRequest = Pair(file, result)
                     destination.launch(android.content.Intent(android.content.Intent.ACTION_CREATE_DOCUMENT)
                         .setType(mime).addCategory(android.content.Intent.CATEGORY_OPENABLE)

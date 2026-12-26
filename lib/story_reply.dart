@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'appearance.dart';
 import 'composer.dart' show formatted;
 import 'glass.dart';
-import 'glass_sheet.dart';
+
 import 'session.dart';
 
 // Personal story posters are private chat IDs. Never redirect a denied reply
@@ -108,7 +108,21 @@ class StoryReply extends StatefulWidget {
 }
 
 class _Reply extends State<StoryReply> {
-  String draft = '';
+  final draft = TextEditingController();
+  final focus = FocusNode();
+  @override
+  void initState() {
+    super.initState();
+    focus.addListener(() => widget.pause(focus.hasFocus));
+  }
+
+  @override
+  void dispose() {
+    focus.dispose();
+    draft.dispose();
+    super.dispose();
+  }
+
   bool busy = false;
   Future<void> reply() async {
     if (busy) return;
@@ -122,36 +136,13 @@ class _Reply extends State<StoryReply> {
     }
 
     try {
-      final text = await showDialog<String>(
-        context: context,
-        builder: (c) => GlassAlert(
-          title: Text(tr(c, 'Privat antworten', 'Reply privately')),
-          scrollable: true,
-          content: TextFormField(
-            initialValue: draft,
-            autofocus: true,
-            minLines: 1,
-            maxLines: 4,
-            onChanged: (v) => draft = v,
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(c),
-              child: Text(tr(c, 'Abbrechen', 'Cancel')),
-            ),
-            FilledButton.icon(
-              icon: const Icon(Icons.send),
-              onPressed: () {
-                if (draft.trim().isNotEmpty) Navigator.pop(c, draft);
-              },
-              label: Text(tr(c, 'Senden', 'Send')),
-            ),
-          ],
-        ),
-      );
-      if (!mounted || text == null || owner != widget.session.me?['id']) return;
+      final text = draft.text;
+      if (text.trim().isEmpty) return;
       await sendStoryReply(widget.session, widget.poster, widget.story, text);
-      draft = '';
+      if (mounted && text == draft.text) {
+        draft.clear();
+        focus.unfocus();
+      }
       status('Privatnachricht gesendet', 'Private message sent');
     } on TimeoutException {
       status(
@@ -173,9 +164,29 @@ class _Reply extends State<StoryReply> {
 
   @override
   Widget build(BuildContext context) => Glass(
-    TextButton(
-      onPressed: busy ? null : reply,
-      child: Text(busy ? '…' : tr(context, 'Antworten', 'Reply')),
+    Row(
+      children: [
+        Expanded(
+          child: TextFormField(
+            controller: draft,
+            focusNode: focus,
+            minLines: 1,
+            maxLines: 3,
+            decoration: InputDecoration(
+              hintText: tr(
+                context,
+                'Auf Story antworten …',
+                'Reply to story …',
+              ),
+            ),
+          ),
+        ),
+        IconButton(
+          tooltip: tr(context, 'Senden', 'Send'),
+          icon: const Icon(Icons.send),
+          onPressed: busy ? null : reply,
+        ),
+      ],
     ),
   );
 }

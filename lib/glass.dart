@@ -32,11 +32,13 @@ class Glass extends StatelessWidget {
   final Color? color;
   final bool edge, metal, bubble;
   final Preferences? chatCard;
+  final double? headerAlpha;
   const Glass(
     this.child, {
     super.key,
     this.radius = 24,
     this.chatCard,
+    this.headerAlpha,
     this.blur = 12,
     this.opacity = .78,
     this.color,
@@ -68,23 +70,73 @@ class Glass extends StatelessWidget {
     if (material != null && !profile && !bubble) {
       final scheme = Theme.of(c).colorScheme;
       final r = BorderRadius.circular(material.radius);
-      final panel = ColoredBox(
-        color: (color ?? scheme.surface).withValues(alpha: material.opacity),
-        child: CustomPaint(
-          painter: FinishPainter(material, scheme.outline, edge: this.edge),
-          child: IconButtonTheme(
-            data: const IconButtonThemeData(
-              style: ButtonStyle(
-                backgroundColor: WidgetStatePropertyAll(Colors.transparent),
-                shape: WidgetStatePropertyAll(CircleBorder()),
-                side: WidgetStatePropertyAll(BorderSide.none),
+      final alpha = headerAlpha;
+      final panel = alpha == null
+          ? ColoredBox(
+              color: (color ?? scheme.surface).withValues(
+                alpha: material.opacity,
               ),
-            ),
-            child: Material(type: MaterialType.transparency, child: child),
-          ),
-        ),
-      );
-      final sigma = material.frost * 16;
+              child: CustomPaint(
+                painter: FinishPainter(
+                  material,
+                  scheme.outline,
+                  edge: this.edge,
+                ),
+                child: IconButtonTheme(
+                  data: const IconButtonThemeData(
+                    style: ButtonStyle(
+                      backgroundColor: WidgetStatePropertyAll(
+                        Colors.transparent,
+                      ),
+                      shape: WidgetStatePropertyAll(CircleBorder()),
+                      side: WidgetStatePropertyAll(BorderSide.none),
+                    ),
+                  ),
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: child,
+                  ),
+                ),
+              ),
+            )
+          : Stack(
+              children: [
+                Positioned.fill(
+                  child: Opacity(
+                    opacity: alpha,
+                    child: ColoredBox(
+                      color: (color ?? scheme.surface).withAlpha(255),
+                      child: CustomPaint(
+                        painter: FinishPainter(
+                          material,
+                          scheme.outline,
+                          edge: false,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                CustomPaint(
+                  painter: FinishPainter(
+                    SurfaceValues(
+                      0,
+                      0,
+                      material.radius,
+                      0,
+                      material.trim,
+                      material.rimOpacity,
+                    ),
+                    scheme.outline,
+                    edge: this.edge,
+                  ),
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: child,
+                  ),
+                ),
+              ],
+            );
+      final sigma = material.frost * 16 * (alpha ?? 1);
       return ClipRRect(
         borderRadius: r,
         child:
@@ -110,10 +162,13 @@ class Glass extends StatelessWidget {
       );
     }
     final styled = profile && ProfileStyle.of(c) != null;
-    final alpha = bubble
-        ? opacity
-        : (1 - (finish?.transparency ?? .45)) *
-              (opacity + (1 - opacity) * (1 - (finish?.transparency ?? .45)));
+    final alpha =
+        headerAlpha ??
+        (bubble
+            ? opacity
+            : (1 - (finish?.transparency ?? .45)) *
+                  (opacity +
+                      (1 - opacity) * (1 - (finish?.transparency ?? .45))));
     final bg = (color ?? Theme.of(c).colorScheme.surface).withValues(
       alpha: alpha.clamp(0, 1),
     );

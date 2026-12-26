@@ -978,7 +978,7 @@ class _CreativeEditorState extends State<CreativeEditor> {
             if (!ready && error == null) const Text('Medium wird geladen …'),
             if (ready) ...[
               Flexible(
-                flex: 5,
+                flex: gif ? 5 : 8,
                 child: IgnorePointer(
                   ignoring: working,
                   child: AspectRatio(aspectRatio: 1, child: preview()),
@@ -1002,7 +1002,7 @@ class _CreativeEditorState extends State<CreativeEditor> {
               ),
               if (working) const Text('Verarbeitung …'),
               Expanded(
-                flex: 6,
+                flex: gif ? 6 : 5,
                 child: IgnorePointer(
                   ignoring: working,
                   child: ListView(
@@ -1035,20 +1035,34 @@ class _CreativeEditorState extends State<CreativeEditor> {
                       if (!gif && !framing) ...[
                         Wrap(
                           alignment: WrapAlignment.center,
+                          spacing: 5,
+                          runSpacing: 5,
                           children: [
                             for (final entry in [
                               'Bewegen',
                               'Radieren',
                               'Zurückmalen',
                             ].indexed)
-                              Glass(
-                                TextButton(
-                                  onPressed: () {
-                                    select(-1);
-                                    setState(() => tool = entry.$1);
-                                  },
-                                  child: Text(
-                                    '${tool == entry.$1 ? "✓ " : ""}${entry.$2}',
+                              SizedBox(
+                                width: 96,
+                                height: 44,
+                                child: Glass(
+                                  TextButton(
+                                    style: TextButton.styleFrom(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 3,
+                                      ),
+                                    ),
+                                    onPressed: () {
+                                      select(-1);
+                                      setState(() => tool = entry.$1);
+                                    },
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        '${tool == entry.$1 ? "✓ " : ""}${entry.$2}',
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),

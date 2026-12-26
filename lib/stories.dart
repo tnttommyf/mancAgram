@@ -98,6 +98,7 @@ class Stories extends StatefulWidget {
   final int? poster;
   final bool direct;
   final List<int>? playlist;
+  final int? startStory;
   const Stories(
     this.session,
     this.add, {
@@ -105,6 +106,7 @@ class Stories extends StatefulWidget {
     this.poster,
     this.direct = false,
     this.playlist,
+    this.startStory,
   });
   @override
   State<Stories> createState() => _Stories();
@@ -483,7 +485,20 @@ class _Stories extends State<Stories> {
             if (v['is_live'] != true) v['story_id'] as int,
         ];
         final first = ids.indexWhere((v) => v > (a['max_read_story_id'] ?? 0));
-        int pos = direction < 0
+        if (widget.startStory != null &&
+            id == widget.poster &&
+            !ids.contains(widget.startStory)) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Story abgelaufen oder nicht verfügbar.'),
+            ),
+          );
+          Navigator.pop(context);
+          return;
+        }
+        int pos = widget.startStory != null && direction == 0
+            ? ids.indexOf(widget.startStory!)
+            : direction < 0
             ? ids.length - 1
             : first < 0
             ? 0
@@ -562,32 +577,16 @@ class _Stories extends State<Stories> {
               body: Stack(
                 fit: StackFit.expand,
                 children: [
-                  if (hub)
-                    _AutoStory(
-                      s,
-                      id,
-                      file,
-                      photo == null,
-                      pos,
-                      sequence.length,
-                      mark,
-                      key: playback,
-                    )
-                  else
-                    _StoryMedia(s, file, photo == null),
-                  if (!hub && pos >= 0)
-                    Positioned.fill(
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.translucent,
-                        onHorizontalDragEnd: (d) {
-                          final v = d.primaryVelocity ?? 0;
-                          if (v < -70 && pos + 1 < sequence.length) {
-                            Navigator.pop(c, 'next');
-                          }
-                          if (v > 70 && pos > 0) Navigator.pop(c, 'previous');
-                        },
-                      ),
-                    ),
+                  _AutoStory(
+                    s,
+                    id,
+                    file,
+                    photo == null,
+                    pos < 0 ? 0 : pos,
+                    sequence.isEmpty ? 1 : sequence.length,
+                    mark,
+                    key: playback,
+                  ),
                   SafeArea(
                     child: Column(
                       children: [
@@ -605,22 +604,6 @@ class _Stories extends State<Stories> {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                 ),
-                              ),
-                            if (pos > 0)
-                              IconButton(
-                                icon: const Icon(
-                                  Icons.chevron_left,
-                                  color: Colors.white,
-                                ),
-                                onPressed: () => Navigator.pop(c, 'previous'),
-                              ),
-                            if (pos >= 0 && pos + 1 < sequence.length)
-                              IconButton(
-                                icon: const Icon(
-                                  Icons.chevron_right,
-                                  color: Colors.white,
-                                ),
-                                onPressed: () => Navigator.pop(c, 'next'),
                               ),
                             if (counts != null)
                               Flexible(
@@ -650,25 +633,23 @@ class _Stories extends State<Stories> {
                         if (reactions != null)
                           StoryReactions(
                             api,
+                            session: s,
                             args,
                             data,
                             reactions,
+                            (paused) => playback.currentState?.interact(paused),
+                          ),
+                        if (data['can_be_replied'] == true && !own && id > 0)
+                          StoryReply(
+                            s,
+                            id,
+                            story,
                             (paused) => playback.currentState?.interact(paused),
                           ),
                         SingleChildScrollView(
                           scrollDirection: Axis.horizontal,
                           child: Row(
                             children: [
-                              if (data['can_be_replied'] == true &&
-                                  !own &&
-                                  id > 0)
-                                StoryReply(
-                                  s,
-                                  id,
-                                  story,
-                                  (paused) =>
-                                      playback.currentState?.interact(paused),
-                                ),
                               for (final e in {
                                 if (data['can_be_replied'] == true &&
                                     !own &&
@@ -732,7 +713,10 @@ class _Stories extends State<Stories> {
         direction = action == 'next' ? 1 : -1;
         return;
       }
-      await view(sequence[pos + (action == 'next' ? 1 : -1)], sequence);
+      final next = pos + (action == 'next' ? 1 : -1);
+      if (pos >= 0 && next >= 0 && next < sequence.length) {
+        await view(sequence[next], sequence);
+      }
       return;
     }
     switch (action) {
@@ -1183,6 +1167,7 @@ Future<List<String>> availableStoryEmoji(Telegram api) async {
 }
 
 class StoryReactions extends StatefulWidget {
+  final Session? session;
   final Telegram api;
   final Json args, data;
   final Future<List<String>> options;
@@ -1193,6 +1178,7 @@ class StoryReactions extends StatefulWidget {
     this.data,
     this.options,
     this.pause, {
+    this.session,
     super.key,
   });
   @override
@@ -1218,6 +1204,31 @@ class _Reactions extends State<StoryReactions> {
           })
           .timeout(const Duration(seconds: 12));
       chosen = next;
+      final poster = widget.args['story_poster_chat_id'];
+      if (next != null &&
+          poster is int &&
+          poster > 0 &&
+          widget.session != null &&
+          widget.data['can_be_replied'] == true) {
+        try {
+          await sendStoryReply(
+            widget.session!,
+            poster,
+            widget.args['story_id'],
+            next,
+          );
+        } catch (_) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'Reaktion gesetzt. Private Zustellung nicht bestätigt.',
+                ),
+              ),
+            );
+          }
+        }
+      }
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

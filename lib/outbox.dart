@@ -87,15 +87,23 @@ class TextOutbox {
             '@type': 'inputMessageReplyToMessage',
             'message_id': reply,
           },
-        'input_message_content': {
-          'clear_draft': true,
-          '@type': 'inputMessageText',
-          'text': {
-            '@type': 'formattedText',
-            'text': outgoing,
-            'entities': entities,
-          },
-        },
+        'input_message_content':
+            entities.isEmpty &&
+                const {'🎲', '🎯', '🏀', '⚽', '🎳', '🎰'}.contains(outgoing)
+            ? {
+                '@type': 'inputMessageDice',
+                'emoji': outgoing,
+                'clear_draft': true,
+              }
+            : {
+                'clear_draft': true,
+                '@type': 'inputMessageText',
+                'text': {
+                  '@type': 'formattedText',
+                  'text': outgoing,
+                  'entities': entities,
+                },
+              },
       });
       final mid = m['id'];
       final status = m['sending_state']?['@type'];

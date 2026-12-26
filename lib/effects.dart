@@ -1,9 +1,12 @@
+import 'chat_dimensions.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'appearance.dart';
 import 'finish.dart';
 import 'glass.dart';
 import 'hsv.dart';
+import 'profile_crest.dart';
 import 'material_settings.dart';
 import 'preferences.dart';
 import 'designs.dart';
@@ -70,8 +73,16 @@ class Effects extends StatefulWidget {
 
 class _EffectsState extends State<Effects> {
   static const keys = {
+    'waveShape',
+    'waveManual',
+    'waveA',
+    'waveB',
+    'waveC',
     'effects37',
     'mode',
+    'cardGap',
+    'cardWidth',
+    'cardHeight',
     'cardRadius',
     'cardColor',
     'cardOpacity',
@@ -248,15 +259,37 @@ class _EffectsState extends State<Effects> {
                     title('Form der Chatkarten'),
                     Theme(
                       data: theme,
-                      child: Glass(
-                        const ListTile(
-                          leading: CircleAvatar(child: Icon(Icons.person)),
-                          title: Text('Lisa'),
-                          subtitle: Text('Bis gleich!'),
-                        ),
-                        chatCard: p,
+                      child: Column(
+                        children: [
+                          for (final sample in [
+                            ('Lisa', 'Bis gleich!'),
+                            ('mancSpace', 'Notiz'),
+                          ])
+                            ChatDimensions(
+                              p,
+                              child: Glass(
+                                ListTile(
+                                  leading: const CircleAvatar(
+                                    child: Icon(Icons.person),
+                                  ),
+                                  title: Text(
+                                    sample.$1,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  subtitle: Text(
+                                    sample.$2,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                chatCard: p,
+                              ),
+                            ),
+                        ],
                       ),
                     ),
+                    sizeControls(p, put),
                     level(
                       'Eckenradius',
                       percent(p, 'cardRadius', v.radius * 2.5),
@@ -272,6 +305,62 @@ class _EffectsState extends State<Effects> {
                       p.color('cardColor') ?? theme.colorScheme.surface,
                       (x) => put('cardColor', x.toARGB32()),
                     ),
+                    title('Profilwellen'),
+                    Theme(
+                      data: theme,
+                      child: AspectRatio(
+                        aspectRatio: 3,
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            Positioned.fill(child: ProfileWave(o)),
+                            const CircleAvatar(
+                              radius: 32,
+                              child: Icon(Icons.person),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    Wrap(
+                      spacing: 4,
+                      children: [
+                        for (int i = -1; i <= waveAssets.length; i++)
+                          ChoiceChip(
+                            label: Text(
+                              i < 0
+                                  ? 'Keine'
+                                  : i == 0
+                                  ? 'Standard'
+                                  : waveAssets[i - 1]
+                                        .substring(3)
+                                        .replaceAll('-', ' '),
+                            ),
+                            selected: (o['waveShape'] ?? 0) == i,
+                            onSelected: (_) => put('waveShape', i),
+                          ),
+                      ],
+                    ),
+                    if (o['waveShape'] != -1) ...[
+                      SwitchListTile(
+                        title: const Text('Individuelle Farben'),
+                        subtitle: o['waveManual'] == true
+                            ? null
+                            : const Text('Dem Design anpassen'),
+                        value: o['waveManual'] == true,
+                        onChanged: (v) => put('waveManual', v),
+                      ),
+                      if (o['waveManual'] == true)
+                        for (final pair in [
+                          ('waveA', theme.colorScheme.primary),
+                          ('waveB', theme.colorScheme.secondary),
+                          ('waveC', theme.colorScheme.outline),
+                        ])
+                          WaveBar(
+                            p.color(pair.$1) ?? pair.$2,
+                            (v) => put(pair.$1, v.toARGB32()),
+                          ),
+                    ],
                     title('Oberflächeneffekte'),
                     glossLevel(
                       'Oberflächenglanz',
@@ -395,4 +484,45 @@ class _EffectsState extends State<Effects> {
       ),
     );
   }
+}
+
+class WaveBar extends StatelessWidget {
+  final Color value;
+  final ValueChanged<Color> change;
+  const WaveBar(this.value, this.change, {super.key});
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      CircleAvatar(radius: 10, backgroundColor: value),
+      Expanded(
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 23),
+              child: Container(
+                height: 6,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      for (int i = 0; i <= 360; i += 30)
+                        HSVColor.fromAHSV(1, i.toDouble(), 1, 1).toColor(),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            Slider(
+              value: HSVColor.fromColor(value).hue,
+              max: 360,
+              thumbColor: value,
+              activeColor: Colors.transparent,
+              inactiveColor: Colors.transparent,
+              onChanged: (h) => change(HSVColor.fromAHSV(1, h, 1, 1).toColor()),
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
 }

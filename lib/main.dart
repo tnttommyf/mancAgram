@@ -1,3 +1,4 @@
+import 'chat_dimensions.dart';
 import 'updates.dart';
 import 'chat_candidates.dart';
 import 'chat_exit.dart';
@@ -23,7 +24,7 @@ import 'mentions.dart';
 import 'chat_options.dart';
 import 'moderation.dart';
 import 'chat_row.dart';
-import 'gallery.dart' show Portraits, best;
+import 'gallery.dart' show Portraits, best, saveGallery;
 import 'reply.dart';
 
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoPageRoute;
@@ -51,6 +52,8 @@ import 'timeline.dart';
 import 'app_information.dart';
 
 import 'dart:async';
+
+import 'creative_library.dart';
 
 import 'package:flutter/services.dart';
 
@@ -649,7 +652,7 @@ class _Home extends State<Home> {
           tr(context, 'Ordner löschen', 'Delete folder'),
         ),
       ],
-      if (prefs.strip.contains(key))
+      if (key == 'mancWorld' || prefs.strip.contains(key))
         (
           'move',
           Icons.swap_horiz,
@@ -811,7 +814,7 @@ class _Home extends State<Home> {
                     'crime' => 'True Crime',
                     'archive' => tr(c, 'Archiv', 'Archive'),
                     'new' => tr(c, 'Neu', 'New'),
-                    'saved' => tr(c, 'Gespeichertes', 'Saved Messages'),
+                    'saved' => 'mancSpace',
                     'private' => tr(c, 'Privat', 'Private'),
                     _ => prefs.folders.firstWhere((f) => f.key == key).title,
                   }),
@@ -899,7 +902,7 @@ class _Home extends State<Home> {
           visibilityMenu,
         ),
       ('Konten', 'Accounts', Icons.manage_accounts, () => accountMenu(c)),
-      ('Gespeichertes', 'Saved Messages', Icons.bookmark, saved),
+      ('mancSpace', 'mancSpace', Icons.bookmark, saved),
       if (settingsQuery.trim().isNotEmpty)
         (
           'Alles als gelesen markieren',
@@ -1497,9 +1500,7 @@ class _Home extends State<Home> {
                                       onPressed: () => editFolder(),
                                     ),
                                     'saved' => ActionChip(
-                                      label: Text(
-                                        tr(c, 'Gespeichert', 'Saved'),
-                                      ),
+                                      label: Text('mancSpace'),
                                       onPressed: saved,
                                     ),
                                     'mancWorld' => WorldButton(
@@ -1563,10 +1564,8 @@ class _Home extends State<Home> {
                           itemBuilder: (context, i) {
                             final chat = chats[i];
                             final pinned = folder.pins.contains(chat['id']);
-                            return Padding(
-                              padding: const EdgeInsets.symmetric(
-                                vertical: 2.5,
-                              ),
+                            return ChatDimensions(
+                              prefs,
                               child: Glass(
                                 Material(
                                   type: MaterialType.transparency,
@@ -2087,6 +2086,9 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
         ],
       );
     }
+    if (data['@type'] == 'messageDice') {
+      return diceMessage(widget.session, data);
+    }
     if (m['content']['@type'] == 'messageVoiceNote') return speech(m);
     if (translations[m['id']] != null) return Text(translations[m['id']]!);
     final text = data['text'] ?? data['caption'];
@@ -2448,7 +2450,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
     final muted = (chat['notification_settings']?['mute_for'] ?? 0) > 0;
     final sub = [
       if (s.isBlocked(uid)) tr(c, '⛔ Von dir blockiert', '⛔ Blocked by you'),
-      if (uid != null) presence(c, s.sender(user(uid))),
+      if (uid != null && id != s.me?['id']) presence(c, s.sender(user(uid))),
       if ((members ?? 0) > 0)
         '$members ${members == 1 ? tr(c, "Mitglied", "member") : tr(c, "Mitglieder", "members")}',
       if ((online ?? 0) > 0) '$online online',
@@ -2512,67 +2514,77 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
         padding: const EdgeInsets.fromLTRB(7, 4, 7, 3),
         child: Column(
           children: [
-            IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 4,
-                children: [
-                  backControl(c),
-                  Expanded(
-                    child: GestureDetector(
-                      onTap: openProfile,
-                      child: Glass(
-                        Padding(
-                          padding: EdgeInsets.symmetric(
-                            vertical: compact
-                                ? 3
-                                : dense
-                                ? 5
-                                : 8,
-                            horizontal: 7,
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Avatar(s, chat, size: compact ? 30 : 36),
-                              const SizedBox(width: 7),
-                              Flexible(
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Flexible(
-                                          child: _ChatTitle(chat['title']),
-                                        ),
-                                        if (muted)
-                                          const Icon(
-                                            Icons.volume_off_outlined,
-                                            size: 15,
+            ChatDimensions(
+              s.preferences,
+              header: true,
+              child: IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 4,
+                  children: [
+                    backControl(c),
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: openProfile,
+                        child: Glass(
+                          Padding(
+                            padding: EdgeInsets.symmetric(
+                              vertical: compact
+                                  ? 3
+                                  : dense
+                                  ? 5
+                                  : 8,
+                              horizontal: 7,
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Avatar(s, chat, size: compact ? 30 : 36),
+                                const SizedBox(width: 7),
+                                Flexible(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Flexible(
+                                            child: _ChatTitle(
+                                              id == s.me?['id']
+                                                  ? 'mancSpace'
+                                                  : chat['title'],
+                                            ),
                                           ),
-                                      ],
-                                    ),
-                                    if (sub.isNotEmpty)
-                                      Text(
-                                        sub,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(fontSize: 11),
+                                          if (muted)
+                                            const Icon(
+                                              Icons.volume_off_outlined,
+                                              size: 15,
+                                            ),
+                                        ],
                                       ),
-                                  ],
+                                      if (sub.isNotEmpty)
+                                        Text(
+                                          sub,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(fontSize: 11),
+                                        ),
+                                    ],
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
+                          headerAlpha: headerAlpha(s.preferences),
+                          color: s.preferences.color('headTone'),
                         ),
-                        color: s.preferences.color('headTone'),
                       ),
                     ),
-                  ),
-                  ...controls,
-                ],
+                    ...controls,
+                  ],
+                ),
               ),
             ),
             if (pinned != null)
@@ -2952,6 +2964,24 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
       if (props['can_be_deleted_for_all_users'] == true)
         'revoke': tr(context, 'Für alle löschen', 'Delete for everyone'),
     };
+    final content = m['content'];
+    final sticker = content['@type'] == 'messageSticker';
+    if (sticker) {
+      choices.removeWhere(
+        (k, v) => !{'reply', 'forward', 'save', 'delete', 'revoke'}.contains(k),
+      );
+    }
+    if (widget.chat['has_protected_content'] != true &&
+        content['is_secret'] != true &&
+        (props['can_be_saved'] == true || props['can_be_forwarded'] == true)) {
+      if (sticker) choices['favorite'] = 'Zu Lieblingsstickern hinzufügen';
+      if (content['@type'] == 'messageAnimation') {
+        choices['favorite'] = 'Zur GIF-Sammlung hinzufügen';
+      }
+      if (content['@type'] == 'messagePhoto' && props['can_be_saved'] == true) {
+        choices['save'] = 'Speichern';
+      }
+    }
     final action = await actionMenu(
       context,
       anchor,
@@ -2967,6 +2997,14 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
     );
     if (action == null || !mounted) return;
     switch (action) {
+      case 'favorite':
+        await toggleMedia(
+          context,
+          widget.session,
+          content[sticker ? 'sticker' : 'animation'],
+          !sticker,
+          onlyAdd: true,
+        );
       case 'readDate':
         await showReadDate(context, widget.session, m);
       case 'viewers':
@@ -3029,6 +3067,21 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
       case 'forward':
       case 'asCopy':
       case 'save':
+        if (action == 'save' && content['@type'] == 'messagePhoto') {
+          final choice = await actionMenu(context, anchor, {
+            if (props['can_be_forwarded'] == true)
+              'save': 'In mancSpace speichern',
+            if (props['can_be_saved'] == true &&
+                content['is_secret'] != true &&
+                widget.chat['has_protected_content'] != true)
+              'gallery': 'In der Galerie speichern',
+          }, []);
+          if (choice == null || !mounted) return;
+          if (choice == 'gallery') {
+            await saveGallery(widget.session, m);
+            return;
+          }
+        }
         await forward([mid], copy: action == 'asCopy', save: action == 'save');
       case 'report':
         await report(context, widget.session, id, ids: [mid]);
@@ -3587,7 +3640,10 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
       unavailable();
     }
     if (!done &&
-        (unreadBoundary != null || locating || pos.extentAfter < 180)) {
+        (messages.length < 50 ||
+            unreadBoundary != null ||
+            locating ||
+            pos.extentAfter < 180)) {
       load();
     }
   }
@@ -3596,6 +3652,8 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
   // outgoing IDs and deletions must never move the pagination boundary.
   int historyCursor = 0;
   bool historyLoaded = false;
+  Timer? warming;
+  int warmAttempts = 0;
   bool failedLoad = false;
   bool opened = false;
   void load() => run(() async {
@@ -3671,6 +3729,19 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
         throw StateError('Invalid history');
       }
       done = pageIds.isEmpty;
+      if (done && messages.length < 50 && warmAttempts < 3) {
+        warming?.cancel();
+        warming = Timer(
+          Duration(milliseconds: [150, 450, 1000][warmAttempts++]),
+          () {
+            if (!mounted || historyCursor != cursor) return;
+            done = false;
+            if (!busy) {
+              load();
+            }
+          },
+        );
+      }
       if (!done) historyCursor = pageIds.reduce(math.min);
       for (final m in rows.where(valid)) {
         if (!removed.contains(m['id'])) {
@@ -3711,6 +3782,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
     opening?.removeStatusListener(routeChanged);
     retryRead?.cancel();
     flashEnd?.cancel();
+    warming?.cancel();
     historyScroll.dispose();
     sub.cancel();
     input.dispose();

@@ -100,7 +100,8 @@ Future<Json?> sendPhotos(
   int? reply,
   Json? topic,
 }) async {
-  final (:files, :original, :album, :spoiler, :ttl, :caption) = result;
+  final (:files, :renders, :original, :album, :spoiler, :ttl, :caption) =
+      result;
   final failure = blockedMedia(context);
   final contents = <Json>[];
   for (final file in files) {
@@ -137,7 +138,9 @@ Future<Json?> sendPhotos(
     }
     late final Json data;
     try {
-      final bytes = await photosBridge.invokeMethod<Uint8List>('photo', file);
+      final bytes =
+          renders[file] ??
+          await photosBridge.invokeMethod<Uint8List>('photo', file);
       if (bytes == null) throw StateError('unavailable');
       data = await localPhoto(XFile.fromData(bytes), original, slot);
     } catch (_) {

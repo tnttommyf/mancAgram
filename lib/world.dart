@@ -671,238 +671,192 @@ class World extends StatelessWidget {
                                     );
                                 final local = MaterialLocalizations.of(c);
                                 final date = local.formatMediumDate(stamp);
-                                return GestureDetector(
-                                  behavior: HitTestBehavior.opaque,
+                                return _InlineReading(
                                   key: ValueKey(r['url']),
-                                  onTap: () async {
-                                    p.set(
-                                      '${prefix(key)}Read',
-                                      {...seen(p, key), r['url']}.toList(),
-                                    );
-                                    open(
-                                      Scaffold(
-                                        appBar: AppBar(
-                                          title: Text(
-                                            r['source'] ?? topics[key]!.$1,
-                                          ),
-                                        ),
-                                        body: Stack(
-                                          children: [
-                                            Positioned.fill(
-                                              child: BackdropScene(
-                                                p,
-                                                p.skin,
-                                                area: PaperArea.chat,
+                                  builder: (expanded, toggle) => GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: () {
+                                      p.set(
+                                        '${prefix(key)}Read',
+                                        {...seen(p, key), r['url']}.toList(),
+                                      );
+                                      if (lines.skip(1).join().isNotEmpty) {
+                                        toggle();
+                                      }
+                                    },
+                                    onLongPress: () => worldMenu(c, s, key, {
+                                      ...r,
+                                      if (snap.hasData) ...{
+                                        'de': lines.first,
+                                        'deExcerpt': lines.skip(1).join('\n'),
+                                      },
+                                    }),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        if (r['time'] != null &&
+                                            (i == 0 ||
+                                                !DateUtils.isSameDay(
+                                                  stamp,
+                                                  DateTime.fromMillisecondsSinceEpoch(
+                                                    rows[i - 1]['time'] ?? 0,
+                                                  ),
+                                                )))
+                                          Center(
+                                            child: Glass(
+                                              Padding(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 10,
+                                                      vertical: 3,
+                                                    ),
+                                                child: Text(date),
                                               ),
                                             ),
-                                            ListView(
-                                              padding: const EdgeInsets.all(14),
-                                              children: [
-                                                if (r['image'] is String &&
-                                                    Uri.tryParse(r['image'])
-                                                            ?.scheme ==
-                                                        'https')
-                                                  Image.network(
-                                                    r['image'],
-                                                    fit: BoxFit.contain,
-                                                    errorBuilder: (_, a, b) =>
-                                                        const SizedBox.shrink(),
-                                                  ),
-                                                if (r['stream'] is String &&
-                                                    Uri.tryParse(r['stream'])
-                                                            ?.scheme ==
-                                                        'https')
-                                                  FeedPlayer(
-                                                    r['stream'],
-                                                    r['media'] == 'audio',
-                                                  ),
-                                                Bubble(
-                                                  p,
-                                                  false,
-                                                  Column(
-                                                    crossAxisAlignment:
-                                                        CrossAxisAlignment
-                                                            .start,
-                                                    children: [
-                                                      Text(
-                                                        lines.first,
-                                                        style: const TextStyle(
-                                                          fontWeight:
-                                                              FontWeight.bold,
-                                                          fontSize: 19,
-                                                        ),
-                                                      ),
-                                                      if (lines.length > 1)
-                                                        SelectableText(
-                                                          lines
-                                                              .skip(1)
-                                                              .join('\n'),
-                                                        ),
-                                                      Text(
-                                                        '$date · ${local.formatTimeOfDay(TimeOfDay.fromDateTime(stamp), alwaysUse24HourFormat: true)}',
-                                                      ),
-                                                      TextButton(
-                                                        onPressed: () => launchUrl(
-                                                          Uri.parse(r['url']),
-                                                          mode: LaunchMode
-                                                              .externalApplication,
-                                                        ),
-                                                        child: Text(
-                                                          'Quelle öffnen · ${r["source"]}',
-                                                        ),
-                                                      ),
-                                                    ],
+                                          ),
+                                        Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 5,
+                                          ),
+                                          child: Row(
+                                            children: [
+                                              Icon(topics[key]!.$2, size: 20),
+                                              const SizedBox(width: 6),
+                                              Expanded(
+                                                child: Text(
+                                                  [
+                                                        r['source'],
+                                                        if (saved)
+                                                          topics[key]!.$1,
+                                                        r['tag'],
+                                                      ]
+                                                      .whereType<String>()
+                                                      .where(
+                                                        (s) => s.isNotEmpty,
+                                                      )
+                                                      .join(' · '),
+                                                  style: const TextStyle(
+                                                    fontWeight: FontWeight.bold,
                                                   ),
                                                 ),
-                                              ],
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                  onLongPress: () => worldMenu(c, s, key, {
-                                    ...r,
-                                    if (snap.hasData) ...{
-                                      'de': lines.first,
-                                      'deExcerpt': lines.skip(1).join('\n'),
-                                    },
-                                  }),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      if (r['time'] != null &&
-                                          (i == 0 ||
-                                              !DateUtils.isSameDay(
-                                                stamp,
-                                                DateTime.fromMillisecondsSinceEpoch(
-                                                  rows[i - 1]['time'] ?? 0,
+                                              ),
+                                              if (!seen(
+                                                p,
+                                                key,
+                                              ).contains(r['url']))
+                                                const Icon(
+                                                  Icons.circle,
+                                                  size: 9,
                                                 ),
-                                              )))
-                                        Center(
-                                          child: Glass(
-                                            Padding(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                    horizontal: 10,
-                                                    vertical: 3,
-                                                  ),
-                                              child: Text(date),
-                                            ),
+                                            ],
                                           ),
                                         ),
-                                      Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                          vertical: 5,
-                                        ),
-                                        child: Row(
-                                          children: [
-                                            Icon(topics[key]!.$2, size: 20),
-                                            const SizedBox(width: 6),
-                                            Expanded(
-                                              child: Text(
-                                                [
-                                                      r['source'],
-                                                      if (saved)
-                                                        topics[key]!.$1,
-                                                      r['tag'],
-                                                    ]
-                                                    .whereType<String>()
-                                                    .where((s) => s.isNotEmpty)
-                                                    .join(' · '),
+                                        if (r['image'] is String &&
+                                            Uri.tryParse(r['image'])?.scheme ==
+                                                'https')
+                                          Image.network(
+                                            r['image'],
+                                            fit: BoxFit.contain,
+                                            cacheWidth: 740,
+                                            errorBuilder: (_, a, b) =>
+                                                const SizedBox.shrink(),
+                                          ),
+                                        if (r['stream'] is String &&
+                                            Uri.tryParse(r['stream'])?.scheme ==
+                                                'https')
+                                          FeedPlayer(
+                                            r['stream'],
+                                            r['media'] == 'audio',
+                                            key: ValueKey(r['stream']),
+                                          ),
+                                        Bubble(
+                                          p,
+                                          false,
+                                          Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Text(
+                                                lines.first,
                                                 style: const TextStyle(
                                                   fontWeight: FontWeight.bold,
                                                 ),
                                               ),
-                                            ),
-                                            if (!seen(
-                                              p,
-                                              key,
-                                            ).contains(r['url']))
-                                              const Icon(Icons.circle, size: 9),
-                                          ],
-                                        ),
-                                      ),
-                                      if (r['image'] is String &&
-                                          Uri.tryParse(r['image'])?.scheme ==
-                                              'https')
-                                        Image.network(
-                                          r['image'],
-                                          fit: BoxFit.contain,
-                                          cacheWidth: 740,
-                                          errorBuilder: (_, a, b) =>
-                                              const SizedBox.shrink(),
-                                        ),
-                                      if (r['stream'] is String &&
-                                          Uri.tryParse(r['stream'])?.scheme ==
-                                              'https')
-                                        FeedPlayer(
-                                          r['stream'],
-                                          r['media'] == 'audio',
-                                          key: ValueKey(r['stream']),
-                                        ),
-                                      Bubble(
-                                        p,
-                                        false,
-                                        Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Text(
-                                              lines.first,
-                                              style: const TextStyle(
-                                                fontWeight: FontWeight.bold,
-                                              ),
-                                            ),
-                                            if (lines
-                                                .skip(1)
-                                                .join()
-                                                .trim()
-                                                .isNotEmpty)
-                                              Text(
-                                                lines.skip(1).join('\n'),
-                                                maxLines: 4,
-                                                overflow: TextOverflow.ellipsis,
-                                              ),
-
-                                            Row(
-                                              children: [
-                                                Expanded(
+                                              if (lines
+                                                  .skip(1)
+                                                  .join()
+                                                  .trim()
+                                                  .isNotEmpty)
+                                                AnimatedSize(
+                                                  duration: const Duration(
+                                                    milliseconds: 200,
+                                                  ),
+                                                  alignment: Alignment.topLeft,
                                                   child: Text(
-                                                    lines
-                                                                .skip(1)
-                                                                .join(' ')
-                                                                .length >
-                                                            130
-                                                        ? 'Weiterlesen'
-                                                        : '',
-                                                    style: TextStyle(
-                                                      color: Theme.of(c)
-                                                          .colorScheme
-                                                          .primary,
-                                                      fontWeight:
-                                                          FontWeight.bold,
-                                                    ),
+                                                    lines.skip(1).join('\n'),
+                                                    maxLines: expanded
+                                                        ? null
+                                                        : 4,
+                                                    overflow: expanded
+                                                        ? null
+                                                        : TextOverflow.ellipsis,
                                                   ),
                                                 ),
-                                                if (r['time'] != null)
-                                                  Text(
-                                                    local.formatTimeOfDay(
-                                                      TimeOfDay.fromDateTime(
-                                                        stamp,
+                                              Row(
+                                                children: [
+                                                  Expanded(
+                                                    child: Text(
+                                                      lines
+                                                              .skip(1)
+                                                              .join()
+                                                              .isEmpty
+                                                          ? ''
+                                                          : expanded
+                                                          ? 'Weniger anzeigen'
+                                                          : 'Weiterlesen',
+                                                      style: TextStyle(
+                                                        color: Theme.of(c)
+                                                            .colorScheme
+                                                            .primary,
+                                                        fontWeight:
+                                                            FontWeight.bold,
                                                       ),
-                                                      alwaysUse24HourFormat:
-                                                          true,
                                                     ),
                                                   ),
-                                              ],
-                                            ),
-                                          ],
+                                                  if (Uri.tryParse(r['url'])
+                                                          ?.scheme ==
+                                                      'https')
+                                                    IconButton(
+                                                      tooltip: 'Quelle öffnen',
+                                                      icon: const Icon(
+                                                        Icons.open_in_new,
+                                                        size: 16,
+                                                      ),
+                                                      onPressed: () => launchUrl(
+                                                        Uri.parse(r['url']),
+                                                        mode: LaunchMode
+                                                            .externalApplication,
+                                                      ),
+                                                    ),
+                                                  if (r['time'] != null)
+                                                    Text(
+                                                      local.formatTimeOfDay(
+                                                        TimeOfDay.fromDateTime(
+                                                          stamp,
+                                                        ),
+                                                        alwaysUse24HourFormat:
+                                                            true,
+                                                      ),
+                                                    ),
+                                                ],
+                                              ),
+                                            ],
+                                          ),
                                         ),
-                                      ),
-                                    ],
+                                      ],
+                                    ),
                                   ),
                                 );
                               },
@@ -1054,4 +1008,18 @@ class _FeedPlayer extends State<FeedPlayer> {
       ),
     );
   }
+}
+
+class _InlineReading extends StatefulWidget {
+  final Widget Function(bool, VoidCallback) builder;
+  const _InlineReading({required this.builder, super.key});
+  @override
+  State<_InlineReading> createState() => _InlineReadingState();
+}
+
+class _InlineReadingState extends State<_InlineReading> {
+  bool expanded = false;
+  @override
+  Widget build(BuildContext c) =>
+      widget.builder(expanded, () => setState(() => expanded = !expanded));
 }

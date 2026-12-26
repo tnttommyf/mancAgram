@@ -74,14 +74,17 @@ class ChatRow extends StatelessWidget {
               onTapUp: (event) {
                 final int id = chat['id'];
                 final uid = type?['user_id'];
-                if (session.activeStories.containsKey(id) &&
-                    (event.localPosition - const Offset(30, 30)).distance >=
-                        18) {
+                if (session.activeStories.containsKey(id)) {
                   Navigator.push(
                     c,
                     MaterialPageRoute(
-                      builder: (_) =>
-                          Stories(session, false, poster: id, direct: true),
+                      builder: (_) => Stories(
+                        session,
+                        false,
+                        poster: id,
+                        direct: true,
+                        playlist: [id],
+                      ),
                     ),
                   );
                   return;
@@ -107,7 +110,8 @@ class ChatRow extends StatelessWidget {
                 child: Stack(
                   children: [
                     Center(child: DualAvatar(session, chat)),
-                    if (type?['@type'] == 'chatTypePrivate' &&
+                    if (chat['id'] != session.me?['id'] &&
+                        type?['@type'] == 'chatTypePrivate' &&
                         session.users[type?['user_id']]?['type']?['@type'] !=
                             'userTypeBot' &&
                         session.users[type?['user_id']]?['status']?['@type'] ==
@@ -116,14 +120,25 @@ class ChatRow extends StatelessWidget {
                                 0) >
                             DateTime.now().millisecondsSinceEpoch ~/ 1000)
                       const Positioned(
-                        right: 2,
-                        bottom: 2,
+                        right: 0,
+                        top: 25.5,
                         child: DecoratedBox(
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: Color(0xff22c55e),
+                            border: Border.fromBorderSide(
+                              BorderSide(color: Color(0xaaffffff), width: .6),
+                            ),
+                            gradient: RadialGradient(
+                              center: Alignment(-.3, -.4),
+                              radius: .85,
+                              colors: [
+                                Color(0xffa0ffdb),
+                                Color(0xff00ac72),
+                                Color(0xff00684a),
+                              ],
+                            ),
                           ),
-                          child: SizedBox.square(dimension: 12),
+                          child: SizedBox.square(dimension: 9),
                         ),
                       ),
                   ],
@@ -143,7 +158,9 @@ class ChatRow extends StatelessWidget {
                           children: [
                             Flexible(
                               child: line(
-                                chat['title'] ?? '',
+                                chat['id'] == session.me?['id']
+                                    ? 'mancSpace'
+                                    : chat['title'] ?? '',
                                 17,
                                 FontWeight.w700,
                                 foreground,

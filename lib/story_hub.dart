@@ -116,16 +116,10 @@ class _OverviewState extends State<StoryOverview> {
           final colors = Theme.of(c).colorScheme;
           return RefreshIndicator(
             onRefresh: s.activePages,
-            child: GridView.builder(
+            child: ListView.builder(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(12),
               itemCount: ids.length,
-              gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                maxCrossAxisExtent: 104,
-                mainAxisExtent: 74 + MediaQuery.textScalerOf(c).scale(36),
-                crossAxisSpacing: 6,
-                mainAxisSpacing: 6,
-              ),
               itemBuilder: (c, index) {
                 final id = ids[index], own = id == me;
                 final data = _poster(s, id);
@@ -155,46 +149,69 @@ class _OverviewState extends State<StoryOverview> {
                   key: ValueKey('story-poster-$id'),
                   onTap: open,
                   behavior: HitTestBehavior.opaque,
-                  child: Column(
-                    children: [
-                      Stack(
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 7),
+                    child: Glass(
+                      Row(
                         children: [
-                          Padding(
-                            padding: const EdgeInsets.all(5),
-                            child: Avatar(s, data, size: 53),
-                          ),
-                          if (own)
-                            Positioned(
-                              right: 0,
-                              bottom: 0,
-                              child: GestureDetector(
-                                key: const ValueKey('story-add'),
-                                onTap: add,
-                                child: CircleAvatar(
-                                  radius: 12,
-                                  backgroundColor: colors.primary,
-                                  child: Icon(
-                                    Icons.add,
-                                    color: colors.onPrimary,
-                                    size: 17,
+                          Stack(
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.all(5),
+                                child: Avatar(s, data, size: 53),
+                              ),
+                              if (own)
+                                Positioned(
+                                  right: 0,
+                                  bottom: 0,
+                                  child: GestureDetector(
+                                    key: const ValueKey('story-add'),
+                                    onTap: add,
+                                    child: CircleAvatar(
+                                      radius: 12,
+                                      backgroundColor: colors.primary,
+                                      child: Icon(
+                                        Icons.add,
+                                        color: colors.onPrimary,
+                                        size: 17,
+                                      ),
+                                    ),
                                   ),
                                 ),
-                              ),
+                            ],
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  own
+                                      ? tr(c, 'Meine Story', 'My story')
+                                      : display(data),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                if (s.activeStories[id] != null)
+                                  Text(
+                                    _unread(s.activeStories[id]!) > 0
+                                        ? '${_unread(s.activeStories[id]!)} neu'
+                                        : 'Angesehen',
+                                    style: TextStyle(
+                                      color: _unread(s.activeStories[id]!) > 0
+                                          ? colors.primary
+                                          : null,
+                                    ),
+                                  ),
+                              ],
                             ),
+                          ),
                         ],
                       ),
-                      const SizedBox(height: 6),
-                      Text(
-                        own ? tr(c, 'Meine Story', 'My story') : display(data),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 14,
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 );
               },
@@ -229,7 +246,7 @@ class _AutoStory extends StatefulWidget {
 class _AutoStoryState extends State<_AutoStory>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final clock =
-      AnimationController(vsync: this, duration: const Duration(seconds: 6))
+      AnimationController(vsync: this, duration: const Duration(seconds: 5))
         ..addStatusListener((v) {
           if (v == AnimationStatus.completed) leave('next');
         });

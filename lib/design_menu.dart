@@ -1,4 +1,5 @@
 import 'effects.dart';
+import 'public_look.dart';
 import 'layers.dart';
 import 'catalog.dart';
 import 'profile_share.dart';
@@ -257,6 +258,7 @@ class DesignMenu extends StatelessWidget {
                         ),
                       ),
                     )),
+                    PublicLookLink(session),
                     row(entries[entries.length - 2]),
                   ]),
                 if (sectionId == 1)

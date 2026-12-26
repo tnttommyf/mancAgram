@@ -1,3 +1,4 @@
+import 'glass_sheet.dart';
 import 'appearance.dart' show tr;
 import 'timeline.dart' show Playback;
 
@@ -268,15 +269,7 @@ class _PhotoActionsState extends State<_PhotoActions> {
     if (busy) return;
     setState(() => busy = true);
     try {
-      if ((await rights())['can_be_saved'] != true) return;
-      final path = await widget.s.download(widget.file);
-      if ((await rights())['can_be_saved'] != true ||
-          !mounted ||
-          ModalRoute.of(context)?.isCurrent != true) {
-        return;
-      }
-      await const MethodChannel('com.mancagram.app/document')
-          .invokeMethod('export', {'path': path, 'name': 'photo.jpg'});
+      await savePhotoFile(context, widget.s, widget.file, rights);
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -539,5 +532,74 @@ class _PrivateState extends State<_PrivatePhoto> with WidgetsBindingObserver {
         ],
       ),
     ),
+  );
+}
+
+Future<void> savePhotoFile(
+  BuildContext c,
+  Session s,
+  Json file,
+  Future<Json> Function() rights,
+) async {
+  final permissions = await rights();
+  if (permissions['can_be_saved'] != true || !c.mounted) return;
+  final choice = await showDialog<String>(
+    context: c,
+    builder: (ctx) => GlassAlert(
+      title: const Text('Bild speichern'),
+      actions: [
+        if (permissions['can_be_forwarded'] == true &&
+            file['sourceChat'] != null)
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, 'space'),
+            child: const Text('In mancSpace speichern'),
+          ),
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, 'gallery'),
+          child: const Text('In der Galerie speichern'),
+        ),
+      ],
+    ),
+  );
+  if (choice == 'space') {
+    if ((await rights())['can_be_forwarded'] != true) {
+      throw StateError('Kopierschutz');
+    }
+    final id = s.me!['id'];
+    await s.api.call('createPrivateChat', {'user_id': id, 'force': false});
+    await s.api.forward(file['sourceChat'], id, [
+      file['sourceMessage'],
+    ], copy: false);
+  } else if (choice == 'gallery') {
+    await writeGallery(s, file, rights);
+  }
+}
+
+Future<void> writeGallery(
+  Session s,
+  Json file,
+  Future<Json> Function() rights,
+) async {
+  final account = s.me?['id'];
+  final path = await s.download(file);
+  if ((await rights())['can_be_saved'] != true ||
+      account == null ||
+      s.me?['id'] != account) {
+    throw StateError('Kopierschutz');
+  }
+  await const MethodChannel('com.mancagram.app/document')
+      .invokeMethod('gallery', {'path': path, 'name': 'photo.jpg'});
+}
+
+Future<void> saveGallery(Session s, Json m) async {
+  final file = best(m['content']['photo']);
+  if (file == null) throw StateError('Bild nicht verfügbar');
+  await writeGallery(
+    s,
+    file,
+    () => s.api.call('getMessageProperties', {
+      'chat_id': m['chat_id'],
+      'message_id': m['id'],
+    }),
   );
 }

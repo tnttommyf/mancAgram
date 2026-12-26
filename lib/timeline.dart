@@ -1,4 +1,6 @@
+import 'creative_library.dart';
 import 'votes.dart';
+import 'stories.dart' show Stories;
 import 'glass_sheet.dart';
 import 'history.dart' show username;
 import 'user_link.dart';
@@ -35,6 +37,8 @@ String summary(Json? m) {
   final text = part is Json ? part['text'] : part;
   if (text is String && text.isNotEmpty) return text;
   return switch (d?['@type']) {
+    'messageDice' =>
+      '${d['emoji']}${(d['value'] ?? 0) > 0 ? ' ${d['value']}' : ''}',
     'messagePinMessage' => '📌',
     'messagePhoto' => '📷',
     'messageAnimation' => 'GIF',
@@ -505,6 +509,7 @@ class Playback extends StatefulWidget {
   final Session session;
   final Json file;
   final String kind;
+  final bool once;
   final bool preview;
   final VoidCallback? expand;
   final Json? details;
@@ -515,6 +520,7 @@ class Playback extends StatefulWidget {
     this.kind, {
     super.key,
     this.emojiFallback,
+    this.once = false,
     this.preview = false,
     this.expand,
     this.details,
@@ -588,6 +594,7 @@ class _Playback extends State<Playback> {
     if (tgs != null) {
       return Lottie.memory(
         tgs!,
+        repeat: !widget.once,
         fit: BoxFit.contain,
         errorBuilder: widget.emojiFallback == null
             ? null
@@ -702,7 +709,14 @@ class StickerTile extends StatelessWidget {
   final Session session;
   final Json sticker;
   final double size;
-  const StickerTile(this.session, this.sticker, {super.key, this.size = 120});
+  final bool once;
+  const StickerTile(
+    this.session,
+    this.sticker, {
+    super.key,
+    this.once = false,
+    this.size = 120,
+  });
   @override
   Widget build(BuildContext c) {
     final f = sticker['sticker'] as Json;
@@ -715,6 +729,7 @@ class StickerTile extends StatelessWidget {
               session,
               f,
               format == 'stickerFormatTgs' ? 'tgs' : 'webm',
+              once: once,
               key: ValueKey(f['id']),
             ),
     );
@@ -812,7 +827,11 @@ class MediaPart extends StatelessWidget {
                 key: ValueKey(data['document']['document']['id']),
               );
       case 'messageSticker':
-        return StickerTile(session, data['sticker'], size: 140);
+        return GestureDetector(
+          onTap: () =>
+              session.guard(() => openReceived(c, session, data['sticker'])),
+          child: StickerTile(session, data['sticker'], size: 140),
+        );
       case 'messageVoiceNote':
         return VoiceNote(session, data['voice_note']);
       case 'messageAudio':
@@ -1367,7 +1386,7 @@ class MessageRow extends StatelessWidget {
       );
     } else if (reactions == null) {
       footer = Wrap(
-        alignment: WrapAlignment.end,
+        alignment: WrapAlignment.start,
         crossAxisAlignment: WrapCrossAlignment.end,
         spacing: 6,
         children: [body, stamp],
@@ -1510,6 +1529,15 @@ class MessageRow extends StatelessWidget {
                                 ),
                             ],
                           ),
+                        ),
+                      if (m['reply_to']?['@type'] == 'messageReplyToStory')
+                        _StoryQuote(
+                          session,
+                          m['reply_to'],
+                          key: ValueKey((
+                            m['reply_to']['story_poster_chat_id'],
+                            m['reply_to']['story_id'],
+                          )),
                         ),
                       if (m['reply_to']?['@type'] == 'messageReplyToMessage')
                         Quote(
@@ -1706,4 +1734,192 @@ bool muvyCard(Session s, Json? message) {
     r'\b(filmkarte|serienkarte|imdb|tmdb|themoviedb|staffel|laufzeit|erscheinungsjahr|film des tages|serie des tages)\b',
     caseSensitive: false,
   ).hasMatch(text);
+}
+
+Widget diceMessage(Session s, Json data) {
+  final finalState = data['final_state'];
+  final parts = finalState ?? data['initial_state'];
+  final value = data['value'] ?? 0;
+  return Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      if (parts is Json)
+        SizedBox.square(
+          dimension: 120,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              for (final k in [
+                'sticker',
+                'background',
+                'left_reel',
+                'center_reel',
+                'right_reel',
+                'lever',
+              ])
+                if (parts[k] is Json)
+                  StickerTile(
+                    s,
+                    parts[k],
+                    once: finalState != null,
+                    key: ValueKey((k, value)),
+                  ),
+            ],
+          ),
+        ),
+      Text('${data['emoji']}${value > 0 ? ' $value' : ''}'),
+    ],
+  );
+}
+
+Future<void> openReceived(BuildContext c, Session s, Json sticker) async {
+  final id = sticker['set_id'];
+  Json? pack;
+  if (id != null && id != 0 && id != '0') {
+    try {
+      pack = await s.api.call('getStickerSet', {'set_id': id});
+    } catch (_) {}
+  }
+  if (!c.mounted) return;
+  final items =
+      (pack?['stickers'] as List?)?.whereType<Json>().toList() ?? [sticker];
+  bool installed =
+      pack?['is_installed'] == true && pack?['is_archived'] != true;
+  bool busy = false;
+  await Navigator.push<void>(
+    c,
+    MaterialPageRoute(
+      builder: (context) => StatefulBuilder(
+        builder: (c, update) => Scaffold(
+          appBar: AppBar(title: Text(pack?['title'] ?? 'Sticker')),
+          body: SafeArea(
+            child: Column(
+              children: [
+                if (pack != null && !installed)
+                  Glass(
+                    TextButton(
+                      onPressed: busy
+                          ? null
+                          : () => s.guard(() async {
+                              update(() => busy = true);
+                              try {
+                                await s.api.call('changeStickerSet', {
+                                  'set_id': id,
+                                  'is_installed': true,
+                                  'is_archived': false,
+                                });
+                                installed = true;
+                              } finally {
+                                if (c.mounted) update(() => busy = false);
+                              }
+                            }),
+                      child: const Text('Stickerpaket hinzufügen'),
+                    ),
+                  ),
+                const Text('Antippen, um zu Lieblingsstickern hinzuzufügen'),
+                Expanded(
+                  child: GridView.builder(
+                    gridDelegate:
+                        const SliverGridDelegateWithMaxCrossAxisExtent(
+                          maxCrossAxisExtent: 112,
+                        ),
+                    itemCount: items.length,
+                    itemBuilder: (c, i) => GestureDetector(
+                      onTap: () => s.guard(
+                        () => toggleMedia(c, s, items[i], false, onlyAdd: true),
+                      ),
+                      child: StickerTile(s, items[i]),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _StoryQuote extends StatefulWidget {
+  final Session s;
+  final Json ref;
+  const _StoryQuote(this.s, this.ref, {super.key});
+  @override
+  State<_StoryQuote> createState() => _StoryQuoteState();
+}
+
+class _StoryQuoteState extends State<_StoryQuote> {
+  late final int id = widget.ref['story_poster_chat_id'],
+      story = widget.ref['story_id'];
+  late final data = widget.s.api.call('getStory', {
+    'story_poster_chat_id': id,
+    'story_id': story,
+    'only_local': false,
+  });
+  @override
+  Widget build(BuildContext context) => FutureBuilder<Json>(
+    future: data,
+    builder: (c, snap) {
+      final m = snap.data?['content'];
+      final file = m == null
+          ? null
+          : m['photo'] != null
+          ? best(m['photo'])
+          : m['video']?['thumbnail']?['file'];
+      final expiry = snap.data?['expire_date'];
+      final expired =
+          expiry is int &&
+          expiry > 0 &&
+          expiry <= DateTime.now().millisecondsSinceEpoch ~/ 1000;
+      return GestureDetector(
+        onTap: () {
+          if (expired || !snap.hasData) {
+            ScaffoldMessenger.of(c).showSnackBar(
+              const SnackBar(
+                content: Text('Story abgelaufen oder derzeit nicht verfügbar.'),
+              ),
+            );
+            return;
+          }
+          Navigator.push(
+            c,
+            MaterialPageRoute(
+              builder: (_) => Stories(
+                widget.s,
+                false,
+                poster: id,
+                direct: true,
+                playlist: [id],
+                startStory: story,
+              ),
+            ),
+          );
+        },
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (!expired && file is Json)
+              Padding(
+                padding: const EdgeInsets.only(right: 5),
+                child: RemoteImage(widget.s, file, size: 34),
+              ),
+            Flexible(
+              child: Text(
+                expired || snap.hasError
+                    ? 'Story nicht verfügbar'
+                    : id == widget.s.me?['id']
+                    ? 'Deine Story'
+                    : 'Story',
+                style: TextStyle(
+                  color: Theme.of(c).colorScheme.primary,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    },
+  );
 }

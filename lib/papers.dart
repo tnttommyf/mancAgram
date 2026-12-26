@@ -1,3 +1,4 @@
+import 'chat_dimensions.dart';
 import 'catalog.dart';
 import 'design_draft.dart';
 
@@ -479,39 +480,47 @@ class HeadPicker extends StatelessWidget {
                         preview: true,
                       ),
                       Center(
-                        child: Row(
-                          children: [
-                            const Icon(Icons.arrow_back),
-                            Expanded(
-                              child: Glass(
-                                Padding(
-                                  padding: EdgeInsets.all(
-                                    p.options['header'] == 'Compact' ? 4 : 10,
+                        child: ChatDimensions(
+                          p,
+                          header: true,
+                          child: Row(
+                            children: [
+                              const Icon(Icons.arrow_back),
+                              Expanded(
+                                child: Glass(
+                                  Padding(
+                                    padding: EdgeInsets.all(
+                                      p.options['header'] == 'Compact' ? 4 : 10,
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Avatar(
+                                          s,
+                                          s.me,
+                                          size: p.options['header'] == 'Compact'
+                                              ? 30
+                                              : 36,
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Expanded(
+                                          child: Text(
+                                            display(s.me),
+                                            maxLines: 1,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
-                                  child: Row(
-                                    children: [
-                                      Avatar(
-                                        s,
-                                        s.me,
-                                        size: p.options['header'] == 'Compact'
-                                            ? 30
-                                            : 36,
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Expanded(
-                                        child: Text(display(s.me), maxLines: 1),
-                                      ),
-                                    ],
-                                  ),
+                                  headerAlpha: headerAlpha(p),
+                                  color: p.color('headTone'),
                                 ),
-                                color: p.color('headTone'),
                               ),
-                            ),
-                            if (p.options['header'] == 'Luxury 3D')
-                              const Glass(Icon(Icons.more_vert))
-                            else
-                              const Icon(Icons.more_vert),
-                          ],
+                              if (p.options['header'] == 'Luxury 3D')
+                                const Glass(Icon(Icons.more_vert))
+                              else
+                                const Icon(Icons.more_vert),
+                            ],
+                          ),
                         ),
                       ),
                     ],
@@ -520,6 +529,13 @@ class HeadPicker extends StatelessWidget {
                 Expanded(
                   child: ListView(
                     children: [
+                      sizeControls(p, (k, v) => p.set(k, v), header: true),
+                      level(
+                        'Transparenz der Chat-Kopfzeile',
+                        headerTransparency(c, p),
+                        (v) => p.set('headerTransparency', v),
+                        key: 'headerTransparency',
+                      ),
                       for (final mode in ['Clean', 'Compact', 'Luxury 3D'])
                         ListTile(
                           title: Text(
@@ -544,6 +560,9 @@ class HeadPicker extends StatelessWidget {
                 ),
                 TextButton(
                   onPressed: () {
+                    p.options.remove('headerTransparency');
+                    p.options.remove('headerHeight');
+                    p.options.remove('headerWidth');
                     p.options.remove('headTone');
                     p.set('header', 'Clean');
                   },

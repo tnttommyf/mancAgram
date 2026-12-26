@@ -536,6 +536,7 @@ class _Composer extends State<Composer> {
     FocusScope.of(c).unfocus();
     final selected = await attachmentSheet(
       c,
+      session: s,
       photos: can('photos'),
       videos: can('videos'),
       documents: can('documents'),
@@ -619,6 +620,16 @@ class _Composer extends State<Composer> {
     final t = widget.input;
     final sel = t.selection;
     final a = sel.isValid ? sel.start : t.text.length;
+    if (emoji.isEmpty) {
+      final range = previousCharacter(t.value);
+      if (range.isValid) {
+        t.value = TextEditingValue(
+          text: t.text.replaceRange(range.start, range.end, ''),
+          selection: TextSelection.collapsed(offset: range.start),
+        );
+      }
+      return;
+    }
     t.value = TextEditingValue(
       text: t.text.replaceRange(a, sel.isValid ? sel.end : a, emoji),
       selection: TextSelection.collapsed(offset: a + emoji.length),
@@ -1852,7 +1863,28 @@ class _Picker extends State<Picker> {
                 ),
         ),
       ] else
-        Expanded(child: EmojiLibrary(widget.s.preferences, widget.insert)),
+        Expanded(
+          child: EmojiLibrary(
+            widget.s.preferences,
+            widget.insert,
+            backspace: () => widget.insert(''),
+          ),
+        ),
     ],
   );
+}
+
+TextRange previousCharacter(TextEditingValue v) {
+  final sel = v.selection;
+  final start = sel.isValid ? sel.start : v.text.length,
+      end = sel.isValid ? sel.end : start;
+  if (end == 0 || end > v.text.length) return TextRange.empty;
+  var pos = 0, from = 0;
+  for (final g in v.text.characters) {
+    final next = pos + g.length;
+    if (pos < start || (pos == start && start != end)) from = pos;
+    if (next >= end) return TextRange(start: from, end: next);
+    pos = next;
+  }
+  return TextRange.empty;
 }
