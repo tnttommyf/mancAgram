@@ -109,7 +109,7 @@ extension Design on Preferences {
     final effects = options['effects37'] == true
         ? SurfaceValues.of(this)
         : null;
-    final font = effects == null ? null : color('font');
+    final font = color('font');
     final icon = effects == null
         ? 21.0
         : ((options['symbolSize'] as num?) ?? 21).toDouble().clamp(14.0, 34.0);
@@ -134,18 +134,23 @@ extension Design on Preferences {
       trim: trim,
       side: line,
     );
+    final panel = color('surfaceColor') ?? neutral;
     final action = ButtonStyle(
       iconSize: effects == null ? null : WidgetStatePropertyAll(icon),
       animationDuration: Duration.zero,
       elevation: const WidgetStatePropertyAll(0),
       shape: WidgetStatePropertyAll(pill),
       backgroundColor: WidgetStatePropertyAll(
-        neutral.withValues(alpha: alpha(soft ? .67 : .85)),
+        panel.withValues(alpha: alpha(soft ? .67 : .85)),
       ),
       foregroundColor: WidgetStatePropertyAll(color("icon") ?? primary),
     );
     final theme = ThemeData(
-      extensions: [CoverLight(highlight), OrbLook.from(this), ?effects],
+      extensions: [
+        CoverLight(highlight, color('surfaceColor')),
+        OrbLook.from(this),
+        ?effects,
+      ],
       splashFactory: NoSplash.splashFactory,
       splashColor: Colors.transparent,
       highlightColor: Colors.transparent,
@@ -162,7 +167,7 @@ extension Design on Preferences {
           animationDuration: Duration.zero,
           shape: WidgetStatePropertyAll(pill),
           backgroundColor: WidgetStatePropertyAll(
-            neutral.withValues(alpha: alpha(soft ? 0.43 : .74)),
+            panel.withValues(alpha: alpha(soft ? 0.43 : .74)),
           ),
         ),
       ),
@@ -189,10 +194,12 @@ extension Design on Preferences {
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           shape: pill,
-          backgroundColor: controls == null
-              ? null
-              : primary.withValues(alpha: alpha(1)),
-          foregroundColor: controls != null && controls > 50
+          backgroundColor:
+              color('surfaceColor')?.withValues(alpha: alpha(1)) ??
+              (controls == null ? null : primary.withValues(alpha: alpha(1))),
+          foregroundColor: color('surfaceColor') != null
+              ? readable(panel, font)
+              : controls != null && controls > 50
               ? scheme.onSurface
               : null,
           elevation: soft ? 0 : 3,

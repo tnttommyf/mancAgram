@@ -1,3 +1,4 @@
+import 'color_mode.dart';
 import 'chat_dimensions.dart';
 import 'catalog.dart';
 import 'design_draft.dart';
@@ -409,12 +410,13 @@ class _PaperPickerState extends State<PaperPicker> {
 
                   SwitchListTile(
                     title: Text(
-                      tr(c, 'Automatisch vom Design', 'Use current design'),
+                      tr(c, 'Dem Design anpassen', 'Use current design'),
+                    ),
+                    subtitle: Text(
+                      tr(c, 'Individuell einstellen', 'Customize manually'),
                     ),
                     value: paperAutomatic(p, k),
-                    onChanged: (v) {
-                      p.set('${k}Auto', v);
-                    },
+                    onChanged: (v) => p.set('${k}Auto', v),
                   ),
                   if (!paperAutomatic(p, k)) ...[
                     if (!room)
@@ -642,11 +644,16 @@ class HeadPicker extends StatelessWidget {
                           ),
                           onTap: () => p.set('header', mode),
                         ),
-                      palette37(
-                        'Kopfzeilenfarbe',
-                        p.color('headTone') ?? Theme.of(c).colorScheme.surface,
-                        (v) => p.set('headTone', v.toARGB32()),
-                      ),
+                      colorModes(p, 'header', {
+                        'headTone': Theme.of(c).colorScheme.surface,
+                      }, p.changed),
+                      if (p.options['headTone'] is int)
+                        palette37(
+                          'Kopfzeilenfarbe',
+                          p.color('headTone') ??
+                              Theme.of(c).colorScheme.surface,
+                          (v) => p.set('headTone', v.toARGB32()),
+                        ),
                     ],
                   ),
                 ),
@@ -655,6 +662,7 @@ class HeadPicker extends StatelessWidget {
                     p.options.remove('headerTransparency');
                     p.options.remove('headerHeight');
                     p.options.remove('headerWidth');
+                    p.options.remove(colorMemory('header'));
                     p.options.remove('headTone');
                     p.set('header', 'Clean');
                   },

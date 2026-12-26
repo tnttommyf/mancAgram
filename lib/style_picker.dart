@@ -1,3 +1,4 @@
+import 'color_mode.dart';
 import 'session.dart';
 import 'glass.dart';
 import 'finish.dart';
@@ -102,11 +103,15 @@ class OrbSettings extends StatelessWidget {
                     children: [
                       OrbSwitch(p),
                       if (p.options['orbs'] != false) ...[
-                        palette37(
-                          'Seifenblasenfarbe',
-                          look.color ?? Theme.of(c).colorScheme.primary,
-                          (v) => p.set('orbColor', v.toARGB32()),
-                        ),
+                        colorModes(p, 'orb', {
+                          'orbColor': Theme.of(c).colorScheme.primary,
+                        }, p.changed),
+                        if (p.options['orbColor'] is int)
+                          palette37(
+                            'Seifenblasenfarbe',
+                            look.color ?? Theme.of(c).colorScheme.primary,
+                            (v) => p.set('orbColor', v.toARGB32()),
+                          ),
                         level(
                           'Transparenz',
                           100 * (1 - look.strength),
@@ -124,6 +129,7 @@ class OrbSettings extends StatelessWidget {
                 TextButton(
                   onPressed: () {
                     for (final k in [
+                      colorMemory('orb'),
                       'orbColor',
                       'orbStrength',
                       'orbGloss',

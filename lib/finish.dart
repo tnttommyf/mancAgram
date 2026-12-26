@@ -1,19 +1,24 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'preferences.dart';
+import 'color_mode.dart';
 import 'skins.dart';
 
 // Scoped to the active theme so a group cover can differ from the app.
 class CoverLight extends ThemeExtension<CoverLight> {
   final Color highlight;
-  const CoverLight(this.highlight);
+  final Color? panel;
+  const CoverLight(this.highlight, [this.panel]);
   @override
   CoverLight copyWith({Color? highlight}) =>
-      CoverLight(highlight ?? this.highlight);
+      CoverLight(highlight ?? this.highlight, panel);
   @override
   CoverLight lerp(CoverLight? other, double t) => other == null
       ? this
-      : CoverLight(Color.lerp(highlight, other.highlight, t)!);
+      : CoverLight(
+          Color.lerp(highlight, other.highlight, t)!,
+          Color.lerp(panel, other.panel, t),
+        );
 }
 
 typedef Trim = ({
@@ -38,7 +43,7 @@ Trim trimOf(Preferences p) {
     color:
         read('rimColor') ??
         (p.skin.preset == null
-            ? null
+            ? (o.containsKey(colorMemory('rim')) ? Color(p.skin.border) : null)
             : Color(0xff000000 | (p.skin.preset!['metal'] as int))),
     second: o['rimMulti'] == true
         ? read('rimSecond') ?? const Color(0xffffcc83)

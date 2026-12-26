@@ -360,8 +360,12 @@ class DesignEditor extends State<DesignStage> {
           'bubble',
           value: {
             'bubble': 'Standard',
+            // Colour-only edits keep the chosen material. Explicit null
+            // suppresses an inherited manual fill in a selected chat.
             for (final k in bubbleFields)
-              if (k != 'catalogBubble' && staged[k] != null) k: staged[k],
+              if (staged[k] != null ||
+                  ((k == 'sent' || k == 'received') && before[k] != null))
+                k: staged[k],
           },
         );
         if (!assigned || !mounted) return;

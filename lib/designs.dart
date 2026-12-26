@@ -288,6 +288,7 @@ extension Personal on Preferences {
       'displayScale',
       ...directionalFields,
       'effects37',
+      'surfaceColor',
       'surfaceGloss',
       'surfaceRadius',
       'surfaceFrost',
@@ -330,6 +331,7 @@ extension Personal on Preferences {
     };
     options.removeWhere(
       (k, v) =>
+          k.startsWith('manualColors41-') ||
           visual.contains(k) ||
           k.startsWith('roomOverrides-') ||
           RegExp(r'^(private|group|channel|bot)Skin-').hasMatch(k),

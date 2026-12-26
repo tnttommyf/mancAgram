@@ -1,3 +1,4 @@
+import 'color_mode.dart';
 import 'catalog.dart';
 import 'profile_surface.dart';
 import 'profile_style.dart';
@@ -56,7 +57,12 @@ class Glass extends StatelessWidget {
     final overlay = ModalRoute.of(c) is PopupRoute;
     var material = Theme.of(c).extension<SurfaceValues>();
     final card = chatCard;
-    final color = card?.color('cardColor') ?? this.color;
+    final color =
+        card?.color('cardColor') ??
+        this.color ??
+        (card == null && !profile && !bubble && headerAlpha == null
+            ? Theme.of(c).extension<CoverLight>()?.panel
+            : null);
     if (card != null && material != null) {
       material = SurfaceValues(
         material.gloss,
@@ -652,11 +658,12 @@ class Bubble extends StatelessWidget {
         bottomLeft: tail && !own ? Radius.zero : rad,
         bottomRight: tail && own ? Radius.zero : rad,
       );
-      final end = v['automatic'] == true
+      final follow = v['automatic'] == true || prefs.color(direction) == null;
+      final end = follow
           ? Color.lerp(bg, Theme.of(c).colorScheme.primary, .2)!
           : toneOf(v, own ? 'outgoingEnd' : 'incomingEnd');
       final alpha = bubbleAlpha(prefs, own);
-      final metal = v['automatic'] == true
+      final metal = follow
           ? Theme.of(c).colorScheme.outline
           : toneOf(v, 'metal');
       final rim = o['edge'] ?? v['rim'];
@@ -796,6 +803,11 @@ class _BubbleSettingsState extends State<BubbleSettings> {
         final k = own ? 'sent' : 'received';
         final v = bubbleFinish(c, p, own);
         final bg = bubbleColor(c, p, own);
+        final manual = [
+          k,
+          '${k}Font',
+          '${k}Rim',
+        ].any((key) => p.options[key] is int);
         final rim = v.trim.color!;
         void put(String key, Object val) {
           p.options.remove('catalogBubble');
@@ -842,16 +854,31 @@ class _BubbleSettingsState extends State<BubbleSettings> {
                       key: ValueKey(k),
                       padding: const EdgeInsets.only(bottom: 10),
                       children: [
-                        palette37(
-                          'Sprechblasenfarbe',
-                          bg,
-                          (x) => put('', x.toARGB32()),
-                        ),
-                        palette37(
-                          'Schriftfarbe',
-                          p.color('${k}Font') ?? readable(bg, p.color('font')),
-                          (x) => put('Font', x.toARGB32()),
-                        ),
+                        modeChoices(manual, (next) {
+                          changeColorMode(
+                            p,
+                            k,
+                            {k: bg},
+                            next,
+                            extra: {'${k}Font', '${k}Rim'},
+                          );
+                          p.changed();
+                        }),
+                        if (manual) ...[
+                          palette37(
+                            'Sprechblasenfarbe',
+                            bg,
+                            (x) => p.options['catalogBubble'] != null
+                                ? p.set(k, x.toARGB32())
+                                : put('', x.toARGB32()),
+                          ),
+                          palette37(
+                            'Schriftfarbe',
+                            p.color('${k}Font') ??
+                                readable(bg, p.color('font')),
+                            (x) => put('Font', x.toARGB32()),
+                          ),
+                        ],
                         level(
                           'Transparenz',
                           100 * (1 - v.opacity),
@@ -879,11 +906,12 @@ class _BubbleSettingsState extends State<BubbleSettings> {
                           (x) => put('Width', x),
                           max: 4,
                         ),
-                        palette37(
-                          'Rahmenfarbe',
-                          rim,
-                          (x) => put('Rim', x.toARGB32()),
-                        ),
+                        if (manual)
+                          palette37(
+                            'Rahmenfarbe',
+                            rim,
+                            (x) => put('Rim', x.toARGB32()),
+                          ),
                         glossLevel(
                           'Metallic-Glanz',
                           v.trim.light * 100,
@@ -902,6 +930,8 @@ class _BubbleSettingsState extends State<BubbleSettings> {
                     onPressed: () {
                       p.options.removeWhere(
                         (k, _) =>
+                            k == colorMemory('sent') ||
+                            k == colorMemory('received') ||
                             directionalFields.contains(k) ||
                             const {
                               'catalogBubble',

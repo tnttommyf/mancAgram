@@ -1,3 +1,4 @@
+import 'color_mode.dart';
 import 'session.dart';
 import 'chat_dimensions.dart';
 
@@ -84,6 +85,7 @@ enum EffectPart {
     'cardOpacity',
   }),
   surface('Oberflächen & Buttons', {
+    'surfaceColor',
     'surfaceGloss',
     'surfaceRadius',
     'surfaceFrost',
@@ -123,7 +125,8 @@ class _EffectsState extends State<Effects> {
   bool saving = false;
   @override
   Widget build(BuildContext context) {
-    final part = widget.part, keys = part.keys;
+    final part = widget.part;
+    final keys = {...part.keys, colorMemory(part.name)};
     final theme = p.theme(switch (p.options['mode']) {
       'light' => Brightness.light,
       'dark' => Brightness.dark,
@@ -355,10 +358,18 @@ class _EffectsState extends State<Effects> {
                         t.light * 100,
                         (x) => put('rimLight', x / 100),
                       ),
-                      palette37('Rahmenfarbe', accent, (x) {
-                        o['rimMulti'] = false;
-                        put('rimColor', x.toARGB32());
-                      }),
+                      colorModes(
+                        p,
+                        'rim',
+                        {'rimColor': accent},
+                        () => setState(() {}),
+                        extra: const {'rimMulti', 'rimSecond'},
+                      ),
+                      if (o['rimColor'] is int || o['rimMulti'] == true)
+                        palette37('Rahmenfarbe', accent, (x) {
+                          o['rimMulti'] = false;
+                          put('rimColor', x.toARGB32());
+                        }),
                       level(
                         'Rahmentransparenz',
                         percent(p, 'rimTransparency', 0),
@@ -377,11 +388,15 @@ class _EffectsState extends State<Effects> {
                         percent(p, 'cardOpacity', v.opacity * 100),
                         (x) => put('cardOpacity', x),
                       ),
-                      palette37(
-                        'Hintergrund der Chatkarten',
-                        p.color('cardColor') ?? theme.colorScheme.surface,
-                        (x) => put('cardColor', x.toARGB32()),
-                      ),
+                      colorModes(p, 'cards', {
+                        'cardColor': theme.colorScheme.surface,
+                      }, () => setState(() {})),
+                      if (o['cardColor'] is int)
+                        palette37(
+                          'Hintergrund der Chatkarten',
+                          p.color('cardColor') ?? theme.colorScheme.surface,
+                          (x) => put('cardColor', x.toARGB32()),
+                        ),
                     ],
                     if (part == EffectPart.waves) ...[
                       Wrap(
@@ -404,14 +419,15 @@ class _EffectsState extends State<Effects> {
                         ],
                       ),
                       if (o['waveShape'] != -1) ...[
-                        SwitchListTile(
-                          title: const Text('Individuelle Farben'),
-                          subtitle: o['waveManual'] == true
-                              ? null
-                              : const Text('Dem Design anpassen'),
-                          value: o['waveManual'] == true,
-                          onChanged: (v) => put('waveManual', v),
-                        ),
+                        modeChoices(o['waveManual'] == true, (manual) {
+                          if (manual) {
+                            o['waveA'] ??= theme.colorScheme.primary.toARGB32();
+                            o['waveB'] ??= theme.colorScheme.secondary
+                                .toARGB32();
+                            o['waveC'] ??= theme.colorScheme.outline.toARGB32();
+                          }
+                          put('waveManual', manual);
+                        }),
                         if (o['waveManual'] == true)
                           for (final pair in [
                             ('waveA', theme.colorScheme.primary),
@@ -425,6 +441,15 @@ class _EffectsState extends State<Effects> {
                       ],
                     ],
                     if (part == EffectPart.surface) ...[
+                      colorModes(p, 'surface', {
+                        'surfaceColor': theme.colorScheme.surface,
+                      }, () => setState(() {})),
+                      if (o['surfaceColor'] is int)
+                        palette37(
+                          'Oberflächenfarbe',
+                          p.color('surfaceColor')!,
+                          (v) => put('surfaceColor', v.toARGB32()),
+                        ),
                       glossLevel(
                         'Oberflächenglanz',
                         v.gloss * 100,
@@ -462,16 +487,23 @@ class _EffectsState extends State<Effects> {
                         min: 14,
                         max: 34,
                       ),
-                      palette37(
-                        'Schriftfarbe',
-                        p.color('font') ?? theme.colorScheme.onSurface,
-                        (x) => put('font', x.toARGB32()),
-                      ),
-                      palette37(
-                        'Symbolfarbe',
-                        p.color('icon') ?? theme.colorScheme.primary,
-                        (x) => put('icon', x.toARGB32()),
-                      ),
+                      colorModes(p, 'type', {
+                        'font': theme.colorScheme.onSurface,
+                        'icon':
+                            theme.iconTheme.color ?? theme.colorScheme.primary,
+                      }, () => setState(() {})),
+                      if (o['font'] is int || o['icon'] is int) ...[
+                        palette37(
+                          'Schriftfarbe',
+                          p.color('font') ?? theme.colorScheme.onSurface,
+                          (x) => put('font', x.toARGB32()),
+                        ),
+                        palette37(
+                          'Symbolfarbe',
+                          p.color('icon') ?? theme.colorScheme.primary,
+                          (x) => put('icon', x.toARGB32()),
+                        ),
+                      ],
                     ],
                     if (part == EffectPart.mode)
                       SegmentedButton<String>(
