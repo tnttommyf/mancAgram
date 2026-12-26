@@ -135,6 +135,7 @@ void main() {
             'summary': 'Einleitung',
             'source': 'Test',
             'body': body,
+            'fullTextAllowed': true,
             'time': 1700000000000,
           },
         ];
@@ -165,13 +166,24 @@ void main() {
             'title': 'Titel',
             'source': 'Test',
             'summary': 'Kurzfassung',
+            'fullTextAllowed': false,
+            'body': 'Gesperrter Text',
             'time': 1700000000000,
           },
         ];
         await t.pumpWidget(MaterialApp(home: World(s, topic: topic)));
         await t.pumpAndSettle();
-        expect(find.text('Weiterlesen'), findsNothing);
-        expect(find.text('Originalartikel'), findsOneWidget);
+        expect(find.text('Originalartikel'), findsNothing);
+        await t.tap(find.text('Weiterlesen'));
+        await t.pumpAndSettle();
+        expect(find.text('Kurzfassung'), findsOneWidget);
+        expect(find.text('Gesperrter Text'), findsNothing);
+        expect(find.byIcon(Icons.open_in_new), findsOneWidget);
+        expect(unreadWorld(s.preferences), 0);
+        await t.tap(find.text('Weniger anzeigen'));
+        await t.pumpAndSettle();
+        expect(find.text('Weiterlesen'), findsOneWidget);
+        expect(unreadWorld(s.preferences), 0);
         expect(find.byType(WorldRefresh), findsOneWidget);
       });
     }

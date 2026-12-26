@@ -1,3 +1,4 @@
+import 'appearance.dart' show tr;
 import 'finish.dart';
 
 import 'package:video_player/video_player.dart';
@@ -789,22 +790,10 @@ class World extends StatelessWidget {
                           final r = rows[i];
                           final key = r['topic'] as String;
                           final original = worldText(r);
-                          final article = hasArticle(r);
-                          final url = Uri.tryParse(r['url'] ?? '');
-                          final validUrl =
-                              url != null &&
-                              url.scheme == 'https' &&
-                              url.host.isNotEmpty &&
-                              url.userInfo.isEmpty;
-
                           return Padding(
                             padding: const EdgeInsets.only(bottom: 9),
                             child: FutureBuilder<String>(
-                              key: ValueKey((
-                                r['url'],
-                                r['title'],
-                                r['summary'],
-                              )),
+                              key: ValueKey((r['url'], r['title'], original)),
                               future: r['en'] == true || r['lang'] == 'en'
                                   ? worldGerman(s.api, r)
                                   : null,
@@ -835,13 +824,14 @@ class World extends StatelessWidget {
                                   key: ValueKey(r['url']),
                                   builder: (expanded, toggle) {
                                     void read() {
-                                      p.set(
-                                        '${prefix(key)}Read',
-                                        {...seen(p, key), r['url']}.toList(),
-                                      );
-                                      if (article) {
-                                        toggle();
+                                      if (!expanded &&
+                                          !seen(p, key).contains(r['url'])) {
+                                        p.set(
+                                          '${prefix(key)}Read',
+                                          {...seen(p, key), r['url']}.toList(),
+                                        );
                                       }
+                                      toggle();
                                     }
 
                                     return GestureDetector(
@@ -950,149 +940,22 @@ class World extends StatelessWidget {
                                                     fontWeight: FontWeight.bold,
                                                   ),
                                                 ),
-                                                if (lines
-                                                    .skip(1)
-                                                    .join()
-                                                    .trim()
-                                                    .isNotEmpty)
-                                                  AnimatedSize(
-                                                    duration: const Duration(
-                                                      milliseconds: 200,
-                                                    ),
-                                                    alignment:
-                                                        Alignment.topLeft,
-                                                    child: Text(
-                                                      lines.skip(1).join('\n'),
-                                                      maxLines:
-                                                          expanded || !article
-                                                          ? null
-                                                          : 4,
-                                                      overflow:
-                                                          expanded || !article
-                                                          ? null
-                                                          : TextOverflow
-                                                                .ellipsis,
-                                                    ),
-                                                  ),
-                                                if (expanded) ...[
-                                                  if (r['articleImages']
-                                                      is List)
-                                                    for (final image
-                                                        in (r['articleImages']
-                                                                as List)
-                                                            .whereType<String>()
-                                                            .toSet())
-                                                      if (image != r['image'] &&
-                                                          Uri.tryParse(image)
-                                                                  ?.scheme ==
-                                                              'https')
-                                                        Image.network(
-                                                          image,
-                                                          cacheWidth: 740,
-                                                          fit: BoxFit.contain,
-                                                          errorBuilder: (
-                                                            _,
-                                                            a,
-                                                            b,
-                                                          ) => const SizedBox.shrink(),
-                                                        ),
-                                                  Text(
-                                                    [
-                                                      'Quelle',
-                                                      r['source'],
-                                                      r['author'],
-                                                      r['license'],
-                                                      if (r['translated'] ==
-                                                          true)
-                                                        'Übersetzt',
-                                                    ].whereType<String>().join(
-                                                      ' · ',
-                                                    ),
-                                                    style: Theme.of(c)
-                                                        .textTheme
-                                                        .bodySmall,
-                                                  ),
-                                                ],
-                                                Row(
-                                                  children: [
-                                                    if (article)
-                                                      Expanded(
-                                                        child: Align(
-                                                          alignment: Alignment
-                                                              .centerLeft,
-                                                          child: TextButton(
-                                                            onPressed: read,
-                                                            child: Text(
-                                                              expanded
-                                                                  ? 'Weniger anzeigen'
-                                                                  : 'Weiterlesen',
+                                                ArticleReader(
+                                                  r,
+                                                  lines.skip(1).join('\n'),
+                                                  expanded,
+                                                  read,
+                                                  trailing: r['time'] == null
+                                                      ? null
+                                                      : Text(
+                                                          local.formatTimeOfDay(
+                                                            TimeOfDay.fromDateTime(
+                                                              stamp,
                                                             ),
+                                                            alwaysUse24HourFormat:
+                                                                true,
                                                           ),
                                                         ),
-                                                      ),
-                                                    if (validUrl)
-                                                      Flexible(
-                                                        child: TextButton(
-                                                          onPressed: () async {
-                                                            try {
-                                                              if (await launchUrl(
-                                                                url,
-                                                                mode: LaunchMode
-                                                                    .externalApplication,
-                                                              )) {
-                                                                if (c.mounted &&
-                                                                    !expanded) {
-                                                                  p.set(
-                                                                    '${prefix(key)}Read',
-                                                                    {
-                                                                      ...seen(
-                                                                        p,
-                                                                        key,
-                                                                      ),
-                                                                      r['url'],
-                                                                    }.toList(),
-                                                                  );
-                                                                }
-                                                                return;
-                                                              }
-                                                            } catch (_) {}
-                                                            if (c.mounted) {
-                                                              ScaffoldMessenger.of(
-                                                                c,
-                                                              ).showSnackBar(
-                                                                const SnackBar(
-                                                                  content: Text(
-                                                                    'Die Quelle konnte nicht geöffnet werden.',
-                                                                  ),
-                                                                ),
-                                                              );
-                                                            }
-                                                          },
-                                                          child: article
-                                                              ? const Icon(
-                                                                  Icons
-                                                                      .open_in_new,
-                                                                  size: 16,
-                                                                  semanticLabel: 'Quelle öffnen',
-                                                                )
-                                                              : const Text(
-                                                                  'Originalartikel',
-                                                                ),
-                                                        ),
-                                                      ),
-                                                    if (!article)
-                                                      const Spacer(),
-                                                    if (r['time'] != null)
-                                                      Text(
-                                                        local.formatTimeOfDay(
-                                                          TimeOfDay.fromDateTime(
-                                                            stamp,
-                                                          ),
-                                                          alwaysUse24HourFormat:
-                                                              true,
-                                                        ),
-                                                      ),
-                                                  ],
                                                 ),
                                               ],
                                             ),
@@ -1283,4 +1146,127 @@ class _InlineReadingState extends State<_InlineReading> {
     setState(() => expanded = !expanded);
   });
   double? initialOffset;
+}
+
+// Only the explicitly labelled source link may ever open an external app.
+class ArticleReader extends StatelessWidget {
+  final Json row;
+  final String text;
+  final bool expanded;
+  final VoidCallback toggle;
+  final Widget? trailing;
+  const ArticleReader(
+    this.row,
+    this.text,
+    this.expanded,
+    this.toggle, {
+    this.trailing,
+    super.key,
+  });
+  @override
+  Widget build(BuildContext c) {
+    final full = hasArticle(row);
+    final content = text.trim();
+    final url = Uri.tryParse(row['url'] ?? '');
+    final canOpen =
+        url != null &&
+        url.scheme == 'https' &&
+        url.host.isNotEmpty &&
+        url.userInfo.isEmpty;
+    final caption = Theme.of(c).textTheme.bodySmall
+        ?.copyWith(color: DefaultTextStyle.of(c).style.color);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        AnimatedSize(
+          duration: const Duration(milliseconds: 200),
+          alignment: Alignment.topLeft,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (expanded && !full)
+                Text(
+                  content.isEmpty
+                      ? 'Die Quelle stellt nur die Überschrift bereit.'
+                      : 'Zusammenfassung',
+                  style: caption,
+                ),
+              if (content.isNotEmpty &&
+                  (expanded || full || content.length > 140))
+                Text(
+                  content,
+                  maxLines: expanded
+                      ? null
+                      : full
+                      ? 4
+                      : 2,
+                  overflow: expanded ? null : TextOverflow.ellipsis,
+                ),
+              if (expanded) ...[
+                if (full && row['articleImages'] is List)
+                  for (final image
+                      in (row['articleImages'] as List)
+                          .whereType<String>()
+                          .toSet())
+                    if (image != row['image'] &&
+                        Uri.tryParse(image)?.scheme == 'https')
+                      Image.network(
+                        image,
+                        cacheWidth: 740,
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, a, b) => const SizedBox.shrink(),
+                      ),
+                Text(
+                  [
+                    'Quelle',
+                    row['source'],
+                    row['author'],
+                    if (full) row['license'],
+                    if (row['translated'] == true) 'Übersetzt',
+                  ].whereType<String>().join(' · '),
+                  style: caption,
+                ),
+                if (canOpen)
+                  TextButton.icon(
+                    icon: const Icon(Icons.open_in_new, size: 15),
+                    label: Text(tr(c, 'Quelle öffnen', 'Open source')),
+                    onPressed: () async {
+                      try {
+                        if (await launchUrl(
+                          url,
+                          mode: LaunchMode.externalApplication,
+                        )) {
+                          return;
+                        }
+                      } catch (_) {}
+                      if (c.mounted) {
+                        ScaffoldMessenger.of(c).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Die Quelle konnte nicht geöffnet werden.',
+                            ),
+                          ),
+                        );
+                      }
+                    },
+                  ),
+              ],
+            ],
+          ),
+        ),
+        Row(
+          children: [
+            Flexible(
+              child: TextButton(
+                onPressed: toggle,
+                child: Text(expanded ? 'Weniger anzeigen' : 'Weiterlesen'),
+              ),
+            ),
+            if (trailing != null) ...[const SizedBox(width: 4), trailing!],
+          ],
+        ),
+      ],
+    );
+  }
 }

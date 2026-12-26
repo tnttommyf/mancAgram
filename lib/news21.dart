@@ -9,7 +9,7 @@ import 'dart:convert';
 
 import 'package:xml/xml.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
+
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 
@@ -634,9 +634,11 @@ class Article extends StatefulWidget {
 class _Article extends State<Article> {
   bool expanded = false;
   late final r = widget.data;
-  late final text = widget.crime ? worldText(r) : footballText(r);
+  late final readableRow = <String, dynamic>{...r, 'body': allowedBody(r)};
+  late final text = widget.crime ? worldText(r) : footballText(readableRow);
+  double? start;
   late final translation = !widget.crime
-      ? footballTranslation(widget.s.api, r, widget.lang)
+      ? footballTranslation(widget.s.api, readableRow, widget.lang)
       : widget.lang == 'original' || widget.lang == r['lang']
       ? Future.value(text)
       : widget.s.api
@@ -663,10 +665,16 @@ class _Article extends State<Article> {
             crime: widget.crime,
           );
           void open() {
-            widget.mark();
-            if (hasArticle(r)) {
-              setState(() => expanded = !expanded);
+            final pos = Scrollable.maybeOf(c)?.position;
+            if (!expanded) {
+              start = pos?.pixels;
+              widget.mark();
+            } else if (start != null && pos != null) {
+              pos.jumpTo(
+                start!.clamp(pos.minScrollExtent, pos.maxScrollExtent),
+              );
             }
+            setState(() => expanded = !expanded);
           }
 
           return GestureDetector(
@@ -711,19 +719,6 @@ class _Article extends State<Article> {
                       ],
                     ),
                   ),
-                  if (lines.length > 1)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: AnimatedSize(
-                        duration: const Duration(milliseconds: 200),
-                        alignment: Alignment.topLeft,
-                        child: Text(
-                          lines.skip(1).join('\n'),
-                          maxLines: expanded || !hasArticle(r) ? null : 4,
-                          overflow: expanded ? null : TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ),
                   if (widget.crime)
                     Text(
                       tr(
@@ -741,31 +736,7 @@ class _Article extends State<Article> {
                         'Translation unavailable',
                       ),
                     ),
-                  Row(
-                    children: [
-                      if (!hasArticle(r))
-                        Flexible(
-                          child: TextButton(
-                            onPressed: () => launchUrl(
-                              Uri.parse(r['url']),
-                              mode: LaunchMode.externalApplication,
-                            ),
-                            child: const Text('Originalartikel'),
-                          ),
-                        )
-                      else
-                        Expanded(
-                          child: TextButton(
-                            onPressed: open,
-                            child: Text(
-                              expanded
-                                  ? tr(c, 'Weniger anzeigen', 'Show less')
-                                  : tr(c, 'Weiterlesen', 'Read more'),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
+                  ArticleReader(r, lines.skip(1).join('\n'), expanded, open),
                 ],
               ),
             ),

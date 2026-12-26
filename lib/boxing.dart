@@ -13,7 +13,7 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:xml/xml.dart';
-import 'package:url_launcher/url_launcher.dart';
+
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 
@@ -532,6 +532,7 @@ class _BoxFeed extends State<BoxFeed> {
     }
   }
 
+  final starts = <String, double>{};
   final expandedRows = <String>{};
   bool saved = false;
   List<Json> get bookmarks =>
@@ -551,7 +552,17 @@ class _BoxFeed extends State<BoxFeed> {
       if (!read.contains(row['url'])) {
         setState(() => settings.set('boxRead', [row['url'], ...read]));
       }
-      if (!hasArticle(row)) return;
+      final pos = Scrollable.maybeOf(c)?.position;
+      if (pos != null) {
+        if (!expanded) {
+          starts[row['url']] = pos.pixels;
+        } else {
+          final offset = starts.remove(row['url']);
+          if (offset != null) {
+            pos.jumpTo(offset.clamp(pos.minScrollExtent, pos.maxScrollExtent));
+          }
+        }
+      }
       setState(() {
         if (expanded) {
           expandedRows.remove(row['url']);
@@ -649,35 +660,6 @@ class _BoxFeed extends State<BoxFeed> {
                               ),
                             ),
                           ),
-                          if (row['excerpt'] != null)
-                            AnimatedSize(
-                              duration: const Duration(milliseconds: 200),
-                              alignment: Alignment.topLeft,
-                              child: !hero && !expanded && hasArticle(row)
-                                  ? const SizedBox.shrink()
-                                  : Padding(
-                                      padding: const EdgeInsets.only(top: 6),
-                                      child: Text(
-                                        (de ? row['deExcerpt'] : null) ??
-                                            (expanded
-                                                ? worldText(row)
-                                                      .split('\n')
-                                                      .skip(1)
-                                                      .join('\n')
-                                                : row['excerpt']),
-                                        maxLines: expanded || !hasArticle(row)
-                                            ? null
-                                            : 4,
-                                        overflow: expanded || !hasArticle(row)
-                                            ? null
-                                            : TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          color: Colors.white70,
-                                          fontSize: 13,
-                                        ),
-                                      ),
-                                    ),
-                            ),
                         ],
                       ),
                     ),
@@ -702,30 +684,18 @@ class _BoxFeed extends State<BoxFeed> {
                 const Divider(thickness: .4, height: 12),
                 Row(
                   children: [
-                    if (!hasArticle(row))
-                      Flexible(
-                        child: TextButton(
-                          onPressed: () => launchUrl(
-                            Uri.parse(row['url']),
-                            mode: LaunchMode.externalApplication,
-                          ),
-                          child: const Text('Originalartikel'),
-                        ),
-                      )
-                    else
-                      Expanded(
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: TextButton(
-                            onPressed: open,
-                            child: Text(
-                              expanded
-                                  ? tr(c, 'Weniger anzeigen', 'Show less')
-                                  : tr(c, 'Weiterlesen', 'Read more'),
-                            ),
-                          ),
-                        ),
+                    Expanded(
+                      child: ArticleReader(
+                        row,
+                        allowedBody(row) ??
+                            (de ? row['deExcerpt'] : null) ??
+                            row['excerpt'] ??
+                            row['summary'] ??
+                            '',
+                        expanded,
+                        open,
                       ),
+                    ),
                     if (category == 2)
                       IconButton(
                         tooltip: tr(c, 'Erinnern', 'Remind me'),

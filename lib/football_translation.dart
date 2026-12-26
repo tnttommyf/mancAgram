@@ -219,37 +219,46 @@ bool _validGerman(String input, String output) {
 }
 
 // The service sends licensed article bodies separately from RSS teasers.
-bool hasArticle(Json row) {
-  if (row['fullTextAllowed'] == false || row['truncated'] == true) return false;
-  for (final k in ['body', 'fullText', 'articleBody']) {
-    final body = row[k];
-    if (body is String &&
-        body.trim().isNotEmpty &&
-        !RegExp(r'(?:…|\.\.\.|\[\.\.\.\])$').hasMatch(body.trim()) &&
-        !['summary', 'excerpt', 'title'].any((key) => row[key] == body)) {
-      return true;
+String? allowedBody(Json row) {
+  if (row['fullTextAllowed'] != true || row['truncated'] == true) return null;
+  for (final field in ['body', 'fullText', 'articleBody']) {
+    final value = row[field];
+    if (value is! String) continue;
+    final text = value.trim();
+    if (text.isEmpty ||
+        RegExp(
+          r'(?:…|\.\.\.|\[\.\.\.\]|weiterlesen|read more)$',
+          caseSensitive: false,
+        ).hasMatch(text)) {
+      continue;
     }
+    return text.replaceAll('\r\n', '\n').replaceAll(RegExp(r'[^\S\n]+'), ' ');
   }
-  return false;
+  return null;
 }
 
+bool hasArticle(Json row) => allowedBody(row) != null;
+
 String worldText(Json row) {
+  final full = allowedBody(row);
   final fields = <String>{
-    for (final k in [
-      'title',
-      if (!hasArticle(row)) ...['summary', 'excerpt', 'description'],
+    for (final key in [
+      if (full == null) ...['summary', 'excerpt', 'description'],
       'mediaDescription',
       'recipeDescription',
-      if (hasArticle(row)) ...['body', 'fullText', 'articleBody'],
       'ingredients',
       'instructions',
     ]) ...[
-      if (row[k] is String && (row[k] as String).trim().isNotEmpty)
-        (row[k] as String).trim().replaceAll(RegExp(r'[^\S\n]+'), ' '),
-      if (row[k] is List) ...(row[k] as List).whereType<String>(),
+      if (row[key] is String && (row[key] as String).trim().isNotEmpty)
+        (row[key] as String).trim().replaceAll(RegExp(r'[^\S\n]+'), ' '),
+      if (row[key] is List) ...(row[key] as List).whereType<String>(),
     ],
-  };
-  return fields.join('\n');
+  }..remove(row['title']);
+  return [
+    row['title'],
+    ?full,
+    ...fields,
+  ].join('\n\n').replaceFirst('\n\n', '\n');
 }
 
 Future<String> worldGerman(Telegram api, Json row) {
