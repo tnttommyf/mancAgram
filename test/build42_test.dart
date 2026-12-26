@@ -37,6 +37,11 @@ void main() {
       for (final accept in [false, true]) {
         await t.tap(find.text('Start'));
         await t.pumpAndSettle();
+        expect(find.text('Umrandungen'), findsNothing);
+        await t.tap(find.text('Individuell übernehmen'));
+        await t.pumpAndSettle();
+        expect(find.text('Linkfarben'), findsNothing);
+        expect(find.byType(CheckboxListTile), findsNWidgets(4));
         await t.tap(find.text('Umrandungen'));
         await t.pumpAndSettle();
         await t.tap(find.text(accept ? 'Übernehmen' : 'Abbrechen'));
@@ -56,7 +61,8 @@ void main() {
         takeCoverColors(data, parts!);
         expect(data['rimColor'], 123);
         expect(data['cardGap'], 5);
-        for (final key in ['cardColor', 'surfaceColor', 'sent', 'received']) {
+        expect(data['surfaceColor'], 123);
+        for (final key in ['cardColor', 'sent', 'received']) {
           expect(data.containsKey(key), isFalse);
         }
       }

@@ -1,3 +1,5 @@
+import 'design_draft.dart' show applyCoverParts, chooseCoverParts;
+
 import 'dart:async';
 import 'dart:convert';
 
@@ -374,6 +376,34 @@ Future<bool> pickAssignment(
 }) async {
   final v = value ?? await editLayer(c, s, k);
   if (v == null || !c.mounted) return false;
+  if (k == 'special') {
+    final p = s.preferences, uid = s.me?['id'];
+    final parts = await chooseCoverParts(c);
+    if (parts == null ||
+        !c.mounted ||
+        uid != s.me?['id'] ||
+        !identical(p, s.preferences)) {
+      return false;
+    }
+    final staged = <String, dynamic>{
+      ...p.options,
+      for (final e in p.options.entries)
+        if (e.key.startsWith('roomOverrides-') && e.value is Json)
+          e.key: <String, dynamic>{...e.value},
+    };
+    applyCoverParts(c, p, staged, v['key'], parts);
+    p.options
+      ..clear()
+      ..addAll(staged);
+    p.changed();
+    await p.pending;
+    if (c.mounted && p.failed) {
+      ScaffoldMessenger.of(
+        c,
+      ).showSnackBar(const SnackBar(content: Text('Speichern fehlgeschlagen')));
+    }
+    return !p.failed;
+  }
   final choice = await choose(c, 'Zuordnung', {
     'all': 'Für alle Chats übernehmen',
     'groups': 'Gruppen',

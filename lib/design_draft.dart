@@ -73,18 +73,24 @@ void applyScope(Json out, Set<String> keys, Json values, Set<int>? ids) {
   }
 }
 
-const coverParts = <String, String>{
-  'all': 'Alle Chats',
-  'links': 'Linkfarben',
-  'rim': 'Umrandungen',
-  'bubbles': 'Sprechblasen',
+const coverParts = {
+  'paper': 'Chat-Hintergründe',
   'cards': 'Chatkarten',
-  'surface': 'Oberflächen & Buttons',
-  'type': 'Schrift & Symbole',
-  'header': 'Chat-Kopfzeile',
-  'orb': '3D-Effekte',
-  'waves': 'Profilwellen',
-  'paper': 'Hintergrund & Anpassung',
+  'rim': 'Umrandungen',
+  'bubbles': 'Sprechblasen & 3D-Seifenblasen',
+};
+const completeCover = {
+  'all',
+  'links',
+  'rim',
+  'cards',
+  'bubbles',
+  'surface',
+  'type',
+  'header',
+  'orb',
+  'waves',
+  'paper',
 };
 
 void takeCoverColors(Json values, Set<String> selected) {
@@ -117,13 +123,8 @@ void takeCoverColors(Json values, Set<String> selected) {
   }
   clear('links', ['linkColor']);
   clear('rim', ['rimColor', 'rimSecond', 'rimMulti']);
-  clear('cards', [
-    'cardColor',
-    'cardInk',
-    'cardRimColor',
-    colorMemory('cardInk'),
-    colorMemory('cardRim'),
-  ]);
+  clear('cards', ['cardColor', 'cardInk', colorMemory('cardInk'), 'list']);
+  clear('rim', ['cardRimColor', colorMemory('cardRim')]);
   clear('surface', ['surfaceColor']);
   clear('type', ['font', 'icon', 'accent', 'derived']);
   clear('header', ['headTone']);
@@ -143,8 +144,84 @@ void takeCoverColors(Json values, Set<String> selected) {
   }
 }
 
+// Both the catalogue and the design editor commit a single confirmed draft.
+void applyCoverParts(
+  BuildContext c,
+  Preferences old,
+  Json out,
+  String key,
+  Set<String> parts,
+) {
+  final all = parts.contains('all');
+  final selected = <String>{
+    ...parts,
+    'links',
+    if (parts.contains('bubbles')) 'orb',
+  };
+  final theme = old.theme(Theme.of(c).brightness);
+  final scheme = theme.colorScheme;
+  void retain(String field, Color value) => out[field] ??= value.toARGB32();
+  if (!selected.contains('rim')) {
+    retain('rimColor', trimOf(old).color ?? scheme.outline);
+  }
+  if (!selected.contains('cards')) {
+    final fill = old.color('cardColor') ?? old.color('list') ?? scheme.surface;
+    retain('cardColor', fill);
+    retain('cardInk', readable(fill, old.color('font')));
+  }
+  if (!selected.contains('bubbles')) {
+    retain('orbColor', scheme.primary);
+    for (final side in ['sent', 'received']) {
+      final bg = bubbleColor(c, old, side == 'sent');
+      retain(side, bg);
+      if (directionalFields.any(
+        (field) => field.startsWith(side) && old.options[field] != null,
+      )) {
+        retain('${side}Font', readable(bg, old.color('font')));
+        retain('${side}Rim', scheme.outline);
+      }
+    }
+  }
+  if (!selected.contains('paper')) {
+    out['chatFallback42'] = old.options['chatFallback42'] ?? old.rawSkin.key;
+  } else {
+    out.remove('chatFallback42');
+    out.remove('groupDefaultSkin');
+    out.remove('privateDefaultSkin');
+  }
+  out['specialHeader'] = true;
+  out['skin'] = key;
+  out['listArtAuto'] = true;
+  if (all) out.remove('customDesign');
+  takeCoverColors(out, selected);
+  for (final k in out.keys.toList()) {
+    final m = RegExp(
+      r'^(scheme|privateSkin|botSkin|channelSkin|groupSkin|roomOverrides)-(-?\d+)$',
+    ).firstMatch(k);
+    if (m == null) continue;
+    final kind = m[1];
+    final layers = out['blitzLayers-${m[2]}']?['layers'];
+    bool locked(String layer) => layers?[layer]?['locked'] == true;
+    if (kind == 'roomOverrides') {
+      final room = out[k];
+      if (room is! Json) continue;
+      if (selected.contains('paper') && !locked('paper')) {
+        room['wallpaperAuto'] = true;
+      }
+      if (selected.contains('bubbles') && !locked('bubble')) {
+        takeCoverColors(room, {'bubbles', 'orb'});
+      }
+    } else if (kind == 'scheme') {
+      if (all && !locked('colors')) out.remove(k);
+    } else if (selected.contains('paper') && !locked('special')) {
+      out.remove(k);
+    }
+  }
+}
+
 Future<Set<String>?> chooseCoverParts(BuildContext c) {
   final selected = coverParts.keys.toSet();
+  bool individual = false;
   return showDialog<Set<String>>(
     context: c,
     builder: (d) => StatefulBuilder(
@@ -153,24 +230,37 @@ Future<Set<String>?> chooseCoverParts(BuildContext c) {
         title: const Text('Was möchtest du übernehmen?'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
-              'Für ausgewählte Bereiche ersetzen die Designfarben deine manuellen Farben. Größen, Abstände und Effekte bleiben erhalten.',
-            ),
-            for (final entry in coverParts.entries)
-              CheckboxListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                title: Text(entry.value),
-                value: selected.contains(entry.key),
-                onChanged: (v) => update(() {
-                  if (v == true) {
-                    selected.add(entry.key);
-                  } else {
-                    selected.remove(entry.key);
-                  }
-                }),
+            if (!individual) ...[
+              FilledButton(
+                onPressed: () => Navigator.pop(d, completeCover),
+                child: const Text(
+                  'Komplettes Design übernehmen',
+                  textAlign: TextAlign.center,
+                ),
               ),
+              const SizedBox(height: 8),
+              OutlinedButton(
+                onPressed: () => update(() => individual = true),
+                child: const Text('Individuell übernehmen'),
+              ),
+            ] else ...[
+              for (final entry in coverParts.entries)
+                CheckboxListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(entry.value),
+                  value: selected.contains(entry.key),
+                  onChanged: (v) => update(() {
+                    if (v == true) {
+                      selected.add(entry.key);
+                    } else {
+                      selected.remove(entry.key);
+                    }
+                  }),
+                ),
+            ],
           ],
         ),
         actions: [
@@ -178,10 +268,11 @@ Future<Set<String>?> chooseCoverParts(BuildContext c) {
             onPressed: () => Navigator.pop(d),
             child: const Text('Abbrechen'),
           ),
-          FilledButton(
-            onPressed: () => Navigator.pop(d, selected),
-            child: const Text('Übernehmen'),
-          ),
+          if (individual)
+            FilledButton(
+              onPressed: () => Navigator.pop(d, selected),
+              child: const Text('Übernehmen'),
+            ),
         ],
       ),
     ),
@@ -405,13 +496,13 @@ class DesignEditor extends State<DesignStage> {
           return;
         }
         if (parts != null) {
-          takeCoverColors(staged, parts);
-          if (!parts.contains('all')) {
-            staged['chatFallback42'] =
-                before['chatFallback42'] ?? real.preferences.rawSkin.key;
-          } else {
-            staged.remove('chatFallback42');
-          }
+          applyCoverParts(
+            context,
+            real.preferences,
+            staged,
+            s.preferences.skin.key,
+            parts,
+          );
         }
         final scope = parts != null
             ? CoverTarget.all

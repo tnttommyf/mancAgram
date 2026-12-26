@@ -427,16 +427,37 @@ class _UpdatePage extends State<UpdatePage> {
             }
           } catch (_) {
             if (!mounted || cancel) return;
-            setState(() {
-              message =
-                  'Delta nicht verfügbar. Vollständiges Update wird geladen …';
-              percent = null;
-            });
+            // Do not turn a rejected patch into an unannounced full transfer.
           } finally {
             if (await patch.exists()) await patch.delete();
           }
         }
         if (!restored && mounted && !cancel) {
+          if (info != null) {
+            final allow = await showDialog<bool>(
+              context: context,
+              builder: (c) => GlassAlert(
+                title: const Text('Delta-Update nicht anwendbar'),
+                content: Text(
+                  'Die Ausgangsdatei fehlt, passt nicht oder das Delta konnte nicht geprüft werden. Vollständiges Update (${updateSize(r["size"])}) herunterladen?',
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(c, false),
+                    child: const Text('Abbrechen'),
+                  ),
+                  FilledButton(
+                    onPressed: () => Navigator.pop(c, true),
+                    child: const Text('Vollständig laden'),
+                  ),
+                ],
+              ),
+            );
+            if (allow != true || !mounted || cancel) {
+              cancel = true;
+              return;
+            }
+          }
           await fetch(uri, tmp, r['size'], 'Download');
         }
         if (!mounted || cancel) return;
