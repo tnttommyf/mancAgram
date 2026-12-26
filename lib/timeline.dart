@@ -198,7 +198,7 @@ class _RichMessage extends State<RichMessage> {
         color: ink,
         fontWeight: FontWeight.w600,
         height: 1.35,
-        fontSize: (p.options['size'] as num? ?? 16).clamp(10, 40).toDouble(),
+        fontSize: chatTextSize(p),
       );
     }
     if (entities.isEmpty) return Text(text, style: caption);
@@ -1628,6 +1628,7 @@ class MessageRow extends StatelessWidget {
                     ],
                   ),
                 ),
+                message: true,
                 bare:
                     compact ||
                     hasCaption ||

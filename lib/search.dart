@@ -448,10 +448,7 @@ class _Search extends State<Search> {
                               visualDensity: VisualDensity.compact,
                               label: Text(
                                 f.value,
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  fontFamily: "Roboto",
-                                ),
+                                style: const TextStyle(fontSize: 12),
                               ),
                               selected: filter == f.key,
                               onSelected: loading

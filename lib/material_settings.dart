@@ -105,70 +105,74 @@ class MaterialSample extends StatelessWidget {
             ),
             Padding(
               padding: const EdgeInsets.all(10),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 6,
-                children: [
-                  if (s != null)
-                    Glass(
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 5,
-                        ),
-                        child: Row(
-                          children: [
-                            Avatar(s, s.me, size: 36),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    display(s.me),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 6,
+                  children: [
+                    if (s != null)
+                      Glass(
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          child: Row(
+                            children: [
+                              Avatar(s, s.me, size: 36),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      display(s.me),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                      ),
                                     ),
-                                  ),
-                                  Text(
-                                    tr(c, 'Vorschau', 'Preview'),
-                                    style: const TextStyle(fontSize: 12),
-                                  ),
-                                ],
+                                    Text(
+                                      tr(c, 'Vorschau', 'Preview'),
+                                      style: const TextStyle(fontSize: 12),
+                                    ),
+                                  ],
+                                ),
                               ),
-                            ),
-                            const Glass(
-                              Padding(
-                                padding: EdgeInsets.all(7),
-                                child: MetalIcon(Icons.send, size: 18),
+                              const Glass(
+                                Padding(
+                                  padding: EdgeInsets.all(7),
+                                  child: MetalIcon(Icons.send, size: 18),
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                  if (area == PaperArea.chat) ...[
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: Bubble(
-                        p,
-                        false,
-                        Text(tr(c, 'Hallo 👋', 'Hello 👋')),
+                    if (area == PaperArea.chat) ...[
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Bubble(
+                          p,
+                          false,
+                          Text(tr(c, 'Hallo 👋', 'Hello 👋')),
+                          message: true,
+                        ),
                       ),
-                    ),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: Bubble(
-                        p,
-                        true,
-                        Text(tr(c, 'Bis gleich!', 'See you!')),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: Bubble(
+                          p,
+                          true,
+                          Text(tr(c, 'Bis gleich!', 'See you!')),
+                          message: true,
+                        ),
                       ),
-                    ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ],

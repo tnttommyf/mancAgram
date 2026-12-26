@@ -608,7 +608,19 @@ Color bubbleColor(BuildContext c, Preferences p, bool own) {
           : s.surface);
 }
 
+double chatTextScale(Preferences p) {
+  final value = p.options['bubbleTextScale'];
+  return value is num && value.isFinite ? value.clamp(75, 135).toDouble() : 100;
+}
+
+double chatTextSize(Preferences p) {
+  final size = p.options['size'];
+  final base = size is num && size.isFinite ? size.clamp(10, 40) : 16;
+  return base * chatTextScale(p) / 100;
+}
+
 class Bubble extends StatelessWidget {
+  final bool message;
   final Preferences prefs;
   final bool own, selected, bare;
   final Widget child;
@@ -618,6 +630,7 @@ class Bubble extends StatelessWidget {
     this.child, {
     this.selected = false,
     this.bare = false,
+    this.message = false,
     super.key,
   });
   @override
@@ -665,7 +678,9 @@ class Bubble extends StatelessWidget {
                 color:
                     prefs.color('${direction}Font') ??
                     readable(bg, prefs.color('font')),
-                fontSize: value('size', 16, 10, 40),
+                fontSize: message
+                    ? chatTextSize(prefs)
+                    : value('size', 16, 10, 40),
               ),
               child: child,
             ),
@@ -731,7 +746,7 @@ class Bubble extends StatelessWidget {
         child: DefaultTextStyle.merge(
           style: TextStyle(
             color: readable(bg, prefs.color('font') ?? toneOf(v, 'font')),
-            fontSize: value('size', 16, 10, 40),
+            fontSize: message ? chatTextSize(prefs) : value('size', 16, 10, 40),
           ),
           child: child,
         ),
@@ -748,7 +763,7 @@ class Bubble extends StatelessWidget {
         child: DefaultTextStyle.merge(
           style: TextStyle(
             color: readable(bg, prefs.color('font')),
-            fontSize: value('size', 16, 10, 40),
+            fontSize: message ? chatTextSize(prefs) : value('size', 16, 10, 40),
           ),
           child: child,
         ),
@@ -890,6 +905,14 @@ class _BubbleSettingsState extends State<BubbleSettings> {
                       key: ValueKey(k),
                       padding: const EdgeInsets.only(bottom: 10),
                       children: [
+                        level(
+                          tr(c, 'Schriftgröße', 'Font size'),
+                          chatTextScale(p),
+                          (x) => p.set('bubbleTextScale', x),
+                          key: 'bubbleTextScale',
+                          min: 75,
+                          max: 135,
+                        ),
                         modeChoices(manual, (next) {
                           changeColorMode(
                             p,
@@ -970,6 +993,7 @@ class _BubbleSettingsState extends State<BubbleSettings> {
                             k == colorMemory('received') ||
                             directionalFields.contains(k) ||
                             const {
+                              'bubbleTextScale',
                               'catalogBubble',
                               'sent',
                               'received',

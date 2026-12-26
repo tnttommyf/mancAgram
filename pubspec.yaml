@@ -55,6 +55,36 @@ flutter:
     - assets/papers/
     - assets/tones/
     - assets/type/Roboto_LICENSE.txt
+    - assets/type/manrope/OFL.txt
+    - assets/type/outfit/OFL.txt
+    - assets/type/urbanist/OFL.txt
+    - assets/type/cormorantgaramond/OFL.txt
+    - assets/type/playfairdisplay/OFL.txt
+    - assets/type/cinzel/OFL.txt
+    - assets/type/lora/OFL.txt
+    - assets/type/crimsonpro/OFL.txt
+    - assets/type/librebaskerville/OFL.txt
+    - assets/type/quicksand/OFL.txt
+    - assets/type/raleway/OFL.txt
+    - assets/type/josefinsans/OFL.txt
+    - assets/type/caveat/OFL.txt
+    - assets/type/dancingscript/OFL.txt
+    - assets/type/kalam/OFL.txt
+    - assets/type/baloo2/OFL.txt
+    - assets/type/comfortaa/OFL.txt
+    - assets/type/fredoka/OFL.txt
+    - assets/type/orbitron/OFL.txt
+    - assets/type/exo2/OFL.txt
+    - assets/type/oxanium/OFL.txt
+    - assets/type/josefinslab/OFL.txt
+    - assets/type/acme/OFL.txt
+    - assets/type/righteous/OFL.txt
+    - assets/type/bodonimoda/OFL.txt
+    - assets/type/marcellus/OFL.txt
+    - assets/type/prata/OFL.txt
+    - assets/type/courierprime/OFL.txt
+    - assets/type/spacemono/OFL.txt
+    - assets/type/ibmplexmono/OFL.txt
   fonts:
     - family: Roboto
       fonts:
@@ -68,3 +98,93 @@ flutter:
         - asset: assets/type/Roboto-BoldItalic.ttf
           weight: 700
           style: italic
+    - family: Manrope
+      fonts:
+        - asset: assets/type/manrope/regular.ttf
+    - family: Outfit
+      fonts:
+        - asset: assets/type/outfit/regular.ttf
+    - family: Urbanist
+      fonts:
+        - asset: assets/type/urbanist/regular.ttf
+    - family: Cormorant Garamond
+      fonts:
+        - asset: assets/type/cormorantgaramond/regular.ttf
+    - family: Playfair Display
+      fonts:
+        - asset: assets/type/playfairdisplay/regular.ttf
+    - family: Cinzel
+      fonts:
+        - asset: assets/type/cinzel/regular.ttf
+    - family: Lora
+      fonts:
+        - asset: assets/type/lora/regular.ttf
+    - family: Crimson Pro
+      fonts:
+        - asset: assets/type/crimsonpro/regular.ttf
+    - family: Libre Baskerville
+      fonts:
+        - asset: assets/type/librebaskerville/regular.ttf
+    - family: Quicksand
+      fonts:
+        - asset: assets/type/quicksand/regular.ttf
+    - family: Raleway
+      fonts:
+        - asset: assets/type/raleway/regular.ttf
+    - family: Josefin Sans
+      fonts:
+        - asset: assets/type/josefinsans/regular.ttf
+    - family: Caveat
+      fonts:
+        - asset: assets/type/caveat/regular.ttf
+    - family: Dancing Script
+      fonts:
+        - asset: assets/type/dancingscript/regular.ttf
+    - family: Kalam
+      fonts:
+        - asset: assets/type/kalam/regular.ttf
+    - family: Baloo 2
+      fonts:
+        - asset: assets/type/baloo2/regular.ttf
+    - family: Comfortaa
+      fonts:
+        - asset: assets/type/comfortaa/regular.ttf
+    - family: Fredoka
+      fonts:
+        - asset: assets/type/fredoka/regular.ttf
+    - family: Orbitron
+      fonts:
+        - asset: assets/type/orbitron/regular.ttf
+    - family: Exo 2
+      fonts:
+        - asset: assets/type/exo2/regular.ttf
+    - family: Oxanium
+      fonts:
+        - asset: assets/type/oxanium/regular.ttf
+    - family: Josefin Slab
+      fonts:
+        - asset: assets/type/josefinslab/regular.ttf
+    - family: Acme
+      fonts:
+        - asset: assets/type/acme/regular.ttf
+    - family: Righteous
+      fonts:
+        - asset: assets/type/righteous/regular.ttf
+    - family: Bodoni Moda
+      fonts:
+        - asset: assets/type/bodonimoda/regular.ttf
+    - family: Marcellus
+      fonts:
+        - asset: assets/type/marcellus/regular.ttf
+    - family: Prata
+      fonts:
+        - asset: assets/type/prata/regular.ttf
+    - family: Courier Prime
+      fonts:
+        - asset: assets/type/courierprime/regular.ttf
+    - family: Space Mono
+      fonts:
+        - asset: assets/type/spacemono/regular.ttf
+    - family: IBM Plex Mono
+      fonts:
+        - asset: assets/type/ibmplexmono/regular.ttf

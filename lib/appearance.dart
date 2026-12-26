@@ -1,3 +1,4 @@
+import 'typefaces.dart';
 import 'motif.dart';
 import 'effects.dart';
 import 'catalog.dart';
@@ -91,7 +92,11 @@ extension Design on Preferences {
           : DynamicSchemeVariant.tonalSpot,
       brightness: brightness,
     );
-    final primary = readable(neutral, seed) == seed ? seed : scheme.primary;
+    final primary = motif != null && custom == null
+        ? motifInk(neutral, seed)
+        : readable(neutral, seed) == seed
+        ? seed
+        : scheme.primary;
     final stroke = motif?.accent ?? Color(design.border);
     final soft = previewSoft ?? options['soft'] == true;
     final trim = trimOf(this);
@@ -158,12 +163,16 @@ extension Design on Preferences {
       ),
       foregroundColor: WidgetStatePropertyAll(color("icon") ?? primary),
     );
+    final family = typeface(options['uiTypeface']);
     final theme = ThemeData(
       extensions: [
         CoverLight(
           highlight,
           color('surfaceColor'),
-          color('linkColor') ?? readable(neutral, accent),
+          color('linkColor') ??
+              (motif == null
+                  ? readable(neutral, accent)
+                  : motifInk(neutral, accent)),
         ),
         OrbLook.from(this),
         ?effects,
@@ -178,7 +187,8 @@ extension Design on Preferences {
       ),
       // The visual reference is iPhone, including route transitions and typography.
       platform: TargetPlatform.iOS,
-      fontFamily: 'Roboto',
+      fontFamily: family,
+      fontFamilyFallback: family == 'Roboto' ? null : typeFallback,
       textButtonTheme: TextButtonThemeData(
         style: ButtonStyle(
           animationDuration: Duration.zero,
@@ -224,7 +234,7 @@ extension Design on Preferences {
       ),
       iconTheme: IconThemeData(
         size: icon,
-        color: preset == null
+        color: preset == null || motif != null
             ? color("icon") ?? primary
             : readable(neutral, color("icon") ?? toneOf(preset, "icon")),
         shadows: const [],
@@ -240,7 +250,8 @@ extension Design on Preferences {
         ),
         labelPadding: const EdgeInsets.symmetric(horizontal: 5),
         labelStyle: TextStyle(
-          fontFamily: 'Roboto',
+          fontFamily: family,
+          fontFamilyFallback: family == 'Roboto' ? null : typeFallback,
           color: scheme.onSurface,
           fontSize: 12,
           fontWeight: FontWeight.w600,
@@ -309,7 +320,8 @@ extension Design on Preferences {
         backgroundColor: Colors.transparent,
         scrolledUnderElevation: 0,
         titleTextStyle: TextStyle(
-          fontFamily: 'Roboto',
+          fontFamily: family,
+          fontFamilyFallback: family == 'Roboto' ? null : typeFallback,
           color: scheme.onSurface,
           fontSize: 18,
           fontWeight: FontWeight.w700,
@@ -371,6 +383,16 @@ extension Design on Preferences {
     final scheme = await ColorScheme.fromImageProvider(provider: provider);
     if (banner == path) set('derived', scheme.primary.toARGB32());
   }
+}
+
+// Keep the motif hue instead of falling back to plain black or white.
+Color motifInk(Color surface, Color ink) {
+  final limit = readable(surface, null);
+  for (int i = 0; i < 20; i++) {
+    final candidate = Color.lerp(ink, limit, i / 20)!;
+    if (readable(surface, candidate) == candidate) return candidate;
+  }
+  return limit;
 }
 
 Color readable(Color background, Color? desired) {
@@ -537,6 +559,7 @@ final _themes = Expando<({String key, ThemeData light, ThemeData dark})>();
   final key = jsonEncode([
     p.rawSkin.key,
     p.rawSkin.preset,
+    p.options['uiTypeface'],
     for (final k in const [
       'scheme',
       'mode',

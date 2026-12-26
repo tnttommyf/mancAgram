@@ -336,7 +336,12 @@ class LinkedText extends StatelessWidget {
         overflow: lines == null ? TextOverflow.visible : TextOverflow.ellipsis,
         text: TextSpan(
           style:
-              style?.copyWith(fontFamily: style?.fontFamily ?? 'Roboto') ??
+              style?.copyWith(
+                fontFamily:
+                    style?.fontFamily ??
+                    Theme.of(c).textTheme.bodyMedium?.fontFamily ??
+                    'Roboto',
+              ) ??
               Theme.of(c).textTheme.bodyMedium?.copyWith(height: 1.35),
           children: spans,
         ),

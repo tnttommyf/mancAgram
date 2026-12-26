@@ -1,3 +1,4 @@
+import 'typeface_picker.dart';
 import 'effects.dart';
 import 'public_look.dart';
 import 'layers.dart';
@@ -81,6 +82,12 @@ List<DesignLink> designLinks(BuildContext c, Session s) {
       connected ? 'Public group designs' : 'Public drafts · Blitz offline',
       Icons.groups_2,
       () => show(PublicGroups(s)),
+    ),
+    (
+      'Schriftart',
+      'Font family',
+      Icons.font_download_outlined,
+      () => show(TypefacePicker(s)),
     ),
     (
       'Profilbanner',
@@ -228,7 +235,7 @@ class DesignMenu extends StatelessWidget {
                         ),
                       ),
                     )),
-                    for (final i in [4, 5, 3]) row(entries[i]),
+                    for (final i in [4, 5, 3, 7]) row(entries[i]),
                     PublicLookLink(session),
                     row(entries[entries.length - 2]),
                   ]),

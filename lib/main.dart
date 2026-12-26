@@ -1,3 +1,4 @@
+import 'typefaces.dart';
 import 'chat_dimensions.dart';
 import 'updates.dart';
 import 'chat_candidates.dart';
@@ -75,6 +76,7 @@ import 'telegram.dart';
 final accounts = Accounts();
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  registerFontLicenses();
   await catalog.start();
   unawaited(catalog.refresh());
   await initArt();
@@ -3212,7 +3214,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     historyScroll.addListener(() {
       checkViews();
-      final away = historyScroll.offset > 8;
+      final away = historyScroll.position.extentBefore > (showLatest ? .5 : 8);
       if (away != showLatest) {
         setState(() {
           showLatest = away;
@@ -4079,7 +4081,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                     ),
                     Positioned(
                       right: 10,
-                      bottom: showLatest ? 64 : 12,
+                      bottom: 12,
                       child: ListenableBuilder(
                         listenable: widget.session,
                         builder: (c, _) {
@@ -4113,27 +4115,6 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                         },
                       ),
                     ),
-                    if (showLatest)
-                      Positioned(
-                        right: 10,
-                        bottom: 9,
-                        child: Glass(
-                          Badge.count(
-                            count: buffered.length,
-                            isLabelVisible: buffered.isNotEmpty,
-                            child: IconButton(
-                              tooltip: tr(
-                                c,
-                                'Neueste Nachricht',
-                                'Latest message',
-                              ),
-                              onPressed: latest,
-                              icon: const Icon(Icons.arrow_downward),
-                            ),
-                          ),
-                          radius: 26,
-                        ),
-                      ),
                     if (!failedLoad &&
                         (unreadBoundary != null ||
                             locating ||
@@ -4146,6 +4127,47 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                         child: LinearProgressIndicator(),
                       ),
                   ],
+                ),
+              ),
+            ),
+            // Reserve a separate strip, so even right-aligned timestamps
+            // remain outside the button throughout the transition.
+            TweenAnimationBuilder<double>(
+              tween: Tween(
+                end: showLatest && MediaQuery.viewInsetsOf(c).bottom == 0
+                    ? 1.0
+                    : 0.0,
+              ),
+              duration: const Duration(milliseconds: 155),
+              curve: Curves.easeOutCubic,
+              builder: (_, value, child) => value == 0
+                  ? const SizedBox.shrink()
+                  : ClipRect(
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        heightFactor: value,
+                        child: IgnorePointer(
+                          ignoring: value < .8,
+                          child: Opacity(opacity: value, child: child),
+                        ),
+                      ),
+                    ),
+              child: Padding(
+                padding: const EdgeInsets.only(right: 10, top: 2, bottom: 2),
+                child: Badge.count(
+                  count: buffered.length,
+                  isLabelVisible: buffered.isNotEmpty,
+                  child: IconButton(
+                    style: IconButton.styleFrom(
+                      padding: EdgeInsets.zero,
+                      minimumSize: const Size.square(36),
+                      fixedSize: const Size.square(36),
+                      tapTargetSize: MaterialTapTargetSize.padded,
+                    ),
+                    tooltip: tr(c, 'Neueste Nachricht', 'Latest message'),
+                    onPressed: latest,
+                    icon: const Icon(Icons.arrow_downward, size: 19),
+                  ),
                 ),
               ),
             ),

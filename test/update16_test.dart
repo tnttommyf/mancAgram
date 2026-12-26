@@ -219,6 +219,19 @@ void main() {
       find.text('Text 60', findRichText: true).hitTestable(),
       findsNothing,
     );
+    final arrow = find.byTooltip('Latest message');
+    final history = find.byWidgetPredicate((w) => w is ListView && w.reverse);
+    expect(
+      t.getBottomRight(history).dy,
+      lessThanOrEqualTo(t.getTopLeft(arrow).dy),
+    );
+    t.view.viewInsets = const FakeViewPadding(bottom: 155);
+    addTearDown(t.view.resetViewInsets);
+    await t.pumpAndSettle();
+    expect(arrow, findsNothing);
+    t.view.resetViewInsets();
+    await t.pumpAndSettle();
+    expect(arrow, findsOneWidget);
     await t.tap(find.byTooltip('Latest message'));
     await t.pumpAndSettle();
     expect(

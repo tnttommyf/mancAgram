@@ -75,7 +75,17 @@ class ProfileStyle extends InheritedWidget {
   bool updateShouldNotify(ProfileStyle old) => settings != old.settings;
 }
 
-Widget styledProfile(Json style, Widget child, {bool personal = false}) {
+Widget styledProfile(Json style, Widget child, {bool personal = false}) =>
+    Builder(
+      builder: (context) => _styledProfile(
+        style,
+        child,
+        personal,
+        Theme.of(context).textTheme.bodyMedium?.fontFamily,
+      ),
+    );
+
+Widget _styledProfile(Json style, Widget child, bool personal, String? family) {
   final id = style['skin'];
   final original =
       catalog.skins[id] ??
@@ -102,6 +112,7 @@ Widget styledProfile(Json style, Widget child, {bool personal = false}) {
   final local = Preferences((_) async {}, {
     'options': <String, dynamic>{
       ...style,
+      'uiTypeface': family,
       // Limit only the visual stroke of the personal profile. Do not write
       // this limit back to the app theme, chat overrides or remote preferences.
       if (personal)
