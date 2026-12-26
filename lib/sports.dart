@@ -12,6 +12,19 @@ import 'news21.dart' show publicFeed;
 import 'profile_share.dart' show endpoint;
 import 'world.dart' show World;
 
+const promotions = {
+  'ufc': 'UFC',
+  'one': 'ONE Championship',
+  'pfl': 'PFL',
+  'oktagon': 'OKTAGON',
+};
+const mmaTables = {
+  'ufcranks': 'UFC',
+  'ufctitles': 'UFC',
+  'pfltitles': 'PFL',
+  'oktitles': 'OKTAGON',
+  'onetitles': 'ONE Championship',
+};
 const competitions = {
   'bl1': 'Bundesliga',
   'bl2': '2. Bundesliga',
@@ -141,9 +154,12 @@ class _SportsPage extends State<SportsPage> {
       : 'Spielplan';
   List<String> list(String k, List<String> base) =>
       List<String>.from(s.preferences.options[k] ?? base);
-  List<String> get selected => list('sports', ['Boxen', 'Fußball', 'Formel 1']);
+  List<String> get selected =>
+      list('sports', ['Boxen', 'Fußball', 'Formel 1', 'MMA & UFC']);
   List<String> get leagues => list('leagues', competitions.keys.toList());
+  List<String> get promoters => list('calendarMMA', promotions.keys.toList());
   List<String> get keys => [
+    if (calendar && selected.contains('MMA & UFC')) ...promoters,
     if (box || calendar && selected.contains('Boxen')) 'boxing',
     if (!box && (!calendar || selected.contains('Fußball'))) ...leagues,
     if (calendar && selected.contains('Formel 1')) 'f1',
@@ -308,6 +324,20 @@ class _SportsPage extends State<SportsPage> {
                         rebuild(() => toggle('sports', selected, name)),
                   ),
               ],
+              if (calendar && selected.contains('MMA & UFC'))
+                ExpansionTile(
+                  title: const Text('MMA-Veranstalter'),
+                  children: [
+                    for (final e in promotions.entries)
+                      CheckboxListTile(
+                        value: promoters.contains(e.key),
+                        title: Text(e.value),
+                        onChanged: (_) => rebuild(
+                          () => toggle('calendarMMA', promoters, e.key),
+                        ),
+                      ),
+                  ],
+                ),
               if (!box)
                 for (final e in competitions.entries)
                   CheckboxListTile(
@@ -409,6 +439,7 @@ class _SportsPage extends State<SportsPage> {
                     return ListTile(title: Text('$name · nicht ausgewiesen'));
                   }
                   return ExpansionTile(
+                    key: PageStorageKey((r['title'], r['date'], name)),
                     title: Text('$name (${group.length})'),
                     children: [for (final f in group) fight(f, r)],
                   );
@@ -480,6 +511,7 @@ class _SportsPage extends State<SportsPage> {
     if (tab == 'Ergebnisse') {
       return x['date'].compareTo(now.toString().substring(0, 10)) < 0;
     }
+    if (calendar && start != null && start.isBefore(now)) return false;
     return x['finished'] != true &&
         kick(x).substring(0, 10).compareTo(now.toString().substring(0, 10)) >=
             0;
@@ -536,7 +568,10 @@ class _SportsPage extends State<SportsPage> {
 
   Widget group(String k) {
     final rows = data[k] ?? [];
-    final label = competitions[k] ?? (k == 'boxing' ? 'Boxen' : 'Formel 1');
+    final label =
+        promotions[k] ??
+        competitions[k] ??
+        (k == 'boxing' ? 'Boxen' : 'Formel 1');
     final shown = rows.where(show).toList();
     if (tab.contains('rgebnisse')) {
       shown.sort((a, b) => kick(b).compareTo(kick(a)));
@@ -667,7 +702,12 @@ class _SportsPage extends State<SportsPage> {
                 if (busy) const LinearProgressIndicator(),
                 if (calendar)
                   for (final n in selected)
-                    if (!['Boxen', 'Fußball', 'Formel 1'].contains(n))
+                    if (![
+                      'Boxen',
+                      'Fußball',
+                      'Formel 1',
+                      'MMA & UFC',
+                    ].contains(n))
                       Glass(
                         ListTile(
                           title: Text(n),
@@ -697,13 +737,18 @@ class _SportsPage extends State<SportsPage> {
 
 class BoxTables extends StatefulWidget {
   final bool ranks;
-  const BoxTables(this.ranks, {super.key});
+  final bool mma;
+  const BoxTables(this.ranks, {super.key, this.mma = false});
   @override
   State<BoxTables> createState() => _BoxTables();
 }
 
 class _BoxTables extends State<BoxTables> {
-  late String code = widget.ranks ? 'rank' : 'WBC';
+  late String code = widget.mma
+      ? (widget.ranks ? 'ufcranks' : 'ufctitles')
+      : widget.ranks
+      ? 'rank'
+      : 'WBC';
   late Future<List<Json>> results = fixtures(code);
   @override
   Widget build(BuildContext context) => Column(
@@ -711,12 +756,18 @@ class _BoxTables extends State<BoxTables> {
       Wrap(
         children: [
           for (final k
-              in widget.ranks
+              in widget.mma
+                  ? (widget.ranks
+                        ? ['ufcranks']
+                        : ['ufctitles', 'pfltitles', 'oktitles', 'onetitles'])
+                  : widget.ranks
                   ? ['rank', 'pound']
                   : ['WBC', 'WBA', 'IBF', 'WBO'])
             ChoiceChip(
               label: Text(
-                k == 'rank'
+                widget.mma
+                    ? mmaTables[k]!
+                    : k == 'rank'
                     ? 'Gewichtsklassen'
                     : k == 'pound'
                     ? 'Pound for Pound'
@@ -739,7 +790,10 @@ class _BoxTables extends State<BoxTables> {
               child: const Text('Abruf fehlgeschlagen · Erneut versuchen'),
             );
           }
-          if (!snap.hasData) return const LinearProgressIndicator();
+          if (!snap.hasData ||
+              snap.connectionState == ConnectionState.waiting) {
+            return const LinearProgressIndicator();
+          }
           final rows = snap.requireData;
           if (rows.isEmpty) return const Text('Keine bestätigten Daten');
           final source = rows.first;
@@ -756,9 +810,9 @@ class _BoxTables extends State<BoxTables> {
               for (final row in rows)
                 Glass(
                   ExpansionTile(
-                    key: PageStorageKey((code, row['name'])),
+                    key: PageStorageKey((code, row['name'], rows.indexOf(row))),
                     title: Text(row['name']),
-                    subtitle: widget.ranks
+                    subtitle: widget.mma || widget.ranks
                         ? null
                         : Text(
                             row['rows'][0][2].toString().contains('present')

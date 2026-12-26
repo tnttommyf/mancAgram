@@ -1,3 +1,5 @@
+import 'mma.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'preferences.dart';
@@ -12,6 +14,7 @@ const hubAreas = {
   'mancWorld': Icons.public,
   'mancCalendar': Icons.event,
   'mancBox': Icons.sports_mma,
+  'mancMMA': Icons.sports_kabaddi,
   'mancBall': Icons.sports_soccer,
   'mancSpace': Icons.bookmark,
 };
@@ -141,6 +144,8 @@ class Hub extends StatelessWidget {
                               MaterialPageRoute(
                                 builder: (_) => e.key == 'mancWorld'
                                     ? World(s)
+                                    : e.key == 'mancMMA'
+                                    ? MmaPage(s)
                                     : SportsPage(s, e.key),
                               ),
                             ),

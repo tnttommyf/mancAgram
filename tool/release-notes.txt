@@ -1,5 +1,9 @@
-0.3.12+44
-Die Update-Verwaltung zeigt automatisch vorbereitete und geprüfte Pakete mit Version, Buildnummer, Beschreibung und Übertragungsgröße. Der Inhaber wählt das verfügbare Delta oder das vollständige Update und bestätigt die Veröffentlichung persönlich. Der manuelle Upload bleibt als Rückfalllösung erhalten.
-Full-Cover-Farben folgen den Haupt- und Akzentfarben des oberen Motivs. Der Sprungpfeil hat eigenen Platz über der Eingabeleiste und verschwindet bei geöffneter Tastatur. Die Schriftgröße der Sprechblasen lässt sich unabhängig von den Chatkarten einstellen. Unter Designs → Schriftart stehen 30 persönliche Schriftarten mit Live-Vorschau und Rückkehr zur Standardschrift bereit.
-mancWorld öffnet Beiträge direkt in der Karte. Bei fehlender Volltextfreigabe erscheint die verfügbare Zusammenfassung. Nur „Quelle öffnen“ führt zur externen Seite.
-Die Chatkarten behalten die gewählte Höhe bei Änderungen von Breite und Profilbildgröße. Die Vorschau verwendet die Hintergrund- und Schriftfarben der Chatliste. Gelesene mancWorld-Beiträge werden bei bestehender Blitz-Verbindung über kontogebundene Prüfsummen abgeglichen.
+0.3.13+45
+mancHub bündelt mancWorld, mancSpace, mancCalendar, mancBox, mancMMA und mancBall. Unter Einstellungen → mancHub kannst du die Bereiche und die Position in der Hauptnavigation auswählen. Kontakte erreichst du über Chats.
+
+Radio und Podcasts teilen sich einen Player mit Favoriten und Sleeptimer. Die optionale runde Playerblase lässt sich frei verschieben. Tippen pausiert oder startet die Wiedergabe. Gedrückthalten öffnet die Steuerung für Senderwechsel oder 15-Sekunden-Sprünge.
+
+Unter Designs findest du den automatischen Wechsel nach Uhrzeit, Wochentag oder Zufall und 30 kombinierbare Hintergrundeffekte. Unterstützte Sprachnachrichten kannst du auf Wunsch über Telegram als Text anzeigen.
+
+Die Sportbereiche zeigen verfügbare Termine, Fightcards, Titelhistorien, Ranglisten und Fußballergebnisse. Die Datenabdeckung variiert. Regionale TV-Daten und bestätigte Boxresultate fehlen. Fußballhinweise sind bei geöffnetem mancBall verfügbar.
+mancMMA ergänzt Nachrichten, verfügbare Fightcards, Ergebnisse, Titelhistorien, Ranglisten und Kämpfervergleich. Die Veranstalter für MMA-Termine wählst du im Kalender aus. Kampfdaten unterscheiden sich je nach Quelle.
