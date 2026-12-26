@@ -22,7 +22,10 @@ import 'main.dart' show ask;
 import 'news21.dart' show NewsCentre, NewsSettings, publicFeed;
 import 'popover.dart';
 import 'preferences.dart';
-import 'profile_share.dart' show endpoint;
+import 'profile_share.dart' show endpoint, ProfileShare;
+
+import 'package:crypto/crypto.dart';
+
 import 'session.dart';
 import 'telegram.dart';
 
@@ -164,6 +167,90 @@ List<Json> editions(Preferences p, String key) =>
     List<Json>.from(p.options['world-$key'] ?? []);
 Set<String> seen(Preferences p, String key) =>
     Set<String>.from(p.options['${prefix(key)}Read'] ?? []);
+final _readSync = Expando<WorldReadSync>();
+
+class WorldReadSync {
+  final _remote = <String>{};
+  int _cursor = 0;
+  Future<void>? _pending;
+  bool _again = false;
+
+  Future<void> run(Session s, Future<Json> Function(Json) send) {
+    _again = true;
+    return _pending ??= _merge(s, send).whenComplete(() => _pending = null);
+  }
+
+  Future<void> _merge(Session s, Future<Json> Function(Json) send) async {
+    final uid = s.me?['id'], p = s.preferences;
+    bool valid() =>
+        uid != null && uid == s.me?['id'] && identical(p, s.preferences);
+    String id(String topic, String url) =>
+        sha256.convert(utf8.encode('$uid:$topic:$url')).toString();
+    while (valid() && _again) {
+      _again = false;
+      final local = <String>{
+        for (final k in topics.keys)
+          for (final u in seen(p, k)) id(k, u),
+      }..removeAll(_remote);
+      final upload = local.toList();
+      var offset = 0;
+      bool more;
+      do {
+        final batch = upload.skip(offset).take(800).toList();
+        final result = await send({'after': _cursor, 'articles': batch});
+        if (!valid()) return;
+        final next = result['after'] as int;
+        more = result['more'] as bool;
+        if (next < _cursor || (more && next == _cursor)) {
+          throw const FormatException();
+        }
+        _remote.addAll(List<String>.from(result['articles']));
+        offset += batch.length;
+        _cursor = next;
+      } while (more || offset < upload.length);
+      var changed = false;
+      for (final k in topics.keys) {
+        final read = seen(p, k);
+        final before = read.length;
+        for (final row in editions(p, k)) {
+          final url = row['url'];
+          if (url is String &&
+              !read.contains(url) &&
+              _remote.contains(id(k, url))) {
+            read.add(url);
+          }
+        }
+        if (read.length != before) {
+          p.options['${prefix(k)}Read'] = read.toList();
+          changed = true;
+        }
+      }
+      if (changed) p.changed();
+    }
+  }
+}
+
+Future<void> syncWorldReads(Session s) async {
+  final client = ProfileShare(s);
+  if (!client.allowed) return;
+  try {
+    await (_readSync[s.preferences] ??= WorldReadSync()).run(
+      s,
+      (batch) => client.api('POST', '/v1/world/reads', batch),
+    );
+  } catch (_) {
+    // All local marks survive offline and are retried on the next feed refresh.
+  }
+}
+
+void markArticleRead(Session s, String topic, String url) {
+  final p = s.preferences;
+  final read = seen(p, topic);
+  if (!read.add(url)) return;
+  p.set('${prefix(topic)}Read', read.toList());
+  unawaited(syncWorldReads(s));
+}
+
 Future<void> markWorldRead(Preferences p, [String? topic]) async {
   for (final key in topics.keys) {
     if (topic != null && key != topic) continue;
@@ -340,6 +427,7 @@ Future<WorldResult> fetchWorld(
     }
     p.options.addAll(changes);
     p.changed();
+    unawaited(syncWorldReads(s));
     for (final e in alerts.entries) {
       try {
         await initAlerts();
@@ -360,6 +448,9 @@ Future<WorldResult> fetchWorld(
       }
     }
     await p.pending;
+  }
+  if (changes.isEmpty && uid == s.me?['id'] && identical(p, s.preferences)) {
+    unawaited(syncWorldReads(s));
   }
   if (uid != s.me?['id'] || !identical(p, s.preferences) || p.failed) {
     failed.addAll(topics.keys);
@@ -692,6 +783,9 @@ class World extends StatelessWidget {
                                   if (a == 'hide') visibleTopic(p, key, false);
                                   if (a == 'read') {
                                     await markWorldRead(p, key);
+                                    if (identical(s.preferences, p)) {
+                                      unawaited(syncWorldReads(s));
+                                    }
                                   }
                                 },
                                 child: ClipRRect(
@@ -826,10 +920,7 @@ class World extends StatelessWidget {
                                     void read() {
                                       if (!expanded &&
                                           !seen(p, key).contains(r['url'])) {
-                                        p.set(
-                                          '${prefix(key)}Read',
-                                          {...seen(p, key), r['url']}.toList(),
-                                        );
+                                        markArticleRead(s, key, r['url']);
                                       }
                                       toggle();
                                     }

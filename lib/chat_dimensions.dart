@@ -81,6 +81,10 @@ class ChatDimensions extends StatelessWidget {
         alignment: Alignment.center,
         child: LayoutBuilder(
           builder: (c, b) {
+            if (!header) {
+              // A large avatar must not override the height or the width slider.
+              return SizedBox(height: 70 * height, child: child);
+            }
             if (height == 1 && width == 1) return child;
             // Keep the content proportional and reflow at the new width before fitting.
             final scale = height.clamp(.75, 1.0);

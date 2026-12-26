@@ -69,10 +69,17 @@ void main() {
               'Rahmentransparenz',
             ],
             EffectPart.cards => [
-              'Eckenradius',
               'cardHeight',
               'cardWidth',
               'cardGap',
+              'Eckenradius',
+              'Größe der Profilbilder',
+              'Oberflächenglanz',
+              'Deckkraft der Chatkarten',
+              'Umrandungsstärke',
+              'Rahmentransparenz',
+              'Metallic-Glanz',
+              'Schriftgröße',
             ],
             EffectPart.surface => [
               'Oberflächenglanz',
@@ -114,7 +121,33 @@ void main() {
                   sign < 0 ? 1 : 0,
                 );
               }
-              if (name == 'Umrandungsstärke') {
+              if (group == EffectPart.cards) {
+                final sample = t
+                    .widgetList<CustomPaint>(find.byType(CustomPaint))
+                    .map((w) => w.painter)
+                    .whereType<FinishPainter>()
+                    .first
+                    .values;
+                final high = sign > 0;
+                switch (name) {
+                  case 'Oberflächenglanz':
+                    expect(sample.gloss, high ? 1 : 0);
+                  case 'Deckkraft der Chatkarten':
+                    expect(sample.opacity, high ? 1 : 0);
+                  case 'Umrandungsstärke':
+                    expect(sample.trim.enabled, high);
+                  case 'Rahmentransparenz':
+                    expect(sample.rimOpacity, high ? 0 : 1);
+                  case 'Metallic-Glanz':
+                    expect(sample.trim.light, high ? 1 : 0);
+                  case 'Schriftgröße':
+                    expect(
+                      t.widget<Text>(find.text('Lisa')).style!.fontSize,
+                      closeTo(17 * (high ? 1.35 : .75), .001),
+                    );
+                }
+              }
+              if (group == EffectPart.rim && name == 'Umrandungsstärke') {
                 expect(values().trim.enabled, sign > 0);
               }
             }
@@ -125,6 +158,13 @@ void main() {
         final theme = restored.theme(Brightness.light);
         expect(theme.extension<SurfaceValues>()!.radius, 48);
         expect(theme.iconTheme.size, 34);
+        expect(restored.options['cardAvatar'], 130);
+        expect(restored.options['cardTextScale'], 135);
+        expect(restored.options['cardRimWidth'], 4);
+        expect(restored.options['cardRimLight'], 100);
+        expect(restored.options['cardRimTransparency'], 100);
+        expect(restored.options['cardGloss'], 100);
+        expect(restored.options['cardOpacity'], 100);
         expect(restored.options['size'], 28);
         await tap('Open');
         await tap('Standard wiederherstellen');

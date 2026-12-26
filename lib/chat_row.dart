@@ -3,6 +3,7 @@ import 'preferences.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'appearance.dart';
+import 'chat_dimensions.dart';
 import 'glass.dart';
 import 'stories.dart';
 import 'profile.dart';
@@ -40,7 +41,9 @@ class ChatRow extends StatelessWidget {
     final scale =
         ((p.options['cardTextScale'] as num?) ?? 100).clamp(75, 135) / 100;
     final avatar =
-        ((p.options['cardAvatar'] as num?) ?? 100).clamp(65, 130) / 100;
+        (dimensionValue(p, 'cardHeight') / 100).clamp(.75, 1.0) *
+        ((p.options['cardAvatar'] as num?) ?? 100).clamp(65, 130) /
+        100;
     final foreground = p.color('cardInk') ?? this.foreground;
     final type = chat['type'];
     final group =
@@ -123,8 +126,9 @@ class ChatRow extends StatelessWidget {
               child: SizedBox.square(
                 dimension: 60 * avatar,
                 child: FittedBox(
-                  child: SizedBox.square(
-                    dimension: 60,
+                  child: SizedBox(
+                    width: 60,
+                    height: 46,
                     child: Stack(
                       children: [
                         Center(child: DualAvatar(session, chat)),
@@ -139,7 +143,7 @@ class ChatRow extends StatelessWidget {
                                 DateTime.now().millisecondsSinceEpoch ~/ 1000)
                           const Positioned(
                             right: 0,
-                            top: 25.5,
+                            top: 18.5,
                             child: DecoratedBox(
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
@@ -170,79 +174,95 @@ class ChatRow extends StatelessWidget {
             ),
             const SizedBox(width: 9),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Row(
+              child: LayoutBuilder(
+                builder: (_, bounds) => FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: SizedBox(
+                    width: bounds.maxWidth,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(
                           children: [
-                            Flexible(
-                              child: line(
-                                chat['id'] == session.me?['id']
-                                    ? 'mancSpace'
-                                    : chat['title'] ?? '',
-                                17,
-                                FontWeight.w700,
-                                foreground,
-                              ),
-                            ),
-                            if (status is Json &&
-                                status['type'] is Json &&
-                                (expiry == 0 ||
-                                    expiry >
-                                        DateTime.now().millisecondsSinceEpoch ~/
-                                            1000))
-                              Padding(
-                                padding: const EdgeInsets.only(left: 3),
-                                child: SizedBox.square(
-                                  dimension: 17,
-                                  child: FittedBox(
-                                    child: StatusSticker(
-                                      session,
-                                      status,
-                                      key: ValueKey((
-                                        session,
-                                        status.toString(),
-                                      )),
+                            Expanded(
+                              child: Row(
+                                children: [
+                                  Flexible(
+                                    child: line(
+                                      chat['id'] == session.me?['id']
+                                          ? 'mancSpace'
+                                          : chat['title'] ?? '',
+                                      17,
+                                      FontWeight.w700,
+                                      foreground,
                                     ),
                                   ),
-                                ),
+                                  if (status is Json &&
+                                      status['type'] is Json &&
+                                      (expiry == 0 ||
+                                          expiry >
+                                              DateTime.now()
+                                                      .millisecondsSinceEpoch ~/
+                                                  1000))
+                                    Padding(
+                                      padding: const EdgeInsets.only(left: 3),
+                                      child: SizedBox.square(
+                                        dimension: 17,
+                                        child: FittedBox(
+                                          child: StatusSticker(
+                                            session,
+                                            status,
+                                            key: ValueKey((
+                                              session,
+                                              status.toString(),
+                                            )),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  if (session.isBlocked(type?['user_id']) ||
+                                      chat['block_list']?['@type'] ==
+                                          'blockListMain')
+                                    const Icon(
+                                      Icons.block,
+                                      color: Colors.red,
+                                      size: 15,
+                                    ),
+                                  if (muted)
+                                    Padding(
+                                      padding: const EdgeInsets.only(left: 4),
+                                      child: Icon(
+                                        Icons.volume_off_rounded,
+                                        size: 15,
+                                        color: secondary,
+                                        semanticLabel: tr(c, 'Stumm', 'Muted'),
+                                      ),
+                                    ),
+                                ],
                               ),
-                            if (session.isBlocked(type?['user_id']) ||
-                                chat['block_list']?['@type'] == 'blockListMain')
-                              const Icon(
-                                Icons.block,
-                                color: Colors.red,
-                                size: 15,
-                              ),
-                            if (muted)
-                              Padding(
-                                padding: const EdgeInsets.only(left: 4),
-                                child: Icon(
-                                  Icons.volume_off_rounded,
-                                  size: 15,
-                                  color: secondary,
-                                  semanticLabel: tr(c, 'Stumm', 'Muted'),
-                                ),
-                              ),
+                            ),
                           ],
                         ),
-                      ),
-                    ],
+                        if (sender.isNotEmpty)
+                          line(sender, 14, FontWeight.w600, foreground),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: line(
+                                preview,
+                                13,
+                                FontWeight.w400,
+                                secondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
-                  if (sender.isNotEmpty)
-                    line(sender, 14, FontWeight.w600, foreground),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: line(preview, 13, FontWeight.w400, secondary),
-                      ),
-                    ],
-                  ),
-                ],
+                ),
               ),
             ),
             if (date > 0 ||

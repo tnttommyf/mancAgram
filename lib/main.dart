@@ -739,6 +739,9 @@ class _Home extends State<Home> {
     if (result != 'read') return;
     if (key == 'all' || key == 'mancWorld') {
       await markWorldRead(prefs);
+      if (identical(session.preferences, prefs)) {
+        unawaited(syncWorldReads(session));
+      }
       if (key == 'mancWorld' || !mounted) return;
     }
     if (key == 'all' || key == 'private' || key == 'bots') {
@@ -1192,7 +1195,7 @@ class _Home extends State<Home> {
     final artwork = skin.art != null && prefs.options['specialHeader'] != false;
     final image = prefs.image(prefs.banner);
     final bg = prefs.color('list') ?? Theme.of(c).colorScheme.surface;
-    final fg = readable(bg, prefs.color('font'));
+    final fg = readable(prefs.color('cardColor') ?? bg, prefs.color('font'));
     Widget chip(Folder f) {
       final count = lists[f]!.fold<int>(
         0,

@@ -550,7 +550,7 @@ class _BoxFeed extends State<BoxFeed> {
     final expanded = expandedRows.contains(row['url']);
     void open() {
       if (!read.contains(row['url'])) {
-        setState(() => settings.set('boxRead', [row['url'], ...read]));
+        setState(() => markArticleRead(widget.s, 'boxing', row['url']));
       }
       final pos = Scrollable.maybeOf(c)?.position;
       if (pos != null) {

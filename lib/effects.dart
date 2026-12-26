@@ -1,4 +1,6 @@
+import 'skins.dart' show SkinPrefs;
 import 'chat_row.dart';
+import 'papers.dart' show paper;
 import 'color_mode.dart';
 import 'session.dart';
 import 'chat_dimensions.dart';
@@ -228,7 +230,13 @@ class _EffectsState extends State<Effects> {
                               fit: BoxFit.scaleDown,
                               child: SizedBox(
                                 width: 314,
+                                // Scale both samples together against a fixed maximum.
+                                // Changing height or gap must not shrink the entire preview.
+                                height: part == EffectPart.cards
+                                    ? 2 * (87.5 + 24)
+                                    : null,
                                 child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
                                     if (part == EffectPart.cards) ...[
                                       Theme(
@@ -273,6 +281,7 @@ class _EffectsState extends State<Effects> {
                                                       },
                                                       readable(
                                                         p.color('cardColor') ??
+                                                            p.color('list') ??
                                                             theme
                                                                 .colorScheme
                                                                 .surface,
@@ -285,6 +294,17 @@ class _EffectsState extends State<Effects> {
                                                     ),
                                                   ),
                                                   chatCard: p,
+                                                  radius: 19,
+                                                  blur: 0,
+                                                  color:
+                                                      p.color('list') ??
+                                                      theme.colorScheme.surface,
+                                                  opacity:
+                                                      p.skin.art == null &&
+                                                          paper(p, 'listArt') ==
+                                                              null
+                                                      ? .95
+                                                      : .73,
                                                 ),
                                               ),
                                           ],

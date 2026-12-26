@@ -539,13 +539,7 @@ class _News extends State<NewsCentre> {
                     r,
                     language,
                     crime,
-                    () => p.set(
-                      '${key}Read',
-                      {
-                        ...List<String>.from(p.options['${key}Read'] ?? []),
-                        r['url'],
-                      }.toList(),
-                    ),
+                    () => markArticleRead(s, key, r['url']),
                     (p.options['${key}Read'] ?? []).contains(r['url']),
                     lead: i == 0,
                     category: cats[r['cat']],
