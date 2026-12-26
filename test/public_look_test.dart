@@ -1,0 +1,117 @@
+import 'package:mancagram/profile_style.dart';
+import 'package:mancagram/profile_glass.dart';
+import 'package:mancagram/design_menu.dart';
+import 'package:mancagram/designs.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:mancagram/profile.dart';
+import 'package:mancagram/appearance.dart';
+import 'package:mancagram/public_look.dart';
+import 'package:mancagram/public21.dart';
+import 'package:mancagram/telegram.dart';
+import 'package:mancagram/catalog.dart';
+
+import 'room_test.dart' show TestSession;
+
+void main() {
+  for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+    for (final direct in [true, false]) {
+      testWidgets(
+        'Non-owner opens public design, direct profile path $direct on $platform',
+        (t) async {
+          debugDefaultTargetPlatformOverride = platform;
+          addTearDown(() => debugDefaultTargetPlatformOverride = null);
+          t.view.physicalSize = const Size(375, 780);
+          t.view.devicePixelRatio = 1;
+          addTearDown(t.view.reset);
+          final s = TestSession()
+            ..me = {'id': 72, 'first_name': 'Testkonto'}
+            ..state = 'Ready';
+          addTearDown(s.events.close);
+          s.preferences.options['hasLocalBanner'] = false;
+          s.api = Telegram(
+            (r) async => switch (r['@type']) {
+              'getUser' => s.me!,
+              'getUserFullInfo' => {
+                'bio': {'text': 'Test', 'entities': []},
+              },
+              'getUserProfilePhotos' => {'photos': []},
+              _ => {},
+            },
+          );
+          expect(dashboardAllowed(s), false);
+          await t.pumpWidget(
+            MaterialApp(
+              locale: const Locale('de'),
+              supportedLocales: const [Locale('de')],
+              localizationsDelegates: GlobalMaterialLocalizations.delegates,
+              theme: s.preferences.theme(Brightness.dark),
+              home: direct ? Profile(s, 72) : DesignMenu(s),
+            ),
+          );
+          await t.pumpAndSettle();
+          expect(find.text('Owner Dashboard'), findsNothing);
+          final link = find.byType(PublicLookLink);
+          await Scrollable.ensureVisible(t.element(link), alignment: .5);
+          await t.pumpAndSettle();
+          await t.tap(find.text('Öffentliches Profildesign'));
+          await t.pumpAndSettle();
+          expect(find.byType(PublicGroups), findsNothing);
+          expect(find.text('Live-Vorschau'), findsOneWidget);
+          expect(find.text('Akzentfarbe'), findsOneWidget);
+          final skin = catalog.available.firstWhere((v) => v.art == 'f42');
+          final name = catalog.label(skin);
+          final tile = find.text(name);
+          await t.scrollUntilVisible(
+            tile,
+            120,
+            scrollable: find.byType(Scrollable).first,
+          );
+          await t.pumpAndSettle();
+          final row = find
+              .ancestor(of: tile, matching: find.byType(ListTile))
+              .first;
+          final thumbnail = find.descendant(
+            of: row,
+            matching: find.byType(SceneArt),
+          );
+          expect(t.widget<SceneArt>(thumbnail).skin.key, skin.key);
+          expect(
+            find.descendant(of: row, matching: find.byType(Image)),
+            findsWidgets,
+          );
+          await t.tap(tile);
+          await t.pumpAndSettle();
+          expect(
+            t
+                .widget<ListTile>(
+                  find
+                      .ancestor(of: tile, matching: find.byType(ListTile))
+                      .first,
+                )
+                .selected,
+            true,
+          );
+          final preview = ProfileStyle.of(
+            t.element(find.byType(ProfileBackdrop)),
+          )!;
+          expect(preview.skin.key, skin.key);
+          expect(preview.skin.art, skin.art);
+          expect(
+            find.descendant(
+              of: find.byType(ProfileBackdrop),
+              matching: find.byType(Image),
+            ),
+            findsWidgets,
+          );
+          await t.tap(find.text('Speichern'));
+          await t.pumpAndSettle();
+          expect(find.text('Profilgestaltung verbinden'), findsOneWidget);
+          expect(find.byType(PublicGroups), findsNothing);
+          expect(t.takeException(), isNull);
+        },
+      );
+    }
+  }
+}

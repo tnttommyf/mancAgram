@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'catalog.dart';
+import 'designs.dart' show SceneArt;
 import 'effects.dart';
 import 'glass.dart';
 import 'preferences.dart';
@@ -111,6 +112,12 @@ class _LookState extends State<_Look> {
     }
   }
 
+  Widget thumbnail(Widget child) => SizedBox(
+    width: 32,
+    height: 40,
+    child: ClipRRect(borderRadius: BorderRadius.circular(6), child: child),
+  );
+
   @override
   Widget build(BuildContext c) {
     final value = draft ?? base();
@@ -159,6 +166,9 @@ class _LookState extends State<_Look> {
                       ),
                       for (final skin in catalog.available)
                         ListTile(
+                          leading: thumbnail(
+                            SceneArt(catalog.resolve(skin), p, preview: true),
+                          ),
                           title: Text(catalog.label(skin)),
                           selected: value['skin'] == skin.key,
                           onTap: () => setState(
@@ -169,6 +179,12 @@ class _LookState extends State<_Look> {
                         (r) => r['kind'] == 'special',
                       ))
                         ListTile(
+                          leading: thumbnail(
+                            _CatalogThumbnail(
+                              row,
+                              key: ValueKey(catalogKey(row)),
+                            ),
+                          ),
                           title: Text(row['name']),
                           selected: value['skin'] == catalogKey(row),
                           onTap: () => widget.s.guard(() async {
@@ -206,4 +222,32 @@ class _LookState extends State<_Look> {
       ),
     );
   }
+}
+
+class _CatalogThumbnail extends StatefulWidget {
+  final Json row;
+  const _CatalogThumbnail(this.row, {required super.key});
+
+  @override
+  State<_CatalogThumbnail> createState() => _CatalogThumbnailState();
+}
+
+class _CatalogThumbnailState extends State<_CatalogThumbnail> {
+  // Keep the request stable while the user adjusts the accent colour.
+  late final image = catalog.image(widget.row, thumb: true);
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: image,
+    builder: (_, snap) {
+      if (!snap.hasData) {
+        return Icon(snap.hasError ? Icons.cloud_off : Icons.image_outlined);
+      }
+      return Image.file(
+        snap.requireData,
+        fit: BoxFit.cover,
+        cacheWidth: 112,
+        errorBuilder: (_, _, _) => const Icon(Icons.broken_image_outlined),
+      );
+    },
+  );
 }
