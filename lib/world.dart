@@ -184,27 +184,89 @@ void visibleTopic(Preferences p, String k, bool show) {
   p.set('hiddenTabs', h.toList());
 }
 
-final _loading = Expando<Future<void>>();
-Future<void> refreshWorld(Session s) =>
-    _loading[s] ??= fetchWorld(s).whenComplete(() => _loading[s] = null);
-Future<void> fetchWorld(Session s) async {
+typedef WorldResult = ({int added, Set<String> failed});
+typedef WorldRequest = Future<String> Function(String url, {bool post});
+final _loading = Expando<Future<WorldResult>>();
+final _manual = Expando<Future<WorldResult>>();
+
+Future<WorldResult> refreshWorld(
+  Session s, {
+  bool manual = false,
+  WorldRequest request = publicFeed,
+}) {
+  final running = _manual[s];
+  if (running != null) return running;
+  if (!manual) {
+    return _loading[s] ??= fetchWorld(
+      s,
+      request: request,
+    ).whenComplete(() => _loading[s] = null);
+  }
+  final uid = s.me?['id'], p = s.preferences;
+  Future<WorldResult> run() async {
+    await _loading[s];
+    if (uid == null || uid != s.me?['id'] || !identical(p, s.preferences)) {
+      throw StateError('account');
+    }
+    const path = '$endpoint/v1/world/refresh';
+    Json status = jsonDecode(await request(path, post: true));
+    final job = status['job'];
+    if (job is! String || !RegExp(r'^[0-9a-f]{24}$').hasMatch(job)) {
+      throw const FormatException();
+    }
+    final deadline = DateTime.now().add(const Duration(minutes: 8));
+    while (status['state'] == 'running') {
+      if (DateTime.now().isAfter(deadline)) throw TimeoutException('mancWorld');
+      await Future<void>.delayed(const Duration(seconds: 3));
+      if (uid != s.me?['id'] || !identical(p, s.preferences)) {
+        throw StateError('account');
+      }
+      status = jsonDecode(await request('$path/$job'));
+      if (status['job'] != job) throw const FormatException();
+    }
+    if (status['state'] != 'done') throw const FormatException();
+    if (uid != s.me?['id'] || !identical(p, s.preferences)) {
+      throw StateError('account');
+    }
+    final result = await fetchWorld(s, request: request);
+    return (
+      added: result.added,
+      failed: {...result.failed, ...List<String>.from(status['failed'])},
+    );
+  }
+
+  return _manual[s] = run().whenComplete(() => _manual[s] = null);
+}
+
+Future<WorldResult> fetchWorld(
+  Session s, {
+  WorldRequest request = publicFeed,
+}) async {
   final p = s.preferences, uid = s.me?['id'];
-  if (uid == null) return;
+  final failed = <String>{};
+  var added = 0;
+  if (uid == null) return (added: 0, failed: topics.keys.toSet());
   final changes = <String, dynamic>{};
   await Future.wait(
     topics.keys.map((k) async {
       try {
-        final json = jsonDecode(await publicFeed('$endpoint/v1/world/$k'));
+        final json = jsonDecode(await request('$endpoint/v1/world/$k'));
         final rows = <String, Json>{};
+        final cached = {
+          for (final article in editions(p, k)) article['url']: article,
+        };
         for (final r in (json['items'] as List).whereType<Json>()) {
           final link = Uri.tryParse(r['url'] ?? '');
           if (link?.scheme == 'https' &&
               link!.host.isNotEmpty &&
               link.userInfo.isEmpty &&
               r['title'] is String &&
-              r['source'] is String) {
+              r['source'] is String &&
+              r['date'] is int) {
             rows[r['url']] = {
               ...r,
+              if (r['image'] == null && cached[r['url']]?['image'] != null)
+                'image': cached[r['url']]!['image'],
               'topic': k,
               'time': (r['date'] as int) * 1000,
               'cat': categoryFor(k, r),
@@ -212,13 +274,18 @@ Future<void> fetchWorld(Session s) async {
             };
           }
         }
+        if (rows.isEmpty && (json['items'] as List).isNotEmpty) failed.add(k);
+        // Keep earlier editions and their saved identities even when a feed rotates.
+        for (final entry in cached.entries) {
+          rows.putIfAbsent(entry.key, () => entry.value);
+        }
         if (rows.isNotEmpty &&
             jsonEncode(rows.values.toList()) !=
                 jsonEncode(p.options['world-$k'])) {
           changes['world-$k'] = rows.values.toList();
         }
       } catch (_) {
-        /* Keep last successfully downloaded edition. */
+        failed.add(k);
       }
     }),
   );
@@ -229,6 +296,11 @@ Future<void> fetchWorld(Session s) async {
       final old = editions(p, key).map((r) => r['url']).toSet();
       final known = Set<String>.from(p.options['worldKnown-$key'] ?? old);
       final fresh = List<Json>.from(changes['world-$key']);
+      added += fresh
+          .where(
+            (row) => !old.contains(row['url']) && !known.contains(row['url']),
+          )
+          .length;
       if (!originalTopics.contains(key) &&
           known.isNotEmpty &&
           p.options['${key}Alerts'] == true &&
@@ -269,7 +341,93 @@ Future<void> fetchWorld(Session s) async {
         /* Notification permission is independent of feed sync. */
       }
     }
+    await p.pending;
   }
+  if (uid != s.me?['id'] || !identical(p, s.preferences) || p.failed) {
+    failed.addAll(topics.keys);
+  }
+  return (added: added, failed: failed);
+}
+
+class WorldRefresh extends StatefulWidget {
+  final Session s;
+  final WorldRequest request;
+  const WorldRefresh(this.s, {this.request = publicFeed, super.key});
+  @override
+  State<WorldRefresh> createState() => _WorldRefreshState();
+}
+
+class _WorldRefreshState extends State<WorldRefresh>
+    with SingleTickerProviderStateMixin {
+  late final spin = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  );
+  @override
+  void dispose() {
+    spin.dispose();
+    super.dispose();
+  }
+
+  Future<void> refresh() async {
+    if (spin.isAnimating) return;
+    final session = widget.s, uid = session.me?['id'];
+    spin.repeat();
+    String? message;
+    try {
+      final result = await refreshWorld(
+        session,
+        manual: true,
+        request: widget.request,
+      );
+      if (result.failed.isNotEmpty) {
+        message = result.failed.length >= topics.length
+            ? 'mancWorld konnte nicht aktualisiert werden. Bitte versuche es später erneut.'
+            : 'Aktualisierung unvollständig. Bitte erneut versuchen. Betroffen sind ${result.failed.map((k) => topics[k]?.$1 ?? k).join(', ')}.';
+      } else if (result.added == 0) {
+        message = 'Alles auf dem neuesten Stand';
+      }
+    } on TimeoutException {
+      message = 'Die Aktualisierung dauert länger als erwartet. Bitte versuche es später erneut.';
+    } catch (_) {
+      message = 'mancWorld ist gerade nicht erreichbar. Bitte prüfe deine Verbindung und versuche es erneut.';
+    } finally {
+      if (mounted) spin.reset();
+    }
+    if (!mounted ||
+        widget.s != session ||
+        uid != session.me?['id'] ||
+        ModalRoute.of(context)?.isCurrent == false) {
+      return;
+    }
+    if (message != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Glass(
+            Padding(
+              padding: const EdgeInsets.all(10),
+              child: Text(
+                message,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
+              ),
+            ),
+          ),
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          duration: Duration(seconds: message.startsWith('Alles') ? 2 : 5),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: 'Aktualisieren',
+    icon: RotationTransition(turns: spin, child: const Icon(Icons.refresh)),
+    onPressed: refresh,
+  );
 }
 
 class WorldButton extends StatefulWidget {
@@ -281,14 +439,19 @@ class WorldButton extends StatefulWidget {
 
 class _Button extends State<WorldButton> {
   Timer? timer;
+  Future<void> automatic() async {
+    try {
+      await refreshWorld(widget.s);
+    } catch (_) {
+      /* Keep offline editions on a failed background check. */
+    }
+  }
+
   @override
   void initState() {
     super.initState();
-    refreshWorld(widget.s);
-    timer = Timer.periodic(
-      const Duration(minutes: 15),
-      (_) => refreshWorld(widget.s),
-    );
+    automatic();
+    timer = Timer.periodic(const Duration(minutes: 15), (_) => automatic());
   }
 
   @override
@@ -299,21 +462,28 @@ class _Button extends State<WorldButton> {
 
   @override
   Widget build(BuildContext c) {
-    final n = unreadWorld(widget.s.preferences);
-    return ActionChip(
-      label: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Text('mancWorld'),
-          if (n > 0)
-            Padding(
-              padding: const EdgeInsets.only(left: 5),
-              child: Badge.count(count: n),
-            ),
-        ],
-      ),
-      onPressed: () =>
-          Navigator.push(c, MaterialPageRoute(builder: (_) => World(widget.s))),
+    return ListenableBuilder(
+      listenable: widget.s.preferences,
+      builder: (c, _) {
+        final n = unreadWorld(widget.s.preferences);
+        return ActionChip(
+          label: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('mancWorld'),
+              if (n > 0)
+                Padding(
+                  padding: const EdgeInsets.only(left: 5),
+                  child: Badge.count(count: n),
+                ),
+            ],
+          ),
+          onPressed: () => Navigator.push(
+            c,
+            MaterialPageRoute(builder: (_) => World(widget.s)),
+          ),
+        );
+      },
     );
   }
 }
@@ -442,11 +612,7 @@ class World extends StatelessWidget {
               saved ? 'Gespeicherte Beiträge' : topics[k]?.$1 ?? 'mancWorld',
             ),
             actions: [
-              if (!settings && !saved)
-                IconButton(
-                  icon: const Icon(Icons.refresh),
-                  onPressed: () => refreshWorld(s),
-                ),
+              if (!settings && !saved) WorldRefresh(s),
               if (originalTopics.contains(k))
                 IconButton(
                   tooltip: 'Weitere Inhalte',

@@ -62,10 +62,14 @@ abstract interface class NewsBackend {
   Future<void> subscribe(String centre, bool enabled);
 }
 
-Future<String> publicFeed(String endpoint) async {
+Future<String> publicFeed(String endpoint, {bool post = false}) async {
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
   try {
-    final req = await client.getUrl(Uri.parse(endpoint));
+    final req = await client.openUrl(
+      post ? 'POST' : 'GET',
+      Uri.parse(endpoint),
+    );
+    if (post) req.contentLength = 0;
     req.followRedirects = false;
     final res = await req.close().timeout(const Duration(seconds: 12));
     if (res.statusCode != 200) throw const FormatException();
