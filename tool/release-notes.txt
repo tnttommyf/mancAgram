@@ -1,0 +1,2 @@
+0.3.12+44
+Die Update-Verwaltung zeigt automatisch vorbereitete und geprüfte Pakete mit Version, Buildnummer, Beschreibung und Übertragungsgröße. Der Inhaber wählt das verfügbare Delta oder das vollständige Update und bestätigt die Veröffentlichung persönlich. Der manuelle Upload bleibt als Rückfalllösung erhalten.

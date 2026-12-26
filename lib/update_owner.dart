@@ -1,5 +1,6 @@
 import 'delta.dart';
 
+import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -26,10 +27,16 @@ class _Owner extends State<UpdateOwner> {
       buildCode = TextEditingController(),
       notes = TextEditingController();
   List<Json>? rows;
+  final full = <String>{};
+  Timer? poll;
+  bool polling = false;
+  int changes = 0;
+
   String? status;
   bool busy = false, delta = false;
   @override
   void dispose() {
+    poll?.cancel();
     for (final c in [version, buildCode, notes]) {
       c.dispose();
     }
@@ -40,11 +47,30 @@ class _Owner extends State<UpdateOwner> {
   void initState() {
     super.initState();
     run(refresh);
+    poll = Timer.periodic(const Duration(minutes: 1), (_) async {
+      if (!mounted ||
+          busy ||
+          polling ||
+          !widget.service.allowed ||
+          ModalRoute.of(context)?.isCurrent != true ||
+          WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+        return;
+      }
+      polling = true;
+      try {
+        await refresh(background: true);
+      } catch (_) {
+        // Keep the last confirmed state. Manual refresh reports failures.
+      } finally {
+        polling = false;
+      }
+    });
   }
 
   Future<void> run(Future<void> Function() task) async {
     if (busy) return;
     setState(() {
+      changes++;
       busy = true;
       status = null;
     });
@@ -68,9 +94,12 @@ class _Owner extends State<UpdateOwner> {
     }
   }
 
-  Future<void> refresh() async {
+  Future<void> refresh({bool background = false}) async {
+    final generation = changes;
     final result = await widget.service.api('GET', base);
-    if (mounted) setState(() => rows = (result['items'] as List).cast<Json>());
+    if (mounted && (!background || (!busy && generation == changes))) {
+      setState(() => rows = (result['items'] as List).cast<Json>());
+    }
   }
 
   Future<void> upload(String platform) async {
@@ -206,14 +235,17 @@ class _Owner extends State<UpdateOwner> {
 
   Future<void> change(Json r) async {
     final live = r['state'] == 'live',
-        verb = live ? 'Zurückziehen' : 'Veröffentlichen';
+        verb = live ? 'Zurückziehen' : 'Update veröffentlichen',
+        useDelta = r['delta'] is Map && !full.contains(r['id']),
+        mode = useDelta ? 'Delta-Update' : 'Vollständiges Update',
+        bytes = useDelta ? r['delta']['size'] : r['size'];
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => GlassAlert(
         scrollable: true,
         title: Text('$verb?'),
         content: Text(
-          '${r["platform"]} · ${r["version"]} · Build ${r["build"]}\n${r["notes"]}',
+          '${r["platform"]} · ${r["version"]} · Build ${r["build"]}\n${live ? '' : '$mode · $bytes Byte\n'}${r["notes"]}',
         ),
         actions: [
           TextButton(
@@ -230,7 +262,11 @@ class _Owner extends State<UpdateOwner> {
     if (!mounted || ok != true) return;
     await widget.service.api(
       'POST',
-      '$base/${r["id"]}/${live ? "withdraw" : "publish"}',
+      '$base/${r["id"]}/${live
+          ? "withdraw"
+          : useDelta
+          ? "publish-delta"
+          : "publish-full"}',
     );
     await refresh();
     await updates.check();
@@ -255,43 +291,6 @@ class _Owner extends State<UpdateOwner> {
           if (status != null) Text(status!),
           action('Stand aktualisieren', refresh),
           if (rows != null && widget.service.allowed) ...[
-            Glass(
-              Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  children: [
-                    for (final e in [
-                      (version, 'Version'),
-                      (buildCode, 'Buildnummer'),
-                      (notes, 'Änderungsbeschreibung'),
-                    ])
-                      TextField(
-                        enabled: !busy,
-                        controller: e.$1,
-                        maxLines: e.$1 == notes ? 4 : 1,
-                        maxLength: e.$1 == notes ? 4000 : null,
-                        decoration: InputDecoration(labelText: e.$2),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-            Wrap(
-              children: [
-                for (final option in [false, true])
-                  ChoiceChip(
-                    label: Text(
-                      option ? 'Delta-Update' : 'Vollständiges Update',
-                    ),
-                    selected: delta == option,
-                    onSelected: busy
-                        ? null
-                        : (_) => setState(() => delta = option),
-                  ),
-              ],
-            ),
-            action('Android-APK hochladen', () => upload('android')),
-            action('iOS-IPA hochladen', () => upload('ios')),
             for (final platform in platforms59) ...[
               Text(
                 platform == 'android' ? 'Android' : 'iOS',
@@ -317,12 +316,84 @@ class _Owner extends State<UpdateOwner> {
                     'Delta ab Build ${r["delta"]["build"]} · ${updateSize(r["delta"]["size"])}',
                   ),
                 Text(r['notes']),
+                if (r['state'] == 'ready') ...[
+                  if (r['delta'] is Map)
+                    Wrap(
+                      children: [
+                        for (final option in [true, false])
+                          ChoiceChip(
+                            label: Text(
+                              option ? 'Delta-Update' : 'Vollständiges Update',
+                            ),
+                            selected: option != full.contains(r['id']),
+                            onSelected: busy
+                                ? null
+                                : (_) => setState(() {
+                                    if (option) {
+                                      full.remove(r['id']);
+                                    } else {
+                                      full.add(r['id']);
+                                    }
+                                  }),
+                          ),
+                      ],
+                    )
+                  else
+                    const Text('Vollständiges Update · kein passendes Delta'),
+                  Text(
+                    '${r["delta"] is Map && !full.contains(r["id"]) ? r["delta"]["size"] : r["size"]} Byte',
+                  ),
+                ],
                 action(
-                  r['state'] == 'live' ? 'Zurückziehen' : 'Veröffentlichen',
+                  r['state'] == 'live'
+                      ? 'Zurückziehen'
+                      : 'Update veröffentlichen',
                   () => change(r),
                 ),
               ],
             ],
+            ExpansionTile(
+              title: const Text('Manueller Upload'),
+              children: [
+                Glass(
+                  Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      children: [
+                        for (final e in [
+                          (version, 'Version'),
+                          (buildCode, 'Buildnummer'),
+                          (notes, 'Änderungsbeschreibung'),
+                        ])
+                          TextField(
+                            enabled: !busy,
+                            controller: e.$1,
+                            maxLines: e.$1 == notes ? 4 : 1,
+                            maxLength: e.$1 == notes ? 4000 : null,
+                            decoration: InputDecoration(labelText: e.$2),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                Wrap(
+                  children: [
+                    for (final option in [false, true])
+                      ChoiceChip(
+                        label: Text(
+                          option ? 'Delta-Update' : 'Vollständiges Update',
+                        ),
+                        selected: delta == option,
+                        onSelected: busy
+                            ? null
+                            : (_) => setState(() => delta = option),
+                      ),
+                  ],
+                ),
+                action('Android-APK hochladen', () => upload('android')),
+                action('iOS-IPA hochladen', () => upload('ios')),
+              ],
+            ),
           ],
         ],
       ),

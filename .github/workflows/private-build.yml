@@ -1,5 +1,8 @@
 name: Encrypted device builds
 on:
+  push:
+    branches: [main]
+    paths: [pubspec.yaml]
   workflow_dispatch:
     inputs:
       platform:
@@ -21,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.platform == 'ios-intel' && '["macos-15-intel"]' || inputs.platform == 'android' && '["ubuntu-24.04"]' || inputs.platform == 'ios' && '["macos-15"]' || '["ubuntu-24.04","macos-15"]') }}
+        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-24.04","macos-15-intel"]' || inputs.platform == 'ios-intel' && '["macos-15-intel"]' || inputs.platform == 'android' && '["ubuntu-24.04"]' || inputs.platform == 'ios' && '["macos-15"]' || '["ubuntu-24.04","macos-15"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
