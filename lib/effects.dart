@@ -675,54 +675,50 @@ class _EffectsState extends State<Effects> {
                         selected: {o['mode'] ?? 'system'},
                         onSelectionChanged: (v) => put('mode', v.first),
                       ),
+                    settingsActions(
+                      TextButton(
+                        onPressed: saving
+                            ? null
+                            : () => setState(() {
+                                o.removeWhere((k, _) => keys.contains(k));
+                                if (part == EffectPart.rim) {
+                                  o['effects37'] = true;
+                                }
+                              }),
+                        child: const Text('Standard wiederherstellen'),
+                      ),
+                      FilledButton(
+                        onPressed: saving
+                            ? null
+                            : () async {
+                                setState(() => saving = true);
+                                final target = widget.prefs;
+                                for (final k in keys) {
+                                  if (o.containsKey(k)) {
+                                    target.options[k] = o[k];
+                                  } else {
+                                    target.options.remove(k);
+                                  }
+                                }
+                                target.changed();
+                                await target.pending;
+                                if (!context.mounted) return;
+                                if (target.failed) {
+                                  setState(() => saving = false);
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text('Speichern fehlgeschlagen'),
+                                    ),
+                                  );
+                                  return;
+                                }
+                                Navigator.pop(context);
+                              },
+                        child: const Text('Speichern'),
+                      ),
+                    ),
                   ],
                 ),
-              ),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextButton(
-                      onPressed: saving
-                          ? null
-                          : () => setState(() {
-                              o.removeWhere((k, _) => keys.contains(k));
-                              if (part == EffectPart.rim) o['effects37'] = true;
-                            }),
-                      child: const Text('Standard wiederherstellen'),
-                    ),
-                  ),
-                  Expanded(
-                    child: FilledButton(
-                      onPressed: saving
-                          ? null
-                          : () async {
-                              setState(() => saving = true);
-                              final target = widget.prefs;
-                              for (final k in keys) {
-                                if (o.containsKey(k)) {
-                                  target.options[k] = o[k];
-                                } else {
-                                  target.options.remove(k);
-                                }
-                              }
-                              target.changed();
-                              await target.pending;
-                              if (!context.mounted) return;
-                              if (target.failed) {
-                                setState(() => saving = false);
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text('Speichern fehlgeschlagen'),
-                                  ),
-                                );
-                                return;
-                              }
-                              Navigator.pop(context);
-                            },
-                      child: const Text('Speichern'),
-                    ),
-                  ),
-                ],
               ),
             ],
           ),

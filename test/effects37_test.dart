@@ -1,3 +1,5 @@
+import 'settings_scroll.dart';
+
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -37,6 +39,9 @@ void main() {
           ),
         );
         Future<void> tap(String text) async {
+          if (text == 'Standard wiederherstellen' || text == 'Speichern') {
+            await revealAction(t, find.text(text));
+          }
           await t.tap(find.text(text).first);
           await t.pumpAndSettle();
         }

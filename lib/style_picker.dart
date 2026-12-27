@@ -1,3 +1,4 @@
+import 'design_draft.dart';
 import 'color_mode.dart';
 import 'session.dart';
 import 'glass.dart';
@@ -123,23 +124,26 @@ class OrbSettings extends StatelessWidget {
                           (x) => p.set('orbGloss', x),
                         ),
                       ],
+                      designActions(
+                        c,
+                        TextButton(
+                          onPressed: () {
+                            for (final k in [
+                              colorMemory('orb'),
+                              'orbColor',
+                              'orbStrength',
+                              'orbGloss',
+                              'orbs',
+                            ]) {
+                              p.options.remove(k);
+                            }
+                            p.changed();
+                          },
+                          child: const Text('Standard wiederherstellen'),
+                        ),
+                      ),
                     ],
                   ),
-                ),
-                TextButton(
-                  onPressed: () {
-                    for (final k in [
-                      colorMemory('orb'),
-                      'orbColor',
-                      'orbStrength',
-                      'orbGloss',
-                      'orbs',
-                    ]) {
-                      p.options.remove(k);
-                    }
-                    p.changed();
-                  },
-                  child: const Text('Standard wiederherstellen'),
                 ),
               ],
             ),

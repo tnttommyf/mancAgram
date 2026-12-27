@@ -1,3 +1,5 @@
+import 'settings_scroll.dart';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mancagram/session.dart';
@@ -219,11 +221,7 @@ void main() {
     await t.pumpAndSettle();
     await t.pumpAndSettle();
     expect(p.options['sentRadius'], isNotNull);
-    await t.scrollUntilVisible(
-      find.text('Reset to Default'),
-      160,
-      scrollable: find.byType(Scrollable).first,
-    );
+    await revealAction(t, find.text('Reset to Default'));
     await t.pumpAndSettle();
     await t.tap(find.text('Reset to Default'));
     await t.pumpAndSettle();

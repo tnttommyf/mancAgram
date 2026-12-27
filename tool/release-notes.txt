@@ -12,3 +12,5 @@ Die Schriftartenauswahl zeigt alle 30 Schriftarten direkt im jeweiligen Schriftb
 Bei Glasbuttons wie „Design übernehmen“ wird die Umrandung nur einmal gezeichnet.
 
 Nach dem Anheften erklärt ein kurzer Hinweis, wie sich angeheftete Chats per Finger verschieben lassen.
+
+Das Auswahlfeld für Schriftarten hat einen Glasrahmen und einen sichtbaren Auf- und Zuklapppfeil. Die Schaltflächen zum Speichern und Zurücksetzen folgen direkt auf die Einstellungen und scrollen bei langen Listen mit.

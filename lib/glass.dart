@@ -28,6 +28,17 @@ class ProfileFinish extends InheritedWidget {
   bool updateShouldNotify(ProfileFinish old) => false;
 }
 
+Widget settingsActions(Widget reset, Widget save) => Padding(
+  padding: const EdgeInsets.symmetric(vertical: 10),
+  child: OverflowBar(
+    alignment: MainAxisAlignment.center,
+    overflowAlignment: OverflowBarAlignment.center,
+    spacing: 14,
+    overflowSpacing: 8,
+    children: [reset, save],
+  ),
+);
+
 class Glass extends StatelessWidget {
   final Widget child;
   final double radius, blur, opacity;
@@ -897,10 +908,14 @@ double bubbleBlur(Preferences p, bool outgoing) =>
             (p.options['bubble'] == 'Liquid Glass' ? 12 : 0))
         .clamp(0, 24);
 
+Widget bubbleActions(BuildContext c, Widget reset, Widget? save) =>
+    save == null ? designActions(c, reset) : settingsActions(reset, save);
+
 class BubbleSettings extends StatefulWidget {
   final Preferences p;
   final Skin? skin;
   final bool nested;
+  final Widget? saveAction;
   final bool embedded;
   const BubbleSettings(
     this.p, {
@@ -908,6 +923,7 @@ class BubbleSettings extends StatefulWidget {
     this.skin,
     this.embedded = false,
     this.nested = false,
+    this.saveAction,
   });
   @override
   State<BubbleSettings> createState() => _BubbleSettingsState();
@@ -1052,33 +1068,41 @@ class _BubbleSettingsState extends State<BubbleSettings> {
                           (x) => put('Radius', x),
                           max: 48,
                         ),
+                        bubbleActions(
+                          c,
+                          TextButton(
+                            onPressed: () {
+                              p.options.removeWhere(
+                                (k, _) =>
+                                    k == colorMemory('sent') ||
+                                    k == colorMemory('received') ||
+                                    directionalFields.contains(k) ||
+                                    const {
+                                      'bubbleTextScale',
+                                      'catalogBubble',
+                                      'sent',
+                                      'received',
+                                      'sentOpacity',
+                                      'receivedOpacity',
+                                      'edge',
+                                      'opacity',
+                                      'blur',
+                                      'bubble',
+                                    }.contains(k),
+                              );
+                              p.changed();
+                            },
+                            child: Text(
+                              tr(
+                                c,
+                                'Standard wiederherstellen',
+                                'Reset to Default',
+                              ),
+                            ),
+                          ),
+                          widget.saveAction,
+                        ),
                       ],
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () {
-                      p.options.removeWhere(
-                        (k, _) =>
-                            k == colorMemory('sent') ||
-                            k == colorMemory('received') ||
-                            directionalFields.contains(k) ||
-                            const {
-                              'bubbleTextScale',
-                              'catalogBubble',
-                              'sent',
-                              'received',
-                              'sentOpacity',
-                              'receivedOpacity',
-                              'edge',
-                              'opacity',
-                              'blur',
-                              'bubble',
-                            }.contains(k),
-                      );
-                      p.changed();
-                    },
-                    child: Text(
-                      tr(c, 'Standard wiederherstellen', 'Reset to Default'),
                     ),
                   ),
                 ],
@@ -1128,10 +1152,13 @@ class DensitySettings extends StatelessWidget {
                   ),
                 ),
               ),
-            TextButton(
-              onPressed: () => p.set('density', 'compact'),
-              child: Text(
-                tr(c, 'Standard wiederherstellen', 'Reset to Default'),
+            designActions(
+              c,
+              TextButton(
+                onPressed: () => p.set('density', 'compact'),
+                child: Text(
+                  tr(c, 'Standard wiederherstellen', 'Reset to Default'),
+                ),
               ),
             ),
           ],

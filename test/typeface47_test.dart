@@ -31,6 +31,25 @@ void main() {
             home: TypefacePicker(s),
           ),
         );
+        final header = find.byKey(const ValueKey('typeface-choice'));
+        expect(
+          find.ancestor(of: header, matching: find.byType(Glass)),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: header, matching: find.byIcon(Icons.expand_more)),
+          findsOneWidget,
+        );
+        await t.tapAt(t.getCenter(header) + const Offset(43, 0));
+        await t.pumpAndSettle();
+        expect(
+          find.descendant(of: header, matching: find.byIcon(Icons.expand_less)),
+          findsOneWidget,
+        );
+        await t.tap(
+          find.descendant(of: header, matching: find.byIcon(Icons.expand_less)),
+        );
+        await t.pumpAndSettle();
         expect(typefaces, hasLength(30));
         final menu = find.byKey(const ValueKey('typeface-options'));
         for (final e in typefaces.entries) {

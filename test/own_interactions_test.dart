@@ -1,3 +1,5 @@
+import 'settings_scroll.dart';
+
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -48,6 +50,7 @@ void main() {
       await t.pumpAndSettle();
       await t.pumpAndSettle();
       expect(data, isNull);
+      await revealAction(t, find.text('Save'));
       await t.tap(find.text('Save'));
       await t.pumpAndSettle();
       final prefs = Preferences((_) async {}, jsonDecode(data!));
@@ -55,6 +58,7 @@ void main() {
       expect(prefs.options['profileBase38'], isA<int>());
       await t.tap(find.text('choose'));
       await t.pumpAndSettle();
+      await revealAction(t, find.text('Reset to Default'));
       await t.tap(find.text('Reset to Default'));
       await t.pumpAndSettle();
       await t.tap(find.text('Save'));

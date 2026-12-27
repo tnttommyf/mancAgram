@@ -126,34 +126,28 @@ Future<void> pickPalette(BuildContext c, Session s) async {
                                 () => draft.options[key] = x.toARGB32(),
                               ),
                             ),
-                        ],
-                      ),
-                    ),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextButton(
-                            onPressed: () => change(() {
-                              for (final k in keys) {
-                                draft.options.remove(k);
-                              }
-                            }),
-                            child: Text(
-                              tr(
-                                c,
-                                'Standard wiederherstellen',
-                                'Reset to Default',
+                          settingsActions(
+                            TextButton(
+                              onPressed: () => change(() {
+                                for (final k in keys) {
+                                  draft.options.remove(k);
+                                }
+                              }),
+                              child: Text(
+                                tr(
+                                  c,
+                                  'Standard wiederherstellen',
+                                  'Reset to Default',
+                                ),
                               ),
                             ),
+                            FilledButton(
+                              onPressed: () => Navigator.pop(ctx, true),
+                              child: Text(tr(c, 'Speichern', 'Save')),
+                            ),
                           ),
-                        ),
-                        Expanded(
-                          child: FilledButton(
-                            onPressed: () => Navigator.pop(ctx, true),
-                            child: Text(tr(c, 'Speichern', 'Save')),
-                          ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ],
                 ),

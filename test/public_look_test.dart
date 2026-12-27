@@ -1,3 +1,5 @@
+import 'settings_scroll.dart';
+
 import 'package:mancagram/profile_style.dart';
 import 'package:mancagram/profile_glass.dart';
 import 'package:mancagram/design_menu.dart';
@@ -103,6 +105,11 @@ void main() {
               matching: find.byType(Image),
             ),
             findsWidgets,
+          );
+          await revealAction(
+            t,
+            find.text('Speichern'),
+            list: find.byType(CustomScrollView).last,
           );
           await t.tap(find.text('Speichern'));
           await t.pumpAndSettle();

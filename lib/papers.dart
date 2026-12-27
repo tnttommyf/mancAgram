@@ -510,23 +510,26 @@ class _PaperPickerState extends State<PaperPicker> {
                     (v) => p.set('${k}Strength', v),
                   ),
 
-                  TextButton.icon(
-                    icon: const Icon(Icons.restore),
-                    label: Text(tr(c, 'Zurücksetzen', 'Reset')),
-                    onPressed: () {
-                      p.options.remove('${k}Auto');
-                      if (room) p.options.remove('room');
-                      for (final suffix in [
-                        '',
-                        'Tint',
-                        'Shade',
-                        'Strength',
-                        'Brightness',
-                      ]) {
-                        p.options.remove(k + suffix);
-                      }
-                      p.changed();
-                    },
+                  designActions(
+                    c,
+                    TextButton.icon(
+                      icon: const Icon(Icons.restore),
+                      label: Text(tr(c, 'Zurücksetzen', 'Reset')),
+                      onPressed: () {
+                        p.options.remove('${k}Auto');
+                        if (room) p.options.remove('room');
+                        for (final suffix in [
+                          '',
+                          'Tint',
+                          'Shade',
+                          'Strength',
+                          'Brightness',
+                        ]) {
+                          p.options.remove(k + suffix);
+                        }
+                        p.changed();
+                      },
+                    ),
                   ),
                 ],
               ),
@@ -663,19 +666,22 @@ class HeadPicker extends StatelessWidget {
                               Theme.of(c).colorScheme.surface,
                           (v) => p.set('headTone', v.toARGB32()),
                         ),
+                      designActions(
+                        c,
+                        TextButton(
+                          onPressed: () {
+                            p.options.remove('headerTransparency');
+                            p.options.remove('headerHeight');
+                            p.options.remove('headerWidth');
+                            p.options.remove(colorMemory('header'));
+                            p.options.remove('headTone');
+                            p.set('header', 'Clean');
+                          },
+                          child: const Text('Standard wiederherstellen'),
+                        ),
+                      ),
                     ],
                   ),
-                ),
-                TextButton(
-                  onPressed: () {
-                    p.options.remove('headerTransparency');
-                    p.options.remove('headerHeight');
-                    p.options.remove('headerWidth');
-                    p.options.remove(colorMemory('header'));
-                    p.options.remove('headTone');
-                    p.set('header', 'Clean');
-                  },
-                  child: const Text('Standard wiederherstellen'),
                 ),
               ],
             ),

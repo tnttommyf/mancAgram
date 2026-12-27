@@ -343,9 +343,10 @@ Future<Json?> editLayer(
     return route<Json>(
       c,
       Scaffold(
-        body: BubbleSettings(copy, nested: true),
-        bottomNavigationBar: SafeArea(
-          child: FilledButton(
+        body: BubbleSettings(
+          copy,
+          nested: true,
+          saveAction: FilledButton(
             onPressed: () => Navigator.of(c).pop(<String, dynamic>{
               'bubble': 'Standard',
               for (final key in bubbleFields)

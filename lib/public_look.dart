@@ -169,23 +169,25 @@ class _LookState extends State<_Look> {
                         value['skin'],
                         (skin) => setState(() => draft = base(skin)),
                       ),
+                      SliverToBoxAdapter(
+                        child: settingsActions(
+                          TextButton(
+                            onPressed: busy
+                                ? null
+                                : () => setState(() => draft = null),
+                            child: const Text('Zurücksetzen'),
+                          ),
+                          Glass(
+                            TextButton(
+                              onPressed: busy ? null : save,
+                              child: const Text('Speichern'),
+                            ),
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                 ),
-              ),
-              Wrap(
-                children: [
-                  TextButton(
-                    onPressed: busy ? null : () => setState(() => draft = null),
-                    child: const Text('Zurücksetzen'),
-                  ),
-                  Glass(
-                    TextButton(
-                      onPressed: busy ? null : save,
-                      child: const Text('Speichern'),
-                    ),
-                  ),
-                ],
               ),
             ],
           ),

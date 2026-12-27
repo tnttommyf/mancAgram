@@ -713,10 +713,37 @@ class DesignEditor extends State<DesignStage> {
     }
   }
 
+  Widget resetButton() => IconButton(
+    tooltip: t('Zurücksetzen', 'Reset'),
+    icon: const Icon(Icons.restore),
+    onPressed: busy || !dirty
+        ? null
+        : () {
+            options
+              ..clear()
+              ..addAll(cloneOptions(before));
+            setState(() {
+              selection = null;
+              pickedCover = false;
+            });
+            s.preferences.changed();
+          },
+  );
+  Widget saveButton() => TextButton.icon(
+    onPressed: busy ? null : save,
+    icon: const Icon(Icons.check),
+    label: Text(t('Speichern', 'Save')),
+  );
   @override
   Widget build(BuildContext c) => ListenableBuilder(
     listenable: s.preferences,
     builder: (c, _) {
+      final inline =
+          page is HeadPicker ||
+          page is BubbleEffects ||
+          page is BubbleSettings ||
+          page is PaperPicker ||
+          page is DensitySettings;
       final room = widget.room ?? selection;
       final p = room == null ? s.preferences : s.preferences.forChat(room);
       final skin = room == null ? p.skin : assigned(s, room) ?? p.skin;
@@ -730,57 +757,62 @@ class DesignEditor extends State<DesignStage> {
           child: Finish.from(
             p,
             Scaffold(
-              body: page,
-              bottomNavigationBar: SafeArea(
-                top: false,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 4,
-                  ),
-                  child: Glass(
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        if (page is! BubbleEffects &&
-                            page is! DensitySettings &&
-                            page is! HeadPicker &&
-                            !(page is PaperPicker &&
-                                (page as PaperPicker).combined))
-                          IconButton(
-                            tooltip: t('Zurücksetzen', 'Reset'),
-                            icon: const Icon(Icons.restore),
-                            onPressed: busy || !dirty
-                                ? null
-                                : () {
-                                    options
-                                      ..clear()
-                                      ..addAll(cloneOptions(before));
-                                    setState(() {
-                                      selection = null;
-                                      pickedCover = false;
-                                    });
-                                    s.preferences.changed();
-                                  },
-                          ),
-                        Flexible(
-                          child: TextButton.icon(
-                            onPressed: busy ? null : save,
-                            icon: const Icon(Icons.check),
-                            label: Text(t('Speichern', 'Save')),
+              body: inline
+                  ? _InlineEditor(
+                      action: Glass(
+                        page is BubbleSettings ||
+                                page is PaperPicker &&
+                                    !(page as PaperPicker).combined
+                            ? Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  resetButton(),
+                                  Flexible(child: saveButton()),
+                                ],
+                              )
+                            : saveButton(),
+                      ),
+                      child: page,
+                    )
+                  : page,
+              bottomNavigationBar: inline
+                  ? null
+                  : SafeArea(
+                      top: false,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 4,
+                        ),
+                        child: Glass(
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              resetButton(),
+                              Flexible(child: saveButton()),
+                            ],
                           ),
                         ),
-                      ],
+                      ),
                     ),
-                  ),
-                ),
-              ),
             ),
           ),
         ),
       );
     },
   );
+}
+
+class _InlineEditor extends InheritedWidget {
+  final Widget action;
+  const _InlineEditor({required this.action, required super.child});
+  @override
+  bool updateShouldNotify(_InlineEditor old) => action != old.action;
+}
+
+Widget designActions(BuildContext c, Widget reset) {
+  final action = c.dependOnInheritedWidgetOfExactType<_InlineEditor>()?.action;
+  return action == null ? Center(child: reset) : settingsActions(reset, action);
 }
 
 class DesignBody extends StatelessWidget {

@@ -1,3 +1,5 @@
+import 'settings_scroll.dart';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mancagram/typeface_picker.dart';
@@ -52,6 +54,11 @@ void main() {
       }
       expect(find.byType(Bubble), findsNWidgets(2));
       expect(personalFontFactor(p), 1);
+      await revealAction(
+        t,
+        find.textContaining(RegExp(r'^(Save|Speichern)$')),
+        list: find.byKey(const ValueKey('typeface-controls')),
+      );
       await t.tap(
         find.text('Speichern').evaluate().isEmpty
             ? find.text('Save')

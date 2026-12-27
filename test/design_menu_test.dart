@@ -1,3 +1,5 @@
+import 'settings_scroll.dart';
+
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -46,6 +48,10 @@ void main() {
           await t.pumpAndSettle();
           await t.tap(link);
           await t.pumpAndSettle();
+          await revealAction(
+            t,
+            find.textContaining(RegExp(r'^(Save|Speichern)$')),
+          );
           expect(
             find.textContaining(RegExp('^(Save|Speichern)\$')),
             findsOneWidget,

@@ -92,7 +92,9 @@ class _TypefacePicker extends State<TypefacePicker> {
 
   Widget fontTile(String name, {bool header = false}) => ListTile(
     key: ValueKey(header ? 'typeface-choice' : 'typeface-$name'),
-    contentPadding: EdgeInsets.zero,
+    contentPadding: header
+        ? const EdgeInsets.symmetric(horizontal: 14)
+        : EdgeInsets.zero,
     title: Text(
       name,
       style: TextStyle(
@@ -102,7 +104,11 @@ class _TypefacePicker extends State<TypefacePicker> {
       ),
     ),
     trailing: header
-        ? Icon(expanded ? Icons.expand_less : Icons.expand_more)
+        ? Icon(
+            expanded ? Icons.expand_less : Icons.expand_more,
+            size: 28,
+            color: Theme.of(context).colorScheme.onSurface,
+          )
         : choice == name
         ? const Icon(Icons.check)
         : null,
@@ -205,7 +211,11 @@ class _TypefacePicker extends State<TypefacePicker> {
                                 'text': {
                                   'text': group
                                       ? tr(c, 'Wer kommt mit?', 'Who’s coming?')
-                                      : tr(c, 'Bis gleich!', 'See you!'),
+                                      : tr(
+                                          c,
+                                          'Bis morgen!',
+                                          'See you tomorrow!',
+                                        ),
                                 },
                               },
                             },
@@ -273,7 +283,7 @@ class _TypefacePicker extends State<TypefacePicker> {
               ),
               IgnorePointer(
                 ignoring: saving,
-                child: fontTile(choice, header: true),
+                child: Glass(fontTile(choice, header: true), metal: true),
               ),
               Expanded(
                 child: IgnorePointer(
@@ -302,27 +312,27 @@ class _TypefacePicker extends State<TypefacePicker> {
                               onChanged: (v) => setState(() => percent = v),
                             ),
                             for (final side in sides) swatch(c, side),
+                            settingsActions(
+                              TextButton(
+                                onPressed: saving
+                                    ? null
+                                    : () => setState(reset),
+                                child: Text(
+                                  tr(
+                                    c,
+                                    'Standard wiederherstellen',
+                                    'Restore defaults',
+                                  ),
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: saving ? null : save,
+                                child: Text(tr(c, 'Speichern', 'Save')),
+                              ),
+                            ),
                           ],
                         ),
                 ),
-              ),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextButton(
-                      onPressed: saving ? null : () => setState(reset),
-                      child: Text(
-                        tr(c, 'Standard wiederherstellen', 'Restore defaults'),
-                      ),
-                    ),
-                  ),
-                  Flexible(
-                    child: TextButton(
-                      onPressed: saving ? null : save,
-                      child: Text(tr(c, 'Speichern', 'Save')),
-                    ),
-                  ),
-                ],
               ),
             ],
           ),

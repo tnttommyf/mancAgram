@@ -110,7 +110,8 @@ final _motifs = <String, int>{
   'ufo|alien|antenna|cyber fluff': 39,
   'shell|muschel|ocean|atlantis|venetian|pearl': 41,
   'coin|münze|treasure|pirate': 30,
-  'new year|feuerwerk|cinema|premiere|manchester united|bvb|real madrid|bayern': 28,
+  'new year|feuerwerk|cinema|premiere|manchester united|bvb|real madrid|bayern':
+      28,
   'butterfl|schmetterling|kolibri|wings': 10,
   'rose|rosen': 24,
   'flower|orchid|blossom|spring|blüte|easter|pampas': 9,
@@ -782,36 +783,34 @@ class _MotionSettings extends State<MotionSettings> {
                       ],
                     ),
                   ),
+                  settingsActions(
+                    TextButton(
+                      onPressed: () => setState(() {
+                        cfg = {};
+                        chosen = null;
+                      }),
+                      child: const Text('Standard wiederherstellen'),
+                    ),
+                    FilledButton(
+                      onPressed: () async {
+                        p.set('coverMotion', cfg);
+                        await p.pending;
+                        if (!c.mounted) return;
+                        if (p.failed) {
+                          ScaffoldMessenger.of(c).showSnackBar(
+                            const SnackBar(
+                              content: Text('Speichern fehlgeschlagen'),
+                            ),
+                          );
+                        } else {
+                          Navigator.pop(c);
+                        }
+                      },
+                      child: const Text('Speichern'),
+                    ),
+                  ),
                 ],
               ),
-            ),
-            Wrap(
-              children: [
-                TextButton(
-                  onPressed: () => setState(() {
-                    cfg = {};
-                    chosen = null;
-                  }),
-                  child: const Text('Standard wiederherstellen'),
-                ),
-                FilledButton(
-                  onPressed: () async {
-                    p.set('coverMotion', cfg);
-                    await p.pending;
-                    if (!c.mounted) return;
-                    if (p.failed) {
-                      ScaffoldMessenger.of(c).showSnackBar(
-                        const SnackBar(
-                          content: Text('Speichern fehlgeschlagen'),
-                        ),
-                      );
-                    } else {
-                      Navigator.pop(c);
-                    }
-                  },
-                  child: const Text('Speichern'),
-                ),
-              ],
             ),
           ],
         ),
