@@ -99,6 +99,15 @@ void main() {
           home: Scaffold(body: Hub(s, () {})),
         ),
       );
+      expect(find.text('Radio'), findsNothing);
+      expect(find.text('mancWorld'), findsNothing);
+      p.set('hub/audio', true);
+      await t.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: Scaffold(body: Hub(s, () {})),
+        ),
+      );
       expect(find.text('Radio'), findsOneWidget);
       expect(find.text('Favoriten'), findsNothing);
       await t.tap(find.text('Podcasts'));

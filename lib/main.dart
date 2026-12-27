@@ -975,15 +975,6 @@ class _Home extends State<Home> {
         ...effectLinks(c, session),
       ],
       (
-        'mancWorld',
-        'mancWorld',
-        Icons.public,
-        () => Navigator.push(
-          c,
-          MaterialPageRoute(builder: (_) => World(session, settings: true)),
-        ),
-      ),
-      (
         'App-Sperre',
         'App lock · PIN · Face ID',
         Icons.shield,
@@ -1036,10 +1027,9 @@ class _Home extends State<Home> {
       'Konto & Profil',
       'Privatsphäre & Sicherheit',
       'Chats & Benachrichtigungen',
-      'mancWorld',
     ];
     int section(String name) => switch (name) {
-      'mancWorld' => 4,
+
       'Konten' || 'Gespeichertes' || 'Mein Profil' => 1,
       'Blockierte Nutzer' ||
       'Aktive Sitzungen' ||

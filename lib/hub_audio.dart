@@ -312,9 +312,18 @@ class Playback extends ChangeNotifier {
       );
       return;
     }
+    if ((p.options['stationView'] ?? 'Favoriten') == 'Favoriten') {
+      final favorites = List<Json>.from(p.options['stations'] ?? []);
+      if (favorites.isNotEmpty) queue = favorites;
+    }
     final index = queue.indexWhere((v) => v['url'] == current?['url']);
     if (queue.isNotEmpty) {
-      start(queue[(index + direction) % queue.length], queue);
+      start(
+        queue[(index < 0)
+            ? (direction > 0 ? 0 : queue.length - 1)
+            : (index + direction) % queue.length],
+        queue,
+      );
     }
   }
 
@@ -502,6 +511,53 @@ class _Controls extends State<HubPlayer> {
                     rebuild(() {});
                   },
                 ),
+              ListTile(
+                leading: const Icon(Icons.search),
+                title: Text(pod ? 'Podcasts suchen' : 'Sender suchen'),
+                onTap: () {
+                  expanded = true;
+                  show = null;
+                  search = '';
+                  if (!pod) {
+                    filter = 'Alle';
+                    p.set('stationView', filter);
+                  }
+                  Navigator.pop(c);
+                },
+              ),
+              if (!pod) ...[
+                const ListTile(title: Text('Favoriten sortieren')),
+                ReorderableListView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  buildDefaultDragHandles: false,
+                  itemCount: library('stations').length,
+                  onReorderItem: (a, b) {
+                    final items = library('stations');
+                    items.insert(b, items.removeAt(a));
+                    p.set('stations', items);
+                    rebuild(() {});
+                  },
+                  itemBuilder: (_, i) {
+                    final r = library('stations')[i];
+                    return ListTile(
+                      key: ValueKey(r['url']),
+                      leading: ReorderableDragStartListener(
+                        index: i,
+                        child: const Icon(Icons.drag_handle),
+                      ),
+                      title: Text(r['name']),
+                      trailing: IconButton(
+                        icon: const Icon(Icons.favorite),
+                        onPressed: () {
+                          mark('stations', r);
+                          rebuild(() {});
+                        },
+                      ),
+                    );
+                  },
+                ),
+              ],
               if (pod)
                 for (final t in topics)
                   CheckboxListTile(

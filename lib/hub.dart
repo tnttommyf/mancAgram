@@ -17,6 +17,16 @@ const hubAreas = {
   'mancMMA': Icons.sports_kabaddi,
   'mancBall': Icons.sports_soccer,
   'mancSpace': Icons.bookmark,
+  'nfl': Icons.sports_football,
+  'tennis': Icons.sports_tennis,
+  'darts': Icons.adjust,
+  'f1': Icons.sports_motorsports,
+  'motogp': Icons.two_wheeler,
+  'basket': Icons.sports_basketball,
+  'hockey': Icons.sports_hockey,
+  'snooker': Icons.circle_outlined,
+  'wwe': Icons.sports_kabaddi,
+  'rugby': Icons.sports_rugby,
 };
 List<int> navigationOrder(Preferences p) {
   final order = [1, 2, 3];
@@ -88,13 +98,36 @@ class HubSettings extends StatelessWidget {
                 Glass(
                   Column(
                     children: [
-                      for (final e in hubAreas.entries)
+                      SwitchListTile(
+                        secondary: const Icon(Icons.radio),
+                        title: const Text('Radio & Podcasts'),
+                        value: p.options['hub/audio'] == true,
+                        onChanged: (v) => p.set('hub/audio', v),
+                      ),
+                      for (final e in hubAreas.entries) ...[
                         SwitchListTile(
                           secondary: Icon(e.value),
-                          title: Text(e.key),
-                          value: p.options['hub/${e.key}'] != false,
+                          title: Text(sportNames[e.key] ?? e.key),
+                          value: p.options['hub/${e.key}'] == true,
                           onChanged: (v) => p.set('hub/${e.key}', v),
                         ),
+                        if (e.key == 'mancWorld')
+                          ListTile(
+                            title: const Text('mancWorld-Einstellungen'),
+                            trailing: const Icon(Icons.settings),
+                            onTap: () => Navigator.push(
+                              c,
+                              MaterialPageRoute(
+                                builder: (_) => World(s, settings: true),
+                              ),
+                            ),
+                          ),
+                        if (e.key == 'mancCalendar')
+                          ExpansionTile(
+                            title: const Text('Kalenderauswahl'),
+                            children: [CalendarChoices(s)],
+                          ),
+                      ],
                     ],
                   ),
                 ),
@@ -122,15 +155,24 @@ class Hub extends StatelessWidget {
           key: const PageStorageKey('hub'),
           padding: const EdgeInsets.all(10),
           children: [
-            HubPlayer(s),
+            if (p.options['hub/audio'] == true) HubPlayer(s),
+            if (p.options['hub/audio'] != true &&
+                !hubAreas.keys.any((key) => p.options['hub/$key'] == true))
+              Glass(
+                const ListTile(
+                  title: Text(
+                    'Bereiche unter Einstellungen → mancHub auswählen',
+                  ),
+                ),
+              ),
             for (final e in hubAreas.entries)
-              if (p.options['hub/${e.key}'] != false)
+              if (p.options['hub/${e.key}'] == true)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
                   child: Glass(
                     ListTile(
                       leading: Icon(e.value),
-                      title: Text(e.key),
+                      title: Text(sportNames[e.key] ?? e.key),
                       trailing: Badge.count(
                         isLabelVisible:
                             e.key == 'mancWorld' && unreadWorld(p) > 0,

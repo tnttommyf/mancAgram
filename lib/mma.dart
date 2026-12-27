@@ -48,8 +48,8 @@ class _Mma extends State<MmaPage> {
   Session get s => widget.s;
   final data = <String, List<Json>>{};
   final failed = <String>{};
-  String section = 'Fightcards', query = '';
-  String? a, b;
+  String section = 'Fightcards';
+
   bool loading = false;
   Timer? timer;
   List<String> get favorites =>
@@ -161,23 +161,7 @@ class _Mma extends State<MmaPage> {
   );
   Widget fight(Json e, Json f) {
     final pair = names(f);
-    return Column(
-      children: [
-        for (final n in pair) ListTile(title: Text(n), trailing: star(n)),
-        ListTile(
-          title: Text(
-            [
-              if (f['info'] != '') f['info'],
-              if (f['result'] != '')
-                f['result']
-              else
-                'Kein bestätigtes Ergebnis',
-            ].join(' · '),
-          ),
-          trailing: future(e) ? alarm(e, pair.join(' vs ')) : null,
-        ),
-      ],
-    );
+    return duel(f, star, future(e) ? alarm(e, pair.join(' vs ')) : null);
   }
 
   bool future(Json e) => DateTime.parse(e['start']).isAfter(DateTime.now());
@@ -208,6 +192,14 @@ class _Mma extends State<MmaPage> {
               Builder(
                 builder: (_) {
                   final matches = list.where((f) => f['section'] == group);
+                  if (group == 'Main Event' || group == 'Co-Main Event') {
+                    return Column(
+                      children: [
+                        Text(group),
+                        for (final f in matches) fight(e, f),
+                      ],
+                    );
+                  }
                   return ExpansionTile(
                     key: PageStorageKey((e['url'], e['start'], group)),
                     title: Text('$group (${matches.length})'),
@@ -223,68 +215,15 @@ class _Mma extends State<MmaPage> {
 
   Widget compare() {
     final fighters = fighterData(events, data['ufcranks'] ?? []);
-    return Glass(
-      Column(
-        children: [
-          TextField(
-            decoration: const InputDecoration(
-              labelText: 'Kämpfersuche',
-              prefixIcon: Icon(Icons.search),
-            ),
-            onChanged: (v) => setState(() => query = v.trim().toLowerCase()),
-          ),
-          if (query.isNotEmpty)
-            for (final n
-                in fighters.keys
-                    .where((v) => v.toLowerCase().contains(query))
-                    .take(8))
-              ListTile(
-                title: Text(n),
-                trailing: star(n),
-                onTap: () => setState(() {
-                  if (a == null || b != null) {
-                    a = n;
-                    b = null;
-                  } else if (a != n) {
-                    b = n;
-                  }
-                }),
-              ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (final n in [a, b])
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.all(10),
-                    child: Column(
-                      children: [
-                        Text(
-                          n ?? 'Kämpfer auswählen',
-                          style: const TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                        if (n != null) ...[
-                          Text(fighters[n] ?? 'Keine aktuellen Daten'),
-                          for (final e in events)
-                            for (final f in bouts(e))
-                              if (names(f).contains(n))
-                                Text(
-                                  "${kick(e)} · ${names(f).where((v) => v != n).join()} · ${f['result']}",
-                                ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          if (data['ufcranks']?.isNotEmpty == true)
-            SelectableText(
-              "UFC-Rangdaten · Wikipedia · CC BY-SA 4.0 · ${data['ufcranks']!.first['updated']}\nhttps://en.wikipedia.org/wiki/UFC_rankings",
-            ),
-        ],
-      ),
-    );
+    for (final e in events) {
+      for (final f in bouts(e)) {
+        for (final n in names(f)) {
+          fighters[n] =
+              "${fighters[n]}\n${kick(e)} · ${names(f).where((v) => v != n).join()} · ${f['result']}";
+        }
+      }
+    }
+    return Glass(FighterChooser(fighters, 'Kämpfer', star));
   }
 
   @override
@@ -292,7 +231,7 @@ class _Mma extends State<MmaPage> {
     final rows = events
         .where(
           (e) => section == 'Ergebnisse'
-              ? !future(e)
+              ? !future(e) && bouts(e).any((f) => f['result'] != '')
               : section == 'Favoriten'
               ? bouts(e).any((f) => names(f).any(favorites.contains))
               : future(e),
@@ -398,7 +337,21 @@ class _Mma extends State<MmaPage> {
                       ),
                   if (rows.isEmpty && !loading)
                     const Text('Keine passenden Veranstaltungen verfügbar'),
-                  for (final e in rows) card(e),
+                  for (final e in rows)
+                    if (section == 'Ergebnisse') ...[
+                      Glass(
+                        ListTile(
+                          title: Text(
+                            e['title'],
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          subtitle: Text("${kick(e)} · ${e['source']}"),
+                        ),
+                      ),
+                      for (final f in bouts(e))
+                        if (f['result'] != '') fight(e, f),
+                    ] else
+                      card(e),
                 ],
               ],
             ),
