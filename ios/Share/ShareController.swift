@@ -16,7 +16,7 @@ final class ShareController: UIViewController, UISearchBarDelegate, UITableViewD
     private let search = UISearchBar()
     private let preview = UILabel()
     private let image = UIImageView()
-    private let next = UIButton(type: .system)
+    private let continueButton = UIButton(type: .system)
     private var committed = false
 
     override func viewDidLoad() {
@@ -33,10 +33,10 @@ final class ShareController: UIViewController, UISearchBarDelegate, UITableViewD
         title.text = "mancAgram"
         title.textAlignment = .center
         title.font = .boldSystemFont(ofSize: 18)
-        let top = UIStackView(arrangedSubviews:[cancel,title,next])
-        next.setTitle("Weiter",for:.normal)
-        next.addTarget(self,action:#selector(prepareShare),for:.touchUpInside)
-        next.isEnabled = false
+        let top = UIStackView(arrangedSubviews:[cancel,title,continueButton])
+        continueButton.setTitle("Weiter",for:.normal)
+        continueButton.addTarget(self,action:#selector(prepareShare),for:.touchUpInside)
+        continueButton.isEnabled = false
         preview.text = "Inhalte werden geladen …"
         preview.numberOfLines = 4
         preview.font = .preferredFont(forTextStyle:.footnote)
@@ -108,7 +108,7 @@ final class ShareController: UIViewController, UISearchBarDelegate, UITableViewD
                 image.isHidden = false
                 image.image = UIImage(cgImage:thumb)
             }
-            next.isEnabled = !paths.isEmpty || !draft.isEmpty
+            continueButton.isEnabled = !paths.isEmpty || !draft.isEmpty
             return
         }
         let p = providers[i]
