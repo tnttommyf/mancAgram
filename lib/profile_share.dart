@@ -9,6 +9,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, mapEquals;
 import 'package:material_ui/material_ui.dart';
 
 import 'appearance.dart';
@@ -33,6 +34,7 @@ class _Connection {
   bool restored = false;
   _Token? token;
   Future<_Token>? pending;
+  Future<void>? androidStyleWrite;
   final profiles = <int, ({String tag, Json data})>{};
 }
 
@@ -264,6 +266,27 @@ class ProfileShare {
   )).bytes;
   Future<Uint8List> media(String id) async =>
       (await _send('GET', '/v1/stories/$id/media')).bytes;
+
+  // The Android editor and publisher use distinct ProfileShare instances.
+  // Serialize only their style writes, scoped to this account's preferences.
+  Future<void> writeAndroidStyle(Json value, {bool Function()? current}) async {
+    final connection = _state;
+    final previous = connection.androidStyleWrite;
+    final completed = Completer<void>();
+    connection.androidStyleWrite = completed.future;
+    try {
+      if (previous != null) await previous;
+      if (!allowed) throw StateError('account');
+      if (current != null && !current()) return;
+      await request(viewer, {'style': value});
+    } finally {
+      completed.complete();
+      if (identical(connection.androidStyleWrite, completed.future)) {
+        connection.androidStyleWrite = null;
+      }
+    }
+  }
+
   Future<Json> request(int target, [Json? patch]) async {
     if (!allowed || target <= 0 || (patch != null && target != viewer)) {
       throw StateError('profile');
@@ -470,7 +493,15 @@ class ProfilePublisher {
           if (prior is! Json ||
               prior.length != value.length ||
               !value.keys.every((k) => prior[k] == value[k])) {
-            await s.request(s.viewer, {'style': value});
+            if (defaultTargetPlatform == TargetPlatform.android) {
+              await s.writeAndroidStyle(
+                value,
+                current: () =>
+                    active() && mapEquals(profileStyle(s.prefs, brightness), value),
+              );
+            } else {
+              await s.request(s.viewer, {'style': value});
+            }
           }
           if (active() && s.prefs.options['hasLocalBanner'] == true) {
             await syncApprovedBanner(s, existing);

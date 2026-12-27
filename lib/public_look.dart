@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 
 import 'catalog.dart';
@@ -78,28 +79,56 @@ class _LookState extends State<_Look> {
     try {
       if (!share.allowed && !await profileAccess(context, share)) return;
       if (!mounted || !share.allowed) return;
-      await share.prepare();
-      if (!mounted) return;
+      final android = defaultTargetPlatform == TargetPlatform.android;
+      if (!android) {
+        await share.prepare();
+        if (!mounted) return;
+      }
       final value = profileStyle(
         Preferences((_) async {}, {
           'options': <String, dynamic>{...p.options, 'publicLook39': draft},
         }),
         Theme.of(context).brightness,
       );
-      await share.request(share.viewer, {'style': value});
+      void persist() {
+        if (draft == null) {
+          p.options.remove('publicLook39');
+        } else {
+          p.options['publicLook39'] = value;
+        }
+        p.changed();
+      }
+
+      // Android can stop the activity while Connect is still authenticating.
+      // Persist the choice first so the existing publisher can resume it.
+      if (android) {
+        persist();
+        await p.pending;
+        if (!share.allowed) return;
+        if (p.failed) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Speichern fehlgeschlagen')),
+            );
+          }
+          return;
+        }
+        await share.prepare();
+        if (!share.allowed) return;
+        await share.writeAndroidStyle(value);
+      } else {
+        await share.request(share.viewer, {'style': value});
+      }
       final saved = (await share.request(share.viewer))['style'];
       if (!share.valid ||
           saved is! Json ||
           !value.keys.every((k) => saved[k] == value[k])) {
         throw StateError('sync');
       }
-      if (draft == null) {
-        p.options.remove('publicLook39');
-      } else {
-        p.options['publicLook39'] = value;
+      if (!android) {
+        persist();
+        await p.pending;
       }
-      p.changed();
-      await p.pending;
       if (!mounted || !share.valid) return;
       if (p.failed) {
         ScaffoldMessenger.of(context).showSnackBar(
