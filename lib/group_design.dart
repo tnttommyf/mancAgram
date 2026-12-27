@@ -42,6 +42,27 @@ Skin? individualDesign(Session s, int id) {
   return groupSkins(s).where((v) => v.key == name).firstOrNull;
 }
 
+// Render group backgrounds on a temporary view only. Inherited app wallpaper
+// must not cover the public motif. Keep explicit personal room choices intact.
+Preferences roomBackdrop(Session s, int id) {
+  final p = s.preferences;
+  final view = p.forChat(id);
+  final layers = groupLayers(p, id);
+  final chat = s.chats[id];
+  if (layers.isEmpty || locked(p, id, 'paper')) return view;
+  final fixed = locked(p, id, 'special');
+  if (!fixed && customized(p, id, 'paper', chat: chat)) return view;
+  final paper = layers['paper']?['value']?['key'];
+  if (!fixed && paper is String) {
+    view.options['wallpaper'] = paper;
+    view.options['wallpaperAuto'] = false;
+  } else if (layers['special']?['value']?['key'] != null &&
+      (fixed || !customized(p, id, 'special', chat: chat))) {
+    view.options['wallpaperAuto'] = true;
+  }
+  return view;
+}
+
 Skin? assigned(Session s, int id) {
   final p = s.preferences;
   Json? applicable(String kind) {

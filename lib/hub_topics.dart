@@ -1,3 +1,4 @@
+import 'hub_audio.dart' as sound show countries, languages, topics;
 import 'sports.dart' show sportNames, CalendarChoices;
 
 import 'package:material_ui/material_ui.dart';
@@ -131,6 +132,26 @@ Future<void> sectionSettings(BuildContext c, Session s, String area) =>
       MaterialPageRoute(builder: (_) => HubSections(s, area)),
     );
 
+TextStyle hubHeadingStyle(BuildContext c) {
+  final theme = Theme.of(c);
+  final base = theme.textTheme.titleMedium!;
+  return base.copyWith(
+    fontSize: (base.fontSize ?? 16) * 1.2,
+    fontWeight: FontWeight.bold,
+    color: theme.colorScheme.primary,
+  );
+}
+
+class HubHeading extends StatelessWidget {
+  final String text;
+  const HubHeading(this.text, {super.key});
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(12, 18, 12, 10),
+    child: Text(text, style: hubHeadingStyle(context)),
+  );
+}
+
 class HubSections extends StatelessWidget {
   final Session s;
   final String area;
@@ -139,7 +160,15 @@ class HubSections extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = s.preferences, k = feedFor(area);
     return Scaffold(
-      appBar: AppBar(title: Text(area)),
+      appBar: AppBar(
+        title: Text(
+          area == 'audio'
+              ? 'Radio & Podcasts'
+              : sportNames.containsKey(area) && k == null && area != 'mancMMA'
+              ? sportNames[area]!
+              : area,
+        ),
+      ),
       body: Stack(
         fit: StackFit.expand,
         children: [
@@ -147,36 +176,97 @@ class HubSections extends StatelessWidget {
           ListenableBuilder(
             listenable: p,
             builder: (c, _) {
+              if (area == 'audio') {
+                Widget choices(
+                  String title,
+                  String key,
+                  Map<String, String> labels,
+                  Iterable<String> defaults,
+                ) {
+                  final values = List<String>.from(p.options[key] ?? defaults);
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      HubHeading(title),
+                      Glass(
+                        Column(
+                          children: [
+                            for (final entry in labels.entries)
+                              SwitchListTile(
+                                title: Text(entry.value),
+                                value: values.contains(entry.key),
+                                onChanged: (on) {
+                                  if (on) {
+                                    values.add(entry.key);
+                                  } else {
+                                    values.remove(entry.key);
+                                  }
+                                  if (key == 'countries' &&
+                                      p.options['stationView'] == entry.key &&
+                                      !on) {
+                                    p.options['stationView'] = 'Favoriten';
+                                  }
+                                  p.set(key, values);
+                                },
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  );
+                }
+
+                return ListView(
+                  padding: const EdgeInsets.all(12),
+                  children: [
+                    choices(
+                      'Radioländer',
+                      'countries',
+                      sound.countries,
+                      sound.countries.keys,
+                    ),
+                    choices('Podcast-Sprachen', 'spoken', sound.languages, [
+                      'DE',
+                    ]),
+                    choices('Podcast-Themen', 'interests', {
+                      for (final topic in sound.topics) topic: topic,
+                    }, sound.topics),
+                  ],
+                );
+              }
               final picked = sectionSelection(p, area);
               return ListView(
                 padding: const EdgeInsets.all(12),
                 children: [
-                  if (k != null)
+                  if (k != null) ...[
+                    const HubHeading('Benachrichtigungen'),
                     Glass(
-                      ListTile(
-                        title: const Text('Benachrichtigungen'),
-                        trailing: const Icon(Icons.notifications_outlined),
-                        onTap: () => Navigator.push(
-                          c,
-                          MaterialPageRoute(
-                            builder: (_) => k == 'boxing'
-                                ? BoxSettings(s)
-                                : NewsSettings(s, k),
+                      k == 'boxing'
+                          ? BoxSettings(s, embedded: true)
+                          : NewsSettings(s, k, embedded: true),
+                    ),
+                  ],
+                  if (sportNames.containsKey(area)) ...[
+                    const HubHeading('Kalender'),
+                    Glass(CalendarChoices(s, area)),
+                  ],
+                  const HubHeading('Inhalte & Funktionen'),
+                  Glass(
+                    Column(
+                      children: [
+                        for (final label in sectionsFor(area))
+                          SwitchListTile(
+                            value: picked.contains(label),
+                            title: Text(label),
+                            onChanged: (v) {
+                              final next = sectionSelection(p, area);
+                              if (!next.remove(label)) next.add(label);
+                              p.set('hubParts/$area', next);
+                            },
                           ),
-                        ),
-                      ),
+                      ],
                     ),
-                  if (sportNames.containsKey(area)) CalendarChoices(s, area),
-                  for (final label in sectionsFor(area))
-                    CheckboxListTile(
-                      value: picked.contains(label),
-                      title: Text(label),
-                      onChanged: (v) {
-                        final next = sectionSelection(p, area);
-                        if (!next.remove(label)) next.add(label);
-                        p.set('hubParts/$area', next);
-                      },
-                    ),
+                  ),
                 ],
               );
             },

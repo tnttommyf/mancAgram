@@ -11,6 +11,7 @@ class ProtectedStoryMedia extends StatefulWidget {
   final String? path;
   final Uint8List? bytes;
   final bool video;
+  final bool gallery;
   final ValueListenable<bool>? playing;
   final VoidCallback onReady;
   final ValueChanged<double>? progress;
@@ -19,6 +20,7 @@ class ProtectedStoryMedia extends StatefulWidget {
     this.path,
     this.bytes,
     required this.video,
+    this.gallery = false,
     required this.onReady,
     this.playing,
     this.progress,
@@ -33,6 +35,7 @@ class _ProtectedMediaState extends State<ProtectedStoryMedia> {
   Timer? timeout;
   bool failed = false, ready = false, manual = true;
   int attempt = 0;
+  double fractionPlayed = 0;
   @override
   void initState() {
     super.initState();
@@ -95,6 +98,7 @@ class _ProtectedMediaState extends State<ProtectedStoryMedia> {
         case 'progress':
           final fraction = call.arguments as double;
           if (fraction >= 1) manual = false;
+          if (widget.gallery) setState(() => fractionPlayed = fraction);
           widget.progress?.call(fraction);
         case 'failed':
           fail();
@@ -118,8 +122,12 @@ class _ProtectedMediaState extends State<ProtectedStoryMedia> {
           label: Text(
             tr(
               context,
-              'Geschützte Story erneut laden',
-              'Retry protected story',
+              widget.gallery
+                  ? 'Geschütztes Medium erneut laden'
+                  : 'Geschützte Story erneut laden',
+              widget.gallery
+                  ? 'Retry protected media'
+                  : 'Retry protected story',
             ),
           ),
           onPressed: () {
@@ -143,6 +151,48 @@ class _ProtectedMediaState extends State<ProtectedStoryMedia> {
         onPlatformViewCreated: (id) => created(id, generation),
       ),
     );
+    if (widget.gallery) {
+      if (!widget.video) return view;
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () {
+              manual = !manual;
+              sync();
+            },
+            child: view,
+          ),
+          if (ready)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: LayoutBuilder(
+                builder: (c, box) {
+                  void seek(Offset point) {
+                    if (box.maxWidth <= 0) return;
+                    final value = (point.dx / box.maxWidth).clamp(0.0, 1.0);
+                    setState(() => fractionPlayed = value);
+                    unawaited(send('seek', value));
+                  }
+
+                  return GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTapDown: (d) => seek(d.localPosition),
+                    onHorizontalDragUpdate: (d) => seek(d.localPosition),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      child: LinearProgressIndicator(value: fractionPlayed),
+                    ),
+                  );
+                },
+              ),
+            ),
+        ],
+      );
+    }
     if (widget.playing != null) return view;
     if (!widget.video) return InteractiveViewer(child: view);
     return GestureDetector(

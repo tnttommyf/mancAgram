@@ -750,7 +750,8 @@ bool newsAllowed(Json options, String key, int category) =>
 class NewsSettings extends StatelessWidget {
   final Session s;
   final String kind;
-  const NewsSettings(this.s, this.kind, {super.key});
+  final bool embedded;
+  const NewsSettings(this.s, this.kind, {super.key, this.embedded = false});
   @override
   Widget build(BuildContext c) {
     final p = s.preferences;
@@ -778,61 +779,62 @@ class NewsSettings extends StatelessWidget {
             4: 'Transfers',
             6: t('Spielerinnerungen', 'Reminders'),
           };
+    final settings = ListenableBuilder(
+      listenable: p,
+      builder: (c, _) {
+        final master = '${kind}Alerts';
+        final enabled = p.options[master] == true;
+        final switches = Column(
+          children: [
+            SwitchListTile(
+              title: Text(t('Benachrichtigungen', 'Notifications')),
+              value: enabled,
+              onChanged: (v) async {
+                if (!v || await permitAlerts()) {
+                  p.set(master, v);
+                  if (!v && kind == 'football') await cancelMatches(s);
+                }
+              },
+            ),
+            for (final e in categories.entries)
+              SwitchListTile(
+                title: Text(e.value),
+                value: p.options['${kind}Category${e.key}'] != false,
+                onChanged: !enabled
+                    ? null
+                    : (v) async {
+                        p.set('${kind}Category${e.key}', v);
+                        if (!v && kind == 'football' && e.key == 6) {
+                          await cancelMatches(s);
+                        }
+                      },
+              ),
+          ],
+        );
+        final items = <Widget>[
+          embedded ? switches : Glass(switches),
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Text(
+              t(
+                'Blitz aktualisiert die Quellen stündlich. Lokale Hinweise erscheinen beim Abruf in der App.',
+                'Blitz updates sources hourly. Local alerts appear on refresh in the app.',
+              ),
+            ),
+          ),
+        ];
+        return embedded
+            ? Column(children: items)
+            : ListView(padding: const EdgeInsets.all(12), children: items);
+      },
+    );
+    if (embedded) return settings;
     return Scaffold(
       appBar: AppBar(
         title: Text(topics[kind]!.$1),
         actions: const [HomeButton()],
       ),
-      body: ListenableBuilder(
-        listenable: p,
-        builder: (c, _) {
-          final master = '${kind}Alerts';
-          final enabled = p.options[master] == true;
-          return ListView(
-            padding: const EdgeInsets.all(12),
-            children: [
-              Glass(
-                Column(
-                  children: [
-                    SwitchListTile(
-                      title: Text(t('Benachrichtigungen', 'Notifications')),
-                      value: enabled,
-                      onChanged: (v) async {
-                        if (!v || await permitAlerts()) {
-                          p.set(master, v);
-                          if (!v && kind == 'football') await cancelMatches(s);
-                        }
-                      },
-                    ),
-                    for (final e in categories.entries)
-                      SwitchListTile(
-                        title: Text(e.value),
-                        value: p.options['${kind}Category${e.key}'] != false,
-                        onChanged: !enabled
-                            ? null
-                            : (v) async {
-                                p.set('${kind}Category${e.key}', v);
-                                if (!v && kind == 'football' && e.key == 6) {
-                                  await cancelMatches(s);
-                                }
-                              },
-                      ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.all(12),
-                child: Text(
-                  t(
-                    'Blitz aktualisiert die Quellen stündlich. Lokale Hinweise erscheinen beim Abruf in der App.',
-                    'Blitz updates sources hourly. Local alerts appear on refresh in the app.',
-                  ),
-                ),
-              ),
-            ],
-          );
-        },
-      ),
+      body: settings,
     );
   }
 }

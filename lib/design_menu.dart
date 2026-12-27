@@ -1,3 +1,4 @@
+import 'glass_sheet.dart';
 import 'cover_motion.dart';
 import 'rotation.dart';
 import 'typeface_picker.dart';
@@ -122,6 +123,7 @@ List<DesignLink> designLinks(BuildContext c, Session s) {
             'Restore Manchester Luxury and keep individual assignments?',
           ),
         )) {
+          leaveStandardDesign(p);
           p.options.remove('scheme');
           p.set('skin', 'Manchester Luxury');
         }
@@ -251,12 +253,41 @@ class DesignMenu extends StatelessWidget {
                     )),
                     ListTile(
                       leading: const Icon(Icons.chat_bubble_outline),
-                      title: Text(
-                        p.classic
-                            ? 'Individuelles Design wiederherstellen'
-                            : 'Standard-Design übernehmen',
-                      ),
-                      onTap: p.toggleClassic,
+                      title: const Text('Standarddesign'),
+                      onTap: () async {
+                        final yes = await showDialog<bool>(
+                          context: c,
+                          builder: (d) => GlassAlert(
+                            title: const Text(
+                              'Standarddesign wiederherstellen?',
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(d, false),
+                                child: const Text('Nein'),
+                              ),
+                              FilledButton(
+                                onPressed: () => Navigator.pop(d, true),
+                                child: const Text('Ja'),
+                              ),
+                            ],
+                          ),
+                        );
+                        if (yes == true &&
+                            c.mounted &&
+                            identical(p, session.preferences) &&
+                            !p.classic) {
+                          p.toggleClassic();
+                          await p.pending;
+                          if (c.mounted && p.failed) {
+                            ScaffoldMessenger.of(c).showSnackBar(
+                              const SnackBar(
+                                content: Text('Speichern fehlgeschlagen'),
+                              ),
+                            );
+                          }
+                        }
+                      },
                     ),
                     for (final i in [4, 5, 3, 7, 8, 9]) row(entries[i]),
                     SwitchListTile(

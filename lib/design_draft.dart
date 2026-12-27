@@ -1,3 +1,4 @@
+import 'rotation.dart' show leaveStandardDesign;
 import 'cover_motion.dart';
 import 'color_mode.dart';
 import 'layers.dart' show pickAssignment, bubbleFields;
@@ -187,14 +188,18 @@ void applyCoverParts(
     out['chatFallback42'] = old.options['chatFallback42'] ?? old.rawSkin.key;
   } else {
     out.remove('chatFallback42');
-    out.remove('groupDefaultSkin');
-    out.remove('privateDefaultSkin');
+    if (!old.classic) {
+      out.remove('groupDefaultSkin');
+      out.remove('privateDefaultSkin');
+    }
   }
   out['specialHeader'] = true;
   out['skin'] = key;
   out['listArtAuto'] = true;
   if (all) out.remove('customDesign');
   takeCoverColors(out, selected);
+  // Direct activation from Standarddesign does not authorize resetting room assignments.
+  if (old.classic) return;
   for (final k in out.keys.toList()) {
     final m = RegExp(
       r'^(scheme|privateSkin|botSkin|channelSkin|groupSkin|roomOverrides)-(-?\d+)$',
@@ -697,6 +702,7 @@ class DesignEditor extends State<DesignStage> {
       if (!mounted || uid != real.me?['id']) return;
       final p = real.preferences;
       mergeDesign(before, staged, p.options);
+      if (cover && limited == null) leaveStandardDesign(p);
       p.changed();
       await p.pending;
       if (!mounted) return;

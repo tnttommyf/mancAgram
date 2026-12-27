@@ -1001,13 +1001,22 @@ class _GroupProfile extends State<GroupProfile> {
             final initial = await api.call('getChat', {'chat_id': id});
             if (!c.mounted) return;
             final initialProtection = initial['has_protected_content'];
-            if (initialProtection is! bool) {
+            if (initial['id'] != id || initialProtection is! bool) {
               throw StateError(
                 t(
                   'Telegram konnte den Inhaltsschutz nicht abrufen',
                   'Telegram could not read protection',
                 ),
               );
+            }
+            if ((s.chats[id] ?? chat)['has_protected_content'] !=
+                initialProtection) {
+              chat['has_protected_content'] = initialProtection;
+              s.update({
+                '@type': 'updateChatHasProtectedContent',
+                'chat_id': id,
+                'has_protected_content': initialProtection,
+              });
             }
             var protect = initialProtection, sending = false;
             String? failure;
@@ -1308,7 +1317,7 @@ class _GroupProfile extends State<GroupProfile> {
                                         ?.length ??
                                     '',
                               ),
-                            if (!channel && owner(role))
+                            if (!channel && can(infoKey))
                               'design': (
                                 t('Design ändern', 'Change design'),
                                 '',

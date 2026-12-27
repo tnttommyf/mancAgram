@@ -359,73 +359,73 @@ Future<void> remind(BuildContext c, Session s, Json row) async {
 
 class BoxSettings extends StatelessWidget {
   final Session s;
-  const BoxSettings(this.s, {super.key});
+  final bool embedded;
+  const BoxSettings(this.s, {super.key, this.embedded = false});
   @override
   Widget build(BuildContext c) {
     final p = s.preferences;
+    final settings = ListenableBuilder(
+      listenable: p,
+      builder: (c, _) {
+        final items = <Widget>[
+          SwitchListTile(
+            title: Text(
+              tr(c, 'Boxing-Benachrichtigungen', 'Boxing notifications'),
+            ),
+            subtitle: Text(
+              tr(c, 'Beim Aktualisieren des Feeds', 'When the feed refreshes'),
+            ),
+            value: p.options['box'] == true,
+            onChanged: (v) async {
+              if (!v || await permitAlerts()) p.set('box', v);
+            },
+          ),
+          for (int i = 0; i < categories.length; i++)
+            SwitchListTile(
+              title: Text(categories[i]),
+              value: p.options['box$i'] != false,
+              onChanged: (v) => p.set('box$i', v),
+            ),
+          ListTile(
+            title: Text(tr(c, 'Kampferinnerungen', 'Fight Reminders')),
+            subtitle: Text(
+              tr(
+                c,
+                'Termine manuell prüfen, auch bei Verschiebungen.',
+                'Check schedules manually, including changes.',
+              ),
+            ),
+          ),
+          for (final r in reminders(s))
+            ListTile(
+              title: Text(r['title']),
+              subtitle: Text(
+                r['at'].toString().replaceFirst('T', ' ').substring(0, 16),
+              ),
+              onTap: () => s.guard(() => remind(c, s, r)),
+              trailing: IconButton(
+                icon: const Icon(Icons.delete_outline),
+                onPressed: () async {
+                  await initAlerts();
+                  await notifications.cancel(id: r['id']);
+                  p.set(
+                    'fightTimes',
+                    reminders(s)..removeWhere((v) => v['id'] == r['id']),
+                  );
+                },
+              ),
+            ),
+        ];
+        return embedded ? Column(children: items) : ListView(children: items);
+      },
+    );
+    if (embedded) return settings;
     return Scaffold(
       appBar: AppBar(
         actions: const [HomeButton()],
         title: const Text('Boxing'),
       ),
-      body: ListenableBuilder(
-        listenable: p,
-        builder: (c, _) => ListView(
-          children: [
-            SwitchListTile(
-              title: Text(
-                tr(c, 'Boxing-Benachrichtigungen', 'Boxing notifications'),
-              ),
-              subtitle: Text(
-                tr(
-                  c,
-                  'Beim Aktualisieren des Feeds',
-                  'When the feed refreshes',
-                ),
-              ),
-              value: p.options['box'] == true,
-              onChanged: (v) async {
-                if (!v || await permitAlerts()) p.set('box', v);
-              },
-            ),
-            for (int i = 0; i < categories.length; i++)
-              SwitchListTile(
-                title: Text(categories[i]),
-                value: p.options['box$i'] != false,
-                onChanged: (v) => p.set('box$i', v),
-              ),
-            ListTile(
-              title: Text(tr(c, 'Kampferinnerungen', 'Fight Reminders')),
-              subtitle: Text(
-                tr(
-                  c,
-                  'Termine manuell prüfen, auch bei Verschiebungen.',
-                  'Check schedules manually, including changes.',
-                ),
-              ),
-            ),
-            for (final r in reminders(s))
-              ListTile(
-                title: Text(r['title']),
-                subtitle: Text(
-                  r['at'].toString().replaceFirst('T', ' ').substring(0, 16),
-                ),
-                onTap: () => s.guard(() => remind(c, s, r)),
-                trailing: IconButton(
-                  icon: const Icon(Icons.delete_outline),
-                  onPressed: () async {
-                    await initAlerts();
-                    await notifications.cancel(id: r['id']);
-                    p.set(
-                      'fightTimes',
-                      reminders(s)..removeWhere((v) => v['id'] == r['id']),
-                    );
-                  },
-                ),
-              ),
-          ],
-        ),
-      ),
+      body: settings,
     );
   }
 }

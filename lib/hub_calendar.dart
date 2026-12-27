@@ -69,7 +69,7 @@ class CalendarChoices extends StatelessWidget {
       builder: (c, _) {
         Widget toggle(String k, String label, String v, Iterable<String> base) {
           final values = List<String>.from(p.options[k] ?? base);
-          return CheckboxListTile(
+          return SwitchListTile(
             title: Text(label),
             value: values.contains(v),
             onChanged: (b) {
@@ -82,7 +82,7 @@ class CalendarChoices extends StatelessWidget {
         final name = legacySports[area] ?? sportNames[area]!;
         return Column(
           children: [
-            toggle('sports', 'Kalender', name, []),
+            toggle('sports', 'Im Kalender anzeigen', name, []),
             if ((p.options['sports'] ?? []).contains(name)) ...[
               ListTile(
                 title: const Text('Übertragungsland'),

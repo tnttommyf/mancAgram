@@ -1,3 +1,5 @@
+import 'package:url_launcher/url_launcher.dart';
+
 import 'hub_topics.dart';
 
 import 'dart:async';
@@ -15,6 +17,7 @@ import 'profile_share.dart' show endpoint;
 import 'world.dart' show World;
 
 part 'hub_calendar.dart';
+part 'hub_portraits.dart';
 part 'hub_fights.dart';
 
 const promotions = {
@@ -362,7 +365,12 @@ class _SportsPage extends State<SportsPage> {
               r['title'],
               style: const TextStyle(fontWeight: FontWeight.bold),
             )
-          : Versus(List<String>.from(r['teams']), star, winner: teamWinner(r)),
+          : Versus(
+              List<String>.from(r['teams']),
+              star,
+              participants: r['participants'] ?? const [],
+              winner: teamWinner(r),
+            ),
       subtitle: Text(
         [
           kick(r),
@@ -372,6 +380,7 @@ class _SportsPage extends State<SportsPage> {
         ].join(' · '),
       ),
       children: [
+        if (!calendar) SportImage(r),
         if (showFuture(r))
           ListTile(
             title: Text(
@@ -529,6 +538,7 @@ class _SportsPage extends State<SportsPage> {
                 if (!extra && (!results || r['teams'] != null)) return event(r);
                 return Column(
                   children: [
+                    SportImage(r),
                     ListTile(
                       title: Text(
                         r['title'],
@@ -549,6 +559,7 @@ class _SportsPage extends State<SportsPage> {
                       Versus(
                         List<String>.from(r['teams']),
                         star,
+                        participants: r['participants'] ?? const [],
                         winner: teamWinner(r),
                       ),
                     if (score(r) != '')
@@ -564,7 +575,7 @@ class _SportsPage extends State<SportsPage> {
                     for (final f in r['fights'] ?? [])
                       if ((f['result'] ?? '') != '') fight(f, r),
 
-                    if (r['license'] != null) SelectableText(r['license']),
+                    if (r['license'] != null) _references(r['license']),
                   ],
                 );
               },
@@ -796,7 +807,7 @@ class _BoxTables extends State<BoxTables> {
               Glass(
                 Padding(
                   padding: const EdgeInsets.all(10),
-                  child: SelectableText(
+                  child: _references(
                     "Wikipedia · ${source['updated'] ?? 'Stand unbekannt'}\n${source['url']}\nTabellenauszug, neu angeordnet · CC BY-SA 4.0\nhttps://creativecommons.org/licenses/by-sa/4.0/",
                   ),
                 ),
@@ -834,20 +845,39 @@ class _BoxTables extends State<BoxTables> {
                                           constraints: const BoxConstraints(
                                             maxWidth: 175,
                                           ),
-                                          child: Text(
-                                            value,
-                                            style: TextStyle(
-                                              fontWeight:
-                                                  identical(
-                                                        r,
-                                                        row['columns'],
-                                                      ) ||
-                                                      r.length > 1 &&
-                                                          value == r[1]
-                                                  ? FontWeight.bold
-                                                  : null,
-                                            ),
-                                          ),
+                                          child:
+                                              _portraits.containsKey(value) &&
+                                                  !widget.ranks
+                                              ? Column(
+                                                  children: [
+                                                    SportImage(
+                                                      const {},
+                                                      person: value,
+                                                      height: 72,
+                                                    ),
+                                                    Text(
+                                                      value,
+                                                      style: const TextStyle(
+                                                        fontWeight:
+                                                            FontWeight.bold,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                )
+                                              : Text(
+                                                  value,
+                                                  style: TextStyle(
+                                                    fontWeight:
+                                                        identical(
+                                                              r,
+                                                              row['columns'],
+                                                            ) ||
+                                                            r.length > 1 &&
+                                                                value == r[1]
+                                                        ? FontWeight.bold
+                                                        : null,
+                                                  ),
+                                                ),
                                         ),
                                       ),
                                   ],

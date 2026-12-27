@@ -41,6 +41,7 @@ import UserNotifications
   // UIKit reports ongoing capture, not impending still screenshots.
   private var storyViews = 0
   private var storyCovers = [UIView]()
+  private let captureWindows = NSHashTable<UIWindow>.weakObjects()
   @objc private func updateStoryProtection(_ note: Notification? = nil) {
     for cover in storyCovers { cover.removeFromSuperview() }
     storyCovers.removeAll()
@@ -49,11 +50,24 @@ import UserNotifications
       note?.name == UIScene.willDeactivateNotification ||
       note?.name == UIApplication.didEnterBackgroundNotification
     for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
-      if resign || scene.screen.isCaptured || scene.activationState != .foregroundActive {
-        for window in scene.windows where !window.isHidden && window.rootViewController != nil {
+      for window in scene.windows where !window.isHidden && window.rootViewController != nil {
+        var captured = scene.screen.isCaptured
+        if #available(iOS 17.0, *) {
+          if !captureWindows.contains(window) {
+            captureWindows.add(window)
+            window.registerForTraitChanges([UITraitSceneCaptureState.self]) {
+              [weak self] (_: UIWindow, _: UITraitCollection) in
+              self?.updateStoryProtection()
+            }
+          }
+          captured = captured || window.traitCollection.sceneCaptureState == .active
+        }
+        if resign || captured || scene.activationState != .foregroundActive ||
+            UIApplication.shared.applicationState != .active {
           let cover = UIView(frame: window.bounds)
           cover.backgroundColor = .black
           cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+          cover.layer.zPosition = 100000
           window.addSubview(cover)
           storyCovers.append(cover)
         }
@@ -323,7 +337,7 @@ import UserNotifications
       }
     }
     registrar.register(StoryMediaFactory(registrar.messenger()), withId: "com.mancagram.app/secure-story")
-    for name in [UIScreen.capturedDidChangeNotification, UIScene.willDeactivateNotification, UIApplication.didEnterBackgroundNotification, UIApplication.willResignActiveNotification, UIApplication.didBecomeActiveNotification, UIScene.didActivateNotification] {
+    for name in [UIWindow.didBecomeVisibleNotification, UIWindow.didBecomeKeyNotification, UIScreen.capturedDidChangeNotification, UIScene.willDeactivateNotification, UIApplication.didEnterBackgroundNotification, UIApplication.willResignActiveNotification, UIApplication.didBecomeActiveNotification, UIScene.didActivateNotification] {
       NotificationCenter.default.addObserver(self, selector: #selector(updateStoryProtection(_:)), name: name, object: nil)
     }
     FlutterMethodChannel(name: "com.mancagram.app/story-protection", binaryMessenger: registrar.messenger())
@@ -641,6 +655,13 @@ private final class StorySurface: NSObject, FlutterPlatformView {
       case "play":
         self.playing = call.arguments as? Bool == true
         self.sync()
+      case "seek":
+        if let position = call.arguments as? Double, position.isFinite,
+           let duration = self.player?.currentItem?.duration.seconds, duration.isFinite, duration > 0 {
+          self.ended = false
+          self.lastProgress = -1
+          self.player?.seek(to: CMTime(seconds: min(1, max(0, position)) * duration, preferredTimescale: 600))
+        }
       case "stop": self.stop()
       default: result(FlutterMethodNotImplemented); return
       }

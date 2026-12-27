@@ -1,3 +1,4 @@
+import 'rotation.dart' show leaveStandardDesign;
 import 'layers.dart' show SchemeEditor;
 import 'glass_sheet.dart';
 import 'catalog.dart';
@@ -359,6 +360,7 @@ extension Personal on Preferences {
   }
 
   void restoreDesign(Json entry) {
+    leaveStandardDesign(this);
     for (final k in savedKeys) {
       if (entry.containsKey(k)) {
         options[k] = entry[k];

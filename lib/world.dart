@@ -1071,17 +1071,44 @@ class World extends StatelessWidget {
                                               ],
                                             ),
                                           ),
-                                          if (r['image'] is String &&
-                                              Uri.tryParse(r['image'])
-                                                      ?.scheme ==
-                                                  'https')
-                                            Image.network(
-                                              r['image'],
-                                              fit: BoxFit.contain,
-                                              cacheWidth: 740,
-                                              errorBuilder: (_, a, b) =>
-                                                  const SizedBox.shrink(),
-                                            ),
+                                          Builder(
+                                            builder: (_) {
+                                              final image =
+                                                  r['image'] ??
+                                                  (r['fullTextAllowed'] ==
+                                                              true &&
+                                                          r['articleImages']
+                                                              is List
+                                                      ? (r['articleImages']
+                                                                as List)
+                                                            .whereType<String>()
+                                                            .firstOrNull
+                                                      : null);
+                                              const missing = Padding(
+                                                padding: EdgeInsets.all(10),
+                                                child: Icon(
+                                                  Icons.image_outlined,
+                                                  size: 36,
+                                                ),
+                                              );
+                                              if (image is! String ||
+                                                  Uri.tryParse(image)?.scheme !=
+                                                      'https') {
+                                                return missing;
+                                              }
+                                              return SizedBox(
+                                                height: 175,
+                                                width: double.infinity,
+                                                child: Image.network(
+                                                  image,
+                                                  fit: BoxFit.contain,
+                                                  cacheWidth: 740,
+                                                  errorBuilder: (_, a, b) =>
+                                                      missing,
+                                                ),
+                                              );
+                                            },
+                                          ),
                                           if (r['stream'] is String &&
                                               Uri.tryParse(r['stream'])
                                                       ?.scheme ==

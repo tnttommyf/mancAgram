@@ -174,7 +174,10 @@ class _Mma extends State<MmaPage> {
       child: Glass(
         ExpansionTile(
           key: PageStorageKey((e['url'], e['start'])),
-          title: Text(e['title']),
+          title: Text(
+            e['title'],
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          ),
           subtitle: Text(
             [
               e['source'],
@@ -183,6 +186,7 @@ class _Mma extends State<MmaPage> {
             ].join(' · '),
           ),
           children: [
+            SportImage(e),
             if (future(e))
               ListTile(
                 title: const Text('Veranstaltung'),
@@ -294,7 +298,17 @@ class _Mma extends State<MmaPage> {
                   for (final n in data['mmanews'] ?? [])
                     Glass(
                       ListTile(
-                        title: Text(n['title']),
+                        title: Column(
+                          children: [
+                            SportImage(n),
+                            Text(
+                              n['title'],
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ],
+                        ),
                         subtitle: Text("${n['source']} · ${n['date'] ?? ''}"),
                         trailing: IconButton(
                           tooltip: 'Quelle öffnen',

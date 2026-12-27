@@ -52,6 +52,14 @@ List<int> navigationOrder(Preferences p) {
   return order;
 }
 
+// The player itself stays pinned. Its settings card can be sorted independently.
+List<String> _settingsOrder(Preferences p) {
+  final order = hubOrder(p);
+  final saved = List<String>.from(p.options['hubOrder46'] ?? []);
+  order.insert(saved.indexOf('audio').clamp(0, order.length), 'audio');
+  return order;
+}
+
 class HubSettings extends StatelessWidget {
   final Session s;
   final VoidCallback open;
@@ -70,19 +78,18 @@ class HubSettings extends StatelessWidget {
             builder: (c, _) => ListView(
               padding: const EdgeInsets.all(12),
               children: [
-                Glass(
-                  ListTile(
-                    title: const Text('mancHub öffnen'),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () {
-                      Navigator.pop(c);
-                      open();
-                    },
-                  ),
-                ),
+                const HubHeading('Allgemeine Einstellungen'),
                 Glass(
                   Column(
                     children: [
+                      ListTile(
+                        title: const Text('mancHub öffnen'),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () {
+                          Navigator.pop(c);
+                          open();
+                        },
+                      ),
                       SwitchListTile(
                         title: const Text('In der Hauptnavigation'),
                         value: p.options['hubVisible'] != false,
@@ -111,70 +118,74 @@ class HubSettings extends StatelessWidget {
                     ],
                   ),
                 ),
-                Glass(
-                  Column(
-                    children: [
-                      SwitchListTile(
-                        secondary: const Icon(Icons.radio),
-                        title: const Text('Radio & Podcasts'),
-                        value: p.options['hub/audio'] == true,
-                        onChanged: (v) => p.set('hub/audio', v),
-                      ),
-                      ReorderableListView.builder(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        buildDefaultDragHandles: false,
-                        itemCount: hubAreas.length,
-                        onReorderItem: (a, b) {
-                          final order = hubOrder(p);
-                          order.insert(b, order.removeAt(a));
-                          p.set('hubOrder46', order);
-                        },
-                        itemBuilder: (ctx, i) {
-                          final k = hubOrder(p)[i];
-                          final feed = feedFor(k);
-                          return Column(
-                            key: ValueKey(k),
-                            children: [
-                              ListTile(
-                                leading: ReorderableDragStartListener(
-                                  index: i,
-                                  child: const Icon(Icons.drag_handle),
-                                ),
-                                title: Text(
-                                  areaName(k),
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                                subtitle: feed == null
-                                    ? null
-                                    : Text(topics[feed]!.$1),
-                                trailing: Switch(
-                                  value: p.options['hub/$k'] == true,
-                                  onChanged: (v) {
-                                    p.set('hub/$k', v);
-                                    if (feed != null) visibleTopic(p, feed, v);
-                                  },
-                                ),
-                                onTap: sectionsFor(k).isEmpty
-                                    ? null
-                                    : () => sectionSettings(c, s, k),
+                const HubHeading('Meine Bereiche'),
+                ReorderableListView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  buildDefaultDragHandles: false,
+                  itemCount: hubAreas.length + 1,
+                  onReorderItem: (a, b) {
+                    final order = _settingsOrder(p);
+                    order.insert(b, order.removeAt(a));
+                    p.set('hubOrder46', order);
+                  },
+                  itemBuilder: (ctx, i) {
+                    final k = _settingsOrder(p)[i];
+                    final label = k == 'audio'
+                        ? 'Radio & Podcasts'
+                        : areaName(k);
+                    final feed = feedFor(k);
+                    final configure =
+                        p.options['hub/$k'] == true &&
+                        (k == 'audio' || sectionsFor(k).isNotEmpty);
+                    return Padding(
+                      key: ValueKey(k),
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Glass(
+                        Column(
+                          children: [
+                            ListTile(
+                              leading: ReorderableDragStartListener(
+                                index: i,
+                                child: const Icon(Icons.drag_handle),
                               ),
-                              if (p.options['hub/$k'] == true &&
-                                  sectionsFor(k).isNotEmpty)
-                                ListTile(
-                                  leading: const Icon(Icons.tune),
-                                  title: const Text('Unterkategorien'),
-                                  trailing: const Icon(Icons.chevron_right),
-                                  onTap: () => sectionSettings(c, s, k),
+                              title: Text(label, style: hubHeadingStyle(c)),
+                              subtitle: feed == null
+                                  ? null
+                                  : Text(topics[feed]!.$1),
+                              trailing: Switch(
+                                value: p.options['hub/$k'] == true,
+                                onChanged: (v) {
+                                  p.set('hub/$k', v);
+                                  if (feed != null) visibleTopic(p, feed, v);
+                                },
+                              ),
+                              onTap: configure
+                                  ? () => sectionSettings(c, s, k)
+                                  : null,
+                            ),
+                            if (configure) ...[
+                              const Divider(
+                                height: 1,
+                                indent: 16,
+                                endIndent: 16,
+                              ),
+                              ListTile(
+                                leading: const Icon(Icons.tune),
+                                title: Text('$label konfigurieren'),
+                                trailing: Icon(
+                                  Icons.chevron_right,
+                                  size: 28,
+                                  color: Theme.of(c).colorScheme.primary,
                                 ),
+                                onTap: () => sectionSettings(c, s, k),
+                              ),
                             ],
-                          );
-                        },
+                          ],
+                        ),
                       ),
-                    ],
-                  ),
+                    );
+                  },
                 ),
               ],
             ),

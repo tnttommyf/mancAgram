@@ -45,11 +45,23 @@ String? scheduledKey(Json cfg, DateTime now) {
   return null;
 }
 
+// A manual choice after Standarddesign wins until the next scheduled design.
+void leaveStandardDesign(Preferences p) {
+  if (!p.classic) return;
+  p.options.remove('classic46');
+  final cfg = p.options['rotation'];
+  if (cfg is Json) {
+    final key = scheduledKey(cfg, DateTime.now());
+    if (key != null) p.options['manualUntilRotation'] = key;
+  }
+}
+
 void activateScheduled(Preferences p, DateTime now, {bool force = false}) {
   if (p.classic) return;
   final cfg = p.options['rotation'];
   if (cfg is! Json) return;
   final key = scheduledKey(cfg, now);
+  if (!force && key == p.options['manualUntilRotation']) return;
   if (key == null ||
       (!force &&
           p.options['rotationApplied'] == key &&
@@ -59,6 +71,7 @@ void activateScheduled(Preferences p, DateTime now, {bool force = false}) {
   }
   final o = p.options;
   // Keep assignments, group layers, and per-room overrides completely separate.
+  o.remove('manualUntilRotation');
   o.remove('chatFallback42');
   o.remove('customDesign');
   o['specialHeader'] = true;
@@ -370,6 +383,7 @@ class _CoverSchedule extends State<CoverSchedule> {
                         cfg['start'] = DateTime.now().millisecondsSinceEpoch;
                         p.options['rotation'] = cfg;
                         if (mode == 0) {
+                          p.options.remove('manualUntilRotation');
                           p.options.remove('rotationApplied');
                           p.changed();
                         } else {

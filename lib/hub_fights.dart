@@ -5,11 +5,15 @@ class Versus extends StatelessWidget {
   final String? winner;
   final Widget Function(String) star;
   final List<String> details;
+  final List participants;
+  final bool fighters;
   const Versus(
     this.names,
     this.star, {
     this.winner,
     this.details = const [],
+    this.participants = const [],
+    this.fighters = false,
     super.key,
   });
   @override
@@ -21,6 +25,16 @@ class Versus extends StatelessWidget {
         Expanded(
           child: Column(
             children: [
+              SportImage(
+                i < participants.length &&
+                        participants[i] is Json &&
+                        participants[i]['name'] == names[i]
+                    ? participants[i]
+                    : {},
+                person: fighters ? names[i] : null,
+                fallback: Icons.shield_outlined,
+                height: 58,
+              ),
               if (winner == names[i])
                 Icon(
                   Icons.emoji_events,
@@ -70,6 +84,8 @@ Widget duel(
               star,
               winner: f['winner'] ?? winner,
               details: details,
+              participants: f["pair"],
+              fighters: true,
             ),
             if ((f['info'] ?? '') != '') Text(f['info']),
             if (result.isNotEmpty)
@@ -160,30 +176,15 @@ class _Chooser extends State<FighterChooser> {
           if (s.hasError) const Text('Weitere Profile gerade nicht erreichbar'),
           if (s.connectionState == ConnectionState.waiting)
             const LinearProgressIndicator(),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (final n in picks)
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.all(6),
-                    child: Column(
-                      children: [
-                        if (n != null) ...[
-                          Text(
-                            n,
-                            style: const TextStyle(fontWeight: FontWeight.bold),
-                          ),
-                          widget.star(n),
-                          SelectableText(all[n] ?? 'Keine weiteren Angaben'),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          if (s.hasData) const Text('Profilauszüge · Wikipedia · CC BY-SA 4.0'),
+          if (picks.any((n) => n != null))
+            FighterComparison(picks, all, {
+              for (final row in s.data ?? <Json>[]) row['name']: row,
+            }, widget.star),
+          if (s.hasData)
+            _credit(
+              'Profilauszüge · Wikipedia · CC BY-SA 4.0',
+              'https://creativecommons.org/licenses/by-sa/4.0/',
+            ),
         ],
       );
     },

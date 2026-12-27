@@ -1953,7 +1953,7 @@ class Room extends StatelessWidget {
               fit: StackFit.expand,
               children: [
                 BackdropScene(
-                  session.preferences.forChat(chat['id']),
+                  roomBackdrop(session, chat['id']),
                   assigned(session, chat['id']) ?? session.preferences.skin,
                   area: PaperArea.chat,
                 ),
@@ -2039,14 +2039,15 @@ class _Conversation extends StatefulWidget {
 }
 
 class _Room extends State<_Conversation> with WidgetsBindingObserver {
+  bool get isGroupRoom {
+    final type = widget.chat['type'];
+    return type?['@type'] == 'chatTypeBasicGroup' ||
+        type?['@type'] == 'chatTypeSupergroup' && type?['is_channel'] != true;
+  }
+
   // Keep the original TDLib pages intact for cursor advancement and admin logs.
   bool hiddenMembership(dynamic content) {
-    final type = widget.chat['type'];
-    if (type?['@type'] != 'chatTypeBasicGroup' &&
-        (type?['@type'] != 'chatTypeSupergroup' ||
-            type?['is_channel'] == true)) {
-      return false;
-    }
+    if (!isGroupRoom) return false;
     return const {
       'messageChatAddMembers',
       'messageChatJoinByLink',
@@ -3463,7 +3464,10 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
       unawaited(nextMention(heart: widget.reaction));
     }
     final openingChat = widget.session.chats[id] ?? widget.chat;
-    if (widget.highlight == null &&
+    // A reversed list starts at the latest message. Only private chats and
+    // channels use the unread marker as an implicit navigation target.
+    if (!isGroupRoom &&
+        widget.highlight == null &&
         !widget.fromAlert &&
         !widget.mention &&
         !widget.reaction &&
@@ -3768,7 +3772,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
     }
   }
 
-  final historyScroll = ScrollController();
+  late final historyScroll = ScrollController(keepScrollOffset: !isGroupRoom);
   final anchor = GlobalKey();
   // Linked messages start at Telegram's resolved message rather than walking
   // every history page from the latest message down to a remote target.

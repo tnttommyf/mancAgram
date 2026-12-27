@@ -61,7 +61,17 @@ class ChatRow extends StatelessWidget {
         : group && who is Json
         ? display(session.sender(who))
         : '';
-    final preview = chat['has_protected_content'] == true
+    // Only the in-app list may reveal the TDLib preview to verified members.
+    final role = group && chat['has_protected_content'] == true
+        ? session.membership(chat)
+        : null;
+    final member = switch (role?['@type']) {
+      'chatMemberStatusMember' || 'chatMemberStatusAdministrator' => true,
+      'chatMemberStatusCreator' ||
+      'chatMemberStatusRestricted' => role?['is_member'] == true,
+      _ => false,
+    };
+    final preview = chat['has_protected_content'] == true && !member
         ? tr(c, 'Geschützter Inhalt', 'Protected content')
         : summary(last);
     final date = last?['date'] as int? ?? 0;
@@ -86,14 +96,20 @@ class ChatRow extends StatelessWidget {
             height: 1.2,
           ),
         );
+    // The 46-wide portrait is centred in a 60-wide slot. Compensate its
+    // scaled inset without moving the text or changing the available width.
+    final inset = 7.0 * avatar;
+    final rtl = Directionality.of(c) == TextDirection.rtl;
     return InkWell(
       onTap: open,
       onLongPress: options,
       child: Padding(
         padding: EdgeInsets.fromLTRB(
-          10,
+          rtl ? 10 : 10 - inset,
           5,
-          16 + ((p.options['cardRadius'] as num?) ?? 0).clamp(0, 100) * .055,
+          16 +
+              ((p.options['cardRadius'] as num?) ?? 0).clamp(0, 100) * .055 -
+              (rtl ? inset : 0),
           5,
         ),
         child: Row(
@@ -183,7 +199,7 @@ class ChatRow extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(width: 9),
+            SizedBox(width: 9 + inset),
             Expanded(
               child: LayoutBuilder(
                 builder: (_, bounds) {

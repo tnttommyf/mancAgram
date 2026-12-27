@@ -1,5 +1,7 @@
+import 'rotation.dart' show leaveStandardDesign;
 import 'cover_motion.dart';
-import 'design_draft.dart' show applyCoverParts, chooseCoverParts;
+import 'design_draft.dart'
+    show applyCoverParts, chooseCoverParts, completeCover;
 
 import 'dart:async';
 import 'dart:convert';
@@ -60,6 +62,7 @@ Json? lockedValue(Preferences p, int id, String kind) =>
 Future<Json> readLayers(Session s, int id) async {
   final share = ProfileShare(s);
   final p = s.preferences;
+  final before = p.options['blitzLayers-$id'];
   final result = await share.api('GET', '/v1/groups/$id/layers');
   if (!share.valid || result['layers'] is! Json) {
     throw StateError('Gruppendesign nicht verfügbar');
@@ -84,10 +87,17 @@ Future<Json> readLayers(Session s, int id) async {
       }
     }
   }
-  if (share.valid &&
-      jsonEncode(p.options['blitzLayers-$id']) != jsonEncode(result)) {
-    p.set('blitzLayers-$id', result);
-  }
+  if (!share.allowed) throw StateError('account');
+  return cacheGroupLayers(p, id, before, result);
+}
+
+// Revisions are opaque. An older GET (including its artwork download)
+// must not overwrite a newer assignment confirmed while it was in flight.
+Json cacheGroupLayers(Preferences p, int id, Object? before, Json result) {
+  final key = 'blitzLayers-$id';
+  final actual = p.options[key];
+  if (!identical(before, actual) && actual is Json) return actual;
+  if (jsonEncode(actual) != jsonEncode(result)) p.set(key, result);
   return result;
 }
 
@@ -100,14 +110,20 @@ class LiveLayers extends StatefulWidget {
   State<LiveLayers> createState() => _Live();
 }
 
-class _Live extends State<LiveLayers> {
+class _Live extends State<LiveLayers> with WidgetsBindingObserver {
   Timer? timer;
   bool busy = false;
   @override
   void initState() {
     super.initState();
     refresh();
+    WidgetsBinding.instance.addObserver(this);
     timer = Timer.periodic(const Duration(minutes: 2), (_) => refresh());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) refresh();
   }
 
   Future<void> refresh() async {
@@ -129,6 +145,7 @@ class _Live extends State<LiveLayers> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     timer?.cancel();
     super.dispose();
   }
@@ -270,6 +287,15 @@ Future<void> assignLayer(
   final p = s.preferences;
   var skipped = 0;
   if (ids == null) {
+    if (p.classic && value != null && (k == 'colors' || k == 'special')) {
+      if (k == 'colors') {
+        final chosen = standardSkins
+            .where((skin) => fieldsMatch(value, skin))
+            .firstOrNull;
+        p.options['skin'] = (chosen ?? standardSkins.first).key;
+      }
+      leaveStandardDesign(p);
+    }
     applyLayer(p, null, k, value);
   } else {
     for (final id in ids) {
@@ -320,6 +346,7 @@ Future<Json?> editLayer(
   String k, {
   Json? current,
   int? id,
+  bool direct = false,
 }) async {
   final p = id == null ? s.preferences : s.preferences.forChat(id);
   if (k == 'colors') {
@@ -327,6 +354,7 @@ Future<Json?> editLayer(
       c,
       SchemeEditor(
         s.preferences,
+        direct: direct,
         current:
             current ??
             (id == null
@@ -376,11 +404,13 @@ Future<bool> pickAssignment(
   String k, {
   Json? value,
 }) async {
-  final v = value ?? await editLayer(c, s, k);
+  final v =
+      value ??
+      await editLayer(c, s, k, direct: k == 'colors' && s.preferences.classic);
   if (v == null || !c.mounted) return false;
   if (k == 'special') {
     final p = s.preferences, uid = s.me?['id'];
-    final parts = await chooseCoverParts(c);
+    final parts = p.classic ? completeCover : await chooseCoverParts(c);
     if (parts == null ||
         !c.mounted ||
         uid != s.me?['id'] ||
@@ -393,7 +423,9 @@ Future<bool> pickAssignment(
         if (e.key.startsWith('roomOverrides-') && e.value is Json)
           e.key: <String, dynamic>{...e.value},
     };
-    final enable = await chooseAnimation(c);
+    final enable = p.classic
+        ? motionEnabled(p.options)
+        : await chooseAnimation(c);
     if (enable == null ||
         !c.mounted ||
         uid != s.me?['id'] ||
@@ -405,6 +437,7 @@ Future<bool> pickAssignment(
     p.options
       ..clear()
       ..addAll(staged);
+    leaveStandardDesign(p);
     p.changed();
     await p.pending;
     if (c.mounted && p.failed) {
@@ -414,11 +447,13 @@ Future<bool> pickAssignment(
     }
     return !p.failed;
   }
-  final choice = await choose(c, 'Zuordnung', {
-    'all': 'Für alle Chats übernehmen',
-    'groups': 'Gruppen',
-    'private': 'Privatchats',
-  });
+  final choice = k == 'colors' && s.preferences.classic
+      ? 'all'
+      : await choose(c, 'Zuordnung', {
+          'all': 'Für alle Chats übernehmen',
+          'groups': 'Gruppen',
+          'private': 'Privatchats',
+        });
   if (!c.mounted || choice == null) return false;
   if (choice == 'all') {
     await assignLayer(c, s, k, v, null);
@@ -632,7 +667,8 @@ bool fieldsMatch(Json values, Skin skin) =>
 class SchemeEditor extends StatefulWidget {
   final Preferences p;
   final Json? current;
-  const SchemeEditor(this.p, {super.key, this.current});
+  final bool direct;
+  const SchemeEditor(this.p, {super.key, this.current, this.direct = false});
   @override
   State<SchemeEditor> createState() => _SchemeEditor();
 }
@@ -758,7 +794,14 @@ class _SchemeEditor extends State<SchemeEditor> {
                 standard.name,
                 fieldsMatch(colors, standard),
                 (big) => gallerySkin(standard, widget.p, big),
-                () => setState(() => colors = schemeFor(standard)),
+                () {
+                  final scheme = schemeFor(standard);
+                  if (widget.direct) {
+                    Navigator.pop(c, scheme);
+                  } else {
+                    setState(() => colors = scheme);
+                  }
+                },
               );
             },
           ),
@@ -1067,12 +1110,20 @@ class _PublicLayers extends State<PublicLayers> {
       if (s.me?['id'] != uid || !allowed(role['status'], 'can_change_info')) {
         throw StateError('Gruppenrechte fehlen');
       }
-      final response = await ProfileShare(s).api(
-        'PUT',
-        '/v1/groups/$id/layers',
-        {'revision': state['revision'], 'kind': k, 'value': v, 'locked': lock},
-      );
-      if (!mounted || s.me?['id'] != uid) return;
+      final share = ProfileShare(s);
+      final before = s.preferences.options['blitzLayers-$id'];
+      final response = await share.api('PUT', '/v1/groups/$id/layers', {
+        'revision': state['revision'],
+        'kind': k,
+        'value': v,
+        'locked': lock,
+      });
+      if (!share.allowed || s.me?['id'] != uid) return;
+      if (response['layers'] is Json &&
+          response['revision'] is String &&
+          response['revision'] != state['revision']) {
+        cacheGroupLayers(s.preferences, id, before, response);
+      }
       final confirmed = await readLayers(s, id);
       if (confirmed['revision'] != response['revision']) {
         throw StateError('(409)');

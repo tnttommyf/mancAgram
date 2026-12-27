@@ -1,3 +1,6 @@
+import 'voice.dart' show stamp;
+import 'chat_guard.dart';
+import 'protected_story_ios.dart';
 import 'glass_sheet.dart';
 import 'appearance.dart' show tr;
 import 'timeline.dart' show Playback;
@@ -152,7 +155,26 @@ class _Portraits extends State<Portraits> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) {
+    final id = widget.files[current]['sourceChat'] ?? widget.group;
+    if (id is! int || id >= 0) return viewer(context, false);
+    final chat =
+        widget.s.chats[id] ??
+        <String, dynamic>{'id': id, 'has_protected_content': true};
+    return ChatGuard(
+      widget.s,
+      chat,
+      ListenableBuilder(
+        listenable: widget.s,
+        builder: (c, _) => viewer(
+          c,
+          (widget.s.chats[id] ?? chat)['has_protected_content'] == true,
+        ),
+      ),
+    );
+  }
+
+  Widget viewer(BuildContext context, bool protected) => Scaffold(
     backgroundColor: Colors.black,
     body: Stack(
       fit: StackFit.expand,
@@ -194,17 +216,24 @@ class _Portraits extends State<Portraits> {
                     },
                     transformationController: videoZoom,
                     child: Center(
-                      child: Playback(
-                        widget.s,
-                        video['video'],
-                        'video',
-                        details: video,
-                        key: ValueKey(i),
-                      ),
+                      child: protected && Platform.isIOS
+                          ? _ProtectedClip(widget.s, video, key: ValueKey(i))
+                          : Playback(
+                              widget.s,
+                              video['video'],
+                              'video',
+                              details: video,
+                              key: ValueKey(i),
+                            ),
                     ),
                   );
                 }
-                return _Zoom(widget.s, file, changed);
+                return _Zoom(
+                  widget.s,
+                  file,
+                  changed,
+                  protected && Platform.isIOS,
+                );
               },
             ),
           ),
@@ -224,7 +253,8 @@ class _Portraits extends State<Portraits> {
                         onPressed: () => Navigator.pop(context),
                       ),
                     ),
-                    if (widget.onForward != null &&
+                    if (!protected &&
+                        widget.onForward != null &&
                         widget.files[current]['chatVideo'] == null)
                       _PhotoActions(
                         widget.s,
@@ -316,11 +346,102 @@ class _PhotoActionsState extends State<_PhotoActions> {
   );
 }
 
+class _ProtectedClip extends StatefulWidget {
+  final Session session;
+  final Json video;
+  const _ProtectedClip(this.session, this.video, {super.key});
+  @override
+  State<_ProtectedClip> createState() => _ProtectedClipState();
+}
+
+class _ProtectedClipState extends State<_ProtectedClip> {
+  Future<String>? path;
+  @override
+  Widget build(BuildContext context) {
+    final width = widget.video['width'] ?? 0,
+        height = widget.video['height'] ?? 0;
+    final thumb = widget.video['thumbnail']?['file'];
+    return AspectRatio(
+      aspectRatio: width > 0 && height > 0 ? width / height : 16 / 9,
+      child: FutureBuilder<String>(
+        future: path,
+        builder: (c, result) {
+          if (result.hasData) {
+            return ProtectedStoryMedia(
+              gallery: true,
+              video: true,
+              path: result.data,
+              onReady: () {},
+            );
+          }
+          if (result.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              if (thumb is Json) _ProtectedThumbnail(widget.session, thumb),
+              if (widget.video['duration'] case final int seconds)
+                Positioned(
+                  right: 10,
+                  bottom: 8,
+                  child: ColoredBox(
+                    color: Colors.black54,
+                    child: Text(
+                      stamp(Duration(seconds: seconds)),
+                      style: const TextStyle(color: Colors.white),
+                    ),
+                  ),
+                ),
+              Center(
+                child: IconButton.filled(
+                  icon: Icon(
+                    result.hasError ? Icons.refresh : Icons.play_circle_fill,
+                    size: 38,
+                  ),
+                  onPressed: () => setState(
+                    () => path = widget.session.download(widget.video['video']),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _ProtectedThumbnail extends StatefulWidget {
+  final Session session;
+  final Json file;
+  const _ProtectedThumbnail(this.session, this.file);
+  @override
+  State<_ProtectedThumbnail> createState() => _ProtectedThumbnailState();
+}
+
+class _ProtectedThumbnailState extends State<_ProtectedThumbnail> {
+  late final path = widget.session.download(widget.file);
+  @override
+  Widget build(BuildContext context) => FutureBuilder<String>(
+    future: path,
+    builder: (c, result) => result.hasData
+        ? ProtectedStoryMedia(
+            gallery: true,
+            video: false,
+            path: result.data,
+            onReady: () {},
+          )
+        : const SizedBox.shrink(),
+  );
+}
+
 class _Zoom extends StatefulWidget {
   final Session s;
   final Json file;
   final ValueChanged<bool> changed;
-  const _Zoom(this.s, this.file, this.changed);
+  final bool protected;
+  const _Zoom(this.s, this.file, this.changed, this.protected);
   @override
   State<_Zoom> createState() => _ZoomState();
 }
@@ -371,6 +492,14 @@ class _ZoomState extends State<_Zoom> {
           }
           if (!v.hasData) {
             return const Center(child: CircularProgressIndicator());
+          }
+          if (widget.protected) {
+            return ProtectedStoryMedia(
+              gallery: true,
+              path: v.data,
+              video: false,
+              onReady: () {},
+            );
           }
           return Image.file(
             File(v.data!),
@@ -506,7 +635,14 @@ class _PrivateState extends State<_PrivatePhoto> with WidgetsBindingObserver {
           if (photo != null)
             InteractiveViewer(
               panEnabled: false,
-              child: Image(image: photo!, fit: BoxFit.contain),
+              child: Platform.isIOS && widget.s.contentProtected(chat)
+                  ? ProtectedStoryMedia(
+                      gallery: true,
+                      bytes: photo!.bytes,
+                      video: false,
+                      onReady: () {},
+                    )
+                  : Image(image: photo!, fit: BoxFit.contain),
             )
           else
             Center(

@@ -25,7 +25,7 @@ class ChatGuard extends StatefulWidget {
   State<ChatGuard> createState() => _Shield();
 }
 
-class _Shield extends State<ChatGuard> {
+class _Shield extends State<ChatGuard> with WidgetsBindingObserver {
   static const channel = MethodChannel('com.mancagram.app/story-protection');
   bool held = false, pending = false, failed = false;
   bool get requiredNow =>
@@ -36,8 +36,58 @@ class _Shield extends State<ChatGuard> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     widget.session.addListener(sync);
     sync();
+    refresh();
+  }
+
+  int generation = 0;
+  Future<void> refresh() async {
+    final s = widget.session;
+    final id = widget.chat['id'];
+    if (!(widget.forceNative || Platform.isAndroid || Platform.isIOS) ||
+        !s.ready ||
+        id is! int ||
+        id >= 0) {
+      return;
+    }
+    final request = ++generation;
+    final previous = (s.chats[id] ?? widget.chat)['has_protected_content'];
+    try {
+      final result = await s.api.call('getChat', {'chat_id': id});
+      final value = result['has_protected_content'];
+      if (!mounted ||
+          request != generation ||
+          !identical(widget.session, s) ||
+          widget.chat['id'] != id ||
+          result['id'] != id ||
+          value is! bool ||
+          !s.ready ||
+          (s.chats[id] ?? widget.chat)['has_protected_content'] != previous) {
+        return;
+      }
+      if (value != previous) {
+        widget.chat['has_protected_content'] = value;
+        s.update({
+          '@type': 'updateChatHasProtectedContent',
+          'chat_id': id,
+          'has_protected_content': value,
+        });
+        sync();
+      }
+    } catch (_) {
+      // A failed refresh must never release the active native shield.
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      failed = false;
+      sync();
+      refresh();
+    }
   }
 
   @override
@@ -46,6 +96,10 @@ class _Shield extends State<ChatGuard> {
     if (old.session != widget.session) {
       old.session.removeListener(sync);
       widget.session.addListener(sync);
+    }
+    if (old.session != widget.session || old.chat['id'] != widget.chat['id']) {
+      generation++;
+      refresh();
     }
     sync();
   }
@@ -91,6 +145,7 @@ class _Shield extends State<ChatGuard> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     widget.session.removeListener(sync);
     if (held) unawaited(leave());
     super.dispose();

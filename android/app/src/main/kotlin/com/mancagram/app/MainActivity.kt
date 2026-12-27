@@ -177,9 +177,17 @@ class MainActivity : AudioServiceFragmentActivity() {
         sample = null
         old?.release()
     }
+    private fun protectWindow() {
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
+    }
     override fun onResume() {
         super.onResume()
-        if (storyViews > 0) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        if (storyViews > 0) protectWindow()
+    }
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && storyViews > 0) protectWindow()
     }
     override fun onPause() {
         stopSample()
@@ -333,7 +341,7 @@ class MainActivity : AudioServiceFragmentActivity() {
                 when (call.method) {
                     "enter" -> {
                         if (storyViews == 0) secureBeforeStory = (window.attributes.flags and flag) != 0
-                        window.addFlags(flag)
+                        protectWindow()
                         if ((window.attributes.flags and flag) == 0) {
                             result.error("PROTECTION", "Screen protection unavailable", null)
                             return@setMethodCallHandler
@@ -342,7 +350,10 @@ class MainActivity : AudioServiceFragmentActivity() {
                     }
                     "leave" -> if (storyViews > 0) {
                         storyViews--
-                        if (storyViews == 0 && !secureBeforeStory) window.clearFlags(flag)
+                        if (storyViews == 0) {
+                            if (!secureBeforeStory) window.clearFlags(flag)
+                            if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(true)
+                        }
                     }
                     else -> { result.notImplemented(); return@setMethodCallHandler }
                 }

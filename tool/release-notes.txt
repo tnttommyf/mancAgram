@@ -1,18 +1,21 @@
-0.3.15+47
-Wähle unter Einstellungen → mancHub bei jeder gewünschten Sportart „Kalender“. Alle ausgewählten Termine erscheinen in einem gemeinsamen Monatskalender am Ende von mancHub. Tippe auf einen Tag für Teilnehmer, lokale Zeiten, verfügbare Übertragungsangaben und Erinnerungen.
+0.3.16+48
+11 · Designwechsel
+„Standarddesign“ fragt vor der Aktivierung nach. Aus dem Standarddesign lässt sich ein anderes Design direkt übernehmen. Die Auswahl wird gespeichert und persönliche Chatzuordnungen bleiben beim direkten Wechsel erhalten.
 
-Die Gruppeneinstellungen speichern Änderungen direkt. Unter Gruppenart steuert „Screenshots verbieten“ den Telegram-Inhaltsschutz für die gesamte Gruppe. Der Schutz schränkt auch Kopieren, Speichern und Weiterleiten ein. iOS kann einzelne Screenshots nicht zuverlässig verhindern.
+12 · mancHub
+Allgemeine Einstellungen und persönliche Bereiche sind klar getrennt. Aktivierte Bereiche führen über benannte Schaltflächen zu den zugehörigen Einstellungen. Benachrichtigungen, Kalenderoptionen und Inhalte stehen in eigenen Glaskarten. Der gemeinsame Monatskalender bleibt unverändert.
 
-Alle 46 Hintergrundeffekte stehen in einem Ausklappmenü. Größe, Geschwindigkeit, Anzahl und Transparenz lassen sich unter der Auswahl pro Effekt einstellen. Die Vorschau zeigt Änderungen sofort. Bei automatischer Anpassung ersetzt der passende Effekt den bisherigen, etwa Boxhandschuhe für Boxmotive.
+13 · Gruppenchats
+Die Chatliste zeigt bestätigten Mitgliedern wieder die letzte Nachricht geschützter Gruppen. Die Schutzfunktionen bleiben aktiv. Gruppen öffnen unten bei der neuesten Nachricht. Bewusst gewählte Nachrichtenziele und manuelles Hochscrollen bleiben möglich.
 
-In unterstützten Gruppen kopiert „Link kopieren“ den von Telegram freigegebenen Nachrichtenlink. Beim Öffnen springt mancAgram direkt zur Nachricht und hebt sie kurz hervor. Der Link verleiht keine zusätzlichen Zugriffsrechte.
+14 · mancHub-Bilder und Vergleich
+Porträts mit Bildnachweis und eine gemeinsame Tabelle erleichtern den Vergleich. Fehlende Angaben sind mit einem Strich gekennzeichnet. Bei fehlenden Bildfreigaben erscheint ein neutraler Platzhalter.
 
-Die Schriftartenauswahl zeigt alle 30 Schriftarten direkt im jeweiligen Schriftbild. Die Vorschau enthält eine private und eine Gruppenkarte, beide Nachrichtenrichtungen, Überschrift und Schaltfläche. Beide Kartentypen verwenden dieselbe Textskalierung.
+15 · Gruppen-Inhaltsschutz
+Beim Öffnen und bei Rückkehr in die App wird der Telegram-Schutzstatus erneut geprüft. Der Medienviewer fordert den Schutz zusätzlich selbst an. Android setzt den Fensterschutz bei Fokuswechsel erneut. iOS verdeckt geschützte Inhalte bei erkannter Aufnahme oder Spiegelung und nutzt im Medienviewer geschützte Medienebenen. Einzelne Screenshots des normalen Chattexts lassen sich unter iOS nicht zuverlässig sperren.
 
-Bei Glasbuttons wie „Design übernehmen“ wird die Umrandung nur einmal gezeichnet.
+Öffentliche Gruppendesigns
+Berechtigte Administratoren erreichen „Design ändern“. Bestätigte Zuordnungen werden sofort übernommen und bei Rückkehr in die App erneut abgefragt. Ein allgemeines Hintergrundbild verdeckt das Gruppenmotiv nicht mehr. Persönliche Zuordnungen bleiben gespeichert.
 
-Nach dem Anheften erklärt ein kurzer Hinweis, wie sich angeheftete Chats per Finger verschieben lassen.
-
-Das Auswahlfeld für Schriftarten hat einen Glasrahmen und einen sichtbaren Auf- und Zuklapppfeil. Die Schaltflächen zum Speichern und Zurücksetzen folgen direkt auf die Einstellungen und scrollen bei langen Listen mit.
-
-Systemweites Teilen zeigt eine durchsuchbare Empfängerauswahl mit Profilbildern, angehefteten Chats und mancSpace. Auf iOS nach „Senden“ mancAgram für den Versand öffnen. Haupt-App und Erweiterung benötigen dieselbe autorisierte App-Gruppe.
+19 · Chatkarten
+Profilbilder stehen in privaten Chats und Gruppen näher am linken Innenrand. Bildgröße, Kartenmaße und Textposition bleiben erhalten.
