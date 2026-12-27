@@ -1,0 +1,112 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:mancagram/main.dart' as app;
+import 'package:mancagram/telegram.dart';
+
+import 'room_test.dart' show TestSession;
+
+void main() {
+  for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+    for (final kind in ['private', 'group', 'channel']) {
+      testWidgets('Latest arrow $platform $kind', (t) async {
+        t.view.physicalSize = const Size(390, 830);
+        t.view.devicePixelRatio = 1;
+        addTearDown(t.view.reset);
+        final s = TestSession()
+          ..me = {'id': 1}
+          ..state = 'Ready';
+        addTearDown(s.events.close);
+        final id = kind == 'private' ? 3 : -12;
+        s.users[3] = {'id': 3, 'first_name': 'Lisa'};
+        Json msg(int n) => {
+          'id': n,
+          'chat_id': id,
+          'date': 1700000000 + n,
+          'is_outgoing': false,
+          'sender_id': user(3),
+          'content': {
+            '@type': 'messageText',
+            'text': {'text': 'Message $n', 'entities': []},
+          },
+        };
+        final Json chat = {
+          'id': id,
+          'title': 'Entry',
+          'last_message': msg(501),
+          'last_read_inbox_message_id': 481,
+          'unread_count': 20,
+          'permissions': {
+            'can_send_basic_messages': kind != 'channel',
+            'can_send_voice_notes': true,
+          },
+          'type': switch (kind) {
+            'private' => {'@type': 'chatTypePrivate', 'user_id': 3},
+            'group' => {'@type': 'chatTypeBasicGroup', 'basic_group_id': 12},
+            _ => {
+              '@type': 'chatTypeSupergroup',
+              'supergroup_id': 12,
+              'is_channel': true,
+            },
+          },
+        };
+        s.chats[id] = chat;
+        s.api = Telegram((r) async {
+          if (r['@type'] == 'getChatHistory') {
+            final int start = r['from_message_id'] == 0
+                ? 501
+                : r['from_message_id'] - 1;
+            return {
+              'messages': [
+                for (int i = start; i > 0 && i > start - 50; i--) msg(i),
+              ],
+            };
+          }
+          return {};
+        });
+        await t.pumpWidget(
+          MaterialApp(
+            theme: ThemeData(platform: platform),
+            home: app.Room(s, chat),
+          ),
+        );
+        await t.pumpAndSettle();
+        final view = find.byWidgetPredicate((w) => w is ListView && w.reverse);
+        final controller = t.widget<ListView>(view).controller!;
+        final arrow = find.byIcon(Icons.arrow_downward);
+        expect(controller.offset, 0);
+        expect(arrow, findsNothing);
+        final size = t.getSize(view);
+        t.view.viewInsets = const FakeViewPadding(bottom: 290);
+        await t.pumpAndSettle();
+        expect(arrow, findsNothing);
+        t.view.resetViewInsets();
+        await t.pumpAndSettle();
+        expect(arrow, findsNothing);
+        for (final n in [502, 503]) {
+          s.events.add({
+            '@type': 'updateNewMessage',
+            'message': {...msg(n), 'is_outgoing': n == 503},
+          });
+          await t.pumpAndSettle();
+          expect(arrow, findsNothing);
+        }
+        await t.drag(view, const Offset(0, 420));
+        await t.pumpAndSettle();
+        expect(arrow.hitTestable(), findsOneWidget);
+        await t.tap(arrow);
+        await t.pumpAndSettle();
+        expect(controller.offset, 0);
+        expect(arrow, findsNothing);
+        expect(t.getSize(view), size);
+        await t.drag(view, const Offset(0, 220));
+        await t.pumpAndSettle();
+        expect(arrow, findsOneWidget);
+        await t.drag(view, const Offset(0, -420));
+        await t.pumpAndSettle();
+        expect(controller.offset, closeTo(0, .5));
+        expect(arrow, findsNothing);
+        expect(t.getSize(view), size);
+      });
+    }
+  }
+}

@@ -7,3 +7,9 @@ Der Gruppenstatus wird vor der Anzeige geprüft. Der iOS-Schutz umfasst jetzt di
 
 Hauptnavigation
 Die untere Navigationsleiste verwendet wieder die kompakte Höhe aus Build 47. Der obere Bildschirmabstand wird nicht mehr zusätzlich eingerechnet.
+
+Chatliste
+Während des Schreibens ersetzt die Tippanzeige kurz die Nachrichtenvorschau. Danach erscheint wieder die Vorschau.
+
+Chatverlauf
+Private Chats, Gruppen und Kanäle öffnen am aktuellen Ende. Der Pfeil erscheint beim Scrollen in ältere Nachrichten und verschwindet am Ende wieder.

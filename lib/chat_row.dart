@@ -293,38 +293,80 @@ class ChatRow extends StatelessWidget {
                               ],
                             ),
                           ),
-                          if (separate && sender.isNotEmpty)
-                            line(sender, 14, FontWeight.w700, foreground),
-                          ConstrainedBox(
-                            constraints: BoxConstraints(
-                              minHeight: height(separate ? 13 : 14),
-                            ),
-                            child: Row(
+                          ValueListenableBuilder<int>(
+                            valueListenable: session.typingRevision,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                if (!separate && sender.isNotEmpty)
-                                  Flexible(
-                                    flex: 2,
-                                    child: Padding(
-                                      padding: const EdgeInsets.only(right: 4),
-                                      child: line(
-                                        '$sender:',
-                                        14,
-                                        FontWeight.w700,
-                                        foreground,
-                                      ),
-                                    ),
+                                if (separate && sender.isNotEmpty)
+                                  line(sender, 14, FontWeight.w700, foreground),
+                                ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    minHeight: height(separate ? 13 : 14),
                                   ),
-                                Expanded(
-                                  flex: 3,
-                                  child: line(
-                                    preview,
-                                    13,
-                                    FontWeight.w400,
-                                    secondary,
+                                  child: Row(
+                                    children: [
+                                      if (!separate && sender.isNotEmpty)
+                                        Flexible(
+                                          flex: 2,
+                                          child: Padding(
+                                            padding: const EdgeInsets.only(right: 4),
+                                            child: line(
+                                              '$sender:',
+                                              14,
+                                              FontWeight.w700,
+                                              foreground,
+                                            ),
+                                          ),
+                                        ),
+                                      Expanded(
+                                        flex: 3,
+                                        child: line(
+                                          preview,
+                                          13,
+                                          FontWeight.w400,
+                                          secondary,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ],
                             ),
+                            builder: (context, _, normal) {
+                              final id = chat['id'];
+                              if (draft != null || id is! int ||
+                                  (!group && type?['user_id'] == null) ||
+                                  (chat['has_protected_content'] == true && !member)) {
+                                return normal!;
+                              }
+                              final writers = session.typingUsers(id);
+                              if (writers.isEmpty) return normal!;
+                              final accent = Theme.of(context).colorScheme.primary;
+                              final name = group && writers.length == 1
+                                  ? display(session.sender(user(writers.first)))
+                                  : '';
+                              final label = group && writers.length > 1
+                                  ? tr(c, '${writers.length} Personen schreiben',
+                                      '${writers.length} people typing')
+                                  : group
+                                  ? tr(c, '${name.isEmpty ? 'Jemand' : name} schreibt',
+                                      '${name.isEmpty ? 'Someone' : name} is typing')
+                                  : tr(c, 'schreibt', 'typing');
+                              return ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  minHeight: height(separate ? 13 : 14) +
+                                      (separate && sender.isNotEmpty ? height(14) : 0.0),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Flexible(child: line(label, 13, FontWeight.w400, accent)),
+                                    _TypingDots(accent, 13 * scale),
+                                  ],
+                                ),
+                              );
+                            },
                           ),
                         ],
                       ),
@@ -441,6 +483,70 @@ class ChatRow extends StatelessWidget {
       ),
     );
   }
+}
+
+class _TypingDots extends StatefulWidget {
+  final Color color;
+  final double size;
+  const _TypingDots(this.color, this.size);
+
+  @override
+  State<_TypingDots> createState() => _TypingDotsState();
+}
+
+class _TypingDotsState extends State<_TypingDots>
+    with SingleTickerProviderStateMixin {
+  late final pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1200),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      pulse.stop();
+    } else if (!pulse.isAnimating) {
+      pulse.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: AnimatedBuilder(
+      animation: pulse,
+      builder: (_, _) => Text.rich(
+        TextSpan(
+          text: ' ',
+          children: [
+            for (var i = 0; i < 3; i++)
+              TextSpan(
+                text: '.',
+                style: TextStyle(
+                  color: widget.color.withValues(
+                    alpha: pulse.isAnimating
+                        ? .35 + .65 * (1 - ((pulse.value - i / 3) % 1))
+                        : 1,
+                  ),
+                ),
+              ),
+          ],
+        ),
+        maxLines: 1,
+        style: TextStyle(
+          fontSize: widget.size,
+          fontWeight: FontWeight.w400,
+          height: 1.2,
+        ),
+      ),
+    ),
+  );
 }
 
 class MentionButton extends StatelessWidget {

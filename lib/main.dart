@@ -2046,6 +2046,11 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
         type?['@type'] == 'chatTypeSupergroup' && type?['is_channel'] != true;
   }
 
+  bool get openAtLatest =>
+      isGroupRoom ||
+      const {'chatTypePrivate', 'chatTypeSecret', 'chatTypeSupergroup'}
+          .contains(widget.chat['type']?['@type']);
+
   // Keep the original TDLib pages intact for cursor advancement and admin logs.
   bool hiddenMembership(dynamic content) {
     if (!isGroupRoom) return false;
@@ -3470,15 +3475,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     historyScroll.addListener(() {
       checkViews();
-      final away =
-          newerCursor != null ||
-          historyScroll.position.extentBefore > (showLatest ? .5 : 8);
-      if (away != showLatest) {
-        setState(() {
-          showLatest = away;
-          if (!away) buffered.clear();
-        });
-      }
+      updateLatestButton();
       if (!initialJump && !locating) {
         if (newerCursor != null && historyScroll.position.extentBefore < 90) {
           unawaited(loadNewer());
@@ -3491,9 +3488,8 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
       unawaited(nextMention(heart: widget.reaction));
     }
     final openingChat = widget.session.chats[id] ?? widget.chat;
-    // A reversed list starts at the latest message. Only private chats and
-    // channels use the unread marker as an implicit navigation target.
-    if (!isGroupRoom &&
+    // Normal chat and channel opens always start at the reversed list's head.
+    if (!openAtLatest &&
         widget.highlight == null &&
         !widget.fromAlert &&
         !widget.mention &&
@@ -3799,7 +3795,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
     }
   }
 
-  late final historyScroll = ScrollController(keepScrollOffset: !isGroupRoom);
+  late final historyScroll = ScrollController(keepScrollOffset: !openAtLatest);
   final anchor = GlobalKey();
   // Linked messages start at Telegram's resolved message rather than walking
   // every history page from the latest message down to a remote target.
@@ -3862,6 +3858,23 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
   int? jumpTarget;
   final buffered = <int>{};
   bool showLatest = false;
+  bool draggingHistory = false;
+
+  void updateLatestButton({bool target = false}) {
+    if (!mounted || !historyScroll.hasClients ||
+        !historyScroll.position.hasContentDimensions) return;
+    final distance = historyScroll.position.extentBefore;
+    // A layout/keyboard change alone must never turn the button on.
+    final away = newerCursor != null ||
+        (distance > (showLatest ? .5 : 8) &&
+            (showLatest || draggingHistory || target || !openAtLatest));
+    if (showLatest == away) return;
+    setState(() {
+      showLatest = away;
+      if (!away) buffered.clear();
+    });
+  }
+
   int? flash;
   Timer? flashEnd;
   void latest() {
@@ -3885,6 +3898,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
       unreadBoundary = null;
       buffered.clear();
       showLatest = false;
+      draggingHistory = false;
       initialJump = false;
       locating = false;
       jumpTarget = null;
@@ -3972,6 +3986,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
       if (current != null) {
         initialJump = false;
         Scrollable.ensureVisible(current, alignment: .5);
+        updateLatestButton(target: true);
         if (jumpTarget != null && mentionTarget == jumpTarget) {
           (targetIsReaction ? visitedReactions : visitedMentions).add(
             jumpTarget!,
@@ -4310,9 +4325,20 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                 builder: (c, b) => Stack(
                   fit: StackFit.expand,
                   children: [
-                    NotificationListener<ScrollStartNotification>(
+                    NotificationListener<Notification>(
                       onNotification: (n) {
-                        if (n.dragDetails != null) {
+                        if (n is ScrollMetricsNotification && n.depth == 0 &&
+                            showLatest && n.metrics.extentBefore <= .5) {
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            updateLatestButton();
+                          });
+                        }
+                        if (n is! ScrollNotification || n.depth != 0) return false;
+                        if (n is ScrollEndNotification) {
+                          draggingHistory = false;
+                        }
+                        if (n is ScrollStartNotification && n.dragDetails != null) {
+                          draggingHistory = true;
                           if (done &&
                               n.metrics.extentAfter < 180 &&
                               !busy &&
@@ -4517,45 +4543,42 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
             ),
             // Reserve a separate strip, so even right-aligned timestamps
             // remain outside the button throughout the transition.
-            TweenAnimationBuilder<double>(
-              tween: Tween(
-                end: showLatest && MediaQuery.viewInsetsOf(c).bottom == 0
-                    ? 1.0
-                    : 0.0,
-              ),
-              duration: const Duration(milliseconds: 155),
-              curve: Curves.easeOutCubic,
-              builder: (_, value, child) => value == 0
-                  ? const SizedBox.shrink()
-                  : ClipRect(
-                      child: Align(
-                        alignment: Alignment.centerRight,
-                        heightFactor: value,
-                        child: IgnorePointer(
-                          ignoring: value < .8,
-                          child: Opacity(opacity: value, child: child),
+            if (showLatest && MediaQuery.viewInsetsOf(c).bottom == 0)
+              TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0.0, end: 1.0),
+                duration: const Duration(milliseconds: 155),
+                curve: Curves.easeOutCubic,
+                builder: (_, value, child) => value == 0
+                    ? const SizedBox.shrink()
+                    : ClipRect(
+                        child: Align(
+                          alignment: Alignment.centerRight,
+                          heightFactor: value,
+                          child: IgnorePointer(
+                            ignoring: value < .8,
+                            child: Opacity(opacity: value, child: child),
+                          ),
                         ),
                       ),
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 10, top: 2, bottom: 2),
+                  child: Badge.count(
+                    count: buffered.length,
+                    isLabelVisible: buffered.isNotEmpty,
+                    child: IconButton(
+                      style: IconButton.styleFrom(
+                        padding: EdgeInsets.zero,
+                        minimumSize: const Size.square(36),
+                        fixedSize: const Size.square(36),
+                        tapTargetSize: MaterialTapTargetSize.padded,
+                      ),
+                      tooltip: tr(c, 'Neueste Nachricht', 'Latest message'),
+                      onPressed: latest,
+                      icon: const Icon(Icons.arrow_downward, size: 19),
                     ),
-              child: Padding(
-                padding: const EdgeInsets.only(right: 10, top: 2, bottom: 2),
-                child: Badge.count(
-                  count: buffered.length,
-                  isLabelVisible: buffered.isNotEmpty,
-                  child: IconButton(
-                    style: IconButton.styleFrom(
-                      padding: EdgeInsets.zero,
-                      minimumSize: const Size.square(36),
-                      fixedSize: const Size.square(36),
-                      tapTargetSize: MaterialTapTargetSize.padded,
-                    ),
-                    tooltip: tr(c, 'Neueste Nachricht', 'Latest message'),
-                    onPressed: latest,
-                    icon: const Icon(Icons.arrow_downward, size: 19),
                   ),
                 ),
               ),
-            ),
             if (editing != null)
               Glass(
                 ListTile(
