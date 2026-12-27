@@ -52,7 +52,7 @@ class _DocumentCard extends State<DocumentCard> {
     });
     try {
       Future<bool> allowed() async =>
-          (await s.api.call('getMessageProperties', {
+          (await s.exportRights({
             'chat_id': m['chat_id'],
             'message_id': m['id'],
           }))['can_be_saved'] ==
@@ -163,7 +163,7 @@ class _DocumentCard extends State<DocumentCard> {
               ),
             ),
           )
-        else
+        else if (!widget.session.contentProtected(widget.message['chat_id']))
           IconButton(
             tooltip: tr(c, 'Speichern und öffnen', 'Save and open'),
             visualDensity: VisualDensity.compact,

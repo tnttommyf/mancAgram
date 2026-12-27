@@ -1,3 +1,4 @@
+import 'chat_guard.dart';
 import 'layers.dart';
 import 'glass_sheet.dart';
 import 'profile_share.dart';
@@ -972,12 +973,67 @@ class _GroupProfile extends State<GroupProfile> {
               );
             }
           case 'type':
-            final text = await ask(
-              context,
-              t('Username · leer für privat', 'Username · empty for private'),
-              username,
+            final initial = await api.call('getChat', {'chat_id': id});
+            if (!c.mounted) return;
+            final initialProtection = initial['has_protected_content'];
+            if (initialProtection is! bool) {
+              throw StateError(
+                t(
+                  'Telegram konnte den Inhaltsschutz nicht abrufen',
+                  'Telegram could not read protection',
+                ),
+              );
+            }
+            var protect = initialProtection;
+            var text = username;
+            final confirmed = await showDialog<bool>(
+              context: c,
+              builder: (ctx) => StatefulBuilder(
+                builder: (ctx, redraw) => GlassAlert(
+                  scrollable: true,
+                  title: Text(t('Gruppenart', 'Group type')),
+                  content: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (gid != null)
+                        TextFormField(
+                          initialValue: username,
+                          decoration: InputDecoration(
+                            labelText: t(
+                              'Username · leer für privat',
+                              'Username · empty for private',
+                            ),
+                          ),
+                          onChanged: (v) => text = v.trim(),
+                        ),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          t('Speicherung einschränken', 'Restrict saving'),
+                        ),
+                        value: protect,
+                        onChanged: (v) => redraw(() => protect = v),
+                      ),
+                    ],
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: Text(t('Abbrechen', 'Cancel')),
+                    ),
+                    FilledButton(
+                      onPressed: () => Navigator.pop(ctx, true),
+                      child: Text(t('Speichern', 'Save')),
+                    ),
+                  ],
+                ),
+              ),
             );
-            if (text != null && text != username) {
+            if (confirmed != true || !mounted) return;
+            if (protect != initialProtection) {
+              await setGroupProtection(s, chat, protect);
+            }
+            if (gid != null && text != username) {
               await change('owner', 'setSupergroupUsername', {
                 'supergroup_id': gid,
                 'username': text.replaceFirst('@', ''),
@@ -1148,7 +1204,7 @@ class _GroupProfile extends State<GroupProfile> {
                   Builder(
                     builder: (c) {
                       final options = <String, (String, dynamic)>{
-                        if (gid != null && owner(role))
+                        if (owner(role))
                           'type': (
                             t('Gruppenart', 'Group type'),
                             username.isEmpty
@@ -1308,7 +1364,8 @@ class _GroupProfile extends State<GroupProfile> {
       ? service.api('GET', '/v1/groups/$id/design')
       : null;
   @override
-  Widget build(BuildContext context) => FutureBuilder<Json>(
+  Widget build(BuildContext context) => ChatGuard(s, chat, profile());
+  Widget profile() => FutureBuilder<Json>(
     future: design,
     builder: (c, snapshot) {
       final look = snapshot.data?['look'] as Json?;
@@ -1790,4 +1847,30 @@ class _GroupProfile extends State<GroupProfile> {
           : null,
     );
   }
+}
+
+Future<void> setGroupProtection(Session s, Json chat, bool value) async {
+  final id = chat['id'] as int;
+  final member = await s.api.call('getChatMember', {
+    'chat_id': id,
+    'member_id': user(s.me!['id']),
+  });
+  if (!owner(member['status'])) {
+    throw StateError(
+      'Telegram · Nur der Gruppeninhaber darf den Inhaltsschutz ändern.',
+    );
+  }
+  await s.api.protection(id, value);
+  final current = await s.api.call('getChat', {'chat_id': id});
+  if (current['id'] != id || current['has_protected_content'] != value) {
+    throw StateError(
+      'Telegram hat den geänderten Inhaltsschutz nicht bestätigt.',
+    );
+  }
+  chat['has_protected_content'] = value;
+  s.update({
+    '@type': 'updateChatHasProtectedContent',
+    'chat_id': id,
+    'has_protected_content': value,
+  });
 }

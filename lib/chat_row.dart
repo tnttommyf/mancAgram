@@ -55,7 +55,9 @@ class ChatRow extends StatelessWidget {
     final Json? last = chat['last_message'];
     final who = last?['sender_id'];
     final sender = group && who is Json ? display(session.sender(who)) : '';
-    final preview = summary(last);
+    final preview = chat['has_protected_content'] == true
+        ? tr(c, 'Geschützter Inhalt', 'Protected content')
+        : summary(last);
     final date = last?['date'] as int? ?? 0;
     final unread = chat['unread_count'] as int? ?? 0;
     final hearts = chat["unread_reaction_count"] as int? ?? 0;

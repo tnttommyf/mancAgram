@@ -832,8 +832,9 @@ class MediaPart extends StatelessWidget {
               );
       case 'messageSticker':
         return GestureDetector(
-          onTap: () =>
-              session.guard(() => openReceived(c, session, data['sticker'])),
+          onTap: () => session.contentProtected(message?['chat_id'])
+              ? null
+              : session.guard(() => openReceived(c, session, data['sticker'])),
           child: StickerTile(session, data['sticker'], size: 140),
         );
       case 'messageVoiceNote':

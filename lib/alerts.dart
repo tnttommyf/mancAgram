@@ -271,7 +271,7 @@ Future<void> receive(Session s, Json m) async {
         chat['type']?['@type'] != 'chatTypeSecret' &&
         m['self_destruct_type'] == null;
     if (identity) {
-      if (preview) body = summary(m);
+      if (preview && chat['has_protected_content'] != true) body = summary(m);
       if (type == 'groups' && m['sender_id'] is Json) {
         final Json who = m['sender_id'];
         final userId = who['user_id'];

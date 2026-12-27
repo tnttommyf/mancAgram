@@ -177,6 +177,14 @@ class Session extends ChangeNotifier {
   String? storyError;
   final basicGroups = <int, Json>{}, supergroups = <int, Json>{};
   final chats = <int, Json>{};
+  bool contentProtected(int? id) => chats[id]?['has_protected_content'] == true;
+  Future<Json> exportRights(Json args) async {
+    final int? id = args['chat_id'];
+    if (contentProtected(id)) return {};
+    final result = await api.call('getMessageProperties', args);
+    return contentProtected(id) ? {} : result;
+  }
+
   Json? me;
   Preferences preferences = Preferences((_) async {}, {});
   int unread = 0;

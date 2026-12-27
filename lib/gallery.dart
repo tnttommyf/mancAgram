@@ -259,7 +259,7 @@ class _PhotoActions extends StatefulWidget {
 }
 
 class _PhotoActionsState extends State<_PhotoActions> {
-  Future<Json> rights() => widget.s.api.call('getMessageProperties', {
+  Future<Json> rights() => widget.s.exportRights({
     'chat_id': widget.file['sourceChat'],
     'message_id': widget.file['sourceMessage'],
   });
@@ -597,9 +597,6 @@ Future<void> saveGallery(Session s, Json m) async {
   await writeGallery(
     s,
     file,
-    () => s.api.call('getMessageProperties', {
-      'chat_id': m['chat_id'],
-      'message_id': m['id'],
-    }),
+    () => s.exportRights({'chat_id': m['chat_id'], 'message_id': m['id']}),
   );
 }

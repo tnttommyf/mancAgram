@@ -51,6 +51,7 @@ import 'skins.dart';
 import 'glass.dart';
 import 'boxing.dart';
 import 'group.dart';
+import 'chat_guard.dart';
 import 'composer.dart';
 import 'timeline.dart';
 
@@ -1909,35 +1910,39 @@ class Room extends StatelessWidget {
     this.reaction = false,
   });
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: session.preferences,
-    builder: (context, _) => LiveLayers(
-      session,
-      chat['id'],
-      GroupSurface(
+  Widget build(BuildContext context) => ChatGuard(
+    session,
+    chat,
+    ListenableBuilder(
+      listenable: session.preferences,
+      builder: (context, _) => LiveLayers(
         session,
         chat['id'],
-        Scaffold(
-          resizeToAvoidBottomInset: false,
-          body: Stack(
-            fit: StackFit.expand,
-            children: [
-              BackdropScene(
-                session.preferences.forChat(chat['id']),
-                assigned(session, chat['id']) ?? session.preferences.skin,
-                area: PaperArea.chat,
-              ),
-              _Conversation(
-                session,
-                chat,
-                language: language,
-                highlight: highlight,
-                showTranslation: showTranslation,
-                fromAlert: fromAlert,
-                mention: mention,
-                reaction: reaction,
-              ),
-            ],
+        GroupSurface(
+          session,
+          chat['id'],
+          Scaffold(
+            resizeToAvoidBottomInset: false,
+            body: Stack(
+              fit: StackFit.expand,
+              children: [
+                BackdropScene(
+                  session.preferences.forChat(chat['id']),
+                  assigned(session, chat['id']) ?? session.preferences.skin,
+                  area: PaperArea.chat,
+                ),
+                _Conversation(
+                  session,
+                  chat,
+                  language: language,
+                  highlight: highlight,
+                  showTranslation: showTranslation,
+                  fromAlert: fromAlert,
+                  mention: mention,
+                  reaction: reaction,
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -2005,6 +2010,13 @@ class _Conversation extends StatefulWidget {
 }
 
 class _Room extends State<_Conversation> with WidgetsBindingObserver {
+  bool get contentLocked =>
+      (widget.session.chats[id]?['has_protected_content'] ??
+          widget.chat['has_protected_content']) ==
+      true;
+  Widget transcriptText(String value) =>
+      contentLocked ? Text(value) : SelectableText(value);
+
   final viewport = GlobalKey();
   final visibleRows = <int, GlobalKey>{};
   final reported = <int>{};
@@ -3009,10 +3021,12 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
       if (props['can_be_replied'] == true)
         'reply': tr(context, 'Antworten', 'Reply'),
       if (text &&
+          !contentLocked &&
           props['can_be_copied'] == true &&
           widget.chat['has_protected_content'] == false)
         'copy': tr(context, 'Kopieren', 'Copy'),
-      if (props['can_get_link'] == true &&
+      if (!contentLocked &&
+          props['can_get_link'] == true &&
           const {
             'chatTypeSupergroup',
             'chatTypeBasicGroup',
@@ -3031,13 +3045,13 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
         'pin': m['is_pinned'] == true
             ? tr(context, 'Anheftung lösen', 'Unpin')
             : tr(context, 'Anheften', 'Pin'),
-      if (props['can_be_forwarded'] == true) ...{
+      if (!contentLocked && props['can_be_forwarded'] == true) ...{
         'forward': tr(context, 'Weiterleiten', 'Forward'),
         if (props['can_be_copied'] == true)
           'asCopy': tr(context, 'Als Kopie', 'Forward as Copy'),
         'save': tr(context, 'Speichern', 'Save'),
       },
-      if (props['can_be_forwarded'] == true ||
+      if ((!contentLocked && props['can_be_forwarded'] == true) ||
           props['can_be_deleted_for_all_users'] == true)
         'select': tr(context, 'Auswählen', 'Select'),
       if (widget.chat['can_be_reported'] == true && m['is_outgoing'] == false)
@@ -3054,7 +3068,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
         (k, v) => !{'reply', 'forward', 'save', 'delete', 'revoke'}.contains(k),
       );
     }
-    if (widget.chat['has_protected_content'] != true &&
+    if (!contentLocked &&
         content['is_secret'] != true &&
         (props['can_be_saved'] == true || props['can_be_forwarded'] == true)) {
       if (sticker) choices['favorite'] = 'Zu Lieblingsstickern hinzufügen';
@@ -3079,6 +3093,17 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
       }).toList(),
     );
     if (action == null || !mounted) return;
+    if (contentLocked &&
+        const {
+          'copy',
+          'link',
+          'asCopy',
+          'forward',
+          'favorite',
+          'save',
+        }.contains(action)) {
+      return;
+    }
     switch (action) {
       case 'favorite':
         await toggleMedia(
@@ -3152,11 +3177,11 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
       case 'save':
         if (action == 'save' && content['@type'] == 'messagePhoto') {
           final choice = await actionMenu(context, anchor, {
-            if (props['can_be_forwarded'] == true)
+            if (!contentLocked && props['can_be_forwarded'] == true)
               'save': 'In mancSpace speichern',
             if (props['can_be_saved'] == true &&
                 content['is_secret'] != true &&
-                widget.chat['has_protected_content'] != true)
+                !contentLocked)
               'gallery': 'In der Galerie speichern',
           }, []);
           if (choice == null || !mounted) return;
@@ -3241,7 +3266,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
             style: Theme.of(context).textTheme.bodySmall,
           ),
         if (open) ...[
-          SelectableText(
+          transcriptText(
             full ??
                 result?['partial_text'] ??
                 (result?['error'] != null
@@ -3250,7 +3275,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
           ),
           if (full != null && full.isNotEmpty)
             if (noteTranslations.containsKey(cache))
-              SelectableText(noteTranslations[cache]!)
+              transcriptText(noteTranslations[cache]!)
             else
               TextButton.icon(
                 icon: const Icon(Icons.translate),
@@ -3374,6 +3399,12 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
     sub = widget.session.updates.listen((u) {
       if (!mounted) {
         return;
+      }
+      if (u['@type'] == 'updateChatHasProtectedContent' && u['chat_id'] == id) {
+        setState(
+          () =>
+              widget.chat['has_protected_content'] = u['has_protected_content'],
+        );
       }
       final updatedRole = requestRoleUpdate(widget.chat, u);
       if (u['@type'] == 'updateChatPermissions' && u['chat_id'] == id) {
@@ -3997,15 +4028,17 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                     );
                   }),
                 ),
-                IconButton(
-                  onPressed: () => run(() => forward(picked.toList())),
-                  icon: const Icon(Icons.forward),
-                ),
-                IconButton(
-                  onPressed: () =>
-                      run(() => forward(picked.toList(), copy: true)),
-                  icon: const Icon(Icons.copy),
-                ),
+                if (!contentLocked)
+                  IconButton(
+                    onPressed: () => run(() => forward(picked.toList())),
+                    icon: const Icon(Icons.forward),
+                  ),
+                if (!contentLocked)
+                  IconButton(
+                    onPressed: () =>
+                        run(() => forward(picked.toList(), copy: true)),
+                    icon: const Icon(Icons.copy),
+                  ),
               ],
             )
           : null,

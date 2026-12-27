@@ -533,7 +533,14 @@ class _Search extends State<Search> {
                                   'messageDocument' => Icons.description,
                                   _ => Icons.chat_bubble_outline,
                                 };
-                                final value = summary(m);
+                                final value =
+                                    s.contentProtected(m['chat_id']) && global
+                                    ? tr(
+                                        c,
+                                        'Geschützter Inhalt',
+                                        'Protected content',
+                                      )
+                                    : summary(m);
                                 return Padding(
                                   padding: const EdgeInsets.symmetric(
                                     vertical: 3,

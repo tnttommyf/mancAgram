@@ -576,7 +576,9 @@ class _Lookup extends State<GlobalLookup> {
                           s.chats[m['chat_id']]?['title'] ?? '${m['chat_id']}',
                         ),
                         subtitle: Text(
-                          summary(m),
+                          s.contentProtected(m['chat_id'])
+                              ? tr(c, 'Geschützter Inhalt', 'Protected content')
+                              : summary(m),
                           maxLines: 3,
                           overflow: TextOverflow.ellipsis,
                         ),
