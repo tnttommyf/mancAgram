@@ -1710,35 +1710,40 @@ class _Picker extends State<Picker> {
   @override
   Widget build(BuildContext c) => MediaPanel(Column(
     children: [
-      SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
+      ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 380),
         child: Row(
-          spacing: 2,
-          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
             for (int i = widget.stickers ? 0 : 2; i < 3; i++)
-              TextButton(
-                style: TextButton.styleFrom(
-                  minimumSize: const Size(54, 38),
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  backgroundColor: index == i
-                      ? Theme.of(c).colorScheme.primary.withValues(alpha: .18)
-                      : Colors.transparent,
-                ),
-                onPressed: () {
-                  setState(() {
-                    index = i;
-                    source = 1;
-                    query.clear();
-                  });
-                  load();
-                },
-                child: Text(
-                  ['GIFs', tr(c, 'Sticker', 'Stickers'), 'Emoji'][i],
-                  style: TextStyle(
-                    fontWeight: index == i
-                        ? FontWeight.bold
-                        : FontWeight.normal,
+              Flexible(
+                flex: i == 1 ? 4 : 3,
+                child: TextButton(
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(54, 38),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    backgroundColor: index == i
+                        ? Theme.of(c).colorScheme.primary.withValues(alpha: .18)
+                        : Colors.transparent,
+                  ),
+                  onPressed: () {
+                    setState(() {
+                      index = i;
+                      source = 1;
+                      query.clear();
+                    });
+                    load();
+                  },
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      ['GIFs', tr(c, 'Sticker', 'Stickers'), 'Emoji'][i],
+                      style: TextStyle(
+                        fontWeight: index == i
+                            ? FontWeight.bold
+                            : FontWeight.normal,
+                      ),
+                    ),
                   ),
                 ),
               ),
