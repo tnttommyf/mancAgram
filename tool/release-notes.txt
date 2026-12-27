@@ -14,3 +14,9 @@ Angepinnte Chats lassen sich durch Halten und Ziehen im jeweiligen Ordner sortie
 Im Gruppenprofil bündelt „Mitglieder“ die Mitgliederliste, das Hinzufügen, die Beitrittssperre und die Berechtigungen entsprechend deinen Telegram-Rechten. Berechtigte Admins können Nichtmitglieder in Supergruppen nach einer Profilprüfung und Bestätigung sperren. Entsperren ist über „Berechtigungen → Entfernte Nutzer“ möglich. Die beiden Story-Einträge im Gruppenprofil sind vorerst ausgeblendet. Persönliche Stories bleiben erhalten.
 
 Unter Privatsphäre & Sicherheit bündelt „Berechtigungen“ sieben durchsuchbare Telegram-Einstellungen. App-Berechtigungen bleiben separat. Beim Antippen kannst du verfügbare Systemfreigaben anfordern oder die App-Einstellungen öffnen. Bei der Rückkehr wird der Status neu geladen.
+
+Gruppeninhaber können unter Gruppenart die Speicherung mit Telegram einschränken. Android nutzt den sicheren Fenstermodus. iOS verdeckt Inhalte bei erkannter Bildschirmaufnahme, kann einzelne Screenshots aber nicht verhindern.
+
+In der Einladungslink-Verwaltung kopieren Link und Kopiersymbol die vollständige Adresse. Die Bestätigung erscheint nach dem Abgleich mit der Zwischenablage. Linkdetails sind über das Kontextmenü erreichbar.
+
+Beitritte und Austritte erzeugen im Gruppenchat keine leeren Sprechblasen mehr. Echte Nachrichten mit drei Punkten, Begrüßungen und Gruppenprotokolle bleiben erhalten.

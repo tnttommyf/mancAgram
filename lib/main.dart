@@ -2010,6 +2010,23 @@ class _Conversation extends StatefulWidget {
 }
 
 class _Room extends State<_Conversation> with WidgetsBindingObserver {
+  // Keep the original TDLib pages intact for cursor advancement and admin logs.
+  bool hiddenMembership(dynamic content) {
+    final type = widget.chat['type'];
+    if (type?['@type'] != 'chatTypeBasicGroup' &&
+        (type?['@type'] != 'chatTypeSupergroup' ||
+            type?['is_channel'] == true)) {
+      return false;
+    }
+    return const {
+      'messageChatAddMembers',
+      'messageChatJoinByLink',
+      'messageChatJoinByRequest',
+      'messageChatJoinFromCommunity',
+      'messageChatDeleteMember',
+    }.contains(content?['@type']);
+  }
+
   bool get contentLocked =>
       (widget.session.chats[id]?['has_protected_content'] ??
           widget.chat['has_protected_content']) ==
@@ -3434,6 +3451,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
           removed.add(u['old_message_id']);
           messages[m['id']] = m;
         case 'updateNewMessage':
+          if (hiddenMembership(m['content'])) return;
           if (m['is_outgoing'] == true &&
               unreadBoundary == null &&
               !locating &&
@@ -3482,7 +3500,13 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
           noteTranslations.removeWhere((k, v) => k.$1 == u['message_id']);
           translations.remove(u['message_id']);
           attempted.remove(u['message_id']);
-          messages[u['message_id']]?['content'] = u['new_content'];
+          if (hiddenMembership(u['new_content'])) {
+            messages.remove(u['message_id']);
+            buffered.remove(u['message_id']);
+            picked.remove(u['message_id']);
+          } else {
+            messages[u['message_id']]?['content'] = u['new_content'];
+          }
         default:
           return;
       }
@@ -3903,7 +3927,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
       }
       if (!done) historyCursor = pageIds.reduce(math.min);
       for (final m in rows.where(valid)) {
-        if (!removed.contains(m['id'])) {
+        if (!removed.contains(m['id']) && !hiddenMembership(m['content'])) {
           messages.putIfAbsent(m['id'], () => m);
         }
       }
