@@ -91,6 +91,7 @@ class _TypefacePicker extends State<TypefacePicker> {
   }
 
   Widget fontTile(String name, {bool header = false}) => ListTile(
+    key: ValueKey(header ? 'typeface-choice' : 'typeface-$name'),
     contentPadding: EdgeInsets.zero,
     title: Text(
       name,
@@ -148,7 +149,9 @@ class _TypefacePicker extends State<TypefacePicker> {
     final p = Preferences((_) async {}, {
       'options': <String, dynamic>{
         ...prefs.options,
+        for (final side in sides) 'ink/$side': null,
         ...ink,
+        'personalFontPercent': percent,
         'uiTypeface': choice,
       },
     });
@@ -166,38 +169,57 @@ class _TypefacePicker extends State<TypefacePicker> {
         child: Material(
           type: MaterialType.transparency,
           child: SingleChildScrollView(
+            primary: false,
             child: IgnorePointer(
               child: Column(
                 children: [
-                  ChatDimensions(
-                    p,
-                    child: Glass(
-                      ChatRow(
-                        widget.session,
-                        {
-                          'id': 0,
-                          'title': 'mancAgram',
-                          'type': {'@type': 'chatTypePrivate', 'user_id': 0},
-                          'last_message': {
-                            'date':
-                                DateTime.now().millisecondsSinceEpoch ~/ 1000,
-                            'content': {
-                              '@type': 'messageText',
-                              'text': {
-                                'text': tr(c, 'Deine Chats', 'Your chats'),
+                  Text(
+                    'Chats',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  for (final group in [false, true])
+                    ChatDimensions(
+                      p,
+                      child: Glass(
+                        ChatRow(
+                          widget.session,
+                          {
+                            'id': group ? -1 : 0,
+                            'title': group
+                                ? tr(c, 'Freunde', 'Friends')
+                                : 'Alex',
+                            'type': group
+                                ? {
+                                    '@type': 'chatTypeSupergroup',
+                                    'is_channel': false,
+                                  }
+                                : {'@type': 'chatTypePrivate', 'user_id': 0},
+                            'unread_count': group ? 2 : 0,
+                            'last_message': {
+                              'date':
+                                  DateTime.now().millisecondsSinceEpoch ~/ 1000,
+                              'content': {
+                                '@type': 'messageText',
+                                'text': {
+                                  'text': group
+                                      ? tr(c, 'Wer kommt mit?', 'Who’s coming?')
+                                      : tr(c, 'Bis gleich!', 'See you!'),
+                                },
                               },
                             },
                           },
-                        },
-                        theme.colorScheme.onSurface,
-                        false,
-                        () {},
-                        () {},
-                        draft: p,
+                          theme.colorScheme.onSurface,
+                          false,
+                          () {},
+                          () {},
+                          draft: p,
+                          previewSender: group ? "Sam" : null,
+                        ),
+                        chatCard: p,
                       ),
-                      chatCard: p,
                     ),
-                  ),
                   Align(
                     alignment: Alignment.centerLeft,
                     child: Bubble(
@@ -249,28 +271,39 @@ class _TypefacePicker extends State<TypefacePicker> {
                 constraints: BoxConstraints(maxHeight: b.maxHeight * .45),
                 child: preview(c),
               ),
+              IgnorePointer(
+                ignoring: saving,
+                child: fontTile(choice, header: true),
+              ),
               Expanded(
                 child: IgnorePointer(
                   ignoring: saving,
-                  child: ListView(
-                    children: [
-                      fontTile(choice, header: true),
-                      if (expanded)
-                        for (final name in ['Roboto', ...typefaces.keys])
-                          fontTile(name),
-                      Text(
-                        '${tr(c, "Schriftgröße", "Font size")} · ${percent.round()} %',
-                      ),
-                      Slider(
-                        key: const ValueKey('personalFontPercent'),
-                        min: 65,
-                        max: 180,
-                        value: percent,
-                        onChanged: (v) => setState(() => percent = v),
-                      ),
-                      for (final side in sides) swatch(c, side),
-                    ],
-                  ),
+                  child: expanded
+                      ? ListView(
+                          key: const ValueKey('typeface-options'),
+                          primary: false,
+                          children: [
+                            for (final name in ['Roboto', ...typefaces.keys])
+                              fontTile(name),
+                          ],
+                        )
+                      : ListView(
+                          key: const ValueKey('typeface-controls'),
+                          primary: false,
+                          children: [
+                            Text(
+                              '${tr(c, "Schriftgröße", "Font size")} · ${percent.round()} %',
+                            ),
+                            Slider(
+                              key: const ValueKey('personalFontPercent'),
+                              min: 65,
+                              max: 180,
+                              value: percent,
+                              onChanged: (v) => setState(() => percent = v),
+                            ),
+                            for (final side in sides) swatch(c, side),
+                          ],
+                        ),
                 ),
               ),
               Row(

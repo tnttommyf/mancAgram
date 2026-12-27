@@ -19,6 +19,7 @@ class ChatRow extends StatelessWidget {
   final Json chat;
   final Color foreground;
   final Preferences? draft;
+  final String? previewSender;
   final bool pinned;
   final VoidCallback open;
   final VoidCallback? options;
@@ -31,6 +32,7 @@ class ChatRow extends StatelessWidget {
     this.open,
     this.options, {
     this.draft,
+    this.previewSender,
     this.openMention,
     this.openReaction,
     super.key,
@@ -54,7 +56,11 @@ class ChatRow extends StatelessWidget {
         type?['@type'] == 'chatTypeSupergroup' && type['is_channel'] != true;
     final Json? last = chat['last_message'];
     final who = last?['sender_id'];
-    final sender = group && who is Json ? display(session.sender(who)) : '';
+    final sender = draft != null && previewSender != null
+        ? previewSender!
+        : group && who is Json
+        ? display(session.sender(who))
+        : '';
     final preview = chat['has_protected_content'] == true
         ? tr(c, 'Geschützter Inhalt', 'Protected content')
         : summary(last);
@@ -180,94 +186,135 @@ class ChatRow extends StatelessWidget {
             const SizedBox(width: 9),
             Expanded(
               child: LayoutBuilder(
-                builder: (_, bounds) => FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: SizedBox(
-                    width: bounds.maxWidth,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Row(
-                                children: [
-                                  Flexible(
-                                    child: line(
-                                      chat['id'] == session.me?['id']
-                                          ? 'mancSpace'
-                                          : chat['title'] ?? '',
-                                      17,
-                                      FontWeight.w700,
-                                      foreground,
-                                    ),
-                                  ),
-                                  if (status is Json &&
-                                      status['type'] is Json &&
-                                      (expiry == 0 ||
-                                          expiry >
-                                              DateTime.now()
-                                                      .millisecondsSinceEpoch ~/
-                                                  1000))
-                                    Padding(
-                                      padding: const EdgeInsets.only(left: 3),
-                                      child: SizedBox.square(
-                                        dimension: 17,
-                                        child: FittedBox(
-                                          child: StatusSticker(
-                                            session,
-                                            status,
-                                            key: ValueKey((
-                                              session,
-                                              status.toString(),
-                                            )),
-                                          ),
+                builder: (_, bounds) {
+                  // Both chat types have the same title/preview budget. Fit a
+                  // third sender line only if it won't shrink the other lines.
+                  final scaler = MediaQuery.textScalerOf(c);
+                  double height(double n) =>
+                      (scaler.scale(n * scale) * 1.2).ceilToDouble();
+                  final titleHeight = height(17).clamp(17.0, double.infinity);
+                  final separate =
+                      titleHeight + height(14) + height(13) + 2 <=
+                      bounds.maxHeight;
+                  return FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: SizedBox(
+                      width: bounds.maxWidth,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          ConstrainedBox(
+                            constraints: BoxConstraints(minHeight: titleHeight),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Row(
+                                    children: [
+                                      Flexible(
+                                        child: line(
+                                          chat['id'] == session.me?['id']
+                                              ? 'mancSpace'
+                                              : chat['title'] ?? '',
+                                          17,
+                                          FontWeight.w700,
+                                          foreground,
                                         ),
                                       ),
-                                    ),
-                                  if (session.isBlocked(type?['user_id']) ||
-                                      chat['block_list']?['@type'] ==
-                                          'blockListMain')
-                                    const Icon(
-                                      Icons.block,
-                                      color: Colors.red,
-                                      size: 15,
-                                    ),
-                                  if (muted)
-                                    Padding(
-                                      padding: const EdgeInsets.only(left: 4),
-                                      child: Icon(
-                                        Icons.volume_off_rounded,
-                                        size: 15,
-                                        color: secondary,
-                                        semanticLabel: tr(c, 'Stumm', 'Muted'),
+                                      if (status is Json &&
+                                          status['type'] is Json &&
+                                          (expiry == 0 ||
+                                              expiry >
+                                                  DateTime.now()
+                                                          .millisecondsSinceEpoch ~/
+                                                      1000))
+                                        Padding(
+                                          padding: const EdgeInsets.only(
+                                            left: 3,
+                                          ),
+                                          child: SizedBox.square(
+                                            dimension: 17,
+                                            child: FittedBox(
+                                              child: StatusSticker(
+                                                session,
+                                                status,
+                                                key: ValueKey((
+                                                  session,
+                                                  status.toString(),
+                                                )),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      if (session.isBlocked(type?['user_id']) ||
+                                          chat['block_list']?['@type'] ==
+                                              'blockListMain')
+                                        const Icon(
+                                          Icons.block,
+                                          color: Colors.red,
+                                          size: 15,
+                                        ),
+                                      if (muted)
+                                        Padding(
+                                          padding: const EdgeInsets.only(
+                                            left: 4,
+                                          ),
+                                          child: Icon(
+                                            Icons.volume_off_rounded,
+                                            size: 15,
+                                            color: secondary,
+                                            semanticLabel: tr(
+                                              c,
+                                              'Stumm',
+                                              'Muted',
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (separate && sender.isNotEmpty)
+                            line(sender, 14, FontWeight.w700, foreground),
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                              minHeight: height(separate ? 13 : 14),
+                            ),
+                            child: Row(
+                              children: [
+                                if (!separate && sender.isNotEmpty)
+                                  Flexible(
+                                    flex: 2,
+                                    child: Padding(
+                                      padding: const EdgeInsets.only(right: 4),
+                                      child: line(
+                                        '$sender:',
+                                        14,
+                                        FontWeight.w700,
+                                        foreground,
                                       ),
                                     ),
-                                ],
-                              ),
+                                  ),
+                                Expanded(
+                                  flex: 3,
+                                  child: line(
+                                    preview,
+                                    13,
+                                    FontWeight.w400,
+                                    secondary,
+                                  ),
+                                ),
+                              ],
                             ),
-                          ],
-                        ),
-                        if (sender.isNotEmpty)
-                          line(sender, 14, FontWeight.w600, foreground),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: line(
-                                preview,
-                                13,
-                                FontWeight.w400,
-                                secondary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                ),
+                  );
+                },
               ),
             ),
             if (date > 0 ||
