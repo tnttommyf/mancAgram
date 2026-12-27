@@ -403,7 +403,7 @@ class MetalIcon extends StatelessWidget {
 class PolishedBorder extends RoundedRectangleBorder {
   final Color accent;
   final double radius;
-  final bool soft;
+  final bool soft, paintEdge;
   final Trim trim;
   final SurfaceValues? surface;
   final Color? highlight;
@@ -414,10 +414,12 @@ class PolishedBorder extends RoundedRectangleBorder {
     this.trim = defaultTrim,
     this.surface,
     this.highlight,
+    this.paintEdge = true,
     super.side,
   }) : super(borderRadius: BorderRadius.circular(radius));
   @override
   PolishedBorder copyWith({
+    bool? paintEdge,
     BorderSide? side,
     BorderRadiusGeometry? borderRadius,
   }) => PolishedBorder(
@@ -427,15 +429,16 @@ class PolishedBorder extends RoundedRectangleBorder {
     highlight: highlight,
     trim: trim,
     surface: surface,
+    paintEdge: paintEdge ?? this.paintEdge,
     side: side ?? this.side,
   );
   @override
   void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) {
     if (surface != null) {
-      paintFinish(canvas, rect, surface!, accent);
+      paintFinish(canvas, rect, surface!, accent, edge: paintEdge);
       return;
     }
-    if (!trim.enabled) return;
+    if (!paintEdge || !trim.enabled) return;
     if (soft && trim == defaultTrim) {
       super.paint(canvas, rect, textDirection: textDirection);
       return;
@@ -449,6 +452,7 @@ class PolishedBorder extends RoundedRectangleBorder {
   @override
   bool operator ==(Object other) =>
       other is PolishedBorder &&
+      other.paintEdge == paintEdge &&
       other.surface == surface &&
       other.highlight == highlight &&
       other.trim == trim &&
@@ -457,8 +461,16 @@ class PolishedBorder extends RoundedRectangleBorder {
       other.soft == soft &&
       other.side == side;
   @override
-  int get hashCode =>
-      Object.hash(accent, radius, soft, side, trim, highlight, surface);
+  int get hashCode => Object.hash(
+    accent,
+    radius,
+    soft,
+    side,
+    trim,
+    highlight,
+    surface,
+    paintEdge,
+  );
 }
 
 class DisplayScale extends StatelessWidget {

@@ -48,6 +48,29 @@ class Glass extends StatelessWidget {
     this.metal = false,
     this.bubble = false,
   });
+  // Only a button that owns this entire glass surface shares its rim.
+  // Buttons inside cards, lists and dialogs retain their own edges.
+  Widget _singleButtonEdge(BuildContext context) {
+    final button = child is SizedBox ? (child as SizedBox).child : child;
+    if (button is! TextButton) return child;
+    final style = TextButtonTheme.of(context).style;
+    final shapes = style?.shape;
+    if (style == null || shapes == null) return child;
+    return TextButtonTheme(
+      data: TextButtonThemeData(
+        style: style.copyWith(
+          shape: WidgetStateProperty.resolveWith<OutlinedBorder?>((states) {
+            final shape = shapes.resolve(states);
+            return shape is PolishedBorder
+                ? shape.copyWith(paintEdge: false)
+                : shape;
+          }),
+        ),
+      ),
+      child: child,
+    );
+  }
+
   @override
   Widget build(BuildContext c) {
     if (ClassicScope.of(c)) {
@@ -56,12 +79,13 @@ class Glass extends StatelessWidget {
           color: Theme.of(c).colorScheme.surface,
           borderRadius: BorderRadius.circular(bubble ? radius : 10),
         ),
-        child: child,
+        child: this.child,
       );
     }
     final finish = c.dependOnInheritedWidgetOfExactType<Finish>();
     final trim = bubble ? defaultTrim : finish?.trim ?? defaultTrim;
     final edge = this.edge && trim.enabled;
+    final child = edge ? _singleButtonEdge(c) : this.child;
     final profile =
         c.dependOnInheritedWidgetOfExactType<ProfileFinish>() != null;
     final overlay = ModalRoute.of(c) is PopupRoute;

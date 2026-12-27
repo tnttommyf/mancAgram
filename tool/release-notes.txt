@@ -8,3 +8,5 @@ Alle 46 Hintergrundeffekte stehen in einem Ausklappmenü. Größe, Geschwindigke
 In unterstützten Gruppen kopiert „Link kopieren“ den von Telegram freigegebenen Nachrichtenlink. Beim Öffnen springt mancAgram direkt zur Nachricht und hebt sie kurz hervor. Der Link verleiht keine zusätzlichen Zugriffsrechte.
 
 Die Schriftartenauswahl zeigt alle 30 Schriftarten direkt im jeweiligen Schriftbild. Die Vorschau enthält eine private und eine Gruppenkarte, beide Nachrichtenrichtungen, Überschrift und Schaltfläche. Beide Kartentypen verwenden dieselbe Textskalierung.
+
+Bei Glasbuttons wie „Design übernehmen“ wird die Umrandung nur einmal gezeichnet.

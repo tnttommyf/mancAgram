@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mancagram/designs.dart';
+import 'package:mancagram/finish.dart';
 import 'package:mancagram/appearance.dart';
 import 'package:mancagram/layers.dart';
 import 'package:mancagram/skins.dart';
@@ -36,6 +37,15 @@ void main() {
         await t.tap(tiles.at(1));
         await t.pumpAndSettle();
         expect(find.byKey(const ValueKey('gallery.apply')), findsOneWidget);
+        final apply = find.byKey(const ValueKey('gallery.apply'));
+        final border = t
+            .widgetList<Material>(
+              find.descendant(of: apply, matching: find.byType(Material)),
+            )
+            .map((w) => w.shape)
+            .whereType<PolishedBorder>()
+            .single;
+        expect(border.paintEdge, isFalse);
         expect(t.widget<SceneArt>(find.byType(SceneArt)).galleryWidth, 1200);
         await t.pageBack();
         await t.pumpAndSettle();
