@@ -1,3 +1,5 @@
+import 'hub_topics.dart';
+
 import 'dart:async';
 import 'dart:convert';
 
@@ -640,32 +642,23 @@ class _SportsPage extends State<SportsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final tabs = extra
-        ? ['Aktuelles', 'Spielplan', 'Ergebnisse']
-        : box
-        ? [
-            'Boxing News',
-            'Fightcards',
-            'Ergebnisse',
-            'Aktuelle Weltmeister',
-            'Boxervergleich',
-            'Favoriten',
-          ]
-        : [
-            'Football News',
-            'Live-Ergebnisse',
-            'Spielplan',
-            'Spielergebnisse',
-            'Tabellen',
-            'Torschützen',
-            'Vereine',
-            'Spieler',
-            'Favoriten',
-          ];
+    final tabs = sectionSelection(s.preferences, area);
+    final content = tabs.where((t) => !t.endsWith('News')).toList();
+    if (!content.contains(tab)) tab = content.firstOrNull ?? '';
     return Scaffold(
       appBar: AppBar(
-        title: Text(sportNames[area] ?? area),
+        title: Text(
+          sportTabs.containsKey(area) ? area : sportNames[area] ?? area,
+        ),
         actions: [
+          if (!calendar)
+            IconButton(
+              icon: const Icon(Icons.tune),
+              onPressed: () async {
+                await sectionSettings(context, s, area);
+                if (mounted) setState(() {});
+              },
+            ),
           if (!box && !extra)
             IconButton(icon: const Icon(Icons.settings), onPressed: settings),
           IconButton(
@@ -708,11 +701,17 @@ class _SportsPage extends State<SportsPage> {
                         ),
                     ],
                   ),
-                if (busy) const LinearProgressIndicator(),
-                for (final k in keys.where(errors.contains))
-                  Text(
-                    '${promotions[k] ?? competitions[k] ?? boxSources[k] ?? sportNames[k] ?? k} · Abruf fehlgeschlagen',
+                if (!calendar && tabs.isEmpty)
+                  TextButton(
+                    onPressed: () => sectionSettings(context, s, area),
+                    child: const Text('Unterkategorien auswählen'),
                   ),
+                if (busy) const LinearProgressIndicator(),
+                if (calendar || tab != '')
+                  for (final k in keys.where(errors.contains))
+                    Text(
+                      '${promotions[k] ?? competitions[k] ?? boxSources[k] ?? sportNames[k] ?? k} · Abruf fehlgeschlagen',
+                    ),
                 if (calendar) ...[
                   if (keys.isEmpty)
                     const Text(
@@ -723,7 +722,9 @@ class _SportsPage extends State<SportsPage> {
                     bell,
                     s.preferences.options['tvRegion'] ?? 'DE',
                   ),
-                ] else if (tab == 'Aktuelle Weltmeister')
+                ] else if (tab == '')
+                  const SizedBox.shrink()
+                else if (tab == 'Aktuelle Weltmeister')
                   const BoxTables(false)
                 else if (tab.endsWith('rgebnisse') ||
                     extra ||

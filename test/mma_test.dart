@@ -13,6 +13,7 @@ void main() {
       final s = TestSession()..me = {'id': 1};
       addTearDown(s.events.close);
       final p = s.preferences;
+      p.set('hubParts/mancMMA', ['Fightcards', 'Favoriten']);
       t.view.physicalSize = const Size(375, 812);
       t.view.devicePixelRatio = 1;
       addTearDown(t.view.reset);

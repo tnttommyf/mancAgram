@@ -1,3 +1,4 @@
+import 'package:mancagram/hub_topics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mancagram/sports.dart';
@@ -6,6 +7,19 @@ import 'package:mancagram/appearance.dart';
 import 'room_test.dart' show TestSession;
 
 void main() {
+  test('Hub opt-in and separate topic selections', () {
+    final p = TestSession().preferences;
+    expect(areasByTopic.length, 15);
+    for (final a in areasByTopic.values) {
+      expect(sectionSelection(p, a), isEmpty);
+      expect(sectionsFor(a), isNotEmpty);
+    }
+    p.options['hubParts/mancTech'] = ['Apple'];
+    expect(sectionSelection(p, 'mancTech'), ['Apple']);
+    expect(sectionSelection(p, 'mancCinema'), isEmpty);
+    expect(inSection('tech', 'Apple', {'title': 'Apple iPhone'}), isTrue);
+  });
+
   test('Only explicit calendar selections and active leagues', () {
     final o = <String, dynamic>{};
     expect(calendarKeys(o), isEmpty);

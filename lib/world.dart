@@ -1,3 +1,4 @@
+import 'hub_topics.dart';
 import 'appearance.dart' show tr;
 import 'finish.dart';
 
@@ -42,9 +43,38 @@ const topics = {
   'food': ('Food & Cooking', Icons.restaurant),
   'facts': ('Did You Know?', Icons.question_mark),
   'gaming': ('Gaming', Icons.sports_esports),
+  'news': ('Nachrichten', Icons.newspaper),
+  'cinema': ('Filme & Serien', Icons.movie),
   'records': ('World Records', Icons.emoji_events),
 };
 const worldFilters = <String, List<(String, String)>>{
+  'news': [
+    ('Allgemeine Nachrichten', 'nachricht|meldung'),
+    ('Politik', 'politik|bundestag|wahl|regierung|minister|partei'),
+    ('Weltgeschehen', 'welt|ausland|international|europa|krieg|usa|china'),
+  ],
+  'cinema': [
+    ('Filmnews', 'film|kino'),
+    ('Seriennews', 'serie|staffel|episode'),
+    ('Kinostarts', 'kinostart|startet|premiere|im kino'),
+    ('Trailer', 'trailer|teaser'),
+    (
+      'Streaming-Neuerscheinungen',
+      'stream|netflix|disney|prime video|apple tv',
+    ),
+  ],
+  'crime': [
+    ('True Crime', 'true crime'),
+    ('Kriminalfälle', 'krimi|mord|verbrechen|betrug'),
+    ('Ungelöste Fälle', 'ungelöst|cold case|vermisst'),
+    ('Ermittlungen', 'ermittl|polizei|fahnd'),
+    ('Forensik', 'forens|dna|spuren'),
+    ('Entwicklungen', 'neuigkeiten|entwicklung'),
+    ('Gerichtsprozesse', 'prozess|gericht|urteil'),
+    ('Vermisstenfälle', 'vermisst'),
+    ('Historische Fälle', 'historisch'),
+    ('Dokumentationen', 'doku'),
+  ],
   'facts': [
     ('Alltagswissen', 'warum|woher|alltag|why'),
     ('Natur & Tiere', 'tier|natur|animal|katze|hund'),
@@ -53,10 +83,14 @@ const worldFilters = <String, List<(String, String)>>{
   ],
   'gaming': [
     ('Gaming-News', 'ankündigung|trailer|release'),
-    ('Konsole', 'playstation|xbox|nintendo|switch|ps5'),
+    ('Konsole', 'konsole'),
     ('PC & Hardware', 'pc|hardware|geforce|steam'),
     ('Mobile Gaming', 'mobile|android|ios'),
     ('E-Sports', 'esport|e-sport|turnier'),
+    ('PlayStation', 'playstation|ps5|ps4'),
+    ('Xbox', 'xbox'),
+    ('Nintendo', 'nintendo|switch'),
+    ('Neuerscheinungen', 'release|erschienen|erscheint|neuerscheinung'),
   ],
   'records': [
     ('Kuriose Rekorde', 'kurios|witzig|skurril'),
@@ -114,6 +148,7 @@ const worldFilters = <String, List<(String, String)>>{
     ('Apple', 'apple|iphone|ios|macbook'),
     ('Android', 'android|pixel|samsung'),
     ('Allgemeine Technik-News', 'technik|tech'),
+    ('Smartphones', 'smartphone|handy|iphone|pixel|galaxy'),
   ],
   'mystery': [
     ('UFOs und UAP', 'ufo|uap|alien'),
@@ -127,6 +162,12 @@ const worldFilters = <String, List<(String, String)>>{
     ('Sprachnachrichten und Audio-Clips', 'audio|voice|sprachnachricht'),
     ('Lustige Bilder', 'bild|photo|image|picture'),
     ('Satire', 'satire'),
+    ('Fails', 'fail|panne|missgeschick'),
+    ('Witze', 'witz|joke'),
+    ('Schwarzer Humor', 'schwarzer humor|dark humor|black humour'),
+    ('Lustige Tierclips', 'tier|hund|katze|animal|dog|cat'),
+    ('Kuriose Fakten', 'fakt|kurios|fact'),
+    ('Lustige Sprüche', 'spruch|sprüche|zitat|quote'),
   ],
 };
 int categoryFor(String k, Json row) {
@@ -407,12 +448,17 @@ Future<WorldResult> fetchWorld(
           )
           .length;
       if (!originalTopics.contains(key) &&
+          p.options['hub/${areasByTopic[key]}'] == true &&
           known.isNotEmpty &&
           p.options['${key}Alerts'] == true &&
           !p.hiddenTabs.contains(key)) {
         final count = fresh
             .where(
               (r) =>
+                  sectionSelection(
+                    p,
+                    areasByTopic[key]!,
+                  ).any((l) => inSection(key, l, r)) &&
                   !known.contains(r['url']) &&
                   !seen(p, key).contains(r['url']) &&
                   p.options['${key}Category${r['cat']}'] != false,
@@ -645,7 +691,7 @@ Future<void> worldMenu(BuildContext c, Session s, String k, Json row) async {
   if (comment == null || !c.mounted) return;
   final text = [
     if (comment.isNotEmpty) comment,
-    'Weitergeleitet von mancWorld',
+    'Weitergeleitet von ${areasByTopic[k] ?? 'mancHub'}',
     topics[k]!.$1,
     if ((row['tag'] ?? '') != '') row['tag'],
     row['de'] ?? row['title'],
@@ -681,9 +727,15 @@ class World extends StatelessWidget {
   final Session s;
   final String? topic;
   final bool settings, saved;
+  final List<Json>? filtered;
+  final Widget? controls;
+  final String? hubLabel;
   const World(
     this.s, {
     this.topic,
+    this.filtered,
+    this.controls,
+    this.hubLabel,
     this.settings = false,
     this.saved = false,
     super.key,
@@ -697,11 +749,13 @@ class World extends StatelessWidget {
       listenable: p,
       builder: (c, _) {
         final k = topic;
-        final rows = saved
-            ? savedWorld(p)
-            : k == null
-            ? <Json>[]
-            : editions(p, k);
+        final rows =
+            filtered ??
+            (saved
+                ? savedWorld(p)
+                : k == null
+                ? <Json>[]
+                : editions(p, k));
         final keys = topics.keys
             .where((v) => !p.hiddenTabs.contains(v))
             .toList();
@@ -710,9 +764,19 @@ class World extends StatelessWidget {
             leading: const BackButton(),
             centerTitle: k == null ? null : true,
             title: Text(
-              saved ? 'Gespeicherte Beiträge' : topics[k]?.$1 ?? 'mancWorld',
+              hubLabel ??
+                  (saved
+                      ? 'Gespeicherte Beiträge'
+                      : topics[k]?.$1 ?? 'mancWorld'),
             ),
-            actions: [if (!settings && !saved) WorldRefresh(s)],
+            actions: [
+              if (hubLabel != null)
+                IconButton(
+                  icon: const Icon(Icons.settings),
+                  onPressed: () => sectionSettings(c, s, hubLabel!),
+                ),
+              if (!settings && !saved) WorldRefresh(s),
+            ],
           ),
           body: Stack(
             fit: StackFit.expand,
@@ -851,13 +915,23 @@ class World extends StatelessWidget {
                         ),
                       ),
                     ] else ...[
-                      if (rows.isEmpty)
+                      ?controls,
+                      if (rows.isEmpty && controls == null ||
+                          rows.isEmpty &&
+                              hubLabel != null &&
+                              sectionSelection(p, hubLabel!).isNotEmpty)
                         Text(
                           saved
                               ? 'Keine gespeicherten Beiträge'
                               : 'Zurzeit keine Beiträge verfügbar.',
                         ),
-                      if (originalTopics.contains(k))
+                      if (originalTopics.contains(k) &&
+                          (hubLabel == null ||
+                              k == 'crime' &&
+                                  sectionSelection(
+                                    p,
+                                    hubLabel!,
+                                  ).contains('True Crime')))
                         Glass(
                           ListTile(
                             title: Text(
@@ -1089,6 +1163,7 @@ class TopicArtwork extends StatelessWidget {
   ];
   @override
   Widget build(BuildContext context) {
+    if (topic == 'cinema' || topic == 'news') return Icon(topics[topic]!.$2);
     final row = const ['facts', 'gaming', 'records'].indexOf(topic);
     if (row >= 0) {
       return FittedBox(

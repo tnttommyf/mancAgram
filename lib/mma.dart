@@ -1,3 +1,5 @@
+import 'hub_topics.dart';
+
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -228,6 +230,8 @@ class _Mma extends State<MmaPage> {
 
   @override
   Widget build(BuildContext context) {
+    final tabs = sectionSelection(s.preferences, 'mancMMA');
+    if (!tabs.contains(section)) section = tabs.firstOrNull ?? '';
     final rows = events
         .where(
           (e) => section == 'Ergebnisse'
@@ -245,6 +249,13 @@ class _Mma extends State<MmaPage> {
         title: const Text('mancMMA'),
         actions: [
           IconButton(
+            icon: const Icon(Icons.tune),
+            onPressed: () async {
+              await sectionSettings(context, s, 'mancMMA');
+              if (mounted) setState(() {});
+            },
+          ),
+          IconButton(
             onPressed: loading ? null : () => load(),
             icon: const Icon(Icons.refresh),
           ),
@@ -261,15 +272,7 @@ class _Mma extends State<MmaPage> {
                 Wrap(
                   spacing: 4,
                   children: [
-                    for (final t in [
-                      'News',
-                      'Fightcards',
-                      'Ergebnisse',
-                      'Champions',
-                      'Ranglisten',
-                      'Kämpfervergleich',
-                      'Favoriten',
-                    ])
+                    for (final t in tabs)
                       ChoiceChip(
                         label: Text(t),
                         selected: t == section,
@@ -282,7 +285,12 @@ class _Mma extends State<MmaPage> {
                   Text(
                     "Nicht erreichbar · ${failed.map((k) => promotions[k] ?? mmaTables[k] ?? 'News').join(', ')}",
                   ),
-                if (section == 'News') ...[
+                if (tabs.isEmpty)
+                  TextButton(
+                    onPressed: () => sectionSettings(context, s, 'mancMMA'),
+                    child: const Text('Unterkategorien auswählen'),
+                  )
+                else if (section == 'News') ...[
                   for (final n in data['mmanews'] ?? [])
                     Glass(
                       ListTile(

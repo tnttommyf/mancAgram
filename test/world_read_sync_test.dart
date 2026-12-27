@@ -4,7 +4,7 @@ import 'package:mancagram/world.dart';
 
 void main() {
   test(
-    'All 13 categories merge across devices and leave newer articles unread',
+    'All 15 categories merge across devices and leave newer articles unread',
     () async {
       final a = Session(0)..me = {'id': 22};
       final b = Session(1)..me = {'id': 22};
@@ -35,14 +35,14 @@ void main() {
         throwsStateError,
       );
       await first.run(a, send);
-      expect(server.length, 13);
+      expect(server.length, 15);
       await second.run(b, send);
-      expect(unreadWorld(b.preferences), 13);
+      expect(unreadWorld(b.preferences), 15);
       for (final k in topics.keys) {
         expect(seen(b.preferences, k), {'https://example.org/$k'});
       }
       await second.run(b, send);
-      expect(server.length, 13);
+      expect(server.length, 15);
     },
   );
 }

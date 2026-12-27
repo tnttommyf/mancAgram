@@ -1,3 +1,4 @@
+import 'hub_topics.dart';
 import 'mma.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -8,14 +9,14 @@ import 'glass.dart';
 import 'designs.dart';
 import 'sports.dart';
 import 'world.dart';
-import 'hub_audio.dart';
+import 'hub_audio.dart' hide topics;
 
-const hubAreas = {
-  'mancWorld': Icons.public,
+final hubAreas = {
+  for (final e in areasByTopic.entries) e.value: topics[e.key]!.$2,
   'mancCalendar': Icons.event,
-  'mancBox': Icons.sports_mma,
+
   'mancMMA': Icons.sports_kabaddi,
-  'mancBall': Icons.sports_soccer,
+
   'mancSpace': Icons.bookmark,
   'nfl': Icons.sports_football,
   'tennis': Icons.sports_tennis,
@@ -28,6 +29,13 @@ const hubAreas = {
   'wwe': Icons.sports_kabaddi,
   'rugby': Icons.sports_rugby,
 };
+List<String> hubOrder(Preferences p) => {
+  ...List<String>.from(p.options['hubOrder46'] ?? [])
+      .where(hubAreas.containsKey),
+  ...hubAreas.keys,
+}.toList();
+String areaName(String key) =>
+    feedFor(key) != null || key == 'mancMMA' ? key : sportNames[key] ?? key;
 List<int> navigationOrder(Preferences p) {
   final order = [1, 2, 3];
   if (p.options['hubVisible'] != false) {
@@ -104,30 +112,64 @@ class HubSettings extends StatelessWidget {
                         value: p.options['hub/audio'] == true,
                         onChanged: (v) => p.set('hub/audio', v),
                       ),
-                      for (final e in hubAreas.entries) ...[
-                        SwitchListTile(
-                          secondary: Icon(e.value),
-                          title: Text(sportNames[e.key] ?? e.key),
-                          value: p.options['hub/${e.key}'] == true,
-                          onChanged: (v) => p.set('hub/${e.key}', v),
-                        ),
-                        if (e.key == 'mancWorld')
-                          ListTile(
-                            title: const Text('mancWorld-Einstellungen'),
-                            trailing: const Icon(Icons.settings),
-                            onTap: () => Navigator.push(
-                              c,
-                              MaterialPageRoute(
-                                builder: (_) => World(s, settings: true),
+                      ReorderableListView.builder(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        buildDefaultDragHandles: false,
+                        itemCount: hubAreas.length,
+                        onReorderItem: (a, b) {
+                          final order = hubOrder(p);
+                          order.insert(b, order.removeAt(a));
+                          p.set('hubOrder46', order);
+                        },
+                        itemBuilder: (ctx, i) {
+                          final k = hubOrder(p)[i];
+                          final feed = feedFor(k);
+                          return Column(
+                            key: ValueKey(k),
+                            children: [
+                              ListTile(
+                                leading: ReorderableDragStartListener(
+                                  index: i,
+                                  child: const Icon(Icons.drag_handle),
+                                ),
+                                title: Text(
+                                  areaName(k),
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                subtitle: feed == null
+                                    ? null
+                                    : Text(topics[feed]!.$1),
+                                trailing: Switch(
+                                  value: p.options['hub/$k'] == true,
+                                  onChanged: (v) {
+                                    p.set('hub/$k', v);
+                                    if (feed != null) visibleTopic(p, feed, v);
+                                  },
+                                ),
+                                onTap: sectionsFor(k).isEmpty
+                                    ? null
+                                    : () => sectionSettings(c, s, k),
                               ),
-                            ),
-                          ),
-                        if (e.key == 'mancCalendar')
-                          ExpansionTile(
-                            title: const Text('Kalenderauswahl'),
-                            children: [CalendarChoices(s)],
-                          ),
-                      ],
+                              if (k == 'mancCalendar')
+                                ExpansionTile(
+                                  title: const Text('Kalenderauswahl'),
+                                  children: [CalendarChoices(s)],
+                                ),
+                              if (p.options['hub/$k'] == true &&
+                                  sectionsFor(k).isNotEmpty)
+                                ListTile(
+                                  leading: const Icon(Icons.tune),
+                                  title: const Text('Unterkategorien'),
+                                  trailing: const Icon(Icons.chevron_right),
+                                  onTap: () => sectionSettings(c, s, k),
+                                ),
+                            ],
+                          );
+                        },
+                      ),
                     ],
                   ),
                 ),
@@ -165,18 +207,20 @@ class Hub extends StatelessWidget {
                   ),
                 ),
               ),
-            for (final e in hubAreas.entries)
+            for (final e in hubOrder(p).map((k) => MapEntry(k, hubAreas[k]!)))
               if (p.options['hub/${e.key}'] == true)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
                   child: Glass(
                     ListTile(
                       leading: Icon(e.value),
-                      title: Text(sportNames[e.key] ?? e.key),
+                      title: Text(
+                        areaName(e.key),
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
                       trailing: Badge.count(
-                        isLabelVisible:
-                            e.key == 'mancWorld' && unreadWorld(p) > 0,
-                        count: unreadWorld(p),
+                        isLabelVisible: areaUnread(p, e.key) > 0,
+                        count: areaUnread(p, e.key),
                         child: const Icon(Icons.chevron_right),
                       ),
                       onTap: e.key == 'mancSpace'
@@ -184,14 +228,16 @@ class Hub extends StatelessWidget {
                           : () => Navigator.push(
                               context,
                               MaterialPageRoute(
-                                builder: (_) => e.key == 'mancWorld'
-                                    ? World(s)
+                                builder: (_) =>
+                                    feedFor(e.key) != null &&
+                                        !sportTabs.containsKey(e.key)
+                                    ? HubFeed(s, feedFor(e.key)!)
                                     : e.key == 'mancMMA'
                                     ? MmaPage(s)
                                     : SportsPage(s, e.key),
                               ),
                             ),
-                      onLongPress: e.key != 'mancWorld'
+                      onLongPress: feedFor(e.key) == null
                           ? null
                           : () => showModalBottomSheet<void>(
                               context: context,
@@ -202,7 +248,7 @@ class Hub extends StatelessWidget {
                                   ),
                                   onTap: () {
                                     Navigator.pop(c);
-                                    markWorldRead(p);
+                                    markWorldRead(p, feedFor(e.key));
                                   },
                                 ),
                               ),
