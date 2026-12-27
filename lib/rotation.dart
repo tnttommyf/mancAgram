@@ -1,3 +1,5 @@
+import 'cover_motion.dart';
+
 import 'dart:async';
 import 'dart:math';
 
@@ -44,6 +46,7 @@ String? scheduledKey(Json cfg, DateTime now) {
 }
 
 void activateScheduled(Preferences p, DateTime now, {bool force = false}) {
+  if (p.classic) return;
   final cfg = p.options['rotation'];
   if (cfg is! Json) return;
   final key = scheduledKey(cfg, now);
@@ -61,6 +64,7 @@ void activateScheduled(Preferences p, DateTime now, {bool force = false}) {
   o['specialHeader'] = true;
   o['rotationApplied'] = key;
   o['skin'] = key;
+  matchMotion(o, motionEnabled(o) && availableSkins()[key]?.art != null);
   takeCoverColors(o, completeCover);
   p.changed();
 }
@@ -78,6 +82,7 @@ class _ScheduleWatch extends State<ScheduleWatch> with WidgetsBindingObserver {
   void tick() {
     timer?.cancel();
     final now = DateTime.now();
+    if (widget.p.classic) return;
     activateScheduled(widget.p, now);
     if ((widget.p.options['rotation']?['mode'] ?? 0) != 0) {
       timer = Timer(

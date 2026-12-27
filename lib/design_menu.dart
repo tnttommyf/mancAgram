@@ -249,7 +249,27 @@ class DesignMenu extends StatelessWidget {
                         ),
                       ),
                     )),
+                    ListTile(
+                      leading: const Icon(Icons.chat_bubble_outline),
+                      title: Text(
+                        p.classic
+                            ? 'Individuelles Design wiederherstellen'
+                            : 'Standard-Design übernehmen',
+                      ),
+                      onTap: p.toggleClassic,
+                    ),
                     for (final i in [4, 5, 3, 7, 8, 9]) row(entries[i]),
+                    SwitchListTile(
+                      title: const Text('Animierte Designs'),
+                      value: !p.classic && motionEnabled(p.options),
+                      onChanged: p.classic
+                          ? null
+                          : (v) => p.set('coverMotion', <String, dynamic>{
+                              ...?p.options['coverMotion']
+                                  as Map<String, dynamic>?,
+                              'enabled': v,
+                            }),
+                    ),
                     PublicLookLink(session),
                     row(entries[entries.length - 2]),
                   ]),

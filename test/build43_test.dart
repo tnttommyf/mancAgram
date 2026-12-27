@@ -92,6 +92,8 @@ void main() {
         expect(o['skin'], 'Galaxy Moon');
         await t.tap(find.text('Komplettes Design übernehmen'));
         await t.pumpAndSettle();
+        await t.tap(find.text('Nein, ohne Animationen übernehmen'));
+        await t.pumpAndSettle();
         expect(find.text('Zuordnung'), findsNothing);
         expect(p.skin.name, 'Sunflower');
         expect(p.skin, isNot(isA<SchemeSkin>()));
@@ -138,6 +140,8 @@ void main() {
         await t.tap(find.text('Sprechblasen & 3D-Seifenblasen'));
         await t.pumpAndSettle();
         await t.tap(find.text('Übernehmen'));
+        await t.pumpAndSettle();
+        await t.tap(find.text('Nein, ohne Animationen übernehmen'));
         await t.pumpAndSettle();
         expect(await future, isTrue);
         expect(p.skin.name, 'Pink Neon Love');

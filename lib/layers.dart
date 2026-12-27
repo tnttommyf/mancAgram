@@ -1,3 +1,4 @@
+import 'cover_motion.dart';
 import 'design_draft.dart' show applyCoverParts, chooseCoverParts;
 
 import 'dart:async';
@@ -391,6 +392,14 @@ Future<bool> pickAssignment(
         if (e.key.startsWith('roomOverrides-') && e.value is Json)
           e.key: <String, dynamic>{...e.value},
     };
+    final enable = await chooseAnimation(c);
+    if (enable == null ||
+        !c.mounted ||
+        uid != s.me?['id'] ||
+        !identical(p, s.preferences)) {
+      return false;
+    }
+    matchMotion(staged, enable);
     applyCoverParts(c, p, staged, v['key'], parts);
     p.options
       ..clear()

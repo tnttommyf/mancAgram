@@ -95,6 +95,9 @@ class BackdropScene extends StatelessWidget {
   });
   @override
   Widget build(BuildContext c) {
+    if (p.classic) {
+      return ColoredBox(color: Theme.of(c).scaffoldBackgroundColor);
+    }
     final key = area.option;
     final room = area == PaperArea.chat;
     final auto = paperAutomatic(p, key);

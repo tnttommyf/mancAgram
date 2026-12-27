@@ -65,6 +65,24 @@ extension Design on Preferences {
     bool? previewSoft,
     Skin? previewSkin,
   }) {
+    if (classic) {
+      final scheme = ColorScheme.fromSeed(
+        seedColor: const Color(0xff3976a2),
+        brightness: brightness,
+      );
+      return ThemeData(
+        colorScheme: scheme,
+        brightness: brightness,
+        useMaterial3: true,
+        scaffoldBackgroundColor: scheme.surfaceContainerLow,
+        appBarTheme: AppBarTheme(
+          backgroundColor: scheme.surface,
+          elevation: 0,
+          surfaceTintColor: Colors.transparent,
+        ),
+        splashFactory: NoSplash.splashFactory,
+      );
+    }
     final design = previewSkin ?? skin;
     if (design.pale && options['mode'] != 'dark') {
       brightness = Brightness.light;
@@ -557,6 +575,7 @@ Widget heading37(BuildContext c, String text) => Padding(
 final _themes = Expando<({String key, ThemeData light, ThemeData dark})>();
 ({String key, ThemeData light, ThemeData dark}) appThemes(Preferences p) {
   final key = jsonEncode([
+    p.classic,
     p.rawSkin.key,
     p.rawSkin.preset,
     p.options['uiTypeface'],

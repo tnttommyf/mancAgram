@@ -76,6 +76,17 @@ class Preferences extends ChangeNotifier {
   final Json options;
   Future<void> pending = Future.value();
   bool failed = false;
+  // The personal configuration stays intact. Only rendering changes.
+  bool get classic => options['classic46'] == true;
+  void toggleClassic() {
+    if (classic) {
+      options.remove('classic46');
+    } else {
+      options['classic46'] = true;
+    }
+    changed();
+  }
+
   Preferences(this.save, Json j)
     : folders = j['folders'] == null
           ? [

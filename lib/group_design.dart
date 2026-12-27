@@ -137,6 +137,7 @@ class GroupSurface extends StatelessWidget {
   Widget build(BuildContext c) => ListenableBuilder(
     listenable: s.preferences,
     builder: (c, _) {
+      if (s.preferences.classic) return child;
       final skin = assigned(s, id);
       if (skin == null) {
         return child;

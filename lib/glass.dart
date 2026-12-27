@@ -50,6 +50,15 @@ class Glass extends StatelessWidget {
   });
   @override
   Widget build(BuildContext c) {
+    if (ClassicScope.of(c)) {
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: Theme.of(c).colorScheme.surface,
+          borderRadius: BorderRadius.circular(bubble ? radius : 10),
+        ),
+        child: child,
+      );
+    }
     final finish = c.dependOnInheritedWidgetOfExactType<Finish>();
     final trim = bubble ? defaultTrim : finish?.trim ?? defaultTrim;
     final edge = this.edge && trim.enabled;
@@ -637,6 +646,32 @@ class Bubble extends StatelessWidget {
   Widget build(BuildContext c) {
     if (bare && !selected) {
       return child;
+    }
+    if (ClassicScope.of(c) || prefs.classic) {
+      final scheme = Theme.of(c).colorScheme;
+      final bg = selected
+          ? scheme.secondaryContainer
+          : own
+          ? scheme.primaryContainer
+          : scheme.surface;
+      return Container(
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 10),
+        child: DefaultTextStyle.merge(
+          style: TextStyle(
+            color: selected
+                ? scheme.onSecondaryContainer
+                : own
+                ? scheme.onPrimaryContainer
+                : scheme.onSurface,
+            fontSize: message ? chatTextSize(prefs) : null,
+          ),
+          child: child,
+        ),
+      );
     }
     final o = prefs.options;
     double value(String key, double fallback, double min, double max) {

@@ -80,6 +80,7 @@ class ProfilePortrait extends StatelessWidget {
   @override
   Widget build(BuildContext c) {
     final scheme = Theme.of(c).colorScheme;
+    if (ClassicScope.of(c)) return child;
     final trim =
         c.dependOnInheritedWidgetOfExactType<Finish>()?.trim ?? defaultTrim;
     final inProfile = ProfileStyle.of(c) != null;
@@ -135,6 +136,7 @@ class ProfileBackdrop extends StatelessWidget {
   Widget build(BuildContext c) {
     final t = Theme.of(c);
     final s = t.colorScheme;
+    if (ClassicScope.of(c)) return ColoredBox(color: s.surface, child: child);
     final style = ProfileStyle.of(c);
     if (style != null) {
       final base = t.brightness == Brightness.dark

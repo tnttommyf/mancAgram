@@ -1029,7 +1029,6 @@ class _Home extends State<Home> {
       'Chats & Benachrichtigungen',
     ];
     int section(String name) => switch (name) {
-
       'Konten' || 'Gespeichertes' || 'Mein Profil' => 1,
       'Blockierte Nutzer' ||
       'Aktive Sitzungen' ||
@@ -1202,10 +1201,15 @@ class _Home extends State<Home> {
     }
 
     final skin = prefs.skin;
-    final artwork = skin.art != null && prefs.options['specialHeader'] != false;
-    final image = prefs.image(prefs.banner);
+    final artwork =
+        !prefs.classic &&
+        skin.art != null &&
+        prefs.options['specialHeader'] != false;
+    final image = prefs.classic ? null : prefs.image(prefs.banner);
     final bg = prefs.color('list') ?? Theme.of(c).colorScheme.surface;
-    final fg = readable(prefs.color('cardColor') ?? bg, prefs.color('font'));
+    final fg = prefs.classic
+        ? Theme.of(c).colorScheme.onSurface
+        : readable(prefs.color('cardColor') ?? bg, prefs.color('font'));
     Widget chip(Folder f) {
       final count = lists[f]!.fold<int>(
         0,
@@ -2489,7 +2493,9 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
       if ((online ?? 0) > 0) '$online online',
     ].join(' · ');
     final photo = firstObject(pinned?['content']?['photo']?['sizes'])?['photo'];
-    final mode = s.preferences.options['header'];
+    final mode = s.preferences.classic
+        ? 'Clean'
+        : s.preferences.options['header'];
     final dense = (s.preferences.options['density'] ?? 'compact') == 'compact';
     final compact = mode == 'Compact', lux = mode == 'Luxury 3D';
     Widget action(Widget child) =>

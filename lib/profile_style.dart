@@ -77,12 +77,14 @@ class ProfileStyle extends InheritedWidget {
 
 Widget styledProfile(Json style, Widget child, {bool personal = false}) =>
     Builder(
-      builder: (context) => _styledProfile(
-        style,
-        child,
-        personal,
-        Theme.of(context).textTheme.bodyMedium?.fontFamily,
-      ),
+      builder: (context) => ClassicScope.of(context)
+          ? child
+          : _styledProfile(
+              style,
+              child,
+              personal,
+              Theme.of(context).textTheme.bodyMedium?.fontFamily,
+            ),
     );
 
 Widget _styledProfile(Json style, Widget child, bool personal, String? family) {

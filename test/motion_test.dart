@@ -7,7 +7,7 @@ void main() {
   testWidgets(
     'Each effect paints in a bounded non-interactive layer and stops when paused',
     (t) async {
-      expect(effects.toSet(), hasLength(30));
+      expect(effects.toSet(), hasLength(46));
       for (var i = 0; i < effects.length; i++) {
         await t.pumpWidget(
           MaterialApp(

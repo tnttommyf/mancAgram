@@ -21,6 +21,9 @@ class ProfileSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = Theme.of(context).colorScheme;
+    if (ClassicScope.of(context)) {
+      return ColoredBox(color: s.surface, child: child);
+    }
     final finish = context.dependOnInheritedWidgetOfExactType<Finish>();
     final t = finish?.trim ?? defaultTrim;
     final soft = finish?.soft ?? false;

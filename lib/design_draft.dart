@@ -1,3 +1,4 @@
+import 'cover_motion.dart';
 import 'color_mode.dart';
 import 'layers.dart' show pickAssignment, bubbleFields;
 import 'style_picker.dart';
@@ -496,6 +497,9 @@ class DesignEditor extends State<DesignStage> {
           return;
         }
         if (parts != null) {
+          final enabled = await chooseAnimation(context);
+          if (enabled == null || !mounted) return;
+          matchMotion(staged, enabled);
           applyCoverParts(
             context,
             real.preferences,

@@ -39,6 +39,9 @@ const defaultTrim = (
   light: 1.0,
 );
 Trim trimOf(Preferences p) {
+  if (p.classic) {
+    return (enabled: false, color: null, second: null, width: 0.0, light: 0.0);
+  }
   final o = p.options;
   Color? read(String key) => o[key] is int ? Color(o[key]) : null;
   return (
@@ -87,9 +90,9 @@ class Finish extends InheritedTheme {
                 as num?) ??
             45) /
         100,
-    soft: p.options['soft'] == true,
-    bubbles: p.options['orbs'] != false,
-    child: child,
+    soft: p.classic || p.options['soft'] == true,
+    bubbles: !p.classic && p.options['orbs'] != false,
+    child: ClassicScope(p.classic, child),
   );
   static bool matte(BuildContext c) =>
       c.dependOnInheritedWidgetOfExactType<Finish>()?.soft ?? false;
@@ -101,6 +104,16 @@ class Finish extends InheritedTheme {
       transparency != old.transparency ||
       soft != old.soft ||
       bubbles != old.bubbles;
+}
+
+class ClassicScope extends InheritedWidget {
+  final bool active;
+  const ClassicScope(this.active, Widget child, {super.key})
+    : super(child: child);
+  static bool of(BuildContext c) =>
+      c.dependOnInheritedWidgetOfExactType<ClassicScope>()?.active == true;
+  @override
+  bool updateShouldNotify(ClassicScope old) => active != old.active;
 }
 
 class ThinPortrait extends InheritedWidget {
@@ -465,6 +478,7 @@ class DisplayScale extends StatelessWidget {
     final remainder = target / factor;
     final content = MediaQuery(
       data: media.copyWith(
+        disableAnimations: prefs.classic || media.disableAnimations,
         size: logical,
         devicePixelRatio: media.devicePixelRatio * factor,
         padding: media.padding / factor,

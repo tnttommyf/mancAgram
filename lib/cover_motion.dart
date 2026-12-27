@@ -9,6 +9,35 @@ import 'skins.dart';
 import 'preferences.dart';
 import 'telegram.dart';
 
+part 'motion_models.dart';
+
+bool motionEnabled(Json o) => o['coverMotion']?['enabled'] == true;
+void matchMotion(Json o, bool enabled) {
+  o['coverMotion'] = <String, dynamic>{
+    ...?o['coverMotion'] as Json?,
+    'enabled': enabled,
+    'auto': true,
+    'ids': <int>[],
+  };
+}
+
+Future<bool?> chooseAnimation(BuildContext c) => showDialog<bool>(
+  context: c,
+  builder: (d) => AlertDialog(
+    title: const Text('Passende Animationen übernehmen?'),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(d, true),
+        child: const Text('Ja, Animationen aktivieren'),
+      ),
+      TextButton(
+        onPressed: () => Navigator.pop(d, false),
+        child: const Text('Nein, ohne Animationen übernehmen'),
+      ),
+    ],
+  ),
+);
+
 const effects = [
   'Feiner Goldglitzer',
   'Silberner Diamantenglitzer',
@@ -40,10 +69,42 @@ const effects = [
   'Schwebende Eispartikel',
   'Dezentes Feuerwerk',
   'Schwebende Konfetti-Partikel',
+  'Luxury Gold Coins',
+  'Crystal Jellyfish',
+  'Koi Dreams',
+  'Golden Keys',
+  'Magic Hourglass',
+  'Steampunk Gears',
+  'Royal Chess',
+  'Crystal Dice',
+  'Music Notes',
+  'Mini UFOs',
+  'Floating Lanterns',
+  'Ocean Treasures',
+  'Mini Dragons',
+  'Royal Crowns',
+  'Fantasy Mushrooms',
+  'Boxing Gloves',
 ];
 List<int> matchedEffects(Skin skin, Color color) {
   final name = skin.name.toLowerCase();
   for (final e in <String, List<int>>{
+    'boxing|boxhandschuh|boxring|boxkampf|boxer|boxsport': [45],
+    'coin|münze': [30],
+    'jellyfish|qualle': [31],
+    'koi': [32],
+    'keys|schlüssel': [33],
+    'hourglass|sanduhr': [34],
+    'steampunk|gear': [35],
+    'chess|schach': [36],
+    'dice|würfel': [37],
+    'music|musik': [38],
+    'ufo|alien': [39],
+    'lantern|laterne': [40],
+    'shell|muschel': [41],
+    'dragon|drache': [42],
+    'crown|krone': [43],
+    'mushroom|pilz': [44],
     'snow|winter|schnee|ice': [6, 27],
     'stars|space|galax|moon|weltall': [15, 16],
     'fire|flame|dragon': [26, 0],
@@ -141,11 +202,15 @@ class _MotionState extends State<CoverMotion>
           child: CustomPaint(
             painter: MotionPainter(
               clock,
-              selected,
+              selected
+                  .toSet()
+                  .where((id) => id >= 0 && id < effects.length)
+                  .toList(),
               accent,
               m?.received ?? Color(widget.skin.border),
               (cfg['strength'] as num? ?? 55) / 100,
               (cfg['speed'] as num? ?? 100) / 100,
+              cfg,
             ),
           ),
         ),
@@ -159,6 +224,7 @@ class MotionPainter extends CustomPainter {
   final List<int> ids;
   final Color accent, second;
   final double intensity, speed;
+  final Json config;
   MotionPainter(
     this.clock,
     this.ids,
@@ -166,21 +232,32 @@ class MotionPainter extends CustomPainter {
     this.second,
     this.intensity,
     this.speed,
+    this.config,
   ) : super(repaint: clock);
   @override
   bool shouldRepaint(MotionPainter old) => true;
   @override
   void paint(Canvas canvas, Size s) {
-    if (intensity == 0 || ids.isEmpty || s.isEmpty) return;
-    final t = clock.value * 120 * speed;
-    final opacity = intensity / sqrt(ids.length);
+    if (ids.isEmpty || s.isEmpty) return;
     for (final id in ids) {
       final rand = Random(9023 + id);
-      final count = ([5, 12, 13, 14, 19, 20, 28].contains(id)
-          ? 3
-          : [10, 16, 17, 18].contains(id)
-          ? 5
-          : 26);
+      final opts = config['tuning']?['$id'];
+      final t =
+          clock.value *
+          120 *
+          ((opts?['speed'] as num?)?.toDouble() ?? speed * 100) /
+          100;
+      final opacity =
+          (1 -
+              ((opts?['transparency'] as num?) ?? (1 - intensity) * 100) /
+                  100) /
+          sqrt(ids.length);
+      if (opacity <= 0) continue;
+      final scale = ((opts?['size'] as num?) ?? 100) / 100;
+      final count = (opts?['count'] as num? ?? defaultAmount(id)).round().clamp(
+        1,
+        64,
+      );
       for (var i = 0; i < count; i++) {
         final seed = rand.nextDouble(),
             a = rand.nextDouble(),
@@ -200,6 +277,15 @@ class MotionPainter extends CustomPainter {
         final r = 2 + 6 * a;
         var x = b * s.width + sin(phase) * 11,
             y = (up ? 1 - progress : progress) * (s.height + 40) - 20;
+        if (id >= 30) {
+          final swim = [32, 39, 42].contains(id);
+          if (swim) {
+            x = (seed + t * .049) % 1 * s.width;
+            y = (.12 + .76 * b) * s.height + sin(phase) * 10;
+          } else {
+            y = (1 - progress) * s.height;
+          }
+        }
         if ([0, 1, 2, 15, 18, 28].contains(id)) {
           x = b * s.width;
           y = seed * s.height;
@@ -217,9 +303,64 @@ class MotionPainter extends CustomPainter {
           Colors.white,
           .24,
         )!.withValues(alpha: opacity * (.39 + .22 * sin(phase)));
-        final paint = Paint()..color = color;
+        final depth = .74 + .25 * cos(phase * .67);
+        final paint = Paint()..color = Colors.white;
+        paint.shader =
+            RadialGradient(
+              center: Alignment(-.3 + .22 * sin(phase), -.45),
+              radius: .85,
+              colors: [
+                Colors.white.withValues(alpha: opacity),
+                base.withValues(alpha: opacity * .86),
+                Color.lerp(
+                  base,
+                  Colors.black,
+                  .64,
+                )!.withValues(alpha: opacity * .68),
+              ],
+            ).createShader(
+              Rect.fromCircle(
+                center: Offset.zero,
+                radius: [8, 9, 21, 23, 24, 25].contains(id) ? 1 : r,
+              ),
+            );
         canvas.save();
+        final extent = min(
+          min(s.width, s.height) * .4,
+          scale * (id >= 30 ? 26 : 10),
+        );
+        x = extent + x * (1 - 2 * extent / s.width);
+        y = extent + y.clamp(0, s.height) * (1 - 2 * extent / s.height);
         canvas.translate(x, y);
+        if (id >= 30) {
+          canvas.scale(scale * depth * (12 + a * 9));
+          paintModel(canvas, id, phase, accent, second, opacity);
+          canvas.restore();
+          continue;
+        }
+        if (![5, 12, 13, 14, 19, 20].contains(id)) {
+          canvas.scale(scale * depth);
+          canvas.transform(
+            (Matrix4.identity()
+                  ..setEntry(3, 2, -.012)
+                  ..rotateY(.77 * sin(phase))
+                  ..rotateX(.42 * cos(phase)))
+                .storage,
+          );
+          if (![7, 16, 28].contains(id)) {
+            canvas.drawOval(
+              Rect.fromCenter(
+                center: Offset(1, r * .62),
+                width: r * 1.6,
+                height: r * .5,
+              ),
+              Paint()..color = Colors.black.withValues(alpha: .13 * opacity),
+            );
+          }
+        } else {
+          paint.shader = null;
+          paint.color = color;
+        }
         void stroke(double w) {
           paint
             ..style = PaintingStyle.stroke
@@ -280,7 +421,7 @@ class MotionPainter extends CustomPainter {
           case 12:
             glow(
               id == 12
-                  ? s.width * .57
+                  ? s.width * .57 * scale
                   : id == 18
                   ? r * 8
                   : r * 1.9,
@@ -289,11 +430,12 @@ class MotionPainter extends CustomPainter {
           case 5:
           case 19:
           case 20:
-            canvas.translate(-x, (i + 1) * s.height / 4 - y);
+            canvas.translate(-x, (i + 1) * s.height / (count + 1) - y);
             final path = Path();
             for (double q = 0; q < s.width + 5; q += 4) {
               final h =
-                  sin(q * .015 + phase) * 18 + cos(phase * .4 + q * .022) * 9;
+                  sin(q * .015 + phase) * 18 * scale +
+                  cos(phase * .4 + q * .022) * 9;
               if (q == 0) {
                 path.moveTo(0, h);
               } else {
@@ -359,6 +501,7 @@ class MotionPainter extends CustomPainter {
           case 13:
             canvas.translate(-x + b * s.width, -y);
             canvas.rotate(.32 + .1 * sin(phase));
+            canvas.scale(scale, 1);
             paint.shader = LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
@@ -376,6 +519,7 @@ class MotionPainter extends CustomPainter {
             );
           case 14:
             canvas.translate(0, -y);
+            canvas.scale(scale);
             stroke(1.4);
             paint.color = color.withValues(
               alpha: opacity * .27 * pow((1 + sin(phase * .44)) * .5, 5),
@@ -465,6 +609,17 @@ class _MotionSettings extends State<MotionSettings> {
     final p = widget.p;
     final ids = List<int>.from(cfg['ids'] ?? []);
     final auto = cfg['auto'] != false;
+    final active = auto
+        ? matchedEffects(
+            p.skin,
+            Motif.of(
+                  p.skin,
+                  Theme.of(c).brightness == Brightness.dark,
+                )?.accent ??
+                Color(p.skin.accent),
+          )
+        : ids;
+
     void put(String key, Object v) => setState(() => cfg[key] = v);
     return Scaffold(
       appBar: AppBar(title: const Text('Animierte Effekte')),
@@ -480,10 +635,11 @@ class _MotionSettings extends State<MotionSettings> {
                     Preferences((_) async {}, {
                       'options': <String, dynamic>{
                         ...p.options,
-                        'coverMotion': cfg,
+                        'coverMotion': <String, dynamic>{'enabled': false},
                       },
                     }),
                   ),
+                  if (cfg['enabled'] == true) CoverMotion(cfg, p.skin),
                 ],
               ),
             ),
@@ -505,32 +661,87 @@ class _MotionSettings extends State<MotionSettings> {
                           value: auto,
                           onChanged: (v) => put('auto', v),
                         ),
-                        for (final (key, label, min, max, d) in [
-                          ('strength', 'Effektstärke', 0.0, 100.0, 55),
-                          ('speed', 'Geschwindigkeit', 20.0, 200.0, 100),
-                        ]) ...[
-                          Text('$label · ${(cfg[key] ?? d).round()} %'),
-                          Slider(
-                            min: min,
-                            max: max,
-                            value: (cfg[key] ?? d).toDouble(),
-                            onChanged: (v) => put(key, v),
-                          ),
-                        ],
-                        if (!auto)
-                          for (final (i, name) in effects.indexed)
-                            CheckboxListTile(
-                              title: Text(name),
-                              value: ids.contains(i),
-                              onChanged: (v) {
-                                if (v == true) {
-                                  ids.add(i);
-                                } else {
-                                  ids.remove(i);
-                                }
-                                put('ids', ids);
-                              },
-                            ),
+                        for (final (i, name) in effects.indexed)
+                          if (!auto || active.contains(i)) ...[
+                            if (!auto)
+                              CheckboxListTile(
+                                title: Text(name),
+                                value: ids.contains(i),
+                                onChanged: (v) {
+                                  if (v == true) {
+                                    ids.add(i);
+                                    cfg['enabled'] = true;
+                                  } else {
+                                    ids.remove(i);
+                                  }
+                                  put('ids', ids);
+                                },
+                              )
+                            else
+                              ListTile(title: Text(name)),
+                            if (active.contains(i))
+                              for (final (key, label, min, max, d)
+                                  in <(String, String, double, double, num)>[
+                                    ('size', 'Größe', 10, 300, 100),
+                                    (
+                                      'speed',
+                                      'Geschwindigkeit',
+                                      10,
+                                      500,
+                                      cfg['speed'] ?? 100,
+                                    ),
+                                    (
+                                      'count',
+                                      'Anzahl',
+                                      1,
+                                      64,
+                                      defaultAmount(i),
+                                    ),
+                                    (
+                                      'transparency',
+                                      'Transparenz',
+                                      0,
+                                      100,
+                                      100 - (cfg['strength'] ?? 55),
+                                    ),
+                                  ])
+                                Builder(
+                                  builder: (_) {
+                                    final values = <String, dynamic>{
+                                      ...?cfg['tuning'] as Json?,
+                                    };
+                                    final opts = <String, dynamic>{
+                                      ...?values['$i'] as Json?,
+                                    };
+                                    final value = (opts[key] as num? ?? d)
+                                        .clamp(min, max)
+                                        .toDouble();
+                                    return Column(
+                                      children: [
+                                        Text(
+                                          '$label · ${value.round()}${key == "count" ? "" : " %"}',
+                                        ),
+                                        Slider(
+                                          value: value,
+                                          min: min,
+                                          max: max,
+                                          divisions: key == 'count' ? 63 : null,
+                                          onChanged: (v) {
+                                            final all = <String, dynamic>{
+                                              ...?cfg['tuning'] as Json?,
+                                            };
+                                            all['$i'] = <String, dynamic>{
+                                              ...?all['$i'] as Json?,
+                                              key: v.round(),
+                                            };
+                                            put('tuning', all);
+                                          },
+                                        ),
+                                      ],
+                                    );
+                                  },
+                                ),
+                          ],
                       ],
                     ),
                   ),

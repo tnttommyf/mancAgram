@@ -44,7 +44,9 @@ class ChatRow extends StatelessWidget {
         (dimensionValue(p, 'cardHeight') / 100).clamp(.75, 1.0) *
         ((p.options['cardAvatar'] as num?) ?? 100).clamp(65, 130) /
         100;
-    final foreground = p.color('cardInk') ?? this.foreground;
+    final foreground = p.classic
+        ? Theme.of(c).colorScheme.onSurface
+        : p.color('cardInk') ?? this.foreground;
     final type = chat['type'];
     final group =
         type?['@type'] == 'chatTypeBasicGroup' ||
