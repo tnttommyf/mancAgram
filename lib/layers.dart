@@ -288,12 +288,14 @@ Future<void> assignLayer(
   final p = s.preferences;
   var skipped = 0;
   if (ids == null) {
-    if (p.classic && value != null && (k == 'colors' || k == 'special')) {
+    if (value != null && (k == 'colors' || k == 'special')) {
       if (k == 'colors') {
         final chosen = standardSkins
             .where((skin) => fieldsMatch(value, skin))
             .firstOrNull;
-        p.options['skin'] = (chosen ?? standardSkins.first).key;
+        if (chosen != null || p.classic) {
+          p.options['skin'] = (chosen ?? standardSkins.first).key;
+        }
       }
       leaveStandardDesign(p);
     }
@@ -430,9 +432,7 @@ Future<bool> pickAssignment(
         if (e.key.startsWith('roomOverrides-') && e.value is Json)
           e.key: <String, dynamic>{...e.value},
     };
-    final enable = p.classic
-        ? motionEnabled(p.options)
-        : await chooseAnimation(c);
+    final enable = await chooseAnimation(c);
     if (enable == null ||
         !c.mounted ||
         uid != s.me?['id'] ||

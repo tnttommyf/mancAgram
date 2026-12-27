@@ -1,4 +1,3 @@
-import 'catalog.dart';
 import 'glass_sheet.dart';
 
 import 'dart:async';
@@ -287,17 +286,8 @@ class ProfileShare {
     if (data['viewer'] != viewer || data['target'] != target) {
       throw StateError('identity');
     }
-    final skin = data['style']?['skin'];
-    if (skin is String &&
-        skin.startsWith('collection-') &&
-        !catalog.skins.containsKey(skin)) {
-      final item = catalog.items
-          .where((r) => catalogKey(r) == skin && r['kind'] == 'special')
-          .firstOrNull;
-      if (item != null) {
-        await catalog.install(item);
-      }
-    }
+    // Profile.loadLook resolves the artwork separately. A temporary image
+    // failure must not discard the verified style or fail a successful save.
     if (target == viewer &&
         data['visibility'] != null &&
         (data['visibility'] == 'self' ||

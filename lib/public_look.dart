@@ -4,6 +4,7 @@ import 'catalog.dart';
 import 'designs.dart' show coverGrid;
 import 'effects.dart';
 import 'glass.dart';
+import 'finish.dart' show ClassicScope;
 import 'preferences.dart';
 import 'profile_glass.dart';
 import 'profile_share.dart';
@@ -98,7 +99,15 @@ class _LookState extends State<_Look> {
         p.options['publicLook39'] = value;
       }
       p.changed();
-      if (mounted) Navigator.pop(context);
+      await p.pending;
+      if (!mounted || !share.valid) return;
+      if (p.failed) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Speichern fehlgeschlagen')),
+        );
+        return;
+      }
+      Navigator.pop(context);
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -124,14 +133,17 @@ class _LookState extends State<_Look> {
             children: [
               SizedBox(
                 height: 150,
-                child: styledProfile(
-                  value,
-                  const ProfileBackdrop(
-                    Center(
-                      child: Glass(
-                        Padding(
-                          padding: EdgeInsets.all(14),
-                          child: Text('Live-Vorschau'),
+                child: ClassicScope(
+                  false,
+                  styledProfile(
+                    value,
+                    const ProfileBackdrop(
+                      Center(
+                        child: Glass(
+                          Padding(
+                            padding: EdgeInsets.all(14),
+                            child: Text('Live-Vorschau'),
+                          ),
                         ),
                       ),
                     ),

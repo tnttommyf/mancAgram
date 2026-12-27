@@ -45,9 +45,8 @@ String? scheduledKey(Json cfg, DateTime now) {
   return null;
 }
 
-// A manual choice after Standarddesign wins until the next scheduled design.
+// A confirmed manual choice wins on resume and restart until the schedule changes.
 void leaveStandardDesign(Preferences p) {
-  if (!p.classic) return;
   p.options.remove('classic46');
   final cfg = p.options['rotation'];
   if (cfg is Json) {

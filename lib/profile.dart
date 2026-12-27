@@ -607,15 +607,18 @@ class _Profile extends State<Profile> {
           builder: (c) => ProfileBackdrop(page(c, snapshot.data)),
         );
         if (own) {
-          return styledProfile(
+          final ownProfile = styledProfile(
             profileStyle(prefs, Theme.of(c).brightness),
             body,
             personal: true,
           );
+          return prefs.options['publicLook39'] is Json
+              ? ClassicScope(false, ownProfile)
+              : ownProfile;
         }
         final style = snapshot.data?['style'];
         if (share.allowed && style is Json) {
-          return styledProfile(style, body, personal: true);
+          return ClassicScope(false, styledProfile(style, body, personal: true));
         }
         if (snapshot.data?['palette'] == null) {
           return styledProfile(
@@ -659,7 +662,11 @@ class _Profile extends State<Profile> {
             .firstOrNull;
         if (find() == null) await catalog.refresh();
         final row = find();
-        if (row != null && mounted && share.allowed) await catalog.install(row);
+        if (row != null && mounted && share.allowed) {
+          await catalog.install(row);
+          // A 304 can reuse the same data while its artwork just became available.
+          if (catalog.skins.containsKey(key)) return Json.of(result);
+        }
       } catch (_) {
         // A retired catalog revision still has its shared palette.
       }

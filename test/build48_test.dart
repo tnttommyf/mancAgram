@@ -388,6 +388,10 @@ void main() {
         await tap(selected);
         await t.tap(find.byKey(const ValueKey('gallery.apply')));
         await t.pumpAndSettle();
+        if (special) {
+          expect(find.text('Passende Animationen übernehmen?'), findsOneWidget);
+          await tap('Nein, ohne Animationen übernehmen');
+        }
         expect(p.classic, false);
         expect(p.skin.name, selected);
         final q = Preferences((_) async {}, jsonDecode(saved));
@@ -398,6 +402,49 @@ void main() {
         expect(q.options['privateSkin-5'], 'Galaxy Moon');
         expect(find.text('App designs'), findsOneWidget);
       }
+    });
+
+    testWidgets('Manual choice survives resume and restart $platform', (t) async {
+      String saved = '';
+      final s = TestSession()
+        ..me = {'id': 1}
+        ..preferences = Preferences((v) async {
+          saved = v;
+        }, {});
+      addTearDown(s.events.close);
+      final p = s.preferences;
+      p.options.addAll({
+        'skin': 'Galaxy Moon',
+        'rotationApplied': 'Galaxy Moon',
+        'rotation': {'mode': 2, 'week': List.filled(7, 'Galaxy Moon')},
+        'publicLook39': {'skin': 'Rustic Wood'},
+      });
+      await t.pumpWidget(MaterialApp(
+        theme: ThemeData(platform: platform),
+        home: DesignMenu(s, sectionId: 1),
+      ));
+      Future<void> tap(String label) async {
+        await t.tap(find.text(label).first);
+        await t.pumpAndSettle();
+      }
+      await tap('Special Designs');
+      await tap('Sunflower');
+      await t.tap(find.byKey(const ValueKey('gallery.apply')));
+      await t.pumpAndSettle();
+      await tap('Komplettes Design übernehmen');
+      await tap('Ja, Animationen aktivieren');
+      await p.pending;
+      final now = DateTime.now();
+      activateScheduled(p, now);
+      expect(p.skin.name, 'Sunflower');
+      final restored = Preferences((_) async {}, jsonDecode(saved));
+      activateScheduled(restored, now);
+      expect(restored.skin.name, 'Sunflower');
+      expect(restored.options['coverMotion']['enabled'], true);
+      expect(restored.options['publicLook39']['skin'], 'Rustic Wood');
+      restored.options['rotation']['week'][now.weekday % 7] = 'Pink Neon Love';
+      activateScheduled(restored, now.add(const Duration(days: 1)));
+      expect(restored.skin.name, 'Pink Neon Love');
     });
 
     testWidgets('Hub cards and shared calendar $platform', (t) async {

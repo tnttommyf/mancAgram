@@ -16,3 +16,6 @@ Private Chats, Gruppen und Kanäle öffnen am aktuellen Ende. Der Pfeil erschein
 
 Reaktionen
 Emoji-Reaktionen stehen kompakter unter dem Nachrichtentext. Emoji-Größe und Anzahl bleiben unverändert.
+
+Designwechsel und öffentliches Profil
+Manuell ausgewählte Designs bleiben beim Wiederöffnen bis zum nächsten geplanten Designwechsel aktiv. Auch aus der klassischen Ansicht erscheint die Animationsabfrage. Öffentliche Profildesigns lassen sich unabhängig vom persönlichen Standarddesign anzeigen.

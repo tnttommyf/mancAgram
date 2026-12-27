@@ -1,6 +1,7 @@
 import 'settings_scroll.dart';
 
 import 'package:mancagram/profile_style.dart';
+import 'package:mancagram/finish.dart' show ClassicScope;
 import 'package:mancagram/profile_glass.dart';
 import 'package:mancagram/design_menu.dart';
 import 'package:mancagram/designs.dart';
@@ -49,6 +50,7 @@ void main() {
               supportedLocales: const [Locale('de')],
               localizationsDelegates: GlobalMaterialLocalizations.delegates,
               theme: s.preferences.theme(Brightness.dark),
+              builder: (_, child) => ClassicScope(!direct, child!),
               home: direct ? Profile(s, 72) : DesignMenu(s),
             ),
           );
