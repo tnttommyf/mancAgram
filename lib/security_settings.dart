@@ -541,6 +541,37 @@ class _Permissions extends State<PermissionsPage> with WidgetsBindingObserver {
   late Future<Map<String, String>?> result = read();
   Future<Map<String, String>?> read() =>
       systemPermissions.invokeMapMethod<String, String>('status');
+  bool pending = false;
+  Future<void> access([String? key, String? status]) async {
+    if (pending) return;
+    setState(() => pending = true);
+    try {
+      final request = key != null && status == 'Nicht erteilt';
+      final ok = await systemPermissions.invokeMethod<bool>(
+        request ? 'request' : 'open',
+        key,
+      );
+      if (ok != true) throw StateError('unavailable');
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Zugriff nicht möglich. Bitte in den Systemeinstellungen unter mancAgram prüfen.',
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          pending = false;
+          result = read();
+        });
+      }
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -555,7 +586,11 @@ class _Permissions extends State<PermissionsPage> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) setState(() => result = read());
+    if (mounted && state == AppLifecycleState.resumed) {
+      setState(() {
+        result = read();
+      });
+    }
   }
 
   @override
@@ -569,12 +604,16 @@ class _Permissions extends State<PermissionsPage> with WidgetsBindingObserver {
           if (snapshot.hasError) const Text('Status nicht verfügbar'),
           for (final entry in (snapshot.data ?? <String, String>{}).entries)
             Glass(
-              ListTile(title: Text(entry.key), subtitle: Text(entry.value)),
+              ListTile(
+                title: Text(entry.key),
+                subtitle: Text(entry.value),
+                onTap: pending ? null : () => access(entry.key, entry.value),
+              ),
             ),
           Glass(
             ListTile(
               title: const Text('Systemeinstellungen öffnen'),
-              onTap: () => systemPermissions.invokeMethod('open'),
+              onTap: pending ? null : () => access(),
             ),
           ),
         ],

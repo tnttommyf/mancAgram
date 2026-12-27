@@ -15,9 +15,59 @@ class MainActivity : AudioServiceFragmentActivity() {
     private var storyViews = 0
     private var secureBeforeStory = false
     private var accessReply: MethodChannel.Result? = null
+    private val decisions by lazy { getSharedPreferences("permissionDecisions", MODE_PRIVATE) }
+    private var settingsReply: MethodChannel.Result? = null
+    private fun rememberDecisions(grants: Map<String,Boolean>) {
+        val batch = decisions.edit()
+        for ((key, granted) in grants) batch.putBoolean(key, !granted)
+        batch.apply()
+    }
+    private val requestSettings = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        rememberDecisions(grants)
+        settingsReply?.success(true)
+        settingsReply = null
+    }
+    private fun permissionGroups(): Map<String, List<String>> {
+        val sdk = android.os.Build.VERSION.SDK_INT
+        return linkedMapOf(
+            "Fotos und Videos" to when {
+                sdk >= 34 -> listOf("READ_MEDIA_IMAGES","READ_MEDIA_VIDEO","READ_MEDIA_VISUAL_USER_SELECTED")
+                sdk >= 33 -> listOf("READ_MEDIA_IMAGES","READ_MEDIA_VIDEO")
+                else -> listOf("READ_EXTERNAL_STORAGE")
+            },
+            "Mikrofon" to listOf("RECORD_AUDIO"),
+            "Kamera" to listOf("CAMERA"),
+            "Benachrichtigungen" to if (sdk >= 33) listOf("POST_NOTIFICATIONS") else emptyList()
+        ).mapValues { entry -> entry.value.map { "android.permission.$it" } }
+    }
+    private fun permissionState(key:String, names:List<String>):String {
+        fun granted(name:String) = androidx.core.content.ContextCompat.checkSelfPermission(this,name) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        val required = names.filterNot { it.endsWith("VISUAL_USER_SELECTED") }
+        if (required.all { granted(it) }) {
+            if (key == "Benachrichtigungen" && !androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled()) return "Verweigert"
+            return "Erlaubt"
+        }
+        if (names.any { granted(it) }) return "Eingeschränkter Zugriff"
+        return if (required.any { decisions.getBoolean(it,false) || androidx.core.app.ActivityCompat.shouldShowRequestPermissionRationale(this,it) }) "Verweigert" else "Nicht erteilt"
+    }
+    private fun openPermissions(key:String?):Boolean {
+        if (key == "Benachrichtigungen" && android.os.Build.VERSION.SDK_INT >= 26) {
+            try {
+                startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName))
+                return true
+            } catch (_:Exception) { /* Fall back to the app detail page. */ }
+        }
+        return runCatching {
+            startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:"+packageName)))
+        }.isSuccess
+    }
     private val requestPhotos = registerForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
+        rememberDecisions(grants)
         accessReply?.success(grants.values.any { it })
         accessReply = null
     }
@@ -248,16 +298,23 @@ class MainActivity : AudioServiceFragmentActivity() {
             }.start()
         }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger,"com.mancagram.app/permissions").setMethodCallHandler { call,result ->
+            val key = call.arguments as? String
+            val groups = permissionGroups()
             when(call.method){
-                "status" -> {
-                    fun status(name:String) = if (androidx.core.content.ContextCompat.checkSelfPermission(this,"android.permission."+name)==0) "Erlaubt" else "Nicht erteilt"
-                    val modern = android.os.Build.VERSION.SDK_INT >= 33
-                    result.success(mapOf("Fotos" to status(if(modern)"READ_MEDIA_IMAGES" else "READ_EXTERNAL_STORAGE"),
-                        "Videos" to status(if(modern)"READ_MEDIA_VIDEO" else "READ_EXTERNAL_STORAGE"),
-                        "Mikrofon" to status("RECORD_AUDIO"),
-                        "Benachrichtigungen" to if(androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled()) "Erlaubt" else "Aus"))
+                "status" -> result.success(groups.mapValues { permissionState(it.key,it.value) })
+                "open" -> result.success(openPermissions(key))
+                "request" -> {
+                    val names = key?.let { groups[it] }
+                    if (key == null || names == null || settingsReply != null || accessReply != null) {
+                        result.success(false)
+                    } else if (permissionState(key,names) != "Nicht erteilt" || names.isEmpty()) {
+                        result.success(openPermissions(key))
+                    } else {
+                        settingsReply = result
+                        try { requestSettings.launch(names.toTypedArray()) }
+                        catch (_:Exception) { settingsReply = null; result.success(false) }
+                    }
                 }
-                "open" -> {startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:"+packageName)));result.success(null)}
                 else -> result.notImplemented()
             }
         }

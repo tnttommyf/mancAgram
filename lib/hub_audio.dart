@@ -222,7 +222,9 @@ class Playback extends ChangeNotifier {
       await session.configure(
         podcast
             ? const AudioSessionConfiguration.speech()
-            : const AudioSessionConfiguration.music(),
+            : const AudioSessionConfiguration.music().copyWith(
+                androidWillPauseWhenDucked: true,
+              ),
       );
       if (n != generation) return;
       active = true;

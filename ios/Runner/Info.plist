@@ -9,6 +9,8 @@
   <key>UIBackgroundModes</key><array><string>audio</string><string>remote-notification</string></array>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
+    <key>NSCameraUsageDescription</key>
+    <string>Die Kamera für ausgewählte Foto- und Videoaufnahmen verwenden.</string>
     <key>NSMicrophoneUsageDescription</key>
     <string>Record a voice message when you tap the microphone.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>

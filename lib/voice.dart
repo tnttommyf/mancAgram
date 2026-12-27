@@ -111,7 +111,28 @@ class AudioBus {
   static void endRecording() {
     if (!recording) return;
     recording = false;
-    resumeHub?.call();
+    if (Platform.isIOS && active.value == null) {
+      unawaited(_releaseInput(revision, resumeHub));
+    } else {
+      resumeHub?.call();
+    }
+  }
+
+  static Future<void> _releaseInput(int turn, VoidCallback? resume) async {
+    // The recorder removes its interruption observer but leaves playAndRecord
+    // active. Release the input before handing audio back to dictation or Hub.
+    bool idle() =>
+        !recording &&
+        active.value == null &&
+        turn == revision &&
+        resume == resumeHub;
+    try {
+      final audio = await AudioSession.instance;
+      if (idle()) await audio.setActive(false);
+    } catch (_) {
+      // A system interruption may have deactivated this session already.
+    }
+    if (idle()) resume?.call();
   }
 
   static final active = ValueNotifier<Object?>(null);

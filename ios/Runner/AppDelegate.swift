@@ -186,20 +186,68 @@ import UserNotifications
       }
     }
     FlutterMethodChannel(name: "com.mancagram.app/permissions", binaryMessenger: registrar.messenger()).setMethodCallHandler { call, result in
-      if call.method == "open" {
-        UIApplication.shared.open(URL(string:UIApplication.openSettingsURLString)!)
-        result(nil)
-      } else if call.method == "status" {
-        let photo = PHPhotoLibrary.authorizationStatus(for: .readWrite)
-        let mic = AVAudioSession.sharedInstance().recordPermission
-        UNUserNotificationCenter.current().getNotificationSettings { settings in
-          DispatchQueue.main.async {
-            result(["Fotos und Videos": photo == .limited ? "Eingeschränkt" : (photo == .authorized ? "Erlaubt" : "Nicht erteilt"),
-              "Mikrofon": mic == .granted ? "Erlaubt" : "Nicht erteilt",
-              "Benachrichtigungen": [.authorized, .ephemeral, .provisional].contains(settings.authorizationStatus) ? "Erlaubt" : "Nicht erteilt"])
+      let key = call.arguments as? String
+      func openSettings() {
+        var address = UIApplication.openSettingsURLString
+        if #available(iOS 16.0, *), key == "Benachrichtigungen" {
+          address = UIApplication.openNotificationSettingsURLString
+        }
+        guard let url = URL(string: address) else { result(false); return }
+        UIApplication.shared.open(url, options: [:]) { success in
+          if !success && address != UIApplication.openSettingsURLString,
+             let fallback = URL(string: UIApplication.openSettingsURLString) {
+            UIApplication.shared.open(fallback, options: [:]) { result($0) }
+          } else { result(success) }
+        }
+      }
+      func done() {
+        DispatchQueue.main.async { result(true) } // Dart rereads the OS status after dismissal.
+      }
+      func capture(_ type: AVMediaType) -> String {
+        switch AVCaptureDevice.authorizationStatus(for: type) {
+        case .authorized: return "Erlaubt"
+        case .notDetermined: return "Nicht erteilt"
+        case .restricted: return "Eingeschränkter Zugriff"
+        default: return "Verweigert"
+        }
+      }
+      if call.method == "open" { openSettings(); return }
+      guard call.method == "status" || call.method == "request" else {
+        result(FlutterMethodNotImplemented); return
+      }
+      UNUserNotificationCenter.current().getNotificationSettings { settings in
+        DispatchQueue.main.async {
+          let media: String
+          switch PHPhotoLibrary.authorizationStatus(for: .readWrite) {
+          case .authorized: media = "Erlaubt"
+          case .notDetermined: media = "Nicht erteilt"
+          case .restricted, .limited: media = "Eingeschränkter Zugriff"
+          default: media = "Verweigert"
+          }
+          let notifications: String
+          switch settings.authorizationStatus {
+          case .authorized: notifications = "Erlaubt"
+          case .notDetermined: notifications = "Nicht erteilt"
+          case .ephemeral, .provisional: notifications = "Eingeschränkter Zugriff"
+          default: notifications = "Verweigert"
+          }
+          let values = ["Fotos und Videos":media, "Mikrofon":capture(.audio),
+                        "Kamera":capture(.video), "Benachrichtigungen":notifications]
+          if call.method == "status" { result(values); return }
+          guard let k = key, let state = values[k] else { result(false); return }
+          guard state == "Nicht erteilt" else { openSettings(); return }
+          switch k {
+          case "Fotos und Videos":
+            PHPhotoLibrary.requestAuthorization(for: .readWrite) { _ in done() }
+          case "Mikrofon": AVCaptureDevice.requestAccess(for: .audio) { _ in done() }
+          case "Kamera": AVCaptureDevice.requestAccess(for: .video) { _ in done() }
+          default:
+            UNUserNotificationCenter.current().requestAuthorization(options: [.alert,.badge,.sound]) { _, error in
+              DispatchQueue.main.async { result(error == nil) }
+            }
           }
         }
-      } else { result(FlutterMethodNotImplemented) }
+      }
     }
     registrar.register(StoryMediaFactory(registrar.messenger()), withId: "com.mancagram.app/secure-story")
     for name in [UIScreen.capturedDidChangeNotification, UIScene.willDeactivateNotification, UIApplication.didEnterBackgroundNotification, UIApplication.willResignActiveNotification, UIApplication.didBecomeActiveNotification, UIScene.didActivateNotification] {
