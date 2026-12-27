@@ -1,6 +1,7 @@
 name: mancagram
 description: "mancAgram – Telegram client for Android and iOS."
 publish_to: 'none'
+# Build 48 · separate foreground chat alerts from background push delivery
 version: 0.3.16+48
 
 environment:

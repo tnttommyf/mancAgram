@@ -42,8 +42,12 @@ void main() {
           expect(d.iOS!.presentBadge, false);
           expect(d.android!.channelShowBadge, false);
           expect(d.android!.playSound, true);
-          expect(d.android!.importance, Importance.high);
-          expect(d.android!.priority, Priority.high);
+          expect(d.iOS!.presentBanner, !fg);
+          expect(d.iOS!.presentAlert, !fg);
+          expect(d.android!.importance,
+              fg ? Importance.defaultImportance : Importance.high);
+          expect(d.android!.priority,
+              fg ? Priority.defaultPriority : Priority.high);
           expect(d.android!.sound!.sound, 'bell');
         }
         final channel = details().android!.channelId;
