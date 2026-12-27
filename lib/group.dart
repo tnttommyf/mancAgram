@@ -107,6 +107,8 @@ class _GroupProfile extends State<GroupProfile> {
   int get id => widget.chat['id'];
   Json get chat => s.chats[id] ?? widget.chat;
   int? get gid => chat['type']['supergroup_id'];
+  // Pause only the group profile entries. Personal stories and services stay live.
+  bool get showGroupStoryRows => false;
   bool get channel => chat['type']['is_channel'] == true;
   Json info = {}, group = {}, role = {};
   bool can(String k) => allowed(role, k);
@@ -1598,46 +1600,48 @@ class _GroupProfile extends State<GroupProfile> {
                       () => run(() => membersMenu(c)),
                       count: count?.toString(),
                     ),
-                    if (gid != null)
-                      Glass(
-                        ListTile(
-                          leading: const Icon(Icons.auto_stories),
-                          title: const Text('Telegram Stories'),
-                          onTap: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => Stories(s, false, poster: id),
-                            ),
-                          ),
-                          trailing: can("can_post_stories")
-                              ? IconButton(
-                                  icon: const Icon(Icons.add),
-                                  onPressed: () => Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) =>
-                                          Stories(s, true, poster: id),
-                                    ),
-                                  ),
-                                )
-                              : null,
-                        ),
-                      ),
-                    if (!channel && (connected || can("can_post_stories")))
-                      GroupStoryPanel(
-                        s,
-                        id,
-                        onConnect: () {
-                          if (mounted) {
-                            setState(
-                              () => design = service.api(
-                                'GET',
-                                '/v1/groups/$id/design',
+                    if (showGroupStoryRows) ...[
+                      if (gid != null)
+                        Glass(
+                          ListTile(
+                            leading: const Icon(Icons.auto_stories),
+                            title: const Text('Telegram Stories'),
+                            onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => Stories(s, false, poster: id),
                               ),
-                            );
-                          }
-                        },
-                      ),
+                            ),
+                            trailing: can("can_post_stories")
+                                ? IconButton(
+                                    icon: const Icon(Icons.add),
+                                    onPressed: () => Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) =>
+                                            Stories(s, true, poster: id),
+                                      ),
+                                    ),
+                                  )
+                                : null,
+                          ),
+                        ),
+                      if (!channel && (connected || can("can_post_stories")))
+                        GroupStoryPanel(
+                          s,
+                          id,
+                          onConnect: () {
+                            if (mounted) {
+                              setState(
+                                () => design = service.api(
+                                  'GET',
+                                  '/v1/groups/$id/design',
+                                ),
+                              );
+                            }
+                          },
+                        ),
+                    ],
                     if (!channel)
                       OptionRow(
                         'Öffentliches Gruppendesign',

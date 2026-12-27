@@ -109,6 +109,10 @@ void main() {
           ),
         );
         await t.pumpAndSettle();
+        expect(find.text('Telegram Stories'), findsNothing);
+        expect(find.byIcon(Icons.auto_stories), findsNothing);
+        expect(find.textContaining('Group stories'), findsNothing);
+        expect(find.text('Öffentliches Gruppendesign'), findsOneWidget);
         await t.ensureVisible(find.text('Members').first);
         await t.pumpAndSettle();
         await t.tap(find.text('Members').first);

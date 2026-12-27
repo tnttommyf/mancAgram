@@ -10,3 +10,5 @@ Unter Designs → Schriftart kannst du die Schrift auswählen, die allgemeine Sc
 Die Designgalerie zeigt drei Vorschauen pro Reihe. Tippe auf ein Motiv, um es vor der Übernahme groß anzusehen. Die bisherigen Optionen für Farben und Animationen bleiben erhalten.
 
 Angepinnte Chats lassen sich durch Halten und Ziehen im jeweiligen Ordner sortieren. Halten ohne Ziehen und Loslassen öffnet das Menü. Telegram-Listen werden nach dem Speichern erneut abgefragt. Für rein lokale Ordner wird die Reihenfolge auf diesem Gerät gespeichert.
+
+Im Gruppenprofil bündelt „Mitglieder“ die Mitgliederliste, das Hinzufügen, die Beitrittssperre und die Berechtigungen entsprechend deinen Telegram-Rechten. Berechtigte Admins können Nichtmitglieder in Supergruppen nach einer Profilprüfung und Bestätigung sperren. Entsperren ist über „Berechtigungen → Entfernte Nutzer“ möglich. Die beiden Story-Einträge im Gruppenprofil sind vorerst ausgeblendet. Persönliche Stories bleiben erhalten.
