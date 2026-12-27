@@ -10,6 +10,7 @@ import 'hsv.dart';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'appearance.dart' show tr;
 import 'catalog.dart';
 import 'catalog_owner.dart';
 import 'designs.dart';
