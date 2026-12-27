@@ -1749,7 +1749,8 @@ class _Home extends State<Home> {
               ),
         bottomNavigationBar: !ready
             ? null
-            : fixedControls(c, SafeArea(
+            // Use the bar's insets after Scaffold has removed the top padding.
+            : Builder(builder: (bar) => fixedControls(bar, SafeArea(
                 top: false,
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(12, 2, 12, 5),
@@ -1804,7 +1805,7 @@ class _Home extends State<Home> {
                     radius: 30,
                   ),
                 ),
-              )),
+              ))),
         body: SafeArea(
           child: Column(
             children: [
