@@ -25,6 +25,7 @@ import 'search.dart';
 import 'session.dart';
 import 'telegram.dart';
 import 'composer.dart' show formatted;
+part 'group_entry.dart';
 
 bool owner(Json? status) => status?['@type'] == 'chatMemberStatusCreator';
 bool manager(Json? status) =>
@@ -497,7 +498,7 @@ class _GroupProfile extends State<GroupProfile> {
                     throw StateError('role');
                   }
                   final left = ban || current['is_member'] == false;
-                  await service.call('setChatMemberStatus', {
+                  final reply = await service.call('setChatMemberStatus', {
                     'member_id': user(uid),
                     'status': clear
                         ? {
@@ -513,6 +514,13 @@ class _GroupProfile extends State<GroupProfile> {
                                 current['restricted_until_date'] ?? 0,
                           },
                   });
+                  if (ban &&
+                      clear &&
+                      (reply['@type'] != 'ok' ||
+                          (await service.status(uid))['@type'] !=
+                              'chatMemberStatusLeft')) {
+                    throw StateError('unconfirmed');
+                  }
                 }
                 await load();
                 await refresh();
@@ -815,6 +823,61 @@ class _GroupProfile extends State<GroupProfile> {
     }
   }
 
+  Future<void> membersMenu(BuildContext origin) async {
+    final choice = await glassChoice<String>(
+      origin,
+      t('Mitglieder', 'Members'),
+      {
+        'list': t('Mitglieder', 'Members'),
+        if (can('can_invite_users'))
+          'add': t('Mitglieder hinzufügen', 'Add members'),
+        if (can('can_restrict_members') && !channel) ...{
+          'ban': t('Beitritt sperren', 'Ban from joining'),
+          'permissions': t('Berechtigungen', 'Permissions'),
+        },
+      },
+      icons: const {
+        'list': Icons.group,
+        'add': Icons.person_add,
+        'ban': Icons.block,
+        'permissions': Icons.shield_outlined,
+      },
+    );
+    if (choice == null || !origin.mounted || !mounted) return;
+    switch (choice) {
+      case 'list':
+        await route<void>(
+          origin,
+          GroupProfile(s, chat, widget.translate, membersOnly: true),
+        );
+      case 'add':
+        await add();
+      case 'ban':
+        if (gid == null) {
+          ScaffoldMessenger.of(origin).showSnackBar(
+            SnackBar(
+              content: Text(
+                t(
+                  'Eine dauerhafte Beitrittssperre über Einladungslinks ist nur in Supergruppen möglich.',
+                  'Only supergroups support a persistent invite-link ban.',
+                ),
+              ),
+            ),
+          );
+          return;
+        }
+        await _preventEntry(origin, s, id, chat['title']);
+        if (mounted) await refresh();
+      case 'permissions':
+        final data = await rights(chat['permissions'], groupDefaults: true);
+        if (data != null && mounted) {
+          await change('can_restrict_members', 'setChatPermissions', {
+            'permissions': data,
+          });
+        }
+    }
+  }
+
   Future<void> add() async {
     final text = await ask(context, '@Username / ID');
     if (text == null || text.isEmpty) return;
@@ -851,7 +914,7 @@ class _GroupProfile extends State<GroupProfile> {
   }
 
   Future<void> edit() async {
-    const infoKey = 'can_change_info', restrict = 'can_restrict_members';
+    const infoKey = 'can_change_info';
     final title = TextEditingController(text: chat['title']),
         desc = TextEditingController(text: description);
     XFile? image;
@@ -883,11 +946,6 @@ class _GroupProfile extends State<GroupProfile> {
             }
           case 'admins':
             await administrators();
-          case 'members':
-            admins = false;
-            query = '';
-            tab = 0;
-            await load();
           case 'log':
             log();
           case 'links':
@@ -897,13 +955,6 @@ class _GroupProfile extends State<GroupProfile> {
             );
           case 'requests':
             await requestsPage(context, s, id);
-          case 'permissions':
-            final data = await rights(chat['permissions'], groupDefaults: true);
-            if (data != null) {
-              await change(restrict, 'setChatPermissions', {
-                'permissions': data,
-              });
-            }
           case 'welcome':
             final text = await ask(context, t('Begrüßung', 'Welcome message'));
             if (text != null && text.isNotEmpty) {
@@ -982,7 +1033,7 @@ class _GroupProfile extends State<GroupProfile> {
               },
             );
             if (delay != null) {
-              await change(restrict, 'setChatSlowModeDelay', {
+              await change('can_restrict_members', 'setChatSlowModeDelay', {
                 'slow_mode_delay': delay,
               });
             }
@@ -1089,7 +1140,7 @@ class _GroupProfile extends State<GroupProfile> {
                   ),
                   (
                     t('Mitglieder & Rechte', 'Members & rights'),
-                    ['members', 'admins', 'permissions', 'log'],
+                    ['members', 'admins', 'log'],
                   ),
                 ])
                   Builder(
@@ -1142,11 +1193,6 @@ class _GroupProfile extends State<GroupProfile> {
                           t('Administratoren', 'Administrators'),
                           info['administrator_count'] ?? '',
                         ),
-                        if (can(restrict) && !channel)
-                          'permissions': (
-                            t('Berechtigungen', 'Permissions'),
-                            '',
-                          ),
                         if (gid != null)
                           'log': (t('Letzte Aktionen', 'Recent actions'), ''),
                       };
@@ -1175,7 +1221,7 @@ class _GroupProfile extends State<GroupProfile> {
                                       'topics' => Icons.forum,
                                       'members' => Icons.group,
                                       'admins' => Icons.admin_panel_settings,
-                                      'permissions' => Icons.shield_outlined,
+
                                       _ => Icons.list,
                                     }),
                                     title: Text(e.value.$1),
@@ -1211,15 +1257,7 @@ class _GroupProfile extends State<GroupProfile> {
                                     ),
                                     onTap: () async {
                                       if (e.key == 'members') {
-                                        await route<void>(
-                                          c,
-                                          GroupProfile(
-                                            s,
-                                            chat,
-                                            widget.translate,
-                                            membersOnly: true,
-                                          ),
-                                        );
+                                        await run(() => membersMenu(c));
                                         return;
                                       }
                                       if (e.key == 'design') {
@@ -1557,7 +1595,7 @@ class _GroupProfile extends State<GroupProfile> {
                       labels.first,
                       Icons.people_alt_rounded,
                       1,
-                      () => section(0),
+                      () => run(() => membersMenu(c)),
                       count: count?.toString(),
                     ),
                     if (gid != null)
@@ -1639,7 +1677,7 @@ class _GroupProfile extends State<GroupProfile> {
                     scrollDirection: Axis.horizontal,
                     child: Row(
                       children: [
-                        for (int i = 0; i < labels.length; i++)
+                        for (int i = 1; i < labels.length; i++)
                           ChoiceChip(
                             label: Text(labels[i]),
                             selected: tab == i,
@@ -1667,11 +1705,6 @@ class _GroupProfile extends State<GroupProfile> {
                         },
                       ),
                     ),
-                    if (can('can_invite_users') && tab == 0)
-                      IconButton(
-                        icon: const Icon(Icons.person_add_alt),
-                        onPressed: () => run(add),
-                      ),
                   ],
                 ),
                 if (busy) const LinearProgressIndicator(),
