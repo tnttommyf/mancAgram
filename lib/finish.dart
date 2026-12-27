@@ -475,7 +475,7 @@ class DisplayScale extends StatelessWidget {
         .clamp(.8, (media.size.width / 320).clamp(1, 1.5))
         .toDouble();
     final logical = media.size / factor;
-    final remainder = target / factor;
+    final remainder = target / factor * personalFontFactor(prefs);
     final content = MediaQuery(
       data: media.copyWith(
         disableAnimations: prefs.classic || media.disableAnimations,
@@ -500,6 +500,14 @@ class DisplayScale extends StatelessWidget {
     );
   }
 }
+
+double personalFontFactor(Preferences p) {
+  final n = p.options['personalFontPercent'];
+  return n is num && n.isFinite ? n.clamp(65, 180) / 100 : 1;
+}
+
+TextScaler scaledPreview(TextScaler current, double ratio) =>
+    _ScaleText(current, ratio);
 
 class _ScaleText extends TextScaler {
   final TextScaler system;

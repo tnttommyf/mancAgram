@@ -1,9 +1,8 @@
-0.3.13+45
-mancHub bündelt mancWorld, mancSpace, mancCalendar, mancBox, mancMMA und mancBall. Unter Einstellungen → mancHub kannst du die Bereiche und die Position in der Hauptnavigation auswählen. Kontakte erreichst du über Chats.
+0.3.14+46
+mancHub steht standardmäßig links neben Chats. Wähle unter Einstellungen → mancHub deine Bereiche und Unterkategorien aus und sortiere sie. Die bisherigen mancWorld-Themen findest du direkt im Hub. Neu sind mancCinema und mancNews.
 
-Radio und Podcasts teilen sich einen Player mit Favoriten und Sleeptimer. Die optionale runde Playerblase lässt sich frei verschieben. Tippen pausiert oder startet die Wiedergabe. Gedrückthalten öffnet die Steuerung für Senderwechsel oder 15-Sekunden-Sprünge.
+Der Monatskalender zeigt Termine deiner ausgewählten Sportarten. Ergebnisse, Kampfkarten und der Vergleich zweier Kämpfer wurden überarbeitet. Umfang und Aktualität der Sportdaten hängen von den Quellen ab. Radio und Podcasts nutzen weiterhin den gemeinsamen Player.
 
-Unter Designs findest du den automatischen Wechsel nach Uhrzeit, Wochentag oder Zufall und 30 kombinierbare Hintergrundeffekte. Unterstützte Sprachnachrichten kannst du auf Wunsch über Telegram als Text anzeigen.
+Unter Designs kannst du zwischen der persönlichen und der schlichten Darstellung wechseln. Der Effektkatalog enthält jetzt 46 auswählbare Hintergrundeffekte mit eigenen Einstellungen für Größe, Anzahl, Geschwindigkeit und Transparenz.
 
-Die Sportbereiche zeigen verfügbare Termine, Fightcards, Titelhistorien, Ranglisten und Fußballergebnisse. Die Datenabdeckung variiert. Regionale TV-Daten und bestätigte Boxresultate fehlen. Fußballhinweise sind bei geöffnetem mancBall verfügbar.
-mancMMA ergänzt Nachrichten, verfügbare Fightcards, Ergebnisse, Titelhistorien, Ranglisten und Kämpfervergleich. Die Veranstalter für MMA-Termine wählst du im Kalender aus. Kampfdaten unterscheiden sich je nach Quelle.
+Unter Designs → Schriftart kannst du die Schrift auswählen, die allgemeine Schriftgröße ändern und die Textfarben gesendeter und empfangener Nachrichten getrennt einstellen. Die Vorschau zeigt beide Nachrichtenrichtungen.

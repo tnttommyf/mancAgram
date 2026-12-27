@@ -54,6 +54,11 @@ void main() {
         await t.pumpAndSettle();
         await t.tap(find.text('Font family'));
         await t.pumpAndSettle();
+        expect(find.text('Outfit'), findsNothing);
+        await t.tap(find.text('Roboto'));
+        await t.pumpAndSettle();
+        await t.ensureVisible(find.text('Outfit'));
+        await t.pumpAndSettle();
         await t.tap(find.text('Outfit'));
         await t.pumpAndSettle();
         expect(p.options['uiTypeface'], isNull);
@@ -78,7 +83,7 @@ void main() {
         );
         await t.tap(find.text('Font family'));
         await t.pumpAndSettle();
-        await t.tap(find.text('Restore default font'));
+        await t.tap(find.text('Restore defaults'));
         await t.pumpAndSettle();
         await t.tap(find.text('Save'));
         await t.pumpAndSettle();

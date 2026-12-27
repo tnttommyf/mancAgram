@@ -628,6 +628,14 @@ double chatTextSize(Preferences p) {
   return base * chatTextScale(p) / 100;
 }
 
+Color? personalInk(BuildContext c, Preferences p, bool own, Color bg) {
+  final side = own ? 'sent' : 'received';
+  final auto = p.options['inkAuto/$side'];
+  if (auto == true) return readable(bg, Theme.of(c).colorScheme.onSurface);
+  if (auto == false) return p.color('ink/$side');
+  return null;
+}
+
 class Bubble extends StatelessWidget {
   final bool message;
   final Preferences prefs;
@@ -682,6 +690,7 @@ class Bubble extends StatelessWidget {
     final style = o['bubble'] ?? 'Standard';
     final bg = bubbleColor(c, prefs, own);
     final direction = own ? 'sent' : 'received';
+    final ink = message && !selected ? personalInk(c, prefs, own, bg) : null;
     if (!selected &&
         directionalFields.any(
           (key) => key.startsWith(direction) && o[key] != null,
@@ -711,6 +720,7 @@ class Bubble extends StatelessWidget {
             child: DefaultTextStyle.merge(
               style: TextStyle(
                 color:
+                    ink ??
                     prefs.color('${direction}Font') ??
                     readable(bg, prefs.color('font')),
                 fontSize: message
@@ -780,7 +790,8 @@ class Bubble extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         child: DefaultTextStyle.merge(
           style: TextStyle(
-            color: readable(bg, prefs.color('font') ?? toneOf(v, 'font')),
+            color:
+                ink ?? readable(bg, prefs.color('font') ?? toneOf(v, 'font')),
             fontSize: message ? chatTextSize(prefs) : value('size', 16, 10, 40),
           ),
           child: child,
@@ -797,7 +808,7 @@ class Bubble extends StatelessWidget {
         },
         child: DefaultTextStyle.merge(
           style: TextStyle(
-            color: readable(bg, prefs.color('font')),
+            color: ink ?? readable(bg, prefs.color('font')),
             fontSize: message ? chatTextSize(prefs) : value('size', 16, 10, 40),
           ),
           child: child,

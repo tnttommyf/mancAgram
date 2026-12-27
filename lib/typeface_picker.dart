@@ -1,3 +1,6 @@
+import 'hsv.dart';
+import 'finish.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'appearance.dart';
@@ -18,7 +21,100 @@ class TypefacePicker extends StatefulWidget {
 class _TypefacePicker extends State<TypefacePicker> {
   late final prefs = widget.session.preferences;
   late String choice = typeface(prefs.options['uiTypeface']);
-  bool saving = false;
+  bool saving = false, expanded = false;
+  late double percent = personalFontFactor(prefs) * 100;
+  static const sides = ['sent', 'received'];
+  late final Map<String, dynamic> ink = {
+    for (final side in sides)
+      for (final key in ['inkAuto/$side', 'ink/$side'])
+        if (prefs.options.containsKey(key)) key: prefs.options[key],
+  };
+  void reset() {
+    choice = 'Roboto';
+    expanded = false;
+    percent = 100;
+    ink.clear();
+    for (final side in sides) {
+      ink['inkAuto/$side'] = true;
+    }
+  }
+
+  Widget swatch(BuildContext c, String side) {
+    final sent = side == 'sent';
+    final auto = ink['inkAuto/$side'] ?? (prefs.color('${side}Font') == null);
+    final color = ink['ink/$side'] is int
+        ? Color(ink['ink/$side'])
+        : prefs.color('${side}Font') ??
+              readable(
+                bubbleColor(c, prefs, sent),
+                Theme.of(c).colorScheme.onSurface,
+              );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          sent
+              ? tr(
+                  c,
+                  'Schriftfarbe für gesendete Nachrichten',
+                  'Sent message text',
+                )
+              : tr(
+                  c,
+                  'Schriftfarbe für empfangene Nachrichten',
+                  'Received message text',
+                ),
+          style: Theme.of(c).textTheme.titleMedium,
+        ),
+        SwitchListTile.adaptive(
+          contentPadding: EdgeInsets.zero,
+          title: Text(tr(c, 'Dem Design anpassen', 'Match design')),
+          value: auto,
+          onChanged: (v) => setState(() {
+            ink['inkAuto/$side'] = v;
+            ink['ink/$side'] ??= color.toARGB32();
+          }),
+        ),
+        if (!auto)
+          Spectrum(
+            key: ValueKey(side),
+            pickerColor: color,
+            onColorChanged: (v) {
+              if (mounted && !saving && ink['inkAuto/$side'] != true) {
+                setState(() => ink['ink/$side'] = v.toARGB32());
+              }
+            },
+          ),
+        const SizedBox(height: 12),
+      ],
+    );
+  }
+
+  Widget fontTile(String name, {bool header = false}) => ListTile(
+    contentPadding: EdgeInsets.zero,
+    title: Text(
+      name,
+      style: TextStyle(
+        fontFamily: name,
+        fontFamilyFallback: typeFallback,
+        fontSize: 19,
+      ),
+    ),
+    trailing: header
+        ? Icon(expanded ? Icons.expand_less : Icons.expand_more)
+        : choice == name
+        ? const Icon(Icons.check)
+        : null,
+    onTap: () => setState(() {
+      if (header) {
+        expanded = !expanded;
+      } else {
+        choice = name;
+        expanded = false;
+      }
+    }),
+  );
+
   Future<void> save() async {
     if (saving || widget.session.preferences != prefs) return;
     setState(() => saving = true);
@@ -27,6 +123,12 @@ class _TypefacePicker extends State<TypefacePicker> {
     } else {
       prefs.options['uiTypeface'] = choice;
     }
+    for (final side in sides) {
+      prefs.options.remove('ink/$side');
+      prefs.options.remove('inkAuto/$side');
+    }
+    prefs.options.addAll(ink);
+    prefs.options['personalFontPercent'] = percent;
     prefs.changed();
     await prefs.pending;
     if (!mounted) return;
@@ -44,75 +146,89 @@ class _TypefacePicker extends State<TypefacePicker> {
 
   Widget preview(BuildContext c) {
     final p = Preferences((_) async {}, {
-      'options': <String, dynamic>{...prefs.options, 'uiTypeface': choice},
+      'options': <String, dynamic>{
+        ...prefs.options,
+        ...ink,
+        'uiTypeface': choice,
+      },
     });
     final theme = p.theme(Theme.of(c).brightness);
-    return Theme(
-      data: theme,
-      child: Material(
-        type: MaterialType.transparency,
-        child: SingleChildScrollView(
-          child: IgnorePointer(
-            child: Column(
-              children: [
-                ChatDimensions(
-                  p,
-                  child: Glass(
-                    ChatRow(
-                      widget.session,
-                      {
-                        'id': 0,
-                        'title': 'mancAgram',
-                        'type': {'@type': 'chatTypePrivate', 'user_id': 0},
-                        'last_message': {
-                          'date': DateTime.now().millisecondsSinceEpoch ~/ 1000,
-                          'content': {
-                            '@type': 'messageText',
-                            'text': {
-                              'text': tr(c, 'Deine Chats', 'Your chats'),
+    final media = MediaQuery.of(c);
+    return MediaQuery(
+      data: media.copyWith(
+        textScaler: scaledPreview(
+          media.textScaler,
+          percent / 100 / personalFontFactor(prefs),
+        ),
+      ),
+      child: Theme(
+        data: theme,
+        child: Material(
+          type: MaterialType.transparency,
+          child: SingleChildScrollView(
+            child: IgnorePointer(
+              child: Column(
+                children: [
+                  ChatDimensions(
+                    p,
+                    child: Glass(
+                      ChatRow(
+                        widget.session,
+                        {
+                          'id': 0,
+                          'title': 'mancAgram',
+                          'type': {'@type': 'chatTypePrivate', 'user_id': 0},
+                          'last_message': {
+                            'date':
+                                DateTime.now().millisecondsSinceEpoch ~/ 1000,
+                            'content': {
+                              '@type': 'messageText',
+                              'text': {
+                                'text': tr(c, 'Deine Chats', 'Your chats'),
+                              },
                             },
                           },
                         },
-                      },
-                      theme.colorScheme.onSurface,
-                      false,
-                      () {},
-                      () {},
-                      draft: p,
-                    ),
-                    chatCard: p,
-                  ),
-                ),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Bubble(
-                    p,
-                    false,
-                    Text(tr(c, 'Hallo 👋', 'Hello 👋')),
-                    message: true,
-                  ),
-                ),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: Bubble(
-                    p,
-                    true,
-                    Text(tr(c, 'Bis gleich!', 'See you!')),
-                    message: true,
-                  ),
-                ),
-                Row(
-                  children: [
-                    Expanded(child: Text(tr(c, 'Einstellungen', 'Settings'))),
-                    Flexible(
-                      child: TextButton(
-                        onPressed: () {},
-                        child: Text(tr(c, 'Profil', 'Profile')),
+                        theme.colorScheme.onSurface,
+                        false,
+                        () {},
+                        () {},
+                        draft: p,
                       ),
+                      chatCard: p,
                     ),
-                  ],
-                ),
-              ],
+                  ),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Bubble(
+                      p,
+                      false,
+                      Text(tr(c, 'Hallo 👋', 'Hello 👋')),
+                      message: true,
+                    ),
+                  ),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: Bubble(
+                      p,
+                      true,
+                      Text(tr(c, 'Bis gleich!', 'See you!')),
+                      message: true,
+                    ),
+                  ),
+                  Row(
+                    children: [
+                      Expanded(child: Text(tr(c, 'Einstellungen', 'Settings'))),
+                      Flexible(
+                        child: TextButton(
+                          onPressed: () {},
+                          child: Text(tr(c, 'Profil', 'Profile')),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -134,41 +250,36 @@ class _TypefacePicker extends State<TypefacePicker> {
                 child: preview(c),
               ),
               Expanded(
-                child: ListView.builder(
-                  itemCount: typefaces.length,
-                  itemBuilder: (c, i) {
-                    final name = typefaces.keys.elementAt(i);
-                    return ListTile(
-                      title: Text(
-                        name,
-                        style: TextStyle(
-                          fontFamily: name,
-                          fontFamilyFallback: typeFallback,
-                          fontSize: 19,
-                        ),
+                child: IgnorePointer(
+                  ignoring: saving,
+                  child: ListView(
+                    children: [
+                      fontTile(choice, header: true),
+                      if (expanded)
+                        for (final name in ['Roboto', ...typefaces.keys])
+                          fontTile(name),
+                      Text(
+                        '${tr(c, "Schriftgröße", "Font size")} · ${percent.round()} %',
                       ),
-                      selected: choice == name,
-                      trailing: choice == name ? const Icon(Icons.check) : null,
-                      onTap: saving
-                          ? null
-                          : () => setState(() => choice = name),
-                    );
-                  },
+                      Slider(
+                        key: const ValueKey('personalFontPercent'),
+                        min: 65,
+                        max: 180,
+                        value: percent,
+                        onChanged: (v) => setState(() => percent = v),
+                      ),
+                      for (final side in sides) swatch(c, side),
+                    ],
+                  ),
                 ),
               ),
               Row(
                 children: [
                   Expanded(
                     child: TextButton(
-                      onPressed: saving
-                          ? null
-                          : () => setState(() => choice = 'Roboto'),
+                      onPressed: saving ? null : () => setState(reset),
                       child: Text(
-                        tr(
-                          c,
-                          'Standardschrift wiederherstellen',
-                          'Restore default font',
-                        ),
+                        tr(c, 'Standard wiederherstellen', 'Restore defaults'),
                       ),
                     ),
                   ),

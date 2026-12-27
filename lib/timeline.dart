@@ -128,6 +128,7 @@ class CaptionSurface extends StatelessWidget {
       child: DefaultTextStyle.merge(
         style: TextStyle(
           color:
+              personalInk(context, preferences, own, bg) ??
               preferences.color(own ? 'sentFont' : 'receivedFont') ??
               readable(bg, preferences.color('font')),
           fontWeight: FontWeight.w600,
@@ -191,6 +192,7 @@ class _RichMessage extends State<RichMessage> {
       final p = session.preferences.forChat(id);
       final ground = CaptionSurface.ground(c, p, widget.photoOwn);
       final ink =
+          personalInk(c, p, widget.photoOwn, ground) ??
           p.color(widget.photoOwn ? 'sentFont' : 'receivedFont') ??
           readable(ground, p.color('font'));
       linkColor = readable(ground, linkColor);

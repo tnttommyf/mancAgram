@@ -334,6 +334,9 @@ extension RoomPreferences on Preferences {
           'catalogBubble',
         }.contains(k),
       );
+      result.options.removeWhere(
+        (k, _) => k.startsWith('inkAuto/') || k.startsWith('ink/'),
+      );
       result.options.addAll(layers['bubble']['value']);
     }
     if (layers?['paper']?['locked'] == true) {
