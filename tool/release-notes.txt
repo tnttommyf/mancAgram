@@ -6,3 +6,5 @@ Der Monatskalender zeigt Termine deiner ausgewählten Sportarten. Ergebnisse, Ka
 Unter Designs kannst du zwischen der persönlichen und der schlichten Darstellung wechseln. Der Effektkatalog enthält jetzt 46 auswählbare Hintergrundeffekte mit eigenen Einstellungen für Größe, Anzahl, Geschwindigkeit und Transparenz.
 
 Unter Designs → Schriftart kannst du die Schrift auswählen, die allgemeine Schriftgröße ändern und die Textfarben gesendeter und empfangener Nachrichten getrennt einstellen. Die Vorschau zeigt beide Nachrichtenrichtungen.
+
+Die Designgalerie zeigt drei Vorschauen pro Reihe. Tippe auf ein Motiv, um es vor der Übernahme groß anzusehen. Die bisherigen Optionen für Farben und Animationen bleiben erhalten.

@@ -168,7 +168,7 @@ class _CoverSchedule extends State<CoverSchedule> {
           ? const Icon(Icons.cloud_off)
           : skin.art == null
           ? ColoredBox(color: Color(skin.surface))
-          : SceneArt(skin, p, preview: true),
+          : gallerySkin(skin, p, false),
     ),
   );
   Future<void> choose(String field, int i) async {
@@ -181,55 +181,15 @@ class _CoverSchedule extends State<CoverSchedule> {
           child: ListenableBuilder(
             listenable: catalog,
             builder: (_, _) {
-              final skins = availableSkins().values.toList();
-              final extra = catalog.items
-                  .where(
-                    (r) =>
-                        r['kind'] == 'special' &&
-                        !catalog.skins.containsKey(catalogKey(r)),
-                  )
-                  .toList();
-              return ListView.builder(
-                itemCount: skins.length + extra.length,
-                itemBuilder: (_, j) {
-                  if (j < skins.length) {
-                    final s = skins[j];
-                    return ListTile(
-                      leading: thumb(s),
-                      title: Text(catalog.label(s)),
-                      onTap: () => Navigator.pop(c, s.key),
-                    );
-                  }
-                  final r = extra[j - skins.length];
-                  return ListTile(
-                    leading: SizedBox(
-                      width: 44,
-                      child: FutureBuilder(
-                        future: catalog.image(r, thumb: true),
-                        builder: (_, snap) => snap.hasData
-                            ? Image.file(snap.requireData, fit: BoxFit.cover)
-                            : const Icon(Icons.image),
-                      ),
-                    ),
-                    title: Text(r['name']),
-                    onTap: () async {
-                      try {
-                        await catalog.install(r);
-                        if (c.mounted) Navigator.pop(c, catalogKey(r));
-                      } catch (_) {
-                        if (c.mounted) {
-                          ScaffoldMessenger.of(c).showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                'Design konnte nicht geladen werden.',
-                              ),
-                            ),
-                          );
-                        }
-                      }
-                    },
-                  );
-                },
+              return CustomScrollView(
+                slivers: [
+                  coverGrid(
+                    p,
+                    i < 0 ? null : cfg[field][i],
+                    (skin) => Navigator.pop(c, skin.key),
+                    standards: true,
+                  ),
+                ],
               );
             },
           ),

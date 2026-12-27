@@ -89,6 +89,9 @@ void main() {
         await t.pumpAndSettle();
         await t.tap(find.text('Sunflower').first);
         await t.pumpAndSettle();
+        expect(find.byKey(const ValueKey('gallery.apply')), findsOneWidget);
+        await t.tap(find.byKey(const ValueKey('gallery.apply')));
+        await t.pumpAndSettle();
         expect(o['skin'], 'Galaxy Moon');
         await t.tap(find.text('Komplettes Design übernehmen'));
         await t.pumpAndSettle();

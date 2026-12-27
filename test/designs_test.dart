@@ -141,7 +141,7 @@ void main() {
     },
   );
   testWidgets(
-    'Special design preview switches immediately and private import is gated',
+    'Special design requires preview confirmation and private import is gated',
     (t) async {
       final s = Session(0);
       t.view.physicalSize = const Size(375, 780);
@@ -152,7 +152,18 @@ void main() {
       );
       await t.pumpAndSettle();
       expect(find.textContaining('Lisa · local'), findsOneWidget);
+      await t.ensureVisible(find.text('TNT Fury'));
+      await t.pumpAndSettle();
       await t.tap(find.text('TNT Fury'));
+      await t.pumpAndSettle();
+      expect(s.preferences.skin.name, isNot('TNT Fury'));
+      await t.pageBack();
+      await t.pumpAndSettle();
+      expect(s.preferences.skin.name, isNot('TNT Fury'));
+      await t.tap(find.text('TNT Fury'));
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('gallery.apply')), findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('gallery.apply')));
       await t.pumpAndSettle();
       expect(s.preferences.skin.name, 'TNT Fury');
       expect(find.byIcon(Icons.check), findsOneWidget);

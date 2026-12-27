@@ -42,6 +42,9 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.text('Sunflower').first);
       await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('gallery.apply')), findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('gallery.apply')));
+      await t.pumpAndSettle();
       expect(find.text('Community'), findsNothing);
       await t.tap(find.text('PrivateOne'));
       await t.pumpAndSettle();

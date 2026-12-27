@@ -618,6 +618,16 @@ class AssignmentAreas extends StatelessWidget {
   );
 }
 
+Json schemeFor(Skin skin) => {
+  'background': skin.background,
+  'surface': skin.surface,
+  'accent': skin.accent,
+  'border': skin.border,
+  'muted': skin.muted,
+};
+bool fieldsMatch(Json values, Skin skin) =>
+    schemeFor(skin).entries.every((v) => values[v.key] == v.value);
+
 class SchemeEditor extends StatefulWidget {
   final Preferences p;
   final Json? current;
@@ -736,6 +746,21 @@ class _SchemeEditor extends State<SchemeEditor> {
             },
             child: const Text('Unter Meine Designs speichern'),
           ),
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            gridDelegate: galleryGrid,
+            itemCount: standardSkins.length,
+            itemBuilder: (_, i) {
+              final standard = standardSkins[i];
+              return GalleryTile(
+                standard.name,
+                fieldsMatch(colors, standard),
+                (big) => gallerySkin(standard, widget.p, big),
+                () => setState(() => colors = schemeFor(standard)),
+              );
+            },
+          ),
         ],
       ),
     );
@@ -846,20 +871,29 @@ class _ArtGrid extends State<ArtGrid> {
                   (name, name.replaceAll('_', ' '), null, null),
             ],
           ];
-          return GridView.builder(
-            padding: const EdgeInsets.all(12),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              childAspectRatio: .65,
-              mainAxisSpacing: 10,
-              crossAxisSpacing: 10,
-            ),
-            itemCount: data.length,
-            itemBuilder: (_, i) {
-              final (key, name, skin, row) = data[i];
-              return Glass(
-                InkWell(
-                  onTap: () async {
+          return CustomScrollView(
+            slivers: [
+              gallerySliver(data.length, (_, i) {
+                final (key, name, skin, row) = data[i];
+                return GalleryTile(
+                  name,
+                  deleting ? marked.contains(key) : widget.selected == key,
+                  (big) {
+                    if (row != null) return GalleryRemote(row, big);
+                    if (skin != null) {
+                      return gallerySkin(
+                        catalog.resolve(skin),
+                        widget.s.preferences,
+                        big,
+                      );
+                    }
+                    return Image.asset(
+                      paperFile(key),
+                      fit: BoxFit.contain,
+                      cacheWidth: big ? 1200 : 280,
+                    );
+                  },
+                  () async {
                     if (deleting) {
                       setState(() {
                         if (!marked.add(key)) marked.remove(key);
@@ -880,61 +914,11 @@ class _ArtGrid extends State<ArtGrid> {
                       }
                     });
                   },
-                  child: Column(
-                    children: [
-                      Expanded(
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(15),
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              if (row != null)
-                                FutureBuilder(
-                                  future: catalog.image(row, thumb: true),
-                                  builder: (_, snap) => snap.hasData
-                                      ? Image.file(
-                                          snap.requireData,
-                                          fit: BoxFit.cover,
-                                        )
-                                      : Icon(
-                                          snap.hasError
-                                              ? Icons.broken_image
-                                              : Icons.photo,
-                                        ),
-                                )
-                              else if (skin != null)
-                                SceneArt(
-                                  skin,
-                                  widget.s.preferences,
-                                  preview: true,
-                                )
-                              else
-                                Image.asset(
-                                  paperFile(key),
-                                  fit: BoxFit.cover,
-                                  cacheWidth: 400,
-                                ),
-                              if (deleting
-                                  ? marked.contains(key)
-                                  : widget.selected == key)
-                                const Align(
-                                  alignment: Alignment.topRight,
-                                  child: Glass(Icon(Icons.check_circle)),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.all(6),
-                        child: Text(name, textAlign: TextAlign.center),
-                      ),
-                    ],
-                  ),
-                ),
-                metal: true,
-              );
-            },
+                  marking: deleting,
+                  key: ValueKey(key),
+                );
+              }),
+            ],
           );
         },
       ),
@@ -1243,25 +1227,30 @@ class MySchemes extends StatelessWidget {
         listenable: p,
         builder: (_, a) {
           final values = p.options['mySchemes'] as Json? ?? {};
-          return ListView(
-            padding: const EdgeInsets.all(14),
-            children: [
-              Glass(
-                ListTile(
-                  title: const Text('Gespeicherte Kombinationen'),
-                  onTap: combinations,
-                  trailing: const Icon(Icons.chevron_right),
+          final entries = values.entries.toList();
+          return CustomScrollView(
+            slivers: [
+              SliverToBoxAdapter(
+                child: Glass(
+                  ListTile(
+                    title: const Text('Gespeicherte Kombinationen'),
+                    onTap: combinations,
+                    trailing: const Icon(Icons.chevron_right),
+                  ),
                 ),
               ),
-              for (final e in values.entries)
-                Glass(
-                  ListTile(
-                    title: Text(e.key),
-                    leading: CircleAvatar(
-                      backgroundColor: Color(e.value['accent']),
-                    ),
-                    onTap: () => pickAssignment(c, s, 'colors', value: e.value),
-                    trailing: Row(
+              gallerySliver(entries.length, (_, i) {
+                final e = entries[i];
+                final skin = withScheme(standardSkins.first, e.value);
+                return GalleryTile(
+                  e.key,
+                  p.options['scheme'] is Json &&
+                      fieldsMatch(p.options['scheme'], skin),
+                  (big) => gallerySkin(skin, p, big),
+                  () => pickAssignment(c, s, 'colors', value: e.value),
+                  actions: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         IconButton(
@@ -1295,7 +1284,8 @@ class MySchemes extends StatelessWidget {
                       ],
                     ),
                   ),
-                ),
+                );
+              }),
             ],
           );
         },

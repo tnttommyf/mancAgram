@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'catalog.dart';
-import 'designs.dart' show SceneArt;
+import 'designs.dart' show coverGrid;
 import 'effects.dart';
 import 'glass.dart';
 import 'preferences.dart';
@@ -112,12 +112,6 @@ class _LookState extends State<_Look> {
     }
   }
 
-  Widget thumbnail(Widget child) => SizedBox(
-    width: 32,
-    height: 40,
-    child: ClipRRect(borderRadius: BorderRadius.circular(6), child: child),
-  );
-
   @override
   Widget build(BuildContext c) {
     final value = draft ?? base();
@@ -147,57 +141,34 @@ class _LookState extends State<_Look> {
               Expanded(
                 child: AbsorbPointer(
                   absorbing: busy,
-                  child: ListView(
-                    padding: const EdgeInsets.all(12),
-                    children: [
-                      if (p.options['profilePrivate'] == true)
-                        const Text('Dein Profil bleibt privat.'),
-                      palette37(
-                        'Akzentfarbe',
-                        Color(value['accent'] ?? value['accentBase']),
-                        (v) => setState(
-                          () => draft = {
-                            ...value,
-                            'accent': v.toARGB32(),
-                            'accentBase': v.toARGB32(),
-                            'auto': false,
-                          },
+                  child: CustomScrollView(
+                    slivers: [
+                      SliverPadding(
+                        padding: const EdgeInsets.all(12),
+                        sliver: SliverList.list(
+                          children: [
+                            if (p.options['profilePrivate'] == true)
+                              const Text('Dein Profil bleibt privat.'),
+                            palette37(
+                              'Akzentfarbe',
+                              Color(value['accent'] ?? value['accentBase']),
+                              (v) => setState(
+                                () => draft = {
+                                  ...value,
+                                  'accent': v.toARGB32(),
+                                  'accentBase': v.toARGB32(),
+                                  'auto': false,
+                                },
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      for (final skin in catalog.available)
-                        ListTile(
-                          leading: thumbnail(
-                            SceneArt(catalog.resolve(skin), p, preview: true),
-                          ),
-                          title: Text(catalog.label(skin)),
-                          selected: value['skin'] == skin.key,
-                          onTap: () => setState(
-                            () => draft = base(catalog.resolve(skin)),
-                          ),
-                        ),
-                      for (final row in catalog.items.where(
-                        (r) => r['kind'] == 'special',
-                      ))
-                        ListTile(
-                          leading: thumbnail(
-                            _CatalogThumbnail(
-                              row,
-                              key: ValueKey(catalogKey(row)),
-                            ),
-                          ),
-                          title: Text(row['name']),
-                          selected: value['skin'] == catalogKey(row),
-                          onTap: () => widget.s.guard(() async {
-                            await catalog.install(row);
-                            if (mounted) {
-                              setState(
-                                () => draft = base(
-                                  catalog.skins[catalogKey(row)]!,
-                                ),
-                              );
-                            }
-                          }),
-                        ),
+                      coverGrid(
+                        p,
+                        value['skin'],
+                        (skin) => setState(() => draft = base(skin)),
+                      ),
                     ],
                   ),
                 ),
@@ -222,32 +193,4 @@ class _LookState extends State<_Look> {
       ),
     );
   }
-}
-
-class _CatalogThumbnail extends StatefulWidget {
-  final Json row;
-  const _CatalogThumbnail(this.row, {required super.key});
-
-  @override
-  State<_CatalogThumbnail> createState() => _CatalogThumbnailState();
-}
-
-class _CatalogThumbnailState extends State<_CatalogThumbnail> {
-  // Keep the request stable while the user adjusts the accent colour.
-  late final image = catalog.image(widget.row, thumb: true);
-  @override
-  Widget build(BuildContext context) => FutureBuilder(
-    future: image,
-    builder: (_, snap) {
-      if (!snap.hasData) {
-        return Icon(snap.hasError ? Icons.cloud_off : Icons.image_outlined);
-      }
-      return Image.file(
-        snap.requireData,
-        fit: BoxFit.cover,
-        cacheWidth: 112,
-        errorBuilder: (_, _, _) => const Icon(Icons.broken_image_outlined),
-      );
-    },
-  );
 }

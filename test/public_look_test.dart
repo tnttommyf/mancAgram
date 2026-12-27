@@ -76,7 +76,7 @@ void main() {
           );
           await t.pumpAndSettle();
           final row = find
-              .ancestor(of: tile, matching: find.byType(ListTile))
+              .ancestor(of: tile, matching: find.byType(GalleryTile))
               .first;
           final thumbnail = find.descendant(
             of: row,
@@ -89,16 +89,9 @@ void main() {
           );
           await t.tap(tile);
           await t.pumpAndSettle();
-          expect(
-            t
-                .widget<ListTile>(
-                  find
-                      .ancestor(of: tile, matching: find.byType(ListTile))
-                      .first,
-                )
-                .selected,
-            true,
-          );
+          await t.tap(find.byKey(const ValueKey('gallery.apply')));
+          await t.pumpAndSettle();
+          expect(t.widget<GalleryTile>(row).selected, true);
           final preview = ProfileStyle.of(
             t.element(find.byType(ProfileBackdrop)),
           )!;
