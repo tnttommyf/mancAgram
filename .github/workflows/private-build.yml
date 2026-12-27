@@ -112,7 +112,46 @@ jobs:
           PY
             for bundle in "$share" "$app"; do
               codesign --force --sign - --timestamp=none --entitlements "$RUNNER_TEMP/share-group.plist" "$bundle"
-              codesign --display --entitlements - "$bundle" 2>/dev/null | python3 -I -c 'import sys,plistlib; sys.exit(plistlib.loads(sys.stdin.buffer.read()).get("com.apple.security.application-groups") != ["group.com.mancagram.app"])'
+              codesign --verify "$bundle"
+              python3 -I - "$bundle" <<'PY'
+          from pathlib import Path
+          import plistlib, struct, sys
+          bundle = Path(sys.argv[1])
+          executable = plistlib.loads((bundle/"Info.plist").read_bytes())["CFBundleExecutable"]
+          data = (bundle/executable).read_bytes()
+          # Inspect the signed entitlements slot, independent of codesign display formatting.
+          offsets = [0]
+          if data[:4] == bytes.fromhex("cafebabe"):
+              offsets = [struct.unpack_from(">I", data, 16+20*i)[0]
+                         for i in range(struct.unpack_from(">I", data, 4)[0])]
+          if not offsets:
+              raise SystemExit("No architectures")
+          for offset in offsets:
+              if data[offset:offset+4] != bytes.fromhex("cffaedfe"):
+                  raise SystemExit("Expected 64-bit Mach-O")
+              command = offset + 32
+              for _ in range(struct.unpack_from("<I", data, offset+16)[0]):
+                  kind, size, pos, length = struct.unpack_from("<IIII", data, command)
+                  if kind == 29:
+                      signature = data[offset+pos:offset+pos+length]
+                      break
+                  command += size
+              else:
+                  raise SystemExit("Missing code signature")
+              for i in range(struct.unpack_from(">I", signature, 8)[0]):
+                  slot, start = struct.unpack_from(">II", signature, 12+i*8)
+                  if slot == 5:
+                      magic, length = struct.unpack_from(">II", signature, start)
+                      if magic != 0xfade7171:
+                          raise SystemExit("Invalid entitlements slot")
+                      groups = plistlib.loads(signature[start+8:start+length])
+                      if groups.get("com.apple.security.application-groups") != ["group.com.mancagram.app"]:
+                          raise SystemExit("Unexpected signed share group")
+                      print(executable, "shared group verified")
+                      break
+              else:
+                  raise SystemExit("Missing signed share group")
+          PY
             done
             file="$RUNNER_TEMP/mancAgram.ipa"
             (cd "$RUNNER_TEMP" && zip -qyr "$file" Payload && unzip -tq "$file")
