@@ -43,6 +43,17 @@ class _Shield extends State<ChatGuard> with WidgetsBindingObserver {
   static const channel = MethodChannel('com.mancagram.app/story-protection');
   bool held = false, pending = false, failed = false;
   bool checking = false;
+  String? heldScope;
+  String? get scope {
+    if (!Platform.isIOS && !widget.forceNative) return null;
+    final id = widget.chat['id'];
+    final type = widget.session.chats[id]?['type'] ?? widget.chat['type'];
+    if (id is! int || id >= 0 || type?['is_channel'] == true ||
+        type?['@type'] == 'chatTypeSecret') {
+      return null;
+    }
+    return 'protectedGroup';
+  }
   bool get native => widget.forceNative || Platform.isAndroid || Platform.isIOS;
   bool get requiredNow {
     final id = widget.chat['id'];
@@ -122,21 +133,23 @@ class _Shield extends State<ChatGuard> with WidgetsBindingObserver {
     if (old.session != widget.session || old.chat['id'] != widget.chat['id']) {
       generation++;
       checking = false;
+      failed = false;
       refresh();
     }
     sync();
   }
 
   void sync() {
-    if (!requiredNow) {
+    if (!requiredNow || (held && heldScope != scope)) {
       if (held || failed) {
-        if (held) unawaited(leave());
+        if (held) unawaited(leave(heldScope));
         setState(() {
           held = false;
           failed = false;
         });
       }
-    } else if (!held && !pending && !failed) {
+    }
+    if (requiredNow && !held && !pending && !failed) {
       setState(() {
         pending = true;
       });
@@ -144,18 +157,20 @@ class _Shield extends State<ChatGuard> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> leave() =>
-      channel.invokeMethod<void>('leave').catchError((_) {});
+  Future<void> leave(String? activeScope) =>
+      channel.invokeMethod<void>('leave', activeScope).catchError((_) {});
   Future<void> enter() async {
+    final requested = scope;
     try {
-      await channel.invokeMethod<void>('enter');
-      if (!mounted || !requiredNow) {
-        await leave();
+      await channel.invokeMethod<void>('enter', requested);
+      if (!mounted || !requiredNow || scope != requested) {
+        await leave(requested);
         return;
       }
+      heldScope = requested;
       held = true;
     } catch (_) {
-      failed = mounted && requiredNow;
+      failed = mounted && requiredNow && scope == requested;
     } finally {
       if (mounted) {
         setState(() {
@@ -170,7 +185,7 @@ class _Shield extends State<ChatGuard> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     widget.session.removeListener(sync);
-    if (held) unawaited(leave());
+    if (held) unawaited(leave(heldScope));
     super.dispose();
   }
 

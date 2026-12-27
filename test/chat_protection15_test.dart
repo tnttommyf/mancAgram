@@ -25,6 +25,38 @@ void main() {
     }
   });
 
+  testWidgets('A rejected group shield never shows the protected surface', (t) async {
+    final s = TestSession()
+      ..me = {'id': 1}
+      ..state = 'Ready';
+    addTearDown(s.events.close);
+    final Json chat = {'id': -73, 'has_protected_content': true};
+    s.chats[-73] = chat;
+    s.api = Telegram((request) async => Json.from(chat));
+    const channel = MethodChannel('com.mancagram.app/story-protection');
+    final messenger = t.binding.defaultBinaryMessenger;
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      throw PlatformException(code: 'PROTECTION');
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await t.pumpWidget(MaterialApp(
+      home: ChatGuard(s, chat, const Text('group body'), forceNative: true),
+    ));
+    await t.pumpAndSettle();
+    expect(find.text('group body'), findsNothing);
+    expect(calls.single.arguments, 'protectedGroup');
+    s.update({
+      '@type': 'updateChatHasProtectedContent',
+      'chat_id': -73,
+      'has_protected_content': false,
+    });
+    await t.pumpAndSettle();
+    expect(find.text('group body'), findsOneWidget);
+    expect(calls, hasLength(1));
+  });
+
   for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
     testWidgets('No unguarded first frame or stale group result on $platform', (t) async {
       final s = TestSession()
@@ -40,9 +72,11 @@ void main() {
       const channel = MethodChannel('com.mancagram.app/story-protection');
       final messenger = t.binding.defaultBinaryMessenger;
       final calls = <String>[];
+      final scopes = <Object?>[];
       final entered = Completer<void>();
       messenger.setMockMethodCallHandler(channel, (call) async {
         calls.add(call.method);
+        scopes.add(call.arguments);
         if (call.method == 'enter') await entered.future;
         return null;
       });
@@ -85,6 +119,7 @@ void main() {
       await t.pumpAndSettle();
       expect(find.text('plain'), findsOneWidget);
       expect(calls, ['enter', 'leave']);
+      expect(scopes, ['protectedGroup', 'protectedGroup']);
     });
   }
 }

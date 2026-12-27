@@ -8,6 +8,65 @@ import Flutter
 import UIKit
 import UserNotifications
 
+// Group screens share the Flutter surface. Nested viewers must not remove
+// protection while the underlying chat is still visible.
+@MainActor
+final class GroupCaptureShield {
+  private var depth = 0
+  private weak var host: UIWindow?
+  private weak var surface: CALayer?
+  private var background: UIColor?
+
+  func enter(_ window: UIWindow) -> Bool {
+    guard let view = window.rootViewController?.viewIfLoaded,
+          view.window === window else { return false }
+    if depth > 0 {
+      guard surface === view.layer else { return false }
+    } else {
+      if surface != nil && !restore() { return false }
+      guard MancApplyGroupCapture(view.layer, true) else {
+        _ = MancApplyGroupCapture(view.layer, false)
+        return false
+      }
+      host = window
+      surface = view.layer
+      background = window.backgroundColor
+      window.backgroundColor = .black
+    }
+    depth += 1
+    return true
+  }
+
+  @discardableResult
+  func leave() -> Bool {
+    guard depth > 0 else { return true }
+    depth -= 1
+    guard depth == 0 else { return true }
+    return restore()
+  }
+
+  private func restore() -> Bool {
+    if let layer = surface, !MancApplyGroupCapture(layer, false) {
+      // Keep the reference so a subsequent activation can retry restoration.
+      return false
+    }
+    host?.backgroundColor = background
+    host = nil
+    surface = nil
+    background = nil
+    return true
+  }
+
+  func resume() {
+    guard let layer = surface else { return }
+    if depth > 0 {
+      _ = MancApplyGroupCapture(layer, true)
+    } else {
+      _ = restore()
+    }
+  }
+}
+
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   @objc private func clearIconCount() {
@@ -39,10 +98,14 @@ import UserNotifications
   }
   private var tonePlayer: AVAudioPlayer?
   // UIKit reports ongoing capture, not impending still screenshots.
+  private let groupShield = GroupCaptureShield()
   private var storyViews = 0
   private var storyCovers = [UIView]()
   private let captureWindows = NSHashTable<UIWindow>.weakObjects()
   @objc private func updateStoryProtection(_ note: Notification? = nil) {
+    if note?.name == UIApplication.didBecomeActiveNotification {
+      groupShield.resume()
+    }
     for cover in storyCovers { cover.removeFromSuperview() }
     storyCovers.removeAll()
     guard storyViews > 0 else { return }
@@ -343,9 +406,23 @@ import UserNotifications
     FlutterMethodChannel(name: "com.mancagram.app/story-protection", binaryMessenger: registrar.messenger())
       .setMethodCallHandler { [weak self] call, result in
         guard let self else { result(FlutterMethodNotImplemented); return }
+        let group = (call.arguments as? String) == "protectedGroup"
         switch call.method {
-        case "enter": self.storyViews += 1
-        case "leave": self.storyViews = max(0, self.storyViews - 1)
+        case "enter":
+          if group {
+            let window = UIApplication.shared.connectedScenes
+              .compactMap { $0 as? UIWindowScene }
+              .flatMap { $0.windows }
+              .first { !$0.isHidden && $0.rootViewController is FlutterViewController }
+            guard let window, self.groupShield.enter(window) else {
+              result(FlutterError(code: "PROTECTION", message: "Group capture unavailable", details: nil))
+              return
+            }
+          }
+          self.storyViews += 1
+        case "leave":
+          self.storyViews = max(0, self.storyViews - 1)
+          if group { self.groupShield.leave() }
         default: result(FlutterMethodNotImplemented); return
         }
         self.updateStoryProtection()
