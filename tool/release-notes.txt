@@ -12,3 +12,5 @@ Die Designgalerie zeigt drei Vorschauen pro Reihe. Tippe auf ein Motiv, um es vo
 Angepinnte Chats lassen sich durch Halten und Ziehen im jeweiligen Ordner sortieren. Halten ohne Ziehen und Loslassen öffnet das Menü. Telegram-Listen werden nach dem Speichern erneut abgefragt. Für rein lokale Ordner wird die Reihenfolge auf diesem Gerät gespeichert.
 
 Im Gruppenprofil bündelt „Mitglieder“ die Mitgliederliste, das Hinzufügen, die Beitrittssperre und die Berechtigungen entsprechend deinen Telegram-Rechten. Berechtigte Admins können Nichtmitglieder in Supergruppen nach einer Profilprüfung und Bestätigung sperren. Entsperren ist über „Berechtigungen → Entfernte Nutzer“ möglich. Die beiden Story-Einträge im Gruppenprofil sind vorerst ausgeblendet. Persönliche Stories bleiben erhalten.
+
+Unter Privatsphäre & Sicherheit bündelt „Berechtigungen“ sieben durchsuchbare Telegram-Einstellungen. App-Berechtigungen bleiben separat. Beim Antippen kannst du verfügbare Systemfreigaben anfordern oder die App-Einstellungen öffnen. Bei der Rückkehr wird der Status neu geladen.

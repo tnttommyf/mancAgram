@@ -849,6 +849,32 @@ class _Home extends State<Home> {
     ),
   );
   Widget settings(BuildContext c) {
+    const rules = {
+      'ShowPhoneNumber': 'Telefonnummer',
+      'AllowFindingByPhoneNumber': 'Auffindbarkeit über Telefonnummer',
+      'ShowStatus': 'Online-Status',
+      'ShowProfilePhoto': 'Profilbilder',
+      'ShowLinkInForwardedMessages': 'Profilverlinkung',
+      'AllowChatInvites': 'Gruppeneinladungen',
+      'AllowCalls': 'Anrufberechtigungen',
+    };
+    String english(String name) => switch (name) {
+      'ShowPhoneNumber' => 'Phone number',
+      'AllowFindingByPhoneNumber' => 'Find me by phone number',
+      'ShowStatus' => 'Online status',
+      'ShowProfilePhoto' => 'Profile photos',
+      'ShowLinkInForwardedMessages' => 'Profile link',
+      'AllowChatInvites' => 'Group invitations',
+      'AllowCalls' => 'Call permissions',
+      _ => name,
+    };
+    void openRule(MapEntry<String, String> rule) => Navigator.push(
+      c,
+      MaterialPageRoute(
+        builder: (_) =>
+            Privacy(session, 'userPrivacySetting${rule.key}', rule.value),
+      ),
+    );
     final entries = <(String, String, IconData, VoidCallback)>[
       ('Designs', 'Designs', Icons.auto_awesome, openDesigns),
       (
@@ -989,7 +1015,7 @@ class _Home extends State<Home> {
         () => route<void>(c, ProtectionSettings(session)),
       ),
       (
-        'Zweistufige Verifizierung',
+        'Zwei-Stufen-Verifizierung',
         'Two-step verification',
         Icons.verified_user,
         () => twoStep(c, session),
@@ -1006,29 +1032,14 @@ class _Home extends State<Home> {
         Icons.storage,
         () => route<void>(c, DataSettings(session)),
       ),
-      for (final rule in {
-        'ShowPhoneNumber': 'Telefonnummer',
-        'AllowFindingByPhoneNumber': 'Auffindbarkeit über Telefonnummer',
-        'ShowStatus': 'Online-Status',
-        'ShowProfilePhoto': 'Profilbilder',
-        'ShowLinkInForwardedMessages': 'Profilverlinkung',
-        'AllowChatInvites': 'Gruppeneinladungen',
-        'AllowCalls': 'Anrufberechtigungen',
-      }.entries)
-        (
-          rule.value,
-          rule.key == 'AllowFindingByPhoneNumber'
-              ? 'Find me by phone number'
-              : rule.value,
-          Icons.privacy_tip_outlined,
-          () => Navigator.push(
-            c,
-            MaterialPageRoute(
-              builder: (_) =>
-                  Privacy(session, 'userPrivacySetting${rule.key}', rule.value),
-            ),
+      if (settingsQuery.trim().isNotEmpty)
+        for (final rule in rules.entries)
+          (
+            rule.value,
+            english(rule.key),
+            Icons.privacy_tip_outlined,
+            () => openRule(rule),
           ),
-        ),
     ];
     const sections = [
       'Personalisierung',
@@ -1048,7 +1059,7 @@ class _Home extends State<Home> {
       'Gruppeneinladungen' ||
       'App-Sperre' ||
       'App-Berechtigungen' ||
-      'Zweistufige Verifizierung' ||
+      'Zwei-Stufen-Verifizierung' ||
       'Anrufberechtigungen' => 2,
       'Benachrichtigungen & Töne' ||
       'Schnellreaktion' ||
@@ -1116,6 +1127,29 @@ class _Home extends State<Home> {
                         blur: 4,
                       ),
                     ),
+                if (i == 2 && settingsQuery.trim().isEmpty)
+                  Glass(
+                    ExpansionTile(
+                      key: const PageStorageKey('telegram-permissions'),
+                      leading: Icon(
+                        Icons.privacy_tip_outlined,
+                        color: Theme.of(c).colorScheme.primary,
+                      ),
+                      title: Text(tr(c, 'Berechtigungen', 'Permissions')),
+                      shape: const Border(),
+                      collapsedShape: const Border(),
+                      children: [
+                        for (final rule in rules.entries)
+                          ListTile(
+                            title: Text(tr(c, rule.value, english(rule.key))),
+                            trailing: const Icon(Icons.chevron_right),
+                            onTap: () => openRule(rule),
+                          ),
+                      ],
+                    ),
+                    radius: 17,
+                    blur: 4,
+                  ),
                 if (i == 0 && 'update'.contains(settingsQuery.trim()))
                   const UpdateTile(),
               ],
