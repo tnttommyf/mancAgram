@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'chat_guard.dart';
 import 'layers.dart';
 import 'glass_sheet.dart';
@@ -920,33 +922,56 @@ class _GroupProfile extends State<GroupProfile> {
     const infoKey = 'can_change_info';
     final title = TextEditingController(text: chat['title']),
         desc = TextEditingController(text: description);
-    XFile? image;
+    var savedTitle = title.text.trim(), savedDescription = desc.text;
+    Timer? pending;
+    Future<void>? writing;
+    bool getDirty() =>
+        title.text.trim() != savedTitle || desc.text != savedDescription;
+    Future<void> persist() async {
+      while (mounted && getDirty()) {
+        final name = title.text.trim(), body = desc.text;
+        if (name.isEmpty) {
+          throw StateError(t('Gruppenname fehlt', 'Enter a group name'));
+        }
+        if (name != savedTitle) {
+          await change(infoKey, 'setChatTitle', {'title': name});
+          savedTitle = name;
+        }
+        if (body != savedDescription) {
+          await change(infoKey, 'setChatDescription', {'description': body});
+          savedDescription = body;
+        }
+      }
+    }
+
+    Future<bool> flush(BuildContext c) async {
+      pending?.cancel();
+      try {
+        await (writing ??= persist().whenComplete(() {
+          writing = null;
+        }));
+        return !getDirty();
+      } catch (e) {
+        if (c.mounted) {
+          ScaffoldMessenger.of(c).showSnackBar(SnackBar(content: Text('$e')));
+        }
+        return false;
+      }
+    }
+
+    void schedule(BuildContext c) {
+      pending?.cancel();
+      pending = Timer(const Duration(milliseconds: 800), () {
+        if (c.mounted) unawaited(flush(c));
+      });
+    }
+
     bool saving = false;
     Future<void> perform(BuildContext c, StateSetter update, String cmd) async {
       if (saving) return;
       saving = true;
       try {
         switch (cmd) {
-          case 'save':
-            if (title.text.trim().isNotEmpty &&
-                title.text.trim() != chat['title']) {
-              await change(infoKey, 'setChatTitle', {
-                'title': title.text.trim(),
-              });
-            }
-            if (desc.text != description) {
-              await change(infoKey, 'setChatDescription', {
-                'description': desc.text,
-              });
-            }
-            if (image != null) {
-              await change(infoKey, 'setChatPhoto', {
-                'photo': {
-                  '@type': 'inputChatPhotoStatic',
-                  'photo': (await localPhoto(image!, false, s.slot))['photo'],
-                },
-              });
-            }
           case 'admins':
             await administrators();
           case 'log':
@@ -984,60 +1009,89 @@ class _GroupProfile extends State<GroupProfile> {
                 ),
               );
             }
-            var protect = initialProtection;
-            var text = username;
-            final confirmed = await showDialog<bool>(
+            var protect = initialProtection, sending = false;
+            String? failure;
+            final editName = await showDialog<bool>(
               context: c,
               builder: (ctx) => StatefulBuilder(
-                builder: (ctx, redraw) => GlassAlert(
-                  scrollable: true,
-                  title: Text(t('Gruppenart', 'Group type')),
-                  content: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (gid != null)
-                        TextFormField(
-                          initialValue: username,
-                          decoration: InputDecoration(
-                            labelText: t(
-                              'Username · leer für privat',
-                              'Username · empty for private',
+                builder: (ctx, redraw) => PopScope(
+                  canPop: !sending,
+                  child: GlassAlert(
+                    title: Text(t('Gruppenart', 'Group type')),
+                    scrollable: true,
+                    content: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (gid != null)
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(
+                              username.isEmpty
+                                  ? t('Privat', 'Private')
+                                  : '@$username',
+                            ),
+                            trailing: const Icon(Icons.edit_outlined),
+                            onTap: sending
+                                ? null
+                                : () => Navigator.pop(ctx, true),
+                          ),
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(
+                            t('Screenshots verbieten', 'Prevent screenshots'),
+                          ),
+                          subtitle: Text(
+                            t(
+                              'Schützt auch vor Kopieren, Speichern und Weiterleiten. iOS kann einzelne Screenshots nicht verhindern.',
+                              'Also restricts copying, saving and forwarding. iOS cannot block individual screenshots.',
                             ),
                           ),
-                          onChanged: (v) => text = v.trim(),
+                          value: protect,
+                          onChanged: sending
+                              ? null
+                              : (v) async {
+                                  redraw(() {
+                                    sending = true;
+                                    failure = null;
+                                  });
+                                  try {
+                                    await setGroupProtection(s, chat, v);
+                                    protect = v;
+                                  } catch (e) {
+                                    failure = e.toString();
+                                  }
+                                  if (ctx.mounted) {
+                                    redraw(() {
+                                      sending = false;
+                                    });
+                                  }
+                                },
                         ),
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(
-                          t('Speicherung einschränken', 'Restrict saving'),
-                        ),
-                        value: protect,
-                        onChanged: (v) => redraw(() => protect = v),
+                        if (failure != null) Text(failure!),
+                      ],
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: sending ? null : () => Navigator.pop(ctx),
+                        child: Text(t('Fertig', 'Done')),
                       ),
                     ],
                   ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(ctx),
-                      child: Text(t('Abbrechen', 'Cancel')),
-                    ),
-                    FilledButton(
-                      onPressed: () => Navigator.pop(ctx, true),
-                      child: Text(t('Speichern', 'Save')),
-                    ),
-                  ],
                 ),
               ),
             );
-            if (confirmed != true || !mounted) return;
-            if (protect != initialProtection) {
-              await setGroupProtection(s, chat, protect);
-            }
-            if (gid != null && text != username) {
-              await change('owner', 'setSupergroupUsername', {
-                'supergroup_id': gid,
-                'username': text.replaceFirst('@', ''),
-              });
+            if (editName == true && gid != null && c.mounted) {
+              final text = await ask(
+                c,
+                t('Username · leer für privat', 'Username · empty for private'),
+                username,
+              );
+              if (text != null && text != username) {
+                await change('owner', 'setSupergroupUsername', {
+                  'supergroup_id': gid,
+                  'username': text.replaceFirst('@', ''),
+                });
+              }
             }
           case 'history':
           case 'topics':
@@ -1121,8 +1175,6 @@ class _GroupProfile extends State<GroupProfile> {
               });
             }
         }
-
-        if (cmd == 'save') image = null;
       } catch (e) {
         if (c.mounted) {
           ScaffoldMessenger.of(c).showSnackBar(SnackBar(content: Text('$e')));
@@ -1137,210 +1189,250 @@ class _GroupProfile extends State<GroupProfile> {
       context,
       MaterialPageRoute(
         builder: (ctx) => StatefulBuilder(
-          builder: (c, update) => Scaffold(
-            appBar: AppBar(
-              leading: const BackButton(),
-              title: Text(t('Gruppeneinstellungen', 'Group settings')),
-              actions: [
-                if (can(infoKey))
-                  IconButton(
-                    icon: const Icon(Icons.check),
-                    onPressed: () => perform(c, update, 'save'),
-                  ),
-                IconButton(
-                  icon: const Icon(Icons.close),
-                  onPressed: () => Navigator.pop(c),
-                ),
-              ],
-            ),
-            body: ListView(
-              padding: const EdgeInsets.all(14),
-              children: [
-                Center(child: Avatar(s, chat, size: 110)),
-                if (can(infoKey)) ...[
-                  TextButton(
-                    onPressed: () async {
-                      final f = await ImagePicker().pickImage(
-                        source: ImageSource.gallery,
-                        requestFullMetadata: false,
-                      );
-                      if (c.mounted && f != null) update(() => image = f);
-                    },
-                    child: Text(
-                      image?.name ?? t('Foto ändern', 'Change photo'),
-                    ),
-                  ),
-                  TextField(
-                    controller: title,
-                    maxLength: 128,
-                    decoration: InputDecoration(
-                      labelText: t('Gruppenname', 'Group name'),
-                    ),
-                  ),
-                  TextField(
-                    controller: desc,
-                    minLines: 2,
-                    maxLines: 5,
-                    maxLength: 255,
-                    decoration: InputDecoration(
-                      labelText: t('Beschreibung', 'Description'),
-                    ),
-                  ),
-                ],
-                for (final block in [
-                  (
-                    t('Gruppenverwaltung', 'Group management'),
-                    ['type', 'history', 'links', 'requests'],
-                  ),
-                  (
-                    t('Gruppenfunktionen', 'Group features'),
-                    ['reactions', 'welcome', 'design', 'topics'],
-                  ),
-                  (
-                    t('Mitglieder & Rechte', 'Members & rights'),
-                    ['members', 'admins', 'log'],
-                  ),
-                ])
-                  Builder(
-                    builder: (c) {
-                      final options = <String, (String, dynamic)>{
-                        if (owner(role))
-                          'type': (
-                            t('Gruppenart', 'Group type'),
-                            username.isEmpty
-                                ? t('Privat', 'Private')
-                                : '${t("Öffentlich", "Public")} · @$username',
-                          ),
-                        if (gid != null && can(infoKey) && !channel)
-                          'history': (
-                            t('Chatverlauf', 'Chat history'),
-                            info['is_all_history_available'] == true
-                                ? t('Sichtbar', 'Visible')
-                                : t('Verborgen', 'Hidden'),
-                          ),
-                        if (can('can_invite_users')) ...{
-                          'links': (t('Einladungslinks', 'Invite links'), ''),
-                          'requests': (
-                            t('Beitrittsanfragen', 'Join requests'),
-                            chat['pending_join_requests']?['total_count'] ?? 0,
-                          ),
-                        },
-                        if (can(infoKey))
-                          'reactions': (
-                            t('Reaktionen', 'Reactions'),
-                            chat['available_reactions']?['reactions']?.length ??
-                                '',
-                          ),
-                        if (!channel && owner(role))
-                          'design': (t('Design ändern', 'Change design'), ''),
-                        if (can('can_send_welcome_messages'))
-                          'welcome': (
-                            t('Begrüßung hinzufügen', 'Add welcome message'),
-                            '',
-                          ),
-                        if (gid != null && !channel && owner(role))
-                          'topics': (
-                            t('Themen', 'Topics'),
-                            group['is_forum'] == true ? '✓' : '–',
-                          ),
-                        'members': (
-                          t('Mitglieder', 'Members'),
-                          group['member_count'] ?? '',
-                        ),
-                        'admins': (
-                          t('Administratoren', 'Administrators'),
-                          info['administrator_count'] ?? '',
-                        ),
-                        if (gid != null)
-                          'log': (t('Letzte Aktionen', 'Recent actions'), ''),
-                      };
-                      final shown = options.entries.where(
-                        (e) => block.$2.contains(e.key),
-                      );
-                      if (shown.isEmpty) return const SizedBox.shrink();
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          heading37(c, block.$1),
-                          Glass(
-                            Column(
-                              children: [
-                                for (final e in shown)
-                                  ListTile(
-                                    leading: Icon(switch (e.key) {
-                                      'type' => Icons.public,
-                                      'history' => Icons.history,
-                                      'links' => Icons.link,
-                                      'requests' => Icons.person_add,
-                                      'reactions' =>
-                                        Icons.emoji_emotions_outlined,
-                                      'welcome' => Icons.waving_hand,
-                                      'design' => Icons.palette,
-                                      'topics' => Icons.forum,
-                                      'members' => Icons.group,
-                                      'admins' => Icons.admin_panel_settings,
+          builder: (c, update) {
+            Future<void> back() async {
+              if (await flush(c) &&
+                  c.mounted &&
+                  ModalRoute.of(c)?.isCurrent == true) {
+                Navigator.pop(c);
+              }
+            }
 
-                                      _ => Icons.list,
-                                    }),
-                                    title: Text(e.value.$1),
-                                    subtitle:
-                                        e.key == 'type' && username.isNotEmpty
-                                        ? Text('@$username')
-                                        : null,
-                                    trailing: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        if (e.key == 'links')
-                                          FutureBuilder<int>(
-                                            future: countLinks(),
-                                            builder: (_, v) =>
-                                                Text(v.data?.toString() ?? '–'),
-                                          )
-                                        else if (e.key == 'requests')
-                                          ListenableBuilder(
-                                            listenable: s,
-                                            builder: (_, _) => Text(
-                                              '${chat["pending_join_requests"]?["total_count"] ?? 0}',
-                                            ),
-                                          )
-                                        else
-                                          Text(
-                                            e.value.$2
-                                                .toString()
-                                                .split(' · @')
-                                                .first,
-                                          ),
-                                        const Icon(Icons.chevron_right),
-                                      ],
-                                    ),
-                                    onTap: () async {
-                                      if (e.key == 'members') {
-                                        await run(() => membersMenu(c));
-                                        return;
-                                      }
-                                      if (e.key == 'design') {
-                                        await route<void>(
-                                          c,
-                                          PublicLayers(s, id),
-                                        );
-                                        return;
-                                      }
-                                      await perform(c, update, e.key);
-                                    },
-                                  ),
-                              ],
+            return PopScope(
+              canPop: false,
+              onPopInvokedWithResult: (didPop, _) {
+                if (!didPop) unawaited(back());
+              },
+              child: Scaffold(
+                appBar: AppBar(
+                  leading: BackButton(onPressed: back),
+                  title: Text(t('Gruppeneinstellungen', 'Group settings')),
+                ),
+                body: ListView(
+                  padding: const EdgeInsets.all(14),
+                  children: [
+                    Center(child: Avatar(s, chat, size: 110)),
+                    if (can(infoKey)) ...[
+                      TextButton(
+                        onPressed: () async {
+                          final f = await ImagePicker().pickImage(
+                            source: ImageSource.gallery,
+                            requestFullMetadata: false,
+                          );
+                          if (c.mounted && f != null) {
+                            try {
+                              final photo = await localPhoto(f, false, s.slot);
+                              await change(infoKey, 'setChatPhoto', {
+                                'photo': {
+                                  '@type': 'inputChatPhotoStatic',
+                                  'photo': photo['photo'],
+                                },
+                              });
+                              if (c.mounted) update(() {});
+                            } catch (e) {
+                              if (c.mounted) {
+                                ScaffoldMessenger.of(
+                                  c,
+                                ).showSnackBar(SnackBar(content: Text('$e')));
+                              }
+                            }
+                          }
+                        },
+                        child: Text(t('Foto ändern', 'Change photo')),
+                      ),
+                      TextField(
+                        controller: title,
+                        onChanged: (_) => schedule(c),
+                        maxLength: 128,
+                        decoration: InputDecoration(
+                          labelText: t('Gruppenname', 'Group name'),
+                        ),
+                      ),
+                      TextField(
+                        controller: desc,
+                        onChanged: (_) => schedule(c),
+                        minLines: 2,
+                        maxLines: 5,
+                        maxLength: 255,
+                        decoration: InputDecoration(
+                          labelText: t('Beschreibung', 'Description'),
+                        ),
+                      ),
+                    ],
+                    for (final block in [
+                      (
+                        t('Gruppenverwaltung', 'Group management'),
+                        ['type', 'history', 'links', 'requests'],
+                      ),
+                      (
+                        t('Gruppenfunktionen', 'Group features'),
+                        ['reactions', 'welcome', 'design', 'topics'],
+                      ),
+                      (
+                        t('Mitglieder & Rechte', 'Members & rights'),
+                        ['members', 'admins', 'log'],
+                      ),
+                    ])
+                      Builder(
+                        builder: (c) {
+                          final options = <String, (String, dynamic)>{
+                            if (owner(role))
+                              'type': (
+                                t('Gruppenart', 'Group type'),
+                                username.isEmpty
+                                    ? t('Privat', 'Private')
+                                    : '${t("Öffentlich", "Public")} · @$username',
+                              ),
+                            if (gid != null && can(infoKey) && !channel)
+                              'history': (
+                                t('Chatverlauf', 'Chat history'),
+                                info['is_all_history_available'] == true
+                                    ? t('Sichtbar', 'Visible')
+                                    : t('Verborgen', 'Hidden'),
+                              ),
+                            if (can('can_invite_users')) ...{
+                              'links': (
+                                t('Einladungslinks', 'Invite links'),
+                                '',
+                              ),
+                              'requests': (
+                                t('Beitrittsanfragen', 'Join requests'),
+                                chat['pending_join_requests']?['total_count'] ??
+                                    0,
+                              ),
+                            },
+                            if (can(infoKey))
+                              'reactions': (
+                                t('Reaktionen', 'Reactions'),
+                                chat['available_reactions']?['reactions']
+                                        ?.length ??
+                                    '',
+                              ),
+                            if (!channel && owner(role))
+                              'design': (
+                                t('Design ändern', 'Change design'),
+                                '',
+                              ),
+                            if (can('can_send_welcome_messages'))
+                              'welcome': (
+                                t(
+                                  'Begrüßung hinzufügen',
+                                  'Add welcome message',
+                                ),
+                                '',
+                              ),
+                            if (gid != null && !channel && owner(role))
+                              'topics': (
+                                t('Themen', 'Topics'),
+                                group['is_forum'] == true ? '✓' : '–',
+                              ),
+                            'members': (
+                              t('Mitglieder', 'Members'),
+                              group['member_count'] ?? '',
                             ),
-                          ),
-                        ],
-                      );
-                    },
-                  ),
-              ],
-            ),
-          ),
+                            'admins': (
+                              t('Administratoren', 'Administrators'),
+                              info['administrator_count'] ?? '',
+                            ),
+                            if (gid != null)
+                              'log': (
+                                t('Letzte Aktionen', 'Recent actions'),
+                                '',
+                              ),
+                          };
+                          final shown = options.entries.where(
+                            (e) => block.$2.contains(e.key),
+                          );
+                          if (shown.isEmpty) return const SizedBox.shrink();
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              heading37(c, block.$1),
+                              Glass(
+                                Column(
+                                  children: [
+                                    for (final e in shown)
+                                      ListTile(
+                                        leading: Icon(switch (e.key) {
+                                          'type' => Icons.public,
+                                          'history' => Icons.history,
+                                          'links' => Icons.link,
+                                          'requests' => Icons.person_add,
+                                          'reactions' =>
+                                            Icons.emoji_emotions_outlined,
+                                          'welcome' => Icons.waving_hand,
+                                          'design' => Icons.palette,
+                                          'topics' => Icons.forum,
+                                          'members' => Icons.group,
+                                          'admins' =>
+                                            Icons.admin_panel_settings,
+
+                                          _ => Icons.list,
+                                        }),
+                                        title: Text(e.value.$1),
+                                        subtitle:
+                                            e.key == 'type' &&
+                                                username.isNotEmpty
+                                            ? Text('@$username')
+                                            : null,
+                                        trailing: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            if (e.key == 'links')
+                                              FutureBuilder<int>(
+                                                future: countLinks(),
+                                                builder: (_, v) => Text(
+                                                  v.data?.toString() ?? '–',
+                                                ),
+                                              )
+                                            else if (e.key == 'requests')
+                                              ListenableBuilder(
+                                                listenable: s,
+                                                builder: (_, _) => Text(
+                                                  '${chat["pending_join_requests"]?["total_count"] ?? 0}',
+                                                ),
+                                              )
+                                            else
+                                              Text(
+                                                e.value.$2
+                                                    .toString()
+                                                    .split(' · @')
+                                                    .first,
+                                              ),
+                                            const Icon(Icons.chevron_right),
+                                          ],
+                                        ),
+                                        onTap: () async {
+                                          if (e.key == 'members') {
+                                            await run(() => membersMenu(c));
+                                            return;
+                                          }
+                                          if (e.key == 'design') {
+                                            await route<void>(
+                                              c,
+                                              PublicLayers(s, id),
+                                            );
+                                            return;
+                                          }
+                                          await perform(c, update, e.key);
+                                        },
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          );
+                        },
+                      ),
+                  ],
+                ),
+              ),
+            );
+          },
         ),
       ),
     );
+    pending?.cancel();
   }
 
   final tabs = GlobalKey();

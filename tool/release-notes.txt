@@ -1,24 +1,6 @@
-0.3.14+46
-mancHub steht standardmäßig links neben Chats. Wähle unter Einstellungen → mancHub deine Bereiche und Unterkategorien aus und sortiere sie. Die bisherigen mancWorld-Themen findest du direkt im Hub. Neu sind mancCinema und mancNews.
+0.3.15+47
+Wähle unter Einstellungen → mancHub bei jeder gewünschten Sportart „Kalender“. Alle ausgewählten Termine erscheinen in einem gemeinsamen Monatskalender am Ende von mancHub. Tippe auf einen Tag für Teilnehmer, lokale Zeiten, verfügbare Übertragungsangaben und Erinnerungen.
 
-Der Monatskalender zeigt Termine deiner ausgewählten Sportarten. Ergebnisse, Kampfkarten und der Vergleich zweier Kämpfer wurden überarbeitet. Umfang und Aktualität der Sportdaten hängen von den Quellen ab. Radio und Podcasts nutzen weiterhin den gemeinsamen Player.
+Die Gruppeneinstellungen speichern Änderungen direkt. Unter Gruppenart steuert „Screenshots verbieten“ den Telegram-Inhaltsschutz für die gesamte Gruppe. Der Schutz schränkt auch Kopieren, Speichern und Weiterleiten ein. iOS kann einzelne Screenshots nicht zuverlässig verhindern.
 
-Unter Designs kannst du zwischen der persönlichen und der schlichten Darstellung wechseln. Der Effektkatalog enthält jetzt 46 auswählbare Hintergrundeffekte mit eigenen Einstellungen für Größe, Anzahl, Geschwindigkeit und Transparenz.
-
-Unter Designs → Schriftart kannst du die Schrift auswählen, die allgemeine Schriftgröße ändern und die Textfarben gesendeter und empfangener Nachrichten getrennt einstellen. Die Vorschau zeigt beide Nachrichtenrichtungen.
-
-Die Designgalerie zeigt drei Vorschauen pro Reihe. Tippe auf ein Motiv, um es vor der Übernahme groß anzusehen. Die bisherigen Optionen für Farben und Animationen bleiben erhalten.
-
-Angepinnte Chats lassen sich durch Halten und Ziehen im jeweiligen Ordner sortieren. Halten ohne Ziehen und Loslassen öffnet das Menü. Telegram-Listen werden nach dem Speichern erneut abgefragt. Für rein lokale Ordner wird die Reihenfolge auf diesem Gerät gespeichert.
-
-Im Gruppenprofil bündelt „Mitglieder“ die Mitgliederliste, das Hinzufügen, die Beitrittssperre und die Berechtigungen entsprechend deinen Telegram-Rechten. Berechtigte Admins können Nichtmitglieder in Supergruppen nach einer Profilprüfung und Bestätigung sperren. Entsperren ist über „Berechtigungen → Entfernte Nutzer“ möglich. Die beiden Story-Einträge im Gruppenprofil sind vorerst ausgeblendet. Persönliche Stories bleiben erhalten.
-
-Unter Privatsphäre & Sicherheit bündelt „Berechtigungen“ sieben durchsuchbare Telegram-Einstellungen. App-Berechtigungen bleiben separat. Beim Antippen kannst du verfügbare Systemfreigaben anfordern oder die App-Einstellungen öffnen. Bei der Rückkehr wird der Status neu geladen.
-
-Gruppeninhaber können unter Gruppenart die Speicherung mit Telegram einschränken. Android nutzt den sicheren Fenstermodus. iOS verdeckt Inhalte bei erkannter Bildschirmaufnahme, kann einzelne Screenshots aber nicht verhindern.
-
-In der Einladungslink-Verwaltung kopieren Link und Kopiersymbol die vollständige Adresse. Die Bestätigung erscheint nach dem Abgleich mit der Zwischenablage. Linkdetails sind über das Kontextmenü erreichbar.
-
-Beitritte und Austritte erzeugen im Gruppenchat keine leeren Sprechblasen mehr. Echte Nachrichten mit drei Punkten, Begrüßungen und Gruppenprotokolle bleiben erhalten.
-
-Systemweites Teilen mit Empfängersuche, Mehrfachauswahl, Vorschau und Begleittext. Der Versand startet erst nach „Senden“ in mancAgram. Unter iOS muss die Installation die Teilen-Erweiterung samt gemeinsamer App-Gruppe signieren. Nach „Weiter“ mancAgram öffnen und den Versand bestätigen.
+Alle 46 Hintergrundeffekte stehen in einem Ausklappmenü. Größe, Geschwindigkeit, Anzahl und Transparenz lassen sich unter der Auswahl pro Effekt einstellen. Die Vorschau zeigt Änderungen sofort. Bei automatischer Anpassung ersetzt der passende Effekt den bisherigen, etwa Boxhandschuhe für Boxmotive.

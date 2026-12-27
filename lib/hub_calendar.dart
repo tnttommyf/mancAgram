@@ -37,11 +37,13 @@ String selectionKey(String code) => switch (code) {
   'mancMMA' => 'calendarMMA',
   _ => 'calendarBox',
 };
+bool calendarEnabled(Map options, String area) =>
+    options['hub/$area'] == true &&
+    (options['sports'] ?? []).contains(legacySports[area] ?? sportNames[area]);
 List<String> calendarKeys(Map options) {
   final result = <String>[];
   for (final e in sportNames.entries) {
-    if (options['hub/${e.key}'] != true ||
-        !(options['sports'] ?? []).contains(legacySports[e.key] ?? e.value)) {
+    if (!calendarEnabled(options, e.key)) {
       continue;
     }
     final picks = extraSources[e.key];
@@ -57,7 +59,8 @@ List<String> calendarKeys(Map options) {
 
 class CalendarChoices extends StatelessWidget {
   final Session s;
-  const CalendarChoices(this.s, {super.key});
+  final String area;
+  const CalendarChoices(this.s, this.area, {super.key});
   @override
   Widget build(BuildContext context) {
     final p = s.preferences;
@@ -76,42 +79,31 @@ class CalendarChoices extends StatelessWidget {
           );
         }
 
-        final active = sportNames.entries.where(
-          (e) => p.options['hub/${e.key}'] == true,
-        );
+        final name = legacySports[area] ?? sportNames[area]!;
         return Column(
           children: [
-            ListTile(
-              title: const Text('Übertragungsland'),
-              trailing: DropdownButton<String>(
-                value: p.options['tvRegion'] ?? 'DE',
-                items: [
-                  for (final k in ['DE', 'GB', 'AT', 'CH', 'IT', 'RU', 'US'])
-                    DropdownMenuItem(value: k, child: Text(k)),
-                ],
-                onChanged: (v) => p.set('tvRegion', v),
-              ),
-            ),
-            if (active.isEmpty)
-              const ListTile(
-                title: Text(
-                  'Zuerst gewünschte Sportarten in mancHub aktivieren.',
+            toggle('sports', 'Kalender', name, []),
+            if ((p.options['sports'] ?? []).contains(name)) ...[
+              ListTile(
+                title: const Text('Übertragungsland'),
+                trailing: DropdownButton<String>(
+                  value: p.options['tvRegion'] ?? 'DE',
+                  items: [
+                    for (final k in ['DE', 'GB', 'AT', 'CH', 'IT', 'RU', 'US'])
+                      DropdownMenuItem(value: k, child: Text(k)),
+                  ],
+                  onChanged: (v) => p.set('tvRegion', v),
                 ),
               ),
-            for (final e in active) ...[
-              toggle('sports', e.value, legacySports[e.key] ?? e.value, []),
-              if ((p.options['sports'] ?? []).contains(
-                    legacySports[e.key] ?? e.value,
-                  ) &&
-                  extraSources.containsKey(e.key))
-                for (final f in extraSources[e.key]!.entries)
+              if (extraSources.containsKey(area))
+                for (final f in extraSources[area]!.entries)
                   Padding(
                     padding: const EdgeInsets.only(left: 16),
                     child: toggle(
-                      selectionKey(e.key),
+                      selectionKey(area),
                       f.value,
                       f.key,
-                      extraSources[e.key]!.keys,
+                      extraSources[area]!.keys,
                     ),
                   ),
             ],
@@ -147,7 +139,7 @@ class _Month extends State<HubMonth> {
     for (final e in widget.events) {
       final d = DateTime.tryParse(kick(e));
       if (d == null) continue;
-      final end = DateTime.tryParse(e['end'] ?? '') ?? d;
+      final end = DateTime.tryParse(e['end'] ?? '')?.toLocal() ?? d;
       if (!d.isBefore(DateTime(day.year, day.month + 1)) ||
           end.isBefore(date)) {
         continue;
@@ -298,7 +290,7 @@ class _Month extends State<HubMonth> {
                     kick(e),
                     e['venue'],
                     e['source'],
-                    e['broadcasts']?[widget.region],
+                    ...calendarDetails(e, widget.region),
                   ].whereType<String>().join(' · '),
                 ),
                 trailing:
@@ -310,5 +302,37 @@ class _Month extends State<HubMonth> {
           ),
       ],
     );
+  }
+}
+
+Iterable<String> calendarDetails(Json row, String region) sync* {
+  final title = row['title'].toString();
+  final participants = row['teams'] ?? row['participants'];
+  if (participants is List) {
+    final names = participants
+        .whereType<String>()
+        .where((s) => s.isNotEmpty)
+        .toList();
+    if (names.isNotEmpty && !names.every(title.contains)) {
+      yield names.join(' – ');
+    }
+  }
+  final rights = row['broadcasts'];
+  final regional = rights is Map ? rights[region] : null;
+  if (regional is String && regional.isNotEmpty) yield regional;
+  final data = regional is Map ? regional : row;
+  for (final pair in const {
+    'tv': 'TV',
+    'streaming': 'Streaming',
+    'ppv': 'PPV',
+  }.entries) {
+    final value = data[pair.key];
+    if (value == true) {
+      yield pair.value;
+    } else if (value is String && value.trim().isNotEmpty || value is num) {
+      yield '${pair.value} · $value';
+    } else if (value is List && value.isNotEmpty) {
+      yield '${pair.value} · ${value.whereType<String>().join(', ')}';
+    }
   }
 }

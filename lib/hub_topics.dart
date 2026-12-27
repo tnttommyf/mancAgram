@@ -1,3 +1,5 @@
+import 'sports.dart' show sportNames, CalendarChoices;
+
 import 'package:material_ui/material_ui.dart';
 
 import 'boxing.dart' show BoxSettings;
@@ -164,6 +166,7 @@ class HubSections extends StatelessWidget {
                         ),
                       ),
                     ),
+                  if (sportNames.containsKey(area)) CalendarChoices(s, area),
                   for (final label in sectionsFor(area))
                     CheckboxListTile(
                       value: picked.contains(label),

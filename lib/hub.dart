@@ -13,7 +13,6 @@ import 'hub_audio.dart' hide topics;
 
 final hubAreas = {
   for (final e in areasByTopic.entries) e.value: topics[e.key]!.$2,
-  'mancCalendar': Icons.event,
 
   'mancMMA': Icons.sports_kabaddi,
 
@@ -34,6 +33,15 @@ List<String> hubOrder(Preferences p) => {
       .where(hubAreas.containsKey),
   ...hubAreas.keys,
 }.toList();
+Iterable<MapEntry<String, IconData>> visibleHub(Preferences p) sync* {
+  for (final k in hubOrder(p)) {
+    if (p.options['hub/$k'] == true) yield MapEntry(k, hubAreas[k]!);
+  }
+  if (sportNames.keys.any((k) => calendarEnabled(p.options, k))) {
+    yield const MapEntry('mancCalendar', Icons.event);
+  }
+}
+
 String areaName(String key) =>
     feedFor(key) != null || key == 'mancMMA' ? key : sportNames[key] ?? key;
 List<int> navigationOrder(Preferences p) {
@@ -153,11 +161,6 @@ class HubSettings extends StatelessWidget {
                                     ? null
                                     : () => sectionSettings(c, s, k),
                               ),
-                              if (k == 'mancCalendar')
-                                ExpansionTile(
-                                  title: const Text('Kalenderauswahl'),
-                                  children: [CalendarChoices(s)],
-                                ),
                               if (p.options['hub/$k'] == true &&
                                   sectionsFor(k).isNotEmpty)
                                 ListTile(
@@ -207,56 +210,53 @@ class Hub extends StatelessWidget {
                   ),
                 ),
               ),
-            for (final e in hubOrder(p).map((k) => MapEntry(k, hubAreas[k]!)))
-              if (p.options['hub/${e.key}'] == true)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Glass(
-                    ListTile(
-                      leading: Icon(e.value),
-                      title: Text(
-                        areaName(e.key),
-                        style: const TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                      trailing: Badge.count(
-                        isLabelVisible: areaUnread(p, e.key) > 0,
-                        count: areaUnread(p, e.key),
-                        child: const Icon(Icons.chevron_right),
-                      ),
-                      onTap: e.key == 'mancSpace'
-                          ? saved
-                          : () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) =>
-                                    feedFor(e.key) != null &&
-                                        !sportTabs.containsKey(e.key)
-                                    ? HubFeed(s, feedFor(e.key)!)
-                                    : e.key == 'mancMMA'
-                                    ? MmaPage(s)
-                                    : SportsPage(s, e.key),
-                              ),
-                            ),
-                      onLongPress: feedFor(e.key) == null
-                          ? null
-                          : () => showModalBottomSheet<void>(
-                              context: context,
-                              builder: (c) => SafeArea(
-                                child: ListTile(
-                                  title: const Text(
-                                    'Alle als gelesen markieren',
-                                  ),
-                                  onTap: () {
-                                    Navigator.pop(c);
-                                    markWorldRead(p, feedFor(e.key));
-                                  },
-                                ),
-                              ),
-                            ),
+            for (final e in visibleHub(p))
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Glass(
+                  ListTile(
+                    leading: Icon(e.value),
+                    title: Text(
+                      areaName(e.key),
+                      style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
-                    metal: true,
+                    trailing: Badge.count(
+                      isLabelVisible: areaUnread(p, e.key) > 0,
+                      count: areaUnread(p, e.key),
+                      child: const Icon(Icons.chevron_right),
+                    ),
+                    onTap: e.key == 'mancSpace'
+                        ? saved
+                        : () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  feedFor(e.key) != null &&
+                                      !sportTabs.containsKey(e.key)
+                                  ? HubFeed(s, feedFor(e.key)!)
+                                  : e.key == 'mancMMA'
+                                  ? MmaPage(s)
+                                  : SportsPage(s, e.key),
+                            ),
+                          ),
+                    onLongPress: feedFor(e.key) == null
+                        ? null
+                        : () => showModalBottomSheet<void>(
+                            context: context,
+                            builder: (c) => SafeArea(
+                              child: ListTile(
+                                title: const Text('Alle als gelesen markieren'),
+                                onTap: () {
+                                  Navigator.pop(c);
+                                  markWorldRead(p, feedFor(e.key));
+                                },
+                              ),
+                            ),
+                          ),
                   ),
+                  metal: true,
                 ),
+              ),
           ],
         ),
       ],

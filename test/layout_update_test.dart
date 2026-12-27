@@ -68,7 +68,7 @@ void main() {
         await t.tap(find.byIcon(Icons.edit_outlined));
         await t.pumpAndSettle();
         expect(find.text('Group settings'), findsOneWidget);
-        await t.tap(find.byIcon(Icons.close));
+        await t.tap(find.byType(BackButton));
         await t.pumpAndSettle();
       }
       expect(calls, [
@@ -78,6 +78,89 @@ void main() {
         if (role == 'Creator') 'getChatInviteLinkCounts',
       ]);
       expect(t.takeException(), isNull);
+    });
+  }
+  for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+    testWidgets('Direct group changes and protection $platform', (t) async {
+      t.view.physicalSize = const Size(420, 1080);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      const role = 'Creator';
+      var protect = false;
+      final s = Session(0)..me = {'id': 1};
+      final chat = <String, dynamic>{
+        'id': -10,
+        'title': 'Test Group',
+        'type': {'@type': 'chatTypeSupergroup', 'supergroup_id': 10},
+        'permissions': <String, dynamic>{},
+      };
+      s.users[1] = {
+        'id': 1,
+        'first_name': 'Name',
+        'status': {'@type': 'userStatusOnline'},
+      };
+      final calls = <String>[];
+      s.api = Telegram((r) async {
+        calls.add(r['@type']);
+        if (r['@type'] == 'toggleChatHasProtectedContent') {
+          protect = r['has_protected_content'];
+          return {'@type': 'ok'};
+        }
+        return switch (r['@type']) {
+          'getChat' => {...chat, 'has_protected_content': protect},
+          'getChatMember' => {
+            'status': {'@type': 'chatMemberStatusCreator'},
+          },
+          'setChatTitle' => {'@type': 'ok'},
+          'getChatInviteLinkCounts' => {'invite_link_counts': []},
+          'getSupergroup' => {
+            'status': {'@type': 'chatMemberStatus$role'},
+            'member_count': 12,
+          },
+          'getSupergroupFullInfo' => {'description': 'Description'},
+          'searchChatMembers' => {
+            'members': [
+              {
+                'member_id': user(1),
+                'status': {'@type': 'chatMemberStatus$role'},
+              },
+            ],
+          },
+          _ => throw StateError('Unexpected write'),
+        };
+      });
+      await t.pumpWidget(
+        MaterialApp(
+          theme: s.preferences
+              .theme(Brightness.light)
+              .copyWith(platform: platform),
+          home: GroupProfile(s, chat, () {}),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(find.text('Test Group'), findsOneWidget);
+      expect(find.text('12 Members'), findsOneWidget);
+
+      await t.tap(find.byIcon(Icons.edit_outlined));
+      await t.pumpAndSettle();
+      expect(find.byIcon(Icons.close), findsNothing);
+      expect(find.byIcon(Icons.check), findsNothing);
+      await t.tap(find.text('Group type'));
+      await t.pumpAndSettle();
+      expect(find.byType(TextFormField), findsNothing);
+      for (final value in [true, false]) {
+        await t.tap(find.text('Prevent screenshots'));
+        await t.pumpAndSettle();
+        expect(protect, value);
+        expect(chat['has_protected_content'], value);
+      }
+      await t.tap(find.text('Done'));
+      await t.pumpAndSettle();
+      await t.enterText(find.byType(TextField).first, 'Changed');
+      await t.tap(find.byType(BackButton));
+      await t.pumpAndSettle();
+      expect(calls.where((v) => v == 'setChatTitle').length, 1);
+      expect(find.text('Group type'), findsNothing);
     });
   }
   testWidgets(

@@ -86,49 +86,93 @@ const effects = [
   'Fantasy Mushrooms',
   'Boxing Gloves',
 ];
+// A full cover contributes one automatic effect. Only explicitly combined
+// manual effects may share the same layer.
+final _motifs = <String, int>{
+  r'boxing|boxdesign|boxhandschuh|boxring|boxkampf|boxer|boxsport|boxen|knock.?out|punch|fight night|muhammad ali|tnt fury|🥊':
+      45,
+  'bubble|seifenblas': 22,
+  'christmas|weihnacht|x.?mas|snow|schnee|winter|pinguin|penguin': 6,
+  'herbst|autumn|fall leaves': 8,
+  'heart|herz|love|romance|passion|aphrodite|❤|18[+]': 21,
+  'jellyfish|qualle|jelly blooper': 31,
+  'koi': 32,
+  'dragon|drache': 42,
+  'mushroom|pilz': 44,
+  'crown|krone|egyptian': 43,
+  'magic lamp|lantern|laterne|lighthouse|witch': 40,
+  'castle|keys|schlüssel|library|book|pages|detective': 33,
+  'hourglass|sanduhr|sand art': 34,
+  'steampunk|gear|clockwork|steam railway|machine': 35,
+  'chess|schach': 36,
+  'casino|dice|würfel|poker': 37,
+  'music|musik': 38,
+  'ufo|alien|antenna|cyber fluff': 39,
+  'shell|muschel|ocean|atlantis|venetian|pearl': 41,
+  'coin|münze|treasure|pirate': 30,
+  'new year|feuerwerk|cinema|premiere|manchester united|bvb|real madrid|bayern': 28,
+  'butterfl|schmetterling|kolibri|wings': 10,
+  'rose|rosen': 24,
+  'flower|orchid|blossom|spring|blüte|easter|pampas': 9,
+  'northern light|nordlicht|finnland|aurora': 19,
+  'universe|galax|planet|world in your hands': 17,
+  'stars|space|moon|weltall|celestial': 15,
+  'door to infinit|floating islands': 16,
+  r'\brain(?!bow)|\bregen': 7,
+  'blitz|thunder|zeus|electric|gods': 14,
+  'fire|flame|muscle car|midnight strength': 26,
+  'neon|ink explosion': 18,
+  'forest|wald|nature|jungle|bushcraft|fox|irland|frog|safari|bee|animal|highland|bigfoot':
+      11,
+  'water|wasser|beach|warnemünde|bottles|axolotl|pastel ink': 5,
+  'diamond|silver|marble|broken glass|amethyst|crystal': 2,
+  'party|balloon|candy|cupcake|bakery|strawberry|citrus|carnival|crazy|carousel|oddball':
+      29,
+  'ice|eis|alpine|white tiger': 27,
+  'horror|halloween|ghost|smoke|spooky|skeleton|nightmare|wolf|wolves|schottland|from|strainger':
+      12,
+  'raven|peacock|dream catcher|lazy days|knitted|dog and cat|panda': 25,
+  'jesus|genie|emerald|sun|lucky': 13,
+  'gold|royal|gentleman|manchester|rustic|london': 0,
+  'teddy|piggy|squishy|toy|baby|babies|monster|bunnies|fluffy|lisa': 23,
+  'magic|fantasy|mystic|unicorn|cheshire': 4,
+  'dinosaur|medusa|fingerprint': 20,
+}.entries.map((e) => (RegExp(e.key), e.value)).toList();
 List<int> matchedEffects(Skin skin, Color color) {
   final name = skin.name.toLowerCase();
-  for (final e in <String, List<int>>{
-    'boxing|boxhandschuh|boxring|boxkampf|boxer|boxsport': [45],
-    'coin|münze': [30],
-    'jellyfish|qualle': [31],
-    'koi': [32],
-    'keys|schlüssel': [33],
-    'hourglass|sanduhr': [34],
-    'steampunk|gear': [35],
-    'chess|schach': [36],
-    'dice|würfel': [37],
-    'music|musik': [38],
-    'ufo|alien': [39],
-    'lantern|laterne': [40],
-    'shell|muschel': [41],
-    'dragon|drache': [42],
-    'crown|krone': [43],
-    'mushroom|pilz': [44],
-    'snow|winter|schnee|ice': [6, 27],
-    'stars|space|galax|moon|weltall': [15, 16],
-    'fire|flame|dragon': [26, 0],
-    'rose|love|herz': [24, 23],
-    'flower|butterfl|blüte': [9, 10],
-    'ocean|water|wasser': [5, 22],
-    'forest|wald|nature': [11, 13],
-    'diamond|silver|crystal': [1, 2],
-    'gold|royal': [0, 3],
-  }.entries) {
-    if (RegExp(e.key).hasMatch(name)) return e.value;
+  for (final (pattern, id) in _motifs) {
+    if (pattern.hasMatch(name)) return [id];
   }
   final h = HSVColor.fromColor(color);
-  if (h.saturation < .12) return [1, 3];
   return [
-    [26, 3],
-    [0, 13],
-    [11, 8],
-    [19, 3],
-    [5, 22],
-    [15, 16],
-    [4, 20],
-    [9, 23],
-  ][h.hue ~/ 45];
+    h.saturation < .12
+        ? 1
+        : const [26, 0, 11, 19, 5, 15, 4, 9][(h.hue ~/ 45) % 8],
+  ];
+}
+
+List<int> activeMotion(Json cfg, Skin skin, Color accent) {
+  final ids = List<int>.from(cfg['ids'] ?? [])
+      .where((v) => v >= 0 && v < effects.length)
+      .toSet()
+      .toList();
+  return cfg['auto'] != false || ids.isEmpty
+      ? matchedEffects(skin, accent)
+      : ids;
+}
+
+typedef MotionParams = ({double scale, double rate, int count, double alpha});
+MotionParams motionParams(Json cfg, int id) {
+  final values = cfg['tuning']?['$id'];
+  double read(String key, num fallback, num min, num max) =>
+      ((values?[key] as num?) ?? fallback).clamp(min, max).toDouble();
+  return (
+    scale: read('size', 100, 25, 300) / 100,
+    rate: read('speed', cfg['speed'] ?? 100, 10, 500) / 100,
+    count: read('count', defaultAmount(id), 1, 150).round(),
+    alpha:
+        1 - read('transparency', 100 - (cfg['strength'] ?? 55), 0, 100) / 100,
+  );
 }
 
 class CoverMotion extends StatefulWidget {
@@ -193,24 +237,18 @@ class _MotionState extends State<CoverMotion>
       Theme.of(context).brightness == Brightness.dark,
     );
     final accent = m?.accent ?? Color(widget.skin.accent);
-    final selected = cfg['auto'] != false
-        ? matchedEffects(widget.skin, accent)
-        : List<int>.from(cfg['ids'] ?? []);
+    if (cfg['enabled'] == false) return const SizedBox.shrink();
+    final selected = activeMotion(cfg, widget.skin, accent);
     return IgnorePointer(
       child: RepaintBoundary(
         child: ClipRect(
           child: CustomPaint(
             painter: MotionPainter(
               clock,
-              selected
-                  .toSet()
-                  .where((id) => id >= 0 && id < effects.length)
-                  .toList(),
+              selected,
               accent,
               m?.received ?? Color(widget.skin.border),
-              (cfg['strength'] as num? ?? 55) / 100,
-              (cfg['speed'] as num? ?? 100) / 100,
-              cfg,
+              {for (final id in selected) id: motionParams(cfg, id)},
             ),
           ),
         ),
@@ -223,17 +261,9 @@ class MotionPainter extends CustomPainter {
   final Animation<double> clock;
   final List<int> ids;
   final Color accent, second;
-  final double intensity, speed;
-  final Json config;
-  MotionPainter(
-    this.clock,
-    this.ids,
-    this.accent,
-    this.second,
-    this.intensity,
-    this.speed,
-    this.config,
-  ) : super(repaint: clock);
+  final Map<int, MotionParams> settings;
+  MotionPainter(this.clock, this.ids, this.accent, this.second, this.settings)
+    : super(repaint: clock);
   @override
   bool shouldRepaint(MotionPainter old) => true;
   @override
@@ -241,23 +271,12 @@ class MotionPainter extends CustomPainter {
     if (ids.isEmpty || s.isEmpty) return;
     for (final id in ids) {
       final rand = Random(9023 + id);
-      final opts = config['tuning']?['$id'];
-      final t =
-          clock.value *
-          120 *
-          ((opts?['speed'] as num?)?.toDouble() ?? speed * 100) /
-          100;
-      final opacity =
-          (1 -
-              ((opts?['transparency'] as num?) ?? (1 - intensity) * 100) /
-                  100) /
-          sqrt(ids.length);
+      final params = settings[id]!;
+      final t = clock.value * 120 * params.rate;
+      final opacity = params.alpha / sqrt(ids.length);
       if (opacity <= 0) continue;
-      final scale = ((opts?['size'] as num?) ?? 100) / 100;
-      final count = (opts?['count'] as num? ?? defaultAmount(id)).round().clamp(
-        1,
-        64,
-      );
+      final scale = params.scale;
+      final count = params.count;
       for (var i = 0; i < count; i++) {
         final seed = rand.nextDouble(),
             a = rand.nextDouble(),
@@ -304,6 +323,20 @@ class MotionPainter extends CustomPainter {
           .24,
         )!.withValues(alpha: opacity * (.39 + .22 * sin(phase)));
         final depth = .74 + .25 * cos(phase * .67);
+        canvas.save();
+        final extent = min(
+          min(s.width, s.height) * .4,
+          scale * (id >= 30 ? 26 : 10),
+        );
+        x = extent + x * (1 - 2 * extent / s.width);
+        y = extent + y.clamp(0, s.height) * (1 - 2 * extent / s.height);
+        canvas.translate(x, y);
+        if (id >= 30) {
+          canvas.scale(scale * depth * (12 + a * 9));
+          paintModel(canvas, id, phase, accent, second, opacity);
+          canvas.restore();
+          continue;
+        }
         final paint = Paint()..color = Colors.white;
         paint.shader =
             RadialGradient(
@@ -324,20 +357,6 @@ class MotionPainter extends CustomPainter {
                 radius: [8, 9, 21, 23, 24, 25].contains(id) ? 1 : r,
               ),
             );
-        canvas.save();
-        final extent = min(
-          min(s.width, s.height) * .4,
-          scale * (id >= 30 ? 26 : 10),
-        );
-        x = extent + x * (1 - 2 * extent / s.width);
-        y = extent + y.clamp(0, s.height) * (1 - 2 * extent / s.height);
-        canvas.translate(x, y);
-        if (id >= 30) {
-          canvas.scale(scale * depth * (12 + a * 9));
-          paintModel(canvas, id, phase, accent, second, opacity);
-          canvas.restore();
-          continue;
-        }
         if (![5, 12, 13, 14, 19, 20].contains(id)) {
           canvas.scale(scale * depth);
           canvas.transform(
@@ -421,7 +440,7 @@ class MotionPainter extends CustomPainter {
           case 12:
             glow(
               id == 12
-                  ? s.width * .57 * scale
+                  ? s.width * .57 * scale / max(1, sqrt(count / 6))
                   : id == 18
                   ? r * 8
                   : r * 1.9,
@@ -432,7 +451,7 @@ class MotionPainter extends CustomPainter {
           case 20:
             canvas.translate(-x, (i + 1) * s.height / (count + 1) - y);
             final path = Path();
-            for (double q = 0; q < s.width + 5; q += 4) {
+            for (double q = 0; q < s.width + 5; q += count > 48 ? 10 : 4) {
               final h =
                   sin(q * .015 + phase) * 18 * scale +
                   cos(phase * .4 + q * .022) * 9;
@@ -450,7 +469,11 @@ class MotionPainter extends CustomPainter {
                   : 1.5,
             );
             if (id == 19) {
-              paint.maskFilter = const MaskFilter.blur(BlurStyle.normal, 18);
+              if (count < 36) {
+                paint.maskFilter = const MaskFilter.blur(BlurStyle.normal, 18);
+              } else {
+                paint.strokeWidth = scale * s.height / count * 1.6;
+              }
             }
             canvas.drawPath(path, paint);
             if (id == 20) {
@@ -522,7 +545,8 @@ class MotionPainter extends CustomPainter {
             canvas.scale(scale);
             stroke(1.4);
             paint.color = color.withValues(
-              alpha: opacity * .27 * pow((1 + sin(phase * .44)) * .5, 5),
+              alpha:
+                  opacity * (.08 + .27 * pow((1 + sin(phase * .44)) * .5, 5)),
             );
             canvas.drawPath(
               Path()
@@ -601,26 +625,74 @@ class MotionSettings extends StatefulWidget {
 }
 
 class _MotionSettings extends State<MotionSettings> {
-  late final cfg = <String, dynamic>{
-    ...?widget.p.options['coverMotion'] as Json?,
-  };
+  late Json cfg = {...?widget.p.options['coverMotion'] as Json?};
+  int? chosen;
+  final dropdown = ExpansibleController();
+  late final background = SceneBackground(
+    Preferences((_) async {}, {
+      'options': <String, dynamic>{
+        ...widget.p.options,
+        'coverMotion': <String, dynamic>{'enabled': false},
+      },
+    }),
+  );
+  @override
+  void dispose() {
+    dropdown.dispose();
+    super.dispose();
+  }
+
+  void tune(int id, String key, double value) {
+    final all = <String, dynamic>{...?cfg['tuning'] as Json?};
+    all['$id'] = <String, dynamic>{...?all['$id'] as Json?, key: value.round()};
+    setState(() => cfg = {...cfg, 'tuning': all});
+  }
+
   @override
   Widget build(BuildContext c) {
     final p = widget.p;
-    final ids = List<int>.from(cfg['ids'] ?? []);
+    final accent =
+        Motif.of(p.skin, Theme.of(c).brightness == Brightness.dark)?.accent ??
+        Color(p.skin.accent);
     final auto = cfg['auto'] != false;
-    final active = auto
-        ? matchedEffects(
-            p.skin,
-            Motif.of(
-                  p.skin,
-                  Theme.of(c).brightness == Brightness.dark,
-                )?.accent ??
-                Color(p.skin.accent),
-          )
-        : ids;
+    final ids = activeMotion(cfg, p.skin, accent);
+    final id = ids.contains(chosen) ? chosen! : ids.first;
+    final params = motionParams(cfg, id);
+    final enabled = cfg['enabled'] == true;
+    void select(List<int> values, int focus) {
+      setState(() {
+        chosen = focus;
+        cfg = {
+          ...cfg,
+          'ids': values,
+          'enabled': values.isNotEmpty,
+          'auto': false,
+        };
+      });
+    }
 
-    void put(String key, Object v) => setState(() => cfg[key] = v);
+    Widget slider(
+      String key,
+      String label,
+      num current,
+      double min,
+      double max,
+    ) {
+      return Column(
+        children: [
+          Text('$label · ${current.round()}${key == "count" ? "" : " %"}'),
+          Slider(
+            key: ValueKey('motion-$key'),
+            min: min,
+            max: max,
+            value: current.clamp(min, max).toDouble(),
+            divisions: key == 'count' ? 149 : null,
+            onChanged: enabled ? (v) => tune(id, key, v) : null,
+          ),
+        ],
+      );
+    }
+
     return Scaffold(
       appBar: AppBar(title: const Text('Animierte Effekte')),
       body: SafeArea(
@@ -631,15 +703,8 @@ class _MotionSettings extends State<MotionSettings> {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  SceneBackground(
-                    Preferences((_) async {}, {
-                      'options': <String, dynamic>{
-                        ...p.options,
-                        'coverMotion': <String, dynamic>{'enabled': false},
-                      },
-                    }),
-                  ),
-                  if (cfg['enabled'] == true) CoverMotion(cfg, p.skin),
+                  background,
+                  if (enabled && !p.classic) CoverMotion(cfg, p.skin),
                 ],
               ),
             ),
@@ -653,95 +718,67 @@ class _MotionSettings extends State<MotionSettings> {
                       children: [
                         SwitchListTile(
                           title: const Text('Animationen aktivieren'),
-                          value: cfg['enabled'] == true,
-                          onChanged: (v) => put('enabled', v),
+                          value: enabled,
+                          onChanged: (v) =>
+                              setState(() => cfg = {...cfg, 'enabled': v}),
                         ),
                         SwitchListTile(
-                          title: const Text('Dem Design anpassen'),
+                          title: const Text('Dem aktuellen Design anpassen'),
                           value: auto,
-                          onChanged: (v) => put('auto', v),
+                          onChanged: (v) => setState(() {
+                            chosen = null;
+                            cfg = {...cfg, 'auto': v, 'ids': v ? <int>[] : ids};
+                          }),
                         ),
-                        for (final (i, name) in effects.indexed)
-                          if (!auto || active.contains(i)) ...[
-                            if (!auto)
-                              CheckboxListTile(
+                        ExpansionTile(
+                          controller: dropdown,
+                          title: Text(effects[id]),
+                          children: [
+                            for (final (i, name) in effects.indexed)
+                              ListTile(
                                 title: Text(name),
-                                value: ids.contains(i),
-                                onChanged: (v) {
-                                  if (v == true) {
-                                    ids.add(i);
-                                    cfg['enabled'] = true;
-                                  } else {
-                                    ids.remove(i);
-                                  }
-                                  put('ids', ids);
+                                selected: i == id,
+                                onTap: () {
+                                  select(
+                                    !auto && ids.contains(i) ? ids : [i],
+                                    i,
+                                  );
+                                  dropdown.collapse();
                                 },
-                              )
-                            else
-                              ListTile(title: Text(name)),
-                            if (active.contains(i))
-                              for (final (key, label, min, max, d)
-                                  in <(String, String, double, double, num)>[
-                                    ('size', 'Größe', 10, 300, 100),
-                                    (
-                                      'speed',
-                                      'Geschwindigkeit',
-                                      10,
-                                      500,
-                                      cfg['speed'] ?? 100,
-                                    ),
-                                    (
-                                      'count',
-                                      'Anzahl',
-                                      1,
-                                      64,
-                                      defaultAmount(i),
-                                    ),
-                                    (
-                                      'transparency',
-                                      'Transparenz',
-                                      0,
-                                      100,
-                                      100 - (cfg['strength'] ?? 55),
-                                    ),
-                                  ])
-                                Builder(
-                                  builder: (_) {
-                                    final values = <String, dynamic>{
-                                      ...?cfg['tuning'] as Json?,
-                                    };
-                                    final opts = <String, dynamic>{
-                                      ...?values['$i'] as Json?,
-                                    };
-                                    final value = (opts[key] as num? ?? d)
-                                        .clamp(min, max)
-                                        .toDouble();
-                                    return Column(
-                                      children: [
-                                        Text(
-                                          '$label · ${value.round()}${key == "count" ? "" : " %"}',
-                                        ),
-                                        Slider(
-                                          value: value,
-                                          min: min,
-                                          max: max,
-                                          divisions: key == 'count' ? 63 : null,
-                                          onChanged: (v) {
-                                            final all = <String, dynamic>{
-                                              ...?cfg['tuning'] as Json?,
-                                            };
-                                            all['$i'] = <String, dynamic>{
-                                              ...?all['$i'] as Json?,
-                                              key: v.round(),
-                                            };
-                                            put('tuning', all);
-                                          },
-                                        ),
-                                      ],
+                                trailing: Checkbox(
+                                  value: ids.contains(i),
+                                  onChanged: (v) {
+                                    final next = auto ? <int>[] : [...ids];
+                                    if (v == true) {
+                                      next.add(i);
+                                    } else {
+                                      next.remove(i);
+                                    }
+                                    select(
+                                      next,
+                                      v == true ? i : next.firstOrNull ?? i,
                                     );
                                   },
                                 ),
+                              ),
                           ],
+                        ),
+                        slider('size', 'Größe', params.scale * 100, 25, 300),
+                        slider(
+                          'speed',
+                          'Geschwindigkeit',
+                          params.rate * 100,
+                          10,
+                          500,
+                        ),
+                        slider('count', 'Anzahl', params.count, 1, 150),
+                        slider(
+                          'transparency',
+                          'Transparenz',
+                          (1 - params.alpha) * 100,
+                          0,
+                          100,
+                        ),
                       ],
                     ),
                   ),
@@ -751,13 +788,26 @@ class _MotionSettings extends State<MotionSettings> {
             Wrap(
               children: [
                 TextButton(
-                  onPressed: () => setState(cfg.clear),
+                  onPressed: () => setState(() {
+                    cfg = {};
+                    chosen = null;
+                  }),
                   child: const Text('Standard wiederherstellen'),
                 ),
                 FilledButton(
-                  onPressed: () {
+                  onPressed: () async {
                     p.set('coverMotion', cfg);
-                    Navigator.pop(c);
+                    await p.pending;
+                    if (!c.mounted) return;
+                    if (p.failed) {
+                      ScaffoldMessenger.of(c).showSnackBar(
+                        const SnackBar(
+                          content: Text('Speichern fehlgeschlagen'),
+                        ),
+                      );
+                    } else {
+                      Navigator.pop(c);
+                    }
                   },
                   child: const Text('Speichern'),
                 ),

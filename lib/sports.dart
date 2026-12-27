@@ -287,9 +287,7 @@ class _SportsPage extends State<SportsPage> {
         builder: (c, rebuild) => SafeArea(
           child: ListView(
             children: [
-              if (calendar)
-                CalendarChoices(s)
-              else if (!box)
+              if (!box)
                 for (final e in competitions.entries)
                   CheckboxListTile(
                     value: leagues.contains(e.key),
@@ -659,7 +657,7 @@ class _SportsPage extends State<SportsPage> {
                 if (mounted) setState(() {});
               },
             ),
-          if (!box && !extra)
+          if (!box && !extra && !calendar)
             IconButton(icon: const Icon(Icons.settings), onPressed: settings),
           IconButton(
             icon: const Icon(Icons.refresh),
@@ -715,7 +713,7 @@ class _SportsPage extends State<SportsPage> {
                 if (calendar) ...[
                   if (keys.isEmpty)
                     const Text(
-                      'Sportarten und Wettbewerbe über das Zahnrad auswählen.',
+                      'Wettbewerbe unter Einstellungen → mancHub auswählen.',
                     ),
                   HubMonth(
                     [for (final k in keys) ...?data[k]],
