@@ -88,7 +88,7 @@ void main() {
       final p = s.preferences;
       final a = Controls(p);
       final theme = appThemes(p).dark.copyWith(platform: platform);
-      expect(navigationOrder(p), [1, 4, 2, 3]);
+      expect(navigationOrder(p), [4, 1, 2, 3]);
       p.set('hubPosition', 3);
       expect(navigationOrder(p).last, 4);
       p.set('hubVisible', false);

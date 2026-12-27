@@ -39,7 +39,7 @@ String areaName(String key) =>
 List<int> navigationOrder(Preferences p) {
   final order = [1, 2, 3];
   if (p.options['hubVisible'] != false) {
-    order.insert((p.options['hubPosition'] as int? ?? 1).clamp(0, 3), 4);
+    order.insert((p.options['hubPosition'] as int? ?? 0).clamp(0, 3), 4);
   }
   return order;
 }
@@ -84,7 +84,7 @@ class HubSettings extends StatelessWidget {
                         ListTile(
                           title: const Text('Position'),
                           trailing: DropdownButton<int>(
-                            value: p.options['hubPosition'] ?? 1,
+                            value: p.options['hubPosition'] ?? 0,
                             items: [
                               for (var i = 0; i < 4; i++)
                                 DropdownMenuItem(
