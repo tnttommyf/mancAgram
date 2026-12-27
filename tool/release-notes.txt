@@ -19,3 +19,9 @@ Berechtigte Administratoren erreichen „Design ändern“. Bestätigte Zuordnun
 
 19 · Chatkarten
 Profilbilder stehen in privaten Chats und Gruppen näher am linken Innenrand. Bildgröße, Kartenmaße und Textposition bleiben erhalten.
+
+20 · Schriftgröße und angeheftete Nachrichten
+Die persönliche Schriftgröße bleibt von der Chat-Kopfzeile, der Leiste angehefteter Nachrichten und der Hauptnavigation getrennt. Systemseitige Texthilfen und die getrennten Einstellungen für Chatkarten und Sprechblasen bleiben erhalten.
+
+21 · Empfangene Nachrichten
+Automatische Sprechblasenfarben und eingebettete Zitate folgen dem aktiven Chatdesign. Manuelle Farben und die Darstellung eigener Nachrichten bleiben erhalten.

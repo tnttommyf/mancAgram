@@ -1749,7 +1749,7 @@ class _Home extends State<Home> {
               ),
         bottomNavigationBar: !ready
             ? null
-            : SafeArea(
+            : fixedControls(c, SafeArea(
                 top: false,
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(12, 2, 12, 5),
@@ -1804,7 +1804,7 @@ class _Home extends State<Home> {
                     radius: 30,
                   ),
                 ),
-              ),
+              )),
         body: SafeArea(
           child: Column(
             children: [
@@ -4255,7 +4255,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
             if (picked.isEmpty)
               ListenableBuilder(
                 listenable: widget.session,
-                builder: (c, _) => header(c),
+                builder: (c, _) => fixedControls(c, header(c)),
               ),
             if (approveRequests && picked.isEmpty)
               JoinRequestBar(

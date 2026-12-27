@@ -9,11 +9,11 @@ import 'skins.dart';
 // Scoped to the active theme so a group cover can differ from the app.
 class CoverLight extends ThemeExtension<CoverLight> {
   final Color highlight;
-  final Color? panel, link;
-  const CoverLight(this.highlight, [this.panel, this.link]);
+  final Color? panel, link, incoming;
+  const CoverLight(this.highlight, [this.panel, this.link, this.incoming]);
   @override
   CoverLight copyWith({Color? highlight}) =>
-      CoverLight(highlight ?? this.highlight, panel, link);
+      CoverLight(highlight ?? this.highlight, panel, link, incoming);
   @override
   CoverLight lerp(CoverLight? other, double t) => other == null
       ? this
@@ -21,6 +21,7 @@ class CoverLight extends ThemeExtension<CoverLight> {
           Color.lerp(highlight, other.highlight, t)!,
           Color.lerp(panel, other.panel, t),
           Color.lerp(link, other.link, t),
+          Color.lerp(incoming, other.incoming, t),
         );
 }
 
@@ -487,7 +488,11 @@ class DisplayScale extends StatelessWidget {
         .clamp(.8, (media.size.width / 320).clamp(1, 1.5))
         .toDouble();
     final logical = media.size / factor;
-    final remainder = target / factor * personalFontFactor(prefs);
+    final remainder = target / factor;
+    final system = remainder == 1
+        ? media.textScaler
+        : _ScaleText(media.textScaler, remainder);
+    final personal = personalFontFactor(prefs);
     final content = MediaQuery(
       data: media.copyWith(
         disableAnimations: prefs.classic || media.disableAnimations,
@@ -497,7 +502,7 @@ class DisplayScale extends StatelessWidget {
         viewInsets: media.viewInsets / factor,
         viewPadding: media.viewPadding / factor,
         systemGestureInsets: media.systemGestureInsets / factor,
-        textScaler: _ScaleText(media.textScaler, remainder),
+        textScaler: _PersonalText(system, personal),
       ),
       child: child,
     );
@@ -507,10 +512,85 @@ class DisplayScale extends StatelessWidget {
         // tree when the user changes scale so routes retain their state.
         fit: factor == 1 ? BoxFit.none : BoxFit.contain,
         alignment: Alignment.topLeft,
-        child: SizedBox.fromSize(size: logical, child: content),
+        child: SizedBox.fromSize(
+          size: logical,
+          child: Theme(data: _controlTheme(context, personal), child: content),
+        ),
       ),
     );
   }
+}
+
+// Keep OS accessibility and the separate display-size setting on controls.
+// Only drop the extra, user-selected font multiplier.
+class _PersonalText extends _ScaleText {
+  const _PersonalText(super.system, super.scaleBy);
+}
+
+Widget fixedControls(BuildContext context, Widget child) {
+  final media = MediaQuery.of(context);
+  final scaler = media.textScaler;
+  return MediaQuery(
+    data: scaler is _PersonalText
+        ? media.copyWith(textScaler: scaler.system)
+        : media,
+    child: child,
+  );
+}
+
+Widget _buttonLabel(
+  BuildContext context,
+  Set<WidgetState> states,
+  Widget? child,
+) => fixedControls(context, child ?? const SizedBox.shrink());
+
+ThemeData _controlTheme(BuildContext context, double factor) {
+  final theme = Theme.of(context);
+  if (factor == 1) return theme;
+  // Material derives horizontal button padding from the ambient text scale.
+  // Resolve it above the personal multiplier, retaining custom button styles.
+  final scale =
+      MediaQuery.textScalerOf(context)
+          .scale(theme.textTheme.labelLarge?.fontSize ?? 14) /
+      14;
+  final pad = theme.useMaterial3 ? 24.0 : 16.0;
+  ButtonStyle stable(ButtonStyle? current, {bool text = false}) {
+    final style = current ?? const ButtonStyle();
+    final padding = text
+        ? ButtonStyleButton.scaledPadding(
+            theme.useMaterial3
+                ? const EdgeInsets.symmetric(horizontal: 12, vertical: 8)
+                : const EdgeInsets.all(8),
+            const EdgeInsets.symmetric(horizontal: 8),
+            const EdgeInsets.symmetric(horizontal: 4),
+            scale,
+          )
+        : ButtonStyleButton.scaledPadding(
+            EdgeInsets.symmetric(horizontal: pad),
+            EdgeInsets.symmetric(horizontal: pad / 2),
+            EdgeInsets.symmetric(horizontal: pad / 4),
+            scale,
+          );
+    return style.copyWith(
+      padding: style.padding ?? WidgetStatePropertyAll(padding),
+      foregroundBuilder: style.foregroundBuilder ?? _buttonLabel,
+    );
+  }
+
+  return theme.copyWith(
+    filledButtonTheme: FilledButtonThemeData(
+      style: stable(theme.filledButtonTheme.style),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: stable(theme.textButtonTheme.style, text: true),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: stable(theme.outlinedButtonTheme.style),
+    ),
+    elevatedButtonTheme: ElevatedButtonThemeData(
+      style: stable(theme.elevatedButtonTheme.style),
+    ),
+  );
 }
 
 double personalFontFactor(Preferences p) {

@@ -43,7 +43,7 @@ class Glass extends StatelessWidget {
   final Widget child;
   final double radius, blur, opacity;
   final Color? color;
-  final bool edge, metal, bubble;
+  final bool edge, metal, bubble, autoIncoming;
   final Preferences? chatCard;
   final double? headerAlpha;
   const Glass(
@@ -58,6 +58,7 @@ class Glass extends StatelessWidget {
     this.edge = true,
     this.metal = false,
     this.bubble = false,
+    this.autoIncoming = false,
   });
   // Only a button that owns this entire glass surface shares its rim.
   // Buttons inside cards, lists and dialogs retain their own edges.
@@ -323,7 +324,13 @@ class Glass extends StatelessWidget {
                 end: Alignment.bottomCenter,
                 colors:
                     (bubble && !metal
-                            ? [bg, bg]
+                            ? autoIncoming
+                                  ? [
+                                      Color.lerp(bg, accent, .19)!,
+                                      bg,
+                                      Color.lerp(bg, accent, .06)!,
+                                    ]
+                                  : [bg, bg]
                             : soft
                             ? [
                                 Color.alphaBlend(
@@ -641,6 +648,14 @@ const styles = [
 ];
 Color bubbleColor(BuildContext c, Preferences p, bool own) {
   final s = Theme.of(c).colorScheme;
+  if (!own && !p.classic) {
+    final manual = p.color('received');
+    if (manual != null) return manual;
+    // The local Theme carries the active private or public chat palette.
+    // Preferences.skin alone only resolves the app-wide design.
+    final active = Theme.of(c).extension<CoverLight>()?.incoming;
+    if (active != null) return active;
+  }
   final motif = Motif.of(p.skin, Theme.of(c).brightness == Brightness.dark);
   return p.color(own ? 'sent' : 'received') ??
       (own ? motif?.sent : motif?.received) ??
@@ -724,6 +739,7 @@ class Bubble extends StatelessWidget {
 
     final style = o['bubble'] ?? 'Standard';
     final bg = bubbleColor(c, prefs, own);
+    final automatic = !own && !selected && prefs.color('received') == null;
     final direction = own ? 'sent' : 'received';
     final ink = message && !selected ? personalInk(c, prefs, own, bg) : null;
     if (!selected &&
@@ -737,36 +753,53 @@ class Bubble extends StatelessWidget {
         Theme.of(c).colorScheme.primary,
         .22 * values.frost,
       )!;
-      final panel = ColoredBox(
-        color: tone.withValues(
-          alpha: values.opacity * (1 - .28 * values.frost),
-        ),
-        child: CustomPaint(
-          painter: FinishPainter(values, Theme.of(c).colorScheme.outline),
-          child: Padding(
-            padding: EdgeInsets.symmetric(
-              vertical: switch (o['density']) {
-                'spacious' => 9,
-                'normal' => 6,
-                _ => 4,
-              },
-              horizontal: 11,
+      final fill = tone.withValues(
+        alpha: values.opacity * (1 - .28 * values.frost),
+      );
+      final surface = CustomPaint(
+        painter: FinishPainter(values, Theme.of(c).colorScheme.outline),
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            vertical: switch (o['density']) {
+              'spacious' => 9,
+              'normal' => 6,
+              _ => 4,
+            },
+            horizontal: 11,
+          ),
+          child: DefaultTextStyle.merge(
+            style: TextStyle(
+              color:
+                  ink ??
+                  prefs.color('${direction}Font') ??
+                  readable(bg, prefs.color('font')),
+              fontSize: message
+                  ? chatTextSize(prefs)
+                  : value('size', 16, 10, 40),
             ),
-            child: DefaultTextStyle.merge(
-              style: TextStyle(
-                color:
-                    ink ??
-                    prefs.color('${direction}Font') ??
-                    readable(bg, prefs.color('font')),
-                fontSize: message
-                    ? chatTextSize(prefs)
-                    : value('size', 16, 10, 40),
-              ),
-              child: child,
-            ),
+            child: child,
           ),
         ),
       );
+      final panel = automatic
+          ? DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color.lerp(
+                      fill,
+                      Theme.of(c).colorScheme.outline.withValues(alpha: fill.a),
+                      .18,
+                    )!,
+                    fill,
+                  ],
+                ),
+              ),
+              child: surface,
+            )
+          : ColoredBox(color: fill, child: surface);
       return ClipRRect(
         borderRadius: BorderRadius.circular(values.radius),
         child: blur == 0
@@ -856,6 +889,7 @@ class Bubble extends StatelessWidget {
         _ => 12,
       },
       bubble: true,
+      autoIncoming: automatic,
       opacity: bubbleAlpha(prefs, own),
       blur: value('blur', style == 'Liquid Glass' ? 12 : 0, 0, 30),
       edge:

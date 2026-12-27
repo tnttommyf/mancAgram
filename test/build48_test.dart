@@ -1,4 +1,8 @@
-import 'package:mancagram/glass.dart' show DualAvatar, Glass;
+import 'package:mancagram/timeline.dart' show Quote;
+import 'package:mancagram/motif.dart' show Motif;
+import 'package:mancagram/finish.dart' show DisplayScale;
+import 'package:mancagram/glass.dart'
+    show DualAvatar, Glass, Avatar, Bubble, bubbleColor;
 import 'package:mancagram/chat_dimensions.dart';
 import 'package:mancagram/group_design.dart';
 import 'package:mancagram/layers.dart' show cacheGroupLayers;
@@ -382,6 +386,226 @@ void main() {
         expect(t.takeException(), isNull);
       }
     });
+    testWidgets('Incoming bubble and reply track the room palette $platform', (
+      t,
+    ) async {
+      final s = TestSession();
+      addTearDown(s.events.close);
+      s.api = Telegram(
+        (r) async => {
+          'content': {
+            '@type': 'messageText',
+            'text': {'text': 'Zitat', 'entities': []},
+          },
+        },
+      );
+      final p = s.preferences;
+      p.options.addAll({'sent': 0xff246abc, 'receivedOpacity': .64});
+      const Json reply = {
+        'chat_id': -78,
+        'is_outgoing': false,
+        'reply_to': {'message_id': 7, 'chat_id': -78},
+      };
+      final fills = <Color>{};
+      for (final art in ['f42', 'f87']) {
+        final skin = specialSkins.firstWhere((v) => v.art == art);
+        p.options['blitzLayers--78'] = <String, dynamic>{
+          'layers': <String, dynamic>{
+            'special': {
+              'locked': false,
+              'value': {'key': skin.key},
+            },
+          },
+        };
+        await t.pumpWidget(
+          MaterialApp(
+            theme: p.theme(Brightness.dark).copyWith(platform: platform),
+            home: Scaffold(
+              body: GroupSurface(
+                s,
+                -78,
+                Center(child: Bubble(p, false, Quote(s, reply), message: true)),
+              ),
+            ),
+          ),
+        );
+        await t.pumpAndSettle();
+        final c = t.element(find.byType(Quote));
+        final expected = Motif.of(
+          skin,
+          Theme.of(c).brightness == Brightness.dark,
+        )!.received;
+        expect(bubbleColor(c, p, false), expected);
+        expect(bubbleColor(c, p, true), const Color(0xff246abc));
+        fills.add(expected);
+        final quote = t
+            .widgetList<Container>(
+              find.descendant(
+                of: find.byType(Quote),
+                matching: find.byType(Container),
+              ),
+            )
+            .firstWhere(
+              (w) =>
+                  w.decoration is BoxDecoration &&
+                  (w.decoration as BoxDecoration).gradient != null,
+            );
+        final colors = (quote.decoration as BoxDecoration).gradient!.colors;
+        expect(colors.first.a, closeTo(.64 * .86, .01));
+        expect(
+          colors.first,
+          Color.lerp(
+            expected,
+            Theme.of(c).colorScheme.outline,
+            .24,
+          )!.withValues(alpha: .64 * .86),
+        );
+        p.options['received'] = 0xffabcdef;
+        expect(bubbleColor(c, p, false), const Color(0xffabcdef));
+        p.options.remove('received');
+        expect(t.takeException(), isNull);
+      }
+      expect(fills, hasLength(2));
+    });
+    for (final group in [true, false]) {
+      testWidgets(
+        'Pin bar stays at system scale while message text scales $platform group=$group',
+        (t) async {
+          final s = TestSession()
+            ..me = {'id': 1}
+            ..state = 'Ready';
+          addTearDown(s.events.close);
+          t.view.physicalSize = const Size(390, 844);
+          t.view.devicePixelRatio = 1;
+          addTearDown(t.view.reset);
+          final Json chat = {
+            'id': group ? -77 : 77,
+            'title': group ? 'Gruppe' : 'Kontakt',
+            'type': !group
+                ? {'@type': 'chatTypePrivate', 'user_id': 77}
+                : {
+                    '@type': 'chatTypeSupergroup',
+                    'supergroup_id': 77,
+                    'is_channel': false,
+                  },
+          };
+          s.chats[chat['id']] = chat;
+          s.users[77] = {'id': 77, 'first_name': 'Kontakt'};
+          final Json msg = {
+            'id': 11,
+            'date': 1700000000,
+            'chat_id': chat['id'],
+            'is_outgoing': false,
+            'sender_id': user(3),
+            'content': {
+              '@type': 'messageText',
+              'text': {'text': 'Testnachricht', 'entities': []},
+            },
+          };
+          s.api = Telegram((r) async {
+            switch (r['@type']) {
+              case 'getChatPinnedMessage':
+                return {
+                  ...msg,
+                  'content': {
+                    '@type': 'messagePhoto',
+                    'photo': {
+                      'sizes': [
+                        {
+                          'photo': {'id': 888},
+                        },
+                      ],
+                    },
+                  },
+                };
+              case 'getSupergroup':
+                return {'member_count': 42};
+              case 'getChatMessageCount':
+                return {'count': 3};
+              case 'getChatHistory':
+                return {
+                  'messages': [msg],
+                };
+            }
+            return {};
+          });
+          final p = s.preferences;
+          if (!group) {
+            p.options.addAll({
+              'headerWidth': 85,
+              'headerHeight': 125,
+              'header': 'Compact',
+            });
+          }
+          List<Rect>? headerGeometry;
+          Rect? pin;
+          Size? button;
+          for (final n in [100, 65, 180]) {
+            p.options['personalFontPercent'] = n;
+            await t.pumpWidget(
+              MaterialApp(
+                theme: p.theme(Brightness.dark).copyWith(platform: platform),
+                builder: (c, w) => MediaQuery(
+                  data: MediaQuery.of(c)
+                      .copyWith(textScaler: TextScaler.linear(1.15)),
+                  child: DisplayScale(p, w!),
+                ),
+                home: Scaffold(
+                  body: Column(
+                    children: [
+                      FilledButton(
+                        onPressed: () {},
+                        child: const Text('Button'),
+                      ),
+                      Expanded(child: app.Room(s, chat)),
+                    ],
+                  ),
+                ),
+              ),
+            );
+            await t.pumpAndSettle();
+            final bar = find.byWidgetPredicate(
+              (w) => w is ChatDimensions && w.header,
+            );
+            final geometry = [
+              t.getRect(bar),
+              for (final element in [
+                find.text(chat['title']),
+                find.byType(Avatar),
+                find.byIcon(Icons.arrow_back_ios_new),
+                find.byIcon(Icons.more_vert),
+                if (group) find.textContaining('42 '),
+              ])
+                t.getRect(find.descendant(of: bar, matching: element).first),
+            ];
+            headerGeometry ??= geometry;
+            expect(geometry, headerGeometry);
+            expect(
+              MediaQuery.textScalerOf(t.element(bar)).scale(15),
+              closeTo(15 * 1.15, .01),
+            );
+            final title = find.textContaining('1/3');
+            expect(title, findsOneWidget);
+            final rect = t.getRect(find.byKey(const ValueKey('pinned-list')));
+            pin ??= rect;
+            expect(rect, pin);
+            button ??= t.getSize(find.byType(FilledButton).first);
+            expect(t.getSize(find.byType(FilledButton).first), button);
+            expect(t.widget<Text>(title).style?.fontWeight, FontWeight.bold);
+            expect(
+              MediaQuery.textScalerOf(t.element(title)).scale(13),
+              closeTo(13 * 1.15, .01),
+            );
+            final text = find.text('Testnachricht', findRichText: true).last;
+            expect(
+              MediaQuery.textScalerOf(t.element(text)).scale(14),
+              closeTo(14 * 1.15 * n / 100, .01),
+            );
+            expect(t.takeException(), isNull);
+          }
+        },
+      );
+    }
     for (final count in [0, 20, 500]) {
       testWidgets('Protected group opens at end $count $platform', (t) async {
         final s = TestSession()

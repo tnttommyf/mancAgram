@@ -191,6 +191,10 @@ extension Design on Preferences {
               (motif == null
                   ? readable(neutral, accent)
                   : motifInk(neutral, accent)),
+          motif?.received ??
+              (preset == null
+                  ? Color.lerp(neutral, primary, .10)
+                  : toneOf(preset, 'incoming')),
         ),
         OrbLook.from(this),
         ?effects,

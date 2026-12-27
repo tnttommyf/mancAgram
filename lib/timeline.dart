@@ -953,7 +953,11 @@ class _Quote extends State<Quote> {
         if (body.trim().isNotEmpty) body,
       ].join(' · ');
       final prefs = widget.s.preferences.forChat(widget.message['chat_id']);
-      final bg = bubbleColor(c, prefs, widget.message['is_outgoing'] == true);
+      final own = widget.message['is_outgoing'] == true;
+      final bg = bubbleColor(c, prefs, own);
+      final automatic =
+          !own && !prefs.classic && prefs.color('received') == null;
+      final finish = automatic ? bubbleFinish(c, prefs, false) : null;
       final ink = readable(bg, prefs.color('font'));
       final accent = Color.lerp(ink, color, .35)!;
       return InkWell(
@@ -992,16 +996,29 @@ class _Quote extends State<Quote> {
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: [
-                Color.alphaBlend(
-                  ink.withValues(alpha: .09),
-                  bg.withValues(alpha: .80),
-                ),
-                Color.alphaBlend(
-                  color.withValues(alpha: .10),
-                  bg.withValues(alpha: .70),
-                ),
-              ],
+              colors: finish != null
+                  ? [
+                      Color.lerp(
+                        bg,
+                        finish.trim.color ?? color,
+                        .24,
+                      )!.withValues(alpha: finish.opacity * .86),
+                      Color.lerp(
+                        bg,
+                        color,
+                        .08,
+                      )!.withValues(alpha: finish.opacity * .7),
+                    ]
+                  : [
+                      Color.alphaBlend(
+                        ink.withValues(alpha: .09),
+                        bg.withValues(alpha: .80),
+                      ),
+                      Color.alphaBlend(
+                        color.withValues(alpha: .10),
+                        bg.withValues(alpha: .70),
+                      ),
+                    ],
             ),
           ),
           child: Stack(
