@@ -609,6 +609,24 @@ class _Home extends State<Home> {
         if (session.chatFolders.sorting(f) || pins.indexOf(id) != i) return;
         if (f.togglePin(id)) {
           prefs.changed();
+          if (i < 0) {
+            await currentPrefs.pending;
+            if (mounted &&
+                identical(currentPrefs, prefs) &&
+                !currentPrefs.failed &&
+                f.pins.contains(id)) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    t(
+                      'Chat angeheftet. Halte einen angehefteten Chat länger gedrückt und verschiebe ihn mit dem Finger an die gewünschte Position.',
+                      'Chat pinned. Press and hold a pinned chat and drag it to the desired position.',
+                    ),
+                  ),
+                ),
+              );
+            }
+          }
         } else {
           ScaffoldMessenger.of(context)
               .showSnackBar(const SnackBar(content: Text('20 / 20')));

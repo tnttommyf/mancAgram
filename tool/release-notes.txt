@@ -10,3 +10,5 @@ In unterstützten Gruppen kopiert „Link kopieren“ den von Telegram freigegeb
 Die Schriftartenauswahl zeigt alle 30 Schriftarten direkt im jeweiligen Schriftbild. Die Vorschau enthält eine private und eine Gruppenkarte, beide Nachrichtenrichtungen, Überschrift und Schaltfläche. Beide Kartentypen verwenden dieselbe Textskalierung.
 
 Bei Glasbuttons wie „Design übernehmen“ wird die Umrandung nur einmal gezeichnet.
+
+Nach dem Anheften erklärt ein kurzer Hinweis, wie sich angeheftete Chats per Finger verschieben lassen.

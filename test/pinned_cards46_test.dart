@@ -205,6 +205,19 @@ void main() {
       await t.longPress(find.text('Entry 3'));
       await t.pumpAndSettle();
       expect(find.textContaining('3/20'), findsOneWidget);
+      await t.tap(find.textContaining('3/20'));
+      await t.pumpAndSettle();
+      expect(f.pins, [4, 2]);
+      expect(find.byType(SnackBar), findsNothing);
+      await t.longPress(find.text('Entry 5'));
+      await t.pumpAndSettle();
+      await t.tap(find.textContaining('2/20'));
+      await t.pumpAndSettle();
+      expect(f.pins, [4, 2, 5]);
+      expect(find.textContaining('Chat pinned.'), findsOneWidget);
+      await t.pump(const Duration(seconds: 5));
+      await t.pumpAndSettle();
+      expect(find.byType(SnackBar), findsNothing);
     });
   }
 }
