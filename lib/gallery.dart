@@ -168,7 +168,8 @@ class _Portraits extends State<Portraits> {
         listenable: widget.s,
         builder: (c, _) => viewer(
           c,
-          (widget.s.chats[id] ?? chat)['has_protected_content'] == true,
+          ChatGuard.protectedOf(c) ||
+              (widget.s.chats[id] ?? chat)['has_protected_content'] == true,
         ),
       ),
     );
@@ -225,6 +226,23 @@ class _Portraits extends State<Portraits> {
                               details: video,
                               key: ValueKey(i),
                             ),
+                    ),
+                  );
+                }
+                final source = file['sourceChat'] ?? widget.group;
+                final adjacentGroup = i != current && source is int && source < 0 &&
+                    source != (widget.files[current]['sourceChat'] ?? widget.group);
+                if (adjacentGroup) {
+                  // A second group can be visible before onPageChanged fires.
+                  return ChatGuard(
+                    widget.s,
+                    widget.s.chats[source] ??
+                        <String, dynamic>{'id': source, 'has_protected_content': true},
+                    Builder(
+                      builder: (c) => _Zoom(
+                        widget.s, file, changed,
+                        Platform.isIOS && ChatGuard.protectedOf(c),
+                      ),
                     ),
                   );
                 }

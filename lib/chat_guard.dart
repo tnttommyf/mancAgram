@@ -10,6 +10,10 @@ import 'telegram.dart';
 
 // Native entry/exit is reference counted, including nested viewers and stories.
 class ChatGuard extends StatefulWidget {
+  static bool protectedOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_ChatProtection>()?.active ??
+      false;
+
   final Session session;
   final Json chat;
   final Widget child;
@@ -25,14 +29,27 @@ class ChatGuard extends StatefulWidget {
   State<ChatGuard> createState() => _Shield();
 }
 
+// Inline media must follow the same group status as the native window.
+class _ChatProtection extends InheritedWidget {
+  final bool active;
+  const _ChatProtection(this.active, {required super.child});
+
+  @override
+  bool updateShouldNotify(_ChatProtection oldWidget) =>
+      active != oldWidget.active;
+}
+
 class _Shield extends State<ChatGuard> with WidgetsBindingObserver {
   static const channel = MethodChannel('com.mancagram.app/story-protection');
   bool held = false, pending = false, failed = false;
-  bool get requiredNow =>
-      (widget.forceNative || Platform.isAndroid || Platform.isIOS) &&
-      (widget.session.chats[widget.chat['id']]?['has_protected_content'] ??
-              widget.chat['has_protected_content']) ==
-          true;
+  bool checking = false;
+  bool get native => widget.forceNative || Platform.isAndroid || Platform.isIOS;
+  bool get requiredNow {
+    final id = widget.chat['id'];
+    final flag = widget.session.chats[id]?['has_protected_content'] ??
+        widget.chat['has_protected_content'];
+    return native && (flag == true || (id is int && id < 0 && flag == null));
+  }
   @override
   void initState() {
     super.initState();
@@ -46,16 +63,17 @@ class _Shield extends State<ChatGuard> with WidgetsBindingObserver {
   Future<void> refresh() async {
     final s = widget.session;
     final id = widget.chat['id'];
-    if (!(widget.forceNative || Platform.isAndroid || Platform.isIOS) ||
-        !s.ready ||
-        id is! int ||
-        id >= 0) {
+    if (!native || !s.ready || id is! int || id >= 0) {
       return;
     }
     final request = ++generation;
     final previous = (s.chats[id] ?? widget.chat)['has_protected_content'];
+    // A cached false must not expose the first frame before TDLib replies.
+    if (!requiredNow && !checking) setState(() => checking = true);
     try {
-      final result = await s.api.call('getChat', {'chat_id': id});
+      final result = await s.api
+          .call('getChat', {'chat_id': id})
+          .timeout(const Duration(seconds: 3));
       final value = result['has_protected_content'];
       if (!mounted ||
           request != generation ||
@@ -77,7 +95,11 @@ class _Shield extends State<ChatGuard> with WidgetsBindingObserver {
         sync();
       }
     } catch (_) {
-      // A failed refresh must never release the active native shield.
+      // Keep the existing protection on failure.
+    } finally {
+      if (mounted && request == generation && checking) {
+        setState(() => checking = false);
+      }
     }
   }
 
@@ -99,6 +121,7 @@ class _Shield extends State<ChatGuard> with WidgetsBindingObserver {
     }
     if (old.session != widget.session || old.chat['id'] != widget.chat['id']) {
       generation++;
+      checking = false;
       refresh();
     }
     sync();
@@ -153,11 +176,15 @@ class _Shield extends State<ChatGuard> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final hide = requiredNow && !held;
+    final protect = requiredNow;
+    final hide = protect ? !held : checking;
     return Stack(
       fit: StackFit.expand,
       children: [
-        Offstage(offstage: hide, child: widget.child),
+        Offstage(
+          offstage: hide,
+          child: _ChatProtection(protect, child: widget.child),
+        ),
         if (hide)
           Scaffold(
             appBar: failed ? AppBar() : null,

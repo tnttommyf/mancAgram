@@ -1,4 +1,6 @@
 import 'glass_sheet.dart';
+import 'chat_guard.dart';
+import 'protected_story_ios.dart';
 
 import 'package:video_player/video_player.dart';
 
@@ -325,6 +327,14 @@ class _ChatPhotoView extends State<ChatPhotoView> {
         }
         final f = File(path);
         final full = variants.last;
+        final secure = Platform.isIOS && ChatGuard.protectedOf(ctx);
+        Widget protectedPhoto() => ProtectedStoryMedia(
+          key: ValueKey(path),
+          gallery: true,
+          path: path,
+          video: false,
+          onReady: () {},
+        );
         final scale =
             photoScale(full['width'] ?? 0, full['height'] ?? 0) *
             ((full['height'] ?? 0) >= 480 &&
@@ -342,6 +352,10 @@ class _ChatPhotoView extends State<ChatPhotoView> {
               0.0,
               bounds.maxHeight,
             );
+            final photoWidth = widget.matchColumn || widget.card
+                ? bounds.maxWidth
+                : width * .84;
+            final w = full['width'], h = full['height'];
             return Align(
               widthFactor: 1,
               heightFactor: 1,
@@ -359,24 +373,34 @@ class _ChatPhotoView extends State<ChatPhotoView> {
                           child: Scaffold(
                             appBar: AppBar(),
                             body: Center(
-                              child: InteractiveViewer(child: Image.file(f)),
+                              child: InteractiveViewer(
+                                child: secure ? protectedPhoto() : Image.file(f),
+                              ),
                             ),
                           ),
                         ),
                       ),
-                  child: Image.file(
-                    f,
-                    width: widget.matchColumn || widget.card
-                        ? bounds.maxWidth
-                        : width * .84,
-                    fit: BoxFit.contain,
-                    cacheWidth:
-                        (MediaQuery.sizeOf(c).width *
-                                MediaQuery.devicePixelRatioOf(c))
-                            .round()
-                            .clamp(480, 1440),
-                    errorBuilder: (_, _, _) => const Icon(Icons.broken_image),
-                  ),
+                  child: secure
+                      ? SizedBox(
+                          width: photoWidth,
+                          child: AspectRatio(
+                            aspectRatio: w is num && w > 0 && h is num && h > 0
+                                ? w / h
+                                : 1.0,
+                            child: protectedPhoto(),
+                          ),
+                        )
+                      : Image.file(
+                          f,
+                          width: photoWidth,
+                          fit: BoxFit.contain,
+                          cacheWidth:
+                              (MediaQuery.sizeOf(c).width *
+                                      MediaQuery.devicePixelRatioOf(c))
+                                  .round()
+                                  .clamp(480, 1440),
+                          errorBuilder: (_, _, _) => const Icon(Icons.broken_image),
+                        ),
                 ),
               ),
             );
