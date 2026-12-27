@@ -394,10 +394,18 @@ Future<void> followLink(BuildContext c, Session s, String raw) async {
       messageLookup = true;
       final hit = await api.call('getMessageLinkInfo', {'url': uri.toString()});
       messageLookup = false;
-      if (c.mounted && hit['message'] != null) {
-        await showContext(c, s, hit['message']);
-        return;
+      final message = hit['message'];
+      if (message is! Json ||
+          message['id'] is! int ||
+          message['id'] <= 0 ||
+          message['chat_id'] is! int ||
+          message['content'] is! Json ||
+          message['date'] is! int ||
+          (hit['chat_id'] != null && hit['chat_id'] != message['chat_id'])) {
+        throw const FormatException();
       }
+      if (c.mounted) await showContext(c, s, message, fromLink: true);
+      return;
     }
     final invite = kind['@type'] == 'internalLinkTypeChatInvite'
         ? kind['invite_link']

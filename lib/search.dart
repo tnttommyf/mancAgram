@@ -729,8 +729,9 @@ class _Search extends State<Search> {
 Future<void> showContext(
   BuildContext context,
   Session session,
-  Json hit,
-) async {
+  Json hit, {
+  bool fromLink = false,
+}) async {
   try {
     final chat =
         session.chats[hit['chat_id']] ??
@@ -738,7 +739,12 @@ Future<void> showContext(
     if (context.mounted) {
       await Navigator.push(
         context,
-        roomRoute(session, chat, highlight: hit['id']),
+        roomRoute(
+          session,
+          chat,
+          highlight: hit['id'],
+          linkedMessage: fromLink ? hit : null,
+        ),
       );
     }
   } catch (_) {

@@ -1879,6 +1879,7 @@ PageRoute<void> roomRoute(
   Json chat, {
   String? language,
   int? highlight,
+  Json? linkedMessage,
   bool showTranslation = false,
   bool fromAlert = false,
   bool mention = false,
@@ -1890,6 +1891,7 @@ PageRoute<void> roomRoute(
     language: language,
     showTranslation: showTranslation,
     highlight: highlight,
+    linkedMessage: linkedMessage,
     fromAlert: fromAlert,
     mention: mention,
     reaction: reaction,
@@ -1901,6 +1903,7 @@ class Room extends StatelessWidget {
   final Json chat;
   final String? language;
   final int? highlight;
+  final Json? linkedMessage;
   final bool showTranslation, fromAlert, mention, reaction;
   const Room(
     this.session,
@@ -1908,6 +1911,7 @@ class Room extends StatelessWidget {
     super.key,
     this.language,
     this.highlight,
+    this.linkedMessage,
     this.showTranslation = false,
     this.fromAlert = false,
     this.mention = false,
@@ -1940,6 +1944,7 @@ class Room extends StatelessWidget {
                   chat,
                   language: language,
                   highlight: highlight,
+                  linkedMessage: linkedMessage,
                   showTranslation: showTranslation,
                   fromAlert: fromAlert,
                   mention: mention,
@@ -1998,12 +2003,14 @@ class _Conversation extends StatefulWidget {
   final Json chat;
   final String? language;
   final int? highlight;
+  final Json? linkedMessage;
   final bool showTranslation, fromAlert, mention, reaction;
   const _Conversation(
     this.session,
     this.chat, {
     this.language,
     this.highlight,
+    this.linkedMessage,
     required this.showTranslation,
     required this.fromAlert,
     required this.mention,
@@ -3046,8 +3053,8 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
           props['can_be_copied'] == true &&
           widget.chat['has_protected_content'] == false)
         'copy': tr(context, 'Kopieren', 'Copy'),
-      if (!contentLocked &&
-          props['can_get_link'] == true &&
+      // A Telegram reference grants no access to the message content.
+      if (props['can_get_link'] == true &&
           const {
             'chatTypeSupergroup',
             'chatTypeBasicGroup',
@@ -3086,7 +3093,14 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
     final sticker = content['@type'] == 'messageSticker';
     if (sticker) {
       choices.removeWhere(
-        (k, v) => !{'reply', 'forward', 'save', 'delete', 'revoke'}.contains(k),
+        (k, v) => !{
+          'reply',
+          'link',
+          'forward',
+          'save',
+          'delete',
+          'revoke',
+        }.contains(k),
       );
     }
     if (!contentLocked &&
@@ -3117,7 +3131,6 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
     if (contentLocked &&
         const {
           'copy',
-          'link',
           'asCopy',
           'forward',
           'favorite',
@@ -3146,6 +3159,25 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
       case 'reply':
         reply = mid;
       case 'link':
+        final current = await api.call('getMessageProperties', args);
+        if (!mounted ||
+            current['can_get_link'] != true ||
+            removed.contains(mid)) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  tr(
+                    context,
+                    'Nachrichtenlink nicht verfügbar',
+                    'Message link unavailable',
+                  ),
+                ),
+              ),
+            );
+          }
+          return;
+        }
         final result = await api.call('getMessageLink', {
           ...args,
           'media_timestamp': 0,
@@ -3155,10 +3187,21 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
           'in_message_thread': false,
         });
         final url = result['link'];
-        if (url is! String || url.isEmpty) {
+        if (url is! String || url.trim().isEmpty) {
           throw const FormatException('Telegram link unavailable');
         }
-        await Clipboard.setData(ClipboardData(text: url));
+        if (!mounted || removed.contains(mid)) return;
+        await Clipboard.setData(ClipboardData(text: url.trim()));
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              duration: const Duration(milliseconds: 1400),
+              content: Text(
+                tr(context, 'Nachrichtenlink kopiert', 'Message link copied'),
+              ),
+            ),
+          );
+        }
       case 'copy':
         await Clipboard.setData(ClipboardData(text: body(m)));
       case 'translate':
@@ -3359,6 +3402,11 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
     }
     if (mounted) {
       setState(() => busy = false);
+      if (reloadHead) {
+        reloadHead = false;
+        load();
+        return;
+      }
       if (locating || initialJump || (!done && !failedLoad && historyLoaded)) {
         scheduleFill();
       }
@@ -3376,7 +3424,9 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     historyScroll.addListener(() {
       checkViews();
-      final away = historyScroll.position.extentBefore > (showLatest ? .5 : 8);
+      final away =
+          newerCursor != null ||
+          historyScroll.position.extentBefore > (showLatest ? .5 : 8);
       if (away != showLatest) {
         setState(() {
           showLatest = away;
@@ -3384,6 +3434,9 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
         });
       }
       if (!initialJump && !locating) {
+        if (newerCursor != null && historyScroll.position.extentBefore < 90) {
+          unawaited(loadNewer());
+        }
         fill();
       }
     });
@@ -3699,6 +3752,64 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
 
   final historyScroll = ScrollController();
   final anchor = GlobalKey();
+  // Linked messages start at Telegram's resolved message rather than walking
+  // every history page from the latest message down to a remote target.
+  int? newerCursor;
+  bool loadingNewer = false, reloadHead = false, alignHead = false;
+  Future<void> loadNewer() async {
+    final from = newerCursor;
+    if (from == null || loadingNewer) return;
+    loadingNewer = true;
+    try {
+      final r = await api
+          .call('getChatHistory', {
+            'chat_id': id,
+            'from_message_id': from,
+            'offset': -49,
+            'limit': 50,
+            'only_local': false,
+          })
+          .timeout(const Duration(seconds: 15));
+      if (!mounted || newerCursor != from) return;
+      final rows = (r['messages'] as List)
+          .whereType<Json>()
+          .where(
+            (m) =>
+                m['chat_id'] == id &&
+                m['id'] is int &&
+                m['id'] > from &&
+                m['content'] is Json,
+          )
+          .toList();
+      final last =
+          (widget.session.chats[id] ?? widget.chat)['last_message']?['id'];
+      if (rows.isEmpty && last is int && last > from) return;
+      setState(() {
+        for (final m in rows) {
+          if (!removed.contains(m['id']) && !hiddenMembership(m['content'])) {
+            messages.putIfAbsent(m['id'], () => m);
+            buffered.remove(m['id']);
+          }
+        }
+        final next = rows.isEmpty
+            ? null
+            : rows.map<int>((m) => m['id']).reduce(math.max);
+        newerCursor = last != null && last == next ? null : next;
+        if (newerCursor == null &&
+            historyScroll.hasClients &&
+            historyScroll.position.extentBefore <= .5) {
+          showLatest = false;
+          buffered.clear();
+        }
+      });
+      translate();
+    } catch (_) {
+      // Keep the boundary for the next scroll. The latest button remains usable.
+    } finally {
+      loadingNewer = false;
+    }
+  }
+
   int? jumpTarget;
   final buffered = <int>{};
   bool showLatest = false;
@@ -3706,6 +3817,21 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
   Timer? flashEnd;
   void latest() {
     if (!mounted) return;
+    if (newerCursor != null) {
+      newerCursor = null;
+      alignHead = true;
+      historyCursor = 0;
+      historyLoaded = false;
+      done = false;
+      messages.removeWhere(
+        (k, v) => !buffered.contains(k) && v['sending_state'] == null,
+      );
+      if (busy) {
+        reloadHead = true;
+      } else {
+        load();
+      }
+    }
     setState(() {
       unreadBoundary = null;
       buffered.clear();
@@ -3874,7 +4000,16 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
         return list;
       }
 
-      var rows = await page(cursor);
+      final hit = widget.linkedMessage;
+      final linked =
+          cursor == 0 && hit != null && jumpTarget == hit['id'] && locating;
+      var rows = linked
+          ? await page(hit['id'], offset: -20)
+          : await page(cursor);
+      if (cursor != 0 && historyCursor != cursor) return;
+      if (linked && locating && !removed.contains(hit['id'])) {
+        rows = [...rows, hit];
+      }
       if (!mounted) return;
       bool valid(dynamic m) =>
           m is Json &&
@@ -3911,6 +4046,16 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
           }
         }
       }
+      if (linked && locating && rows.any(valid)) {
+        final top = rows.where(valid).map<int>((m) => m['id']).reduce(math.max);
+        final last =
+            (widget.session.chats[id] ?? widget.chat)['last_message']?['id'];
+        if (last == null || top < last) {
+          newerCursor = top;
+          showLatest = true;
+        }
+      }
+      if (reloadHead) return;
       final pageIds = rows.where(advances).map<int>((m) => m['id']).toList();
       if (rows.isNotEmpty && !rows.any(valid)) {
         throw StateError('Invalid history');
@@ -3936,6 +4081,18 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
         }
       }
       historyLoaded = true;
+      if (alignHead && cursor == 0) {
+        alignHead = false;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted &&
+              historyScroll.hasClients &&
+              !locating &&
+              !initialJump &&
+              historyScroll.position.pixels != 0) {
+            historyScroll.jumpTo(0);
+          }
+        });
+      }
       final boundary = unreadBoundary;
       if (boundary != null &&
           (done || messages.keys.any((mid) => mid <= boundary))) {

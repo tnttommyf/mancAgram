@@ -4,3 +4,5 @@ Wähle unter Einstellungen → mancHub bei jeder gewünschten Sportart „Kalend
 Die Gruppeneinstellungen speichern Änderungen direkt. Unter Gruppenart steuert „Screenshots verbieten“ den Telegram-Inhaltsschutz für die gesamte Gruppe. Der Schutz schränkt auch Kopieren, Speichern und Weiterleiten ein. iOS kann einzelne Screenshots nicht zuverlässig verhindern.
 
 Alle 46 Hintergrundeffekte stehen in einem Ausklappmenü. Größe, Geschwindigkeit, Anzahl und Transparenz lassen sich unter der Auswahl pro Effekt einstellen. Die Vorschau zeigt Änderungen sofort. Bei automatischer Anpassung ersetzt der passende Effekt den bisherigen, etwa Boxhandschuhe für Boxmotive.
+
+In unterstützten Gruppen kopiert „Link kopieren“ den von Telegram freigegebenen Nachrichtenlink. Beim Öffnen springt mancAgram direkt zur Nachricht und hebt sie kurz hervor. Der Link verleiht keine zusätzlichen Zugriffsrechte.
