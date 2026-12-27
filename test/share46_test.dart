@@ -32,6 +32,85 @@ void main() {
       );
     }
   });
+  test(
+    'Pinned, recent, other groups and self without duplicate recipients',
+    () {
+      final s = TestSession()..me = {'id': 91};
+      addTearDown(s.events.close);
+      s.preferences.folders.first.pins.addAll([3, 1]);
+      for (final id in [1, 2, 3, -4, -5, 91]) {
+        s.chats[id] = {
+          'id': id,
+          'title': 'Entry $id',
+          'type': {'@type': id < 0 ? 'chatTypeSupergroup' : 'chatTypePrivate'},
+          'permissions': {'can_send_basic_messages': true},
+          if (id != 91)
+            'positions': [
+              {
+                'list': {'@type': 'chatListMain'},
+                'order': '42',
+              },
+            ],
+          if (id != -5)
+            'last_message': {
+              'date': id == 91 ? 1 : 100 + id.abs(),
+              'text': 'private',
+            },
+        };
+      }
+      final rows = shareChats(s);
+      expect(rows.map((v) => v['id']), [3, 1, -4, 2, 91, -5]);
+      expect(shareRecipient(s, s.chats[91]!), {
+        'title': 'mancSpace',
+        'id': '91',
+      });
+      expect(
+        shareRecipient(s, rows.first).keys,
+        unorderedEquals(['title', 'id']),
+      );
+    },
+  );
+  testWidgets(
+    'Only confirmed extension selections send once through the active session',
+    (t) async {
+      final s = TestSession()
+        ..me = {'id': 7}
+        ..state = 'Ready';
+      addTearDown(s.events.close);
+      final calls = <String>[];
+      s.api = Telegram((r) async {
+        calls.add(r['@type']);
+        if (r['@type'] == 'createPrivateChat') {
+          return {
+            'id': 7,
+            'type': {'@type': 'chatTypePrivate', 'user_id': 7},
+          };
+        }
+        expect(r['chat_id'], 7);
+        return {'id': 43};
+      });
+      await t.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (c) => TextButton(
+              onPressed: () => Navigator.push(
+                c,
+                MaterialPageRoute<void>(
+                  builder: (_) =>
+                      ShareReview(s, [], 'Test', '', {7}, confirmed: true),
+                ),
+              ),
+              child: const Text('Launch'),
+            ),
+          ),
+        ),
+      );
+      await t.tap(find.text('Launch'));
+      await t.pumpAndSettle();
+      expect(calls, ['createPrivateChat', 'sendMessage']);
+      expect(find.text('Launch'), findsOneWidget);
+    },
+  );
   for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
     testWidgets(
       'No dispatch before explicit send, search, note, two recipients $platform',
@@ -89,11 +168,13 @@ void main() {
         await t.tap(find.text('Launch'));
         await t.pumpAndSettle();
         expect(find.text('Blocked'), findsNothing);
+        expect(find.text('mancSpace'), findsOneWidget);
+        expect(find.byType(GridView), findsOneWidget);
         await t.tap(find.text('Sam'));
         await t.enterText(find.byType(TextField).last, 'Team');
         await t.pumpAndSettle();
         expect(find.text('Sam'), findsNothing);
-        await t.tap(find.byType(CheckboxListTile));
+        await t.tap(find.byKey(const ValueKey('share--31')));
         await t.enterText(find.byType(TextField).first, 'Read me');
         await t.pumpAndSettle();
         expect(sent, isEmpty);

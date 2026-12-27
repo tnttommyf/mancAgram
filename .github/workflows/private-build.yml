@@ -95,6 +95,25 @@ jobs:
             test "$(plutil -extract CFBundleIdentifier raw build/ios/iphoneos/Runner.app/Info.plist)" = com.mancagram.app
             mkdir "$RUNNER_TEMP/Payload"
             ditto build/ios/iphoneos/Runner.app "$RUNNER_TEMP/Payload/Runner.app"
+            # Preserve the shared group request in both binaries for AltPair.
+            # These ad hoc seals are packaging metadata, not device provisioning.
+            app="$RUNNER_TEMP/Payload/Runner.app"
+            share="$app/PlugIns/MancShare.appex"
+            test "$(plutil -extract CFBundleIdentifier raw "$share/Info.plist")" = com.mancagram.app.share
+            python3 -I - "$RUNNER_TEMP/share-group.plist" <<'PY'
+          import plistlib, sys
+          key = "com.apple.security.application-groups"
+          for name in ("Runner", "Share"):
+              with open(f"ios/{name}/{name}.entitlements", "rb") as f:
+                  if plistlib.load(f).get(key) != ["group.com.mancagram.app"]:
+                      raise SystemExit("Share group mismatch")
+          with open(sys.argv[1], "wb") as target:
+              plistlib.dump({key: ["group.com.mancagram.app"]}, target)
+          PY
+            for bundle in "$share" "$app"; do
+              codesign --force --sign - --timestamp=none --entitlements "$RUNNER_TEMP/share-group.plist" "$bundle"
+              codesign --display --entitlements - "$bundle" 2>/dev/null | python3 -I -c 'import sys,plistlib; sys.exit(plistlib.loads(sys.stdin.buffer.read()).get("com.apple.security.application-groups") != ["group.com.mancagram.app"])'
+            done
             file="$RUNNER_TEMP/mancAgram.ipa"
             (cd "$RUNNER_TEMP" && zip -qyr "$file" Payload && unzip -tq "$file")
           fi

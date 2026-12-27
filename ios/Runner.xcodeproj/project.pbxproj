@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+        AF4700000000000000000002 = {isa = PBXBuildFile; fileRef = AF4700000000000000000001; };
+        AF4700000000000000000003 = {isa = PBXBuildFile; fileRef = AF4700000000000000000001; };
 		AF4600000000000000000005 = {isa = PBXBuildFile; fileRef = AF4600000000000000000001; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		AF4600000000000000000004 = {isa = PBXBuildFile; fileRef = AF4600000000000000000002; };
 		1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */ = {isa = PBXBuildFile; fileRef = 1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */; };
@@ -57,6 +59,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+        AF4700000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareContainer.swift; sourceTree = SOURCE_ROOT; };
 		AF4600000000000000000003 = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Flutter/Generated.xcconfig; sourceTree = SOURCE_ROOT; };
 		AF4600000000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Share/ShareController.swift; sourceTree = SOURCE_ROOT; };
 		AF4600000000000000000001 = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MancShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -126,6 +129,7 @@
 			isa = PBXGroup;
 			children = (
 				AF4600000000000000000002,
+                AF4700000000000000000001,
 				AF4600000000000000000003,
 				9740EEB11CF90186004384FC /* Flutter */,
 				97C146F01CF9000F007C117D /* Runner */,
@@ -327,7 +331,7 @@
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
-		AF4600000000000000000006 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (AF4600000000000000000004, ); runOnlyForDeploymentPostprocessing = 0; };
+		AF4600000000000000000006 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (AF4600000000000000000004, AF4700000000000000000002, ); runOnlyForDeploymentPostprocessing = 0; };
 		331C807D294A63A400263BE5 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -340,7 +344,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */,
+				AF4700000000000000000003,
+                74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */,
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 				7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */,
 			);

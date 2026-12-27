@@ -36,7 +36,15 @@ class ShareInbox {
     channel.setMethodCallHandler((call) async {
       if (call.method == 'available') await take();
     });
-    lifecycle = AppLifecycleListener(onResume: () => unawaited(take()));
+    lifecycle = AppLifecycleListener(
+      onResume: () {
+        if (Platform.isIOS && current) {
+          previous = '';
+          unawaited(directory());
+        }
+        unawaited(take());
+      },
+    );
     s.addListener(changed);
     deviceProtection.addListener(privacy);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -67,6 +75,7 @@ class ShareInbox {
     if (ready != s.initialized) {
       ready = s.initialized;
       if (ready) {
+        if (Platform.isIOS) unawaited(directory());
         unawaited(take());
       } else {
         unawaited(directory(clear: true));
@@ -93,8 +102,7 @@ class ShareInbox {
           : {
               'account': s.me!['id'].toString(),
               'chats': [
-                for (final row in shareChats(s))
-                  {'id': row['id'].toString(), 'title': shareTitle(s, row)},
+                for (final row in shareChats(s)) shareRecipient(s, row),
               ],
               'accent':
                   Theme.of(context).colorScheme.primary.toARGB32() & 0xffffff,
@@ -150,6 +158,12 @@ class ShareInbox {
               item['text'] ?? '',
               item['note'] ?? '',
               selected,
+              confirmed:
+                  Platform.isIOS &&
+                  item['confirmed'] == true &&
+                  account == s.me!['id'].toString() &&
+                  !deviceProtection.enabled &&
+                  !deviceProtection.unavailable,
             ),
           ),
         );
@@ -168,15 +182,67 @@ class ShareInbox {
 
 String shareTitle(Session s, Json row) =>
     s.me?['id'] == row['id'] ? 'mancSpace' : row['title'] ?? '';
-List<Json> shareChats(Session s) => chatCandidates(s).values
-    .where(
-      (chat) =>
-          s.effectiveChat(chat)['permissions']['can_send_basic_messages'] ==
-              true &&
-          chat['type']?['is_channel'] != true &&
-          chat['type']?['@type'] != 'chatTypeSecret',
-    )
-    .toList();
+Map<String, String> shareRecipient(Session s, Json row) {
+  final photo =
+      row['photo'] ?? s.users[row['type']?['user_id']]?['profile_photo'];
+  final mini = photo?['minithumbnail']?['data'];
+  final local = photo?['small']?['local'];
+  return {
+    'id': row['id'].toString(),
+    'title': shareTitle(s, row),
+    if (mini is String && mini.length <= 8192) 'thumb': mini,
+    if (local?['is_downloading_completed'] == true && local['path'] is String)
+      'localAvatar': local['path'],
+  };
+}
+
+List<Json> shareChats(Session s) {
+  final candidates = chatCandidates(s);
+  final me = s.me?['id'];
+  if (me is int) {
+    candidates[me] =
+        s.chats[me] ??
+        {
+          'id': me,
+          'title': 'mancSpace',
+          'type': {'@type': 'chatTypePrivate', 'user_id': me},
+          'photo': s.me?['profile_photo'],
+        };
+  }
+  final pinned = <int, int>{};
+  for (final f in s.preferences.folders) {
+    for (final id in f.pins) {
+      pinned.putIfAbsent(id, () => pinned.length);
+    }
+  }
+  final rank = <int, int>{};
+  final recent = <int, int>{};
+  final rows = <Json>[];
+  for (final chat in candidates.values) {
+    if (s.effectiveChat(chat)['permissions']['can_send_basic_messages'] !=
+            true ||
+        chat['type']?['is_channel'] == true ||
+        chat['type']?['@type'] == 'chatTypeSecret') {
+      continue;
+    }
+    final int id = chat['id'];
+    final remote = (chat['positions'] as List? ?? []).any(
+      (v) => v['is_pinned'] == true,
+    );
+    rank[id] = pinned[id] ?? (remote ? pinned.length : pinned.length + 1);
+    recent[id] = chat['last_message']?['date'] ?? 0;
+    rows.add(chat);
+  }
+  rows.sort((a, b) {
+    final int x = a['id'], y = b['id'];
+    final order = rank[x]!.compareTo(rank[y]!);
+    if (order != 0) return order;
+    final date = recent[y]!.compareTo(recent[x]!);
+    return date != 0 ? date : x.compareTo(y);
+  });
+  return rows;
+}
+
 String ext(String path) => path.split('.').last.toLowerCase();
 bool raster(String path) => const {
   'jpg',
@@ -281,12 +347,14 @@ class ShareReview extends StatefulWidget {
   final List<String> files;
   final String text, note;
   final Set<int> initial;
+  final bool confirmed;
   const ShareReview(
     this.s,
     this.files,
     this.text,
     this.note,
     this.initial, {
+    this.confirmed = false,
     super.key,
   });
   @override
@@ -308,6 +376,19 @@ class _Review extends State<ShareReview> {
       shareChats(s).map<int>((r) => r['id']).where(widget.initial.contains),
     );
     s.addListener(refresh);
+    if (widget.confirmed &&
+        widget.initial.isNotEmpty &&
+        chosen.containsAll(widget.initial)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            !sending &&
+            !deviceProtection.locked &&
+            chosen.length == widget.initial.length &&
+            chosen.containsAll(widget.initial)) {
+          unawaited(send());
+        }
+      });
+    }
   }
 
   void refresh() {
@@ -348,7 +429,9 @@ class _Review extends State<ShareReview> {
           return;
         }
         if (!shareChats(s).any((row) => row['id'] == id)) continue;
-        final fresh = await s.api.call('getChat', {'chat_id': id});
+        final fresh = id == account && !s.chats.containsKey(id)
+            ? await s.api.call('createPrivateChat', {'user_id': id})
+            : await s.api.call('getChat', {'chat_id': id});
         if (fresh['id'] != id || fresh['type']?['is_channel'] == true) continue;
         final rights = s.effectiveChat(fresh)['permissions'];
         if (payload.any((item) {
@@ -487,25 +570,71 @@ class _Review extends State<ShareReview> {
                   ),
                   Expanded(
                     flex: 3,
-                    child: ListView.builder(
+                    child: GridView.builder(
+                      padding: const EdgeInsets.all(10),
+                      gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+                        maxCrossAxisExtent: 108,
+                        mainAxisExtent:
+                            78 + MediaQuery.textScalerOf(context).scale(30),
+                        crossAxisSpacing: 8,
+                        mainAxisSpacing: 6,
+                      ),
                       itemCount: rows.length,
                       itemBuilder: (c, i) {
                         final row = rows[i];
                         final int id = row['id'];
-                        return Glass(
-                          CheckboxListTile(
-                            value: chosen.contains(id),
-                            title: Text(shareTitle(s, row)),
-                            subtitle: Text('$id'),
-                            onChanged: sending || attempted.contains(id)
+                        final active = chosen.contains(id);
+                        final scheme = Theme.of(c).colorScheme;
+                        return Semantics(
+                          selected: active,
+                          button: true,
+                          child: InkWell(
+                            key: ValueKey('share-$id'),
+                            onTap: sending || attempted.contains(id)
                                 ? null
-                                : (v) => setState(() {
-                                    if (v == true) {
-                                      chosen.add(id);
-                                    } else {
-                                      chosen.remove(id);
-                                    }
+                                : () => setState(() {
+                                    if (!chosen.add(id)) chosen.remove(id);
                                   }),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Stack(
+                                  clipBehavior: Clip.none,
+                                  children: [
+                                    IgnorePointer(
+                                      child: Avatar(s, row, size: 54),
+                                    ),
+                                    if (active)
+                                      Positioned(
+                                        right: -3,
+                                        bottom: -2,
+                                        child: CircleAvatar(
+                                          radius: 11,
+                                          backgroundColor: scheme.primary,
+                                          child: Icon(
+                                            Icons.check,
+                                            size: 16,
+                                            color: scheme.onPrimary,
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                                const SizedBox(height: 6),
+                                Flexible(
+                                  child: Text(
+                                    shareTitle(s, row),
+                                    textAlign: TextAlign.center,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         );
                       },

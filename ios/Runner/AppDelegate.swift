@@ -1,3 +1,4 @@
+import ImageIO
 import Vision
 import Photos
 import AVFoundation
@@ -139,21 +140,54 @@ import UserNotifications
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     guard let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "LocalArtwork") else { return }
+    let avatarQueue = DispatchQueue(label:"com.mancagram.app.share.avatars",qos:.utility)
+    var directoryRevision = 0
     FlutterMethodChannel(name:"com.mancagram.app/incoming",binaryMessenger:registrar.messenger()).setMethodCallHandler { call,result in
       let fm = FileManager.default
-      guard let root = fm.containerURL(forSecurityApplicationGroupIdentifier:"group.com.mancagram.app") else {result(nil);return}
+      guard let root = ShareContainer.root else {
+        if call.method == "directory" {result(FlutterError(code:"SHARE_GROUP",message:"App-Gruppe nicht freigegeben",details:nil))}
+        else {result(nil)}
+        return
+      }
       do {
         let directory = root.appendingPathComponent("recipients.json")
         switch call.method {
         case "directory":
+          directoryRevision += 1
+          let revision = directoryRevision
           guard var data = call.arguments as? [String:Any] else {
             if fm.fileExists(atPath:directory.path) {try fm.removeItem(at:directory)}
             result(nil);return
           }
           data["timestamp"] = Date().timeIntervalSince1970
-          let encoded = try JSONSerialization.data(withJSONObject:data)
-          try encoded.write(to:directory,options:[.atomic,.completeFileProtection])
-          result(nil)
+          let snapshot = data
+          avatarQueue.async {
+            var output = snapshot
+            let rows = snapshot["chats"] as? [[String:String]] ?? []
+            output["chats"] = rows.enumerated().map { pair -> [String:String] in
+              var row = pair.element
+              let path = row.removeValue(forKey:"localAvatar")
+              if pair.offset < 150, let path = path, path.hasPrefix(NSHomeDirectory()+"/"),
+                 let source = CGImageSourceCreateWithURL(URL(fileURLWithPath:path) as CFURL,nil),
+                 let thumb = CGImageSourceCreateThumbnailAtIndex(source,0,
+                   [kCGImageSourceCreateThumbnailFromImageAlways:true,
+                    kCGImageSourceCreateThumbnailWithTransform:true,
+                    kCGImageSourceThumbnailMaxPixelSize:96] as CFDictionary),
+                 let jpeg = UIImage(cgImage:thumb).jpegData(compressionQuality:0.72) {
+                row["thumb"] = jpeg.base64EncodedString()
+              }
+              return row
+            }
+            let encoded = try? JSONSerialization.data(withJSONObject:output)
+            DispatchQueue.main.async {
+              guard revision == directoryRevision else {result(nil);return}
+              do {
+                guard let encoded = encoded else {throw CocoaError(.fileWriteUnknown)}
+                try encoded.write(to:directory,options:[.atomic,.completeFileProtection])
+                result(nil)
+              } catch { result(FlutterError(code:"SHARE",message:"Empfänger nicht verfügbar",details:nil)) }
+            }
+          }
         case "take":
           let folders = try fm.contentsOfDirectory(at:root,includingPropertiesForKeys:[.creationDateKey],options:.skipsHiddenFiles)
           for dir in folders where UUID(uuidString:dir.lastPathComponent) != nil {

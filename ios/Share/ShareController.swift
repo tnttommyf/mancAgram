@@ -2,7 +2,60 @@ import UIKit
 import UniformTypeIdentifiers
 import ImageIO
 
-final class ShareController: UIViewController, UISearchBarDelegate, UITableViewDataSource, UITableViewDelegate {
+private final class RecipientCell: UICollectionViewCell {
+    private let avatar = UIImageView()
+    private let label = UILabel()
+    private let initial = UILabel()
+    private let mark = UIImageView(image:UIImage(systemName:"checkmark.circle.fill"))
+    override init(frame: CGRect) {
+        super.init(frame:frame)
+        avatar.contentMode = .scaleAspectFill
+        avatar.clipsToBounds = true
+        avatar.layer.cornerRadius = 27
+        avatar.layer.borderWidth = 1
+        initial.font = .boldSystemFont(ofSize:21)
+        initial.textAlignment = .center
+        label.font = .systemFont(ofSize:13,weight:.semibold)
+        label.numberOfLines = 2
+        label.textAlignment = .center
+        mark.layer.cornerRadius = 11
+        mark.backgroundColor = .systemBackground
+        for item in [avatar,initial,label,mark] {
+            item.translatesAutoresizingMaskIntoConstraints = false
+            contentView.addSubview(item)
+        }
+        NSLayoutConstraint.activate([
+            avatar.heightAnchor.constraint(equalToConstant:54),
+            avatar.widthAnchor.constraint(equalToConstant:54),
+            avatar.topAnchor.constraint(equalTo:contentView.topAnchor,constant:3),
+            avatar.centerXAnchor.constraint(equalTo:contentView.centerXAnchor),
+            initial.centerXAnchor.constraint(equalTo:avatar.centerXAnchor),
+            initial.centerYAnchor.constraint(equalTo:avatar.centerYAnchor),
+            mark.centerXAnchor.constraint(equalTo:avatar.trailingAnchor,constant:-5),
+            mark.centerYAnchor.constraint(equalTo:avatar.bottomAnchor,constant:-6),
+            mark.widthAnchor.constraint(equalToConstant:22),
+            mark.heightAnchor.constraint(equalToConstant:22),
+            label.topAnchor.constraint(equalTo:avatar.bottomAnchor,constant:5),
+            label.leadingAnchor.constraint(equalTo:contentView.leadingAnchor),
+            label.trailingAnchor.constraint(equalTo:contentView.trailingAnchor)
+        ])
+        isAccessibilityElement = true
+    }
+    required init?(coder:NSCoder) { return nil }
+    func configure(_ row:[String:String], active:Bool, color:UIColor) {
+        label.text = row["title"]
+        accessibilityLabel = label.text
+        accessibilityTraits = active ? [.button,.selected] : [.button]
+        avatar.backgroundColor = color.withAlphaComponent(0.18)
+        avatar.layer.borderColor = color.withAlphaComponent(0.75).cgColor
+        avatar.image = row["thumb"].flatMap { Data(base64Encoded:$0) }.flatMap { UIImage(data:$0) }
+        initial.text = avatar.image == nil ? String((label.text ?? "").prefix(1)).uppercased() : nil
+        mark.tintColor = color
+        mark.isHidden = !active
+    }
+}
+
+final class ShareController: UIViewController, UISearchBarDelegate, UICollectionViewDataSource, UICollectionViewDelegateFlowLayout {
     private let files = FileManager.default
     private var folder: URL?
     private var draft = [String]()
@@ -11,7 +64,8 @@ final class ShareController: UIViewController, UISearchBarDelegate, UITableViewD
     private var filtered = [[String:String]]()
     private var selected = Set<String>()
     private var account = ""
-    private let table = UITableView()
+    private let table = UICollectionView(frame:.zero,collectionViewLayout:UICollectionViewFlowLayout())
+    private var loaded = false
     private let note = UITextField()
     private let search = UISearchBar()
     private let preview = UILabel()
@@ -50,13 +104,15 @@ final class ShareController: UIViewController, UISearchBarDelegate, UITableViewD
         search.placeholder = "Chats und Gruppen suchen"
         search.delegate = self
         search.searchBarStyle = .minimal
+        table.register(RecipientCell.self,forCellWithReuseIdentifier:"recipient")
         table.dataSource = self
         table.delegate = self
         table.backgroundColor = .clear
         table.keyboardDismissMode = .onDrag
+        table.alwaysBounceVertical = true
         let hint = UILabel()
         hint.numberOfLines = 0
-        hint.text = "Nach „Weiter“ mancAgram öffnen und dort mit „Senden“ bestätigen."
+        hint.text = "Nach „Senden“ mancAgram öffnen. Der Versand startet dort mit deinem aktiven Konto."
         hint.font = .preferredFont(forTextStyle:.footnote)
         let stack = UIStackView(arrangedSubviews:[top,media,note,search,table,hint])
         stack.axis = .vertical
@@ -68,8 +124,11 @@ final class ShareController: UIViewController, UISearchBarDelegate, UITableViewD
             stack.trailingAnchor.constraint(equalTo:safe.trailingAnchor,constant:-16),
             stack.topAnchor.constraint(equalTo:safe.topAnchor,constant:12),
             stack.bottomAnchor.constraint(equalTo:view.keyboardLayoutGuide.topAnchor,constant:-8)])
-        guard let root = files.containerURL(forSecurityApplicationGroupIdentifier:"group.com.mancagram.app") else {
-            preview.text = "Gemeinsame App-Gruppe fehlt. Bitte die Signierung der App und der Teilen-Erweiterung prüfen."
+        guard let root = ShareContainer.root else {
+            hint.text = nil
+            search.isHidden = true
+            note.isHidden = true
+            preview.text = "iOS gewährt keinen Zugriff auf die gemeinsame App-Gruppe. Haupt-App und Teilen-Erweiterung benötigen dieselbe freigegebene Gruppe in beiden Signaturen."
             return
         }
         let directory = root.appendingPathComponent("recipients.json")
@@ -85,6 +144,7 @@ final class ShareController: UIViewController, UISearchBarDelegate, UITableViewD
                 view.tintColor = UIColor(red:CGFloat(rgb>>16&255)/255,green:CGFloat(rgb>>8&255)/255,blue:CGFloat(rgb&255)/255,alpha:1)
             }
         }
+        if !chats.isEmpty {continueButton.setTitle("Senden",for:.normal)}
         if chats.isEmpty {
             search.isHidden = true
             hint.text = "Empfänger in mancAgram auswählen. Nach „Weiter“ die App öffnen."
@@ -108,7 +168,8 @@ final class ShareController: UIViewController, UISearchBarDelegate, UITableViewD
                 image.isHidden = false
                 image.image = UIImage(cgImage:thumb)
             }
-            continueButton.isEnabled = !paths.isEmpty || !draft.isEmpty
+            loaded = !paths.isEmpty || !draft.isEmpty
+            updateAction()
             return
         }
         let p = providers[i]
@@ -162,27 +223,40 @@ final class ShareController: UIViewController, UISearchBarDelegate, UITableViewD
         filtered = chats.filter {text.isEmpty || ($0["title"] ?? "").localizedCaseInsensitiveContains(text)}
         table.reloadData()
     }
-    func tableView(_ tableView:UITableView,numberOfRowsInSection section:Int)->Int { filtered.count }
-    func tableView(_ tableView:UITableView,cellForRowAt indexPath:IndexPath)->UITableViewCell {
-        let row = filtered[indexPath.row]
-        let cell = UITableViewCell(style:.default,reuseIdentifier:nil)
-        cell.backgroundColor = .clear
-        cell.textLabel?.text = row["title"]
-        cell.accessoryType = selected.contains(row["id"] ?? "") ? .checkmark : .none
+    private func updateAction() {
+        continueButton.isEnabled = loaded && (chats.isEmpty || !selected.isEmpty) && !committed
+    }
+    func collectionView(_ collectionView:UICollectionView,numberOfItemsInSection section:Int)->Int { filtered.count }
+    func collectionView(_ collectionView:UICollectionView,layout collectionViewLayout:UICollectionViewLayout,sizeForItemAt indexPath:IndexPath)->CGSize {
+        let w = collectionView.bounds.width
+        let columns = max(1,floor((w+10)/92))
+        return CGSize(width:max(1,floor((w+10)/columns)-10),height:98)
+    }
+    func collectionView(_ collectionView:UICollectionView,cellForItemAt indexPath:IndexPath)->UICollectionViewCell {
+        let row = filtered[indexPath.item]
+        let cell = collectionView.dequeueReusableCell(withReuseIdentifier:"recipient",for:indexPath)
+        (cell as? RecipientCell)?.configure(row,active:selected.contains(row["id"] ?? ""),color:view.tintColor)
         return cell
     }
-    func tableView(_ tableView:UITableView,didSelectRowAt indexPath:IndexPath) {
-        guard let id = filtered[indexPath.row]["id"] else {return}
+    func collectionView(_ collectionView:UICollectionView,didSelectItemAt indexPath:IndexPath) {
+        guard let id = filtered[indexPath.item]["id"] else {return}
         if !selected.insert(id).inserted {selected.remove(id)}
-        table.reloadData()
+        collectionView.deselectItem(at:indexPath,animated:false)
+        collectionView.reloadItems(at:[indexPath])
+        updateAction()
+    }
+    override func viewWillTransition(to size:CGSize,with coordinator:UIViewControllerTransitionCoordinator) {
+        super.viewWillTransition(to:size,with:coordinator)
+        coordinator.animate(alongsideTransition:nil) { _ in self.table.collectionViewLayout.invalidateLayout() }
     }
     @objc private func prepareShare() {
-        guard let dir = folder else {return}
+        guard let dir = folder, continueButton.isEnabled, !committed else {return}
         do {
-            let payload:[String:Any] = ["account":account,"selected":Array(selected),"files":paths,"text":draft.joined(separator:"\n"),"note":note.text ?? ""]
+            let payload:[String:Any] = ["account":account,"confirmed":!selected.isEmpty,"selected":Array(selected),"files":paths,"text":draft.joined(separator:"\n"),"note":note.text ?? ""]
             let data = try JSONSerialization.data(withJSONObject:payload)
             try data.write(to:dir.appendingPathComponent("pending.json"),options:[.atomic,.completeFileProtection])
             committed = true
+            updateAction()
             extensionContext?.completeRequest(returningItems:nil)
         } catch {preview.text = "Übergabe fehlgeschlagen. Bitte erneut versuchen."}
     }
