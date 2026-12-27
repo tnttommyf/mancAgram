@@ -1,4 +1,3 @@
-import 'glass_sheet.dart';
 import 'cover_motion.dart';
 import 'rotation.dart';
 import 'typeface_picker.dart';
@@ -38,8 +37,8 @@ List<DesignLink> designLinks(BuildContext c, Session s) {
   );
   return [
     (
-      'Standard Designs',
-      'Standard Designs',
+      'Standarddesigns einstellen',
+      'Set standard designs',
       Icons.water_drop_outlined,
       () => pickAssignment(c, s, 'colors'),
     ),
@@ -251,44 +250,6 @@ class DesignMenu extends StatelessWidget {
                         ),
                       ),
                     )),
-                    ListTile(
-                      leading: const Icon(Icons.chat_bubble_outline),
-                      title: const Text('Standarddesign'),
-                      onTap: () async {
-                        final yes = await showDialog<bool>(
-                          context: c,
-                          builder: (d) => GlassAlert(
-                            title: const Text(
-                              'Standarddesign wiederherstellen?',
-                            ),
-                            actions: [
-                              TextButton(
-                                onPressed: () => Navigator.pop(d, false),
-                                child: const Text('Nein'),
-                              ),
-                              FilledButton(
-                                onPressed: () => Navigator.pop(d, true),
-                                child: const Text('Ja'),
-                              ),
-                            ],
-                          ),
-                        );
-                        if (yes == true &&
-                            c.mounted &&
-                            identical(p, session.preferences) &&
-                            !p.classic) {
-                          p.toggleClassic();
-                          await p.pending;
-                          if (c.mounted && p.failed) {
-                            ScaffoldMessenger.of(c).showSnackBar(
-                              const SnackBar(
-                                content: Text('Speichern fehlgeschlagen'),
-                              ),
-                            );
-                          }
-                        }
-                      },
-                    ),
                     for (final i in [4, 5, 3, 7, 8, 9]) row(entries[i]),
                     SwitchListTile(
                       title: const Text('Animierte Designs'),

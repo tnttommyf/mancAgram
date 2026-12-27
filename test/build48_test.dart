@@ -355,16 +355,24 @@ void main() {
       }
 
       await t.pumpAndSettle();
+      expect(find.text('Standarddesign'), findsNothing);
+      await tap('App designs');
+      expect(find.text('Standarddesign'), findsNothing);
+      expect(find.text('Set standard designs'), findsOneWidget);
+      expect(find.text('Reset to default design'), findsOneWidget);
+      await tap('Set standard designs');
       await tap('Standarddesign');
       expect(find.text('Standarddesign wiederherstellen?'), findsOneWidget);
       await tap('Nein');
       expect(p.classic, false);
+      await t.pageBack();
+      await t.pumpAndSettle();
       for (final special in [true, false]) {
+        await tap('Set standard designs');
         await tap('Standarddesign');
         await tap('Ja');
         expect(p.classic, true);
-        await tap('App designs');
-        await tap(special ? 'Special Designs' : 'Standard Designs');
+        await tap(special ? 'Special Designs' : 'Set standard designs');
         final tile = find.byType(GalleryTile).first;
         if (!special) {
           await t.scrollUntilVisible(
@@ -388,8 +396,7 @@ void main() {
         expect(q.skin.name, selected);
         expect(q.options['cardHeight'], 103);
         expect(q.options['privateSkin-5'], 'Galaxy Moon');
-        await t.pageBack();
-        await t.pumpAndSettle();
+        expect(find.text('App designs'), findsOneWidget);
       }
     });
 

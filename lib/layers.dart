@@ -347,6 +347,7 @@ Future<Json?> editLayer(
   Json? current,
   int? id,
   bool direct = false,
+  bool appDesign = false,
 }) async {
   final p = id == null ? s.preferences : s.preferences.forChat(id);
   if (k == 'colors') {
@@ -355,6 +356,7 @@ Future<Json?> editLayer(
       SchemeEditor(
         s.preferences,
         direct: direct,
+        appSession: appDesign ? s : null,
         current:
             current ??
             (id == null
@@ -406,7 +408,11 @@ Future<bool> pickAssignment(
 }) async {
   final v =
       value ??
-      await editLayer(c, s, k, direct: k == 'colors' && s.preferences.classic);
+      await editLayer(
+        c, s, k,
+        direct: k == 'colors' && s.preferences.classic,
+        appDesign: k == 'colors',
+      );
   if (v == null || !c.mounted) return false;
   if (k == 'special') {
     final p = s.preferences, uid = s.me?['id'];
@@ -668,7 +674,14 @@ class SchemeEditor extends StatefulWidget {
   final Preferences p;
   final Json? current;
   final bool direct;
-  const SchemeEditor(this.p, {super.key, this.current, this.direct = false});
+  final Session? appSession;
+  const SchemeEditor(
+    this.p, {
+    super.key,
+    this.current,
+    this.direct = false,
+    this.appSession,
+  });
   @override
   State<SchemeEditor> createState() => _SchemeEditor();
 }
@@ -696,7 +709,11 @@ class _SchemeEditor extends State<SchemeEditor> {
     final hsv = HSVColor.fromColor(Color(colors[field]));
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Standard Designs'),
+        title: Text(
+          widget.appSession == null
+              ? 'Standard Designs'
+              : tr(c, 'Standarddesigns einstellen', 'Set standard designs'),
+        ),
         actions: [
           IconButton(
             onPressed: () => setState(
@@ -715,6 +732,49 @@ class _SchemeEditor extends State<SchemeEditor> {
       body: ListView(
         padding: const EdgeInsets.all(14),
         children: [
+          if (widget.appSession != null)
+            ListTile(
+              leading: const Icon(Icons.chat_bubble_outline),
+              title: const Text('Standarddesign'),
+              onTap: () async {
+                final session = widget.appSession!;
+                final p = widget.p;
+                final yes = await showDialog<bool>(
+                  context: c,
+                  builder: (d) => GlassAlert(
+                    title: const Text(
+                      'Standarddesign wiederherstellen?',
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(d, false),
+                        child: const Text('Nein'),
+                      ),
+                      FilledButton(
+                        onPressed: () => Navigator.pop(d, true),
+                        child: const Text('Ja'),
+                      ),
+                    ],
+                  ),
+                );
+                if (yes == true &&
+                    c.mounted &&
+                    identical(p, session.preferences)) {
+                  if (!p.classic) p.toggleClassic();
+                  await p.pending;
+                  if (!c.mounted) return;
+                  if (p.failed) {
+                    ScaffoldMessenger.of(c).showSnackBar(
+                      const SnackBar(
+                        content: Text('Speichern fehlgeschlagen'),
+                      ),
+                    );
+                  } else {
+                    Navigator.pop(c);
+                  }
+                }
+              },
+            ),
           ColoredBox(
             color: Color(colors['background']),
             child: Padding(

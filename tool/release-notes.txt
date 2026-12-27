@@ -1,33 +1,9 @@
-0.3.16+48
-11 · Designwechsel
-„Standarddesign“ fragt vor der Aktivierung nach. Aus dem Standarddesign lässt sich ein anderes Design direkt übernehmen. Die Auswahl wird gespeichert und persönliche Chatzuordnungen bleiben beim direkten Wechsel erhalten.
+0.3.17+49
+App-Designs
+„Standarddesigns einstellen“ enthält jetzt auch die klassische Standardansicht. Die vorhandenen Farbanpassungen, Spezialdesigns und persönlichen Zuordnungen bleiben erhalten. „Auf Standarddesign zurücksetzen“ bleibt separat.
 
-12 · mancHub
-Allgemeine Einstellungen und persönliche Bereiche sind klar getrennt. Aktivierte Bereiche führen über benannte Schaltflächen zu den zugehörigen Einstellungen. Benachrichtigungen, Kalenderoptionen und Inhalte stehen in eigenen Glaskarten. Der gemeinsame Monatskalender bleibt unverändert.
+Geschützte Gruppen
+Der Gruppenstatus wird vor der Anzeige geprüft. Der iOS-Schutz umfasst jetzt die Chatfläche und eingebettete Fotos. Die tatsächliche Screenshot-Wirkung hängt von der iOS-Version ab. Wenn sich der Schutz nicht aktivieren lässt, bleibt der geschützte Bereich ausgeblendet.
 
-13 · Gruppenchats
-Die Chatliste zeigt bestätigten Mitgliedern wieder die letzte Nachricht geschützter Gruppen. Die Schutzfunktionen bleiben aktiv. Gruppen öffnen unten bei der neuesten Nachricht. Bewusst gewählte Nachrichtenziele und manuelles Hochscrollen bleiben möglich.
-
-14 · mancHub-Bilder und Vergleich
-Porträts mit Bildnachweis und eine gemeinsame Tabelle erleichtern den Vergleich. Fehlende Angaben sind mit einem Strich gekennzeichnet. Bei fehlenden Bildfreigaben erscheint ein neutraler Platzhalter.
-
-15 · Gruppen-Inhaltsschutz
-Beim Öffnen und bei Rückkehr in die App wird der Telegram-Schutzstatus erneut geprüft. Der Medienviewer fordert den Schutz zusätzlich selbst an. Android setzt den Fensterschutz bei Fokuswechsel erneut. iOS verdeckt geschützte Inhalte bei erkannter Aufnahme oder Spiegelung und nutzt im Medienviewer geschützte Medienebenen. Einzelne Screenshots des normalen Chattexts lassen sich unter iOS nicht zuverlässig sperren.
-
-Öffentliche Gruppendesigns
-Berechtigte Administratoren erreichen „Design ändern“. Bestätigte Zuordnungen werden sofort übernommen und bei Rückkehr in die App erneut abgefragt. Ein allgemeines Hintergrundbild verdeckt das Gruppenmotiv nicht mehr. Persönliche Zuordnungen bleiben gespeichert.
-
-19 · Chatkarten
-Profilbilder stehen in privaten Chats und Gruppen näher am linken Innenrand. Bildgröße, Kartenmaße und Textposition bleiben erhalten.
-
-20 · Schriftgröße und angeheftete Nachrichten
-Die persönliche Schriftgröße bleibt von der Chat-Kopfzeile, der Leiste angehefteter Nachrichten und der Hauptnavigation getrennt. Systemseitige Texthilfen und die getrennten Einstellungen für Chatkarten und Sprechblasen bleiben erhalten.
-
-21 · Empfangene Nachrichten
-Automatische Sprechblasenfarben und eingebettete Zitate folgen dem aktiven Chatdesign. Manuelle Farben und die Darstellung eigener Nachrichten bleiben erhalten.
-
-23 · GIFs, Sticker und Emojis
-Die Medienauswahl nutzt eine kompakte Umschaltung und eine gemeinsame ruhige Fläche. Größere Sticker, engere Raster und eine kompakte GIF-Suche schaffen mehr Platz für Inhalte.
-
-Chatbenachrichtigungen und Tippanzeige
-Bei aktiver App bleiben Chatbanner ausgeblendet. Ungelesene Nachrichten erscheinen mit fettem Zähler. Die Chat-Kopfzeile zeigt an, wer gerade schreibt. Eigene Tippaktivitäten werden über Telegram übermittelt.
+Hauptnavigation
+Die untere Navigationsleiste verwendet wieder die kompakte Höhe aus Build 47. Der obere Bildschirmabstand wird nicht mehr zusätzlich eingerechnet.
