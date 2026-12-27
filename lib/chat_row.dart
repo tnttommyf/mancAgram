@@ -20,7 +20,8 @@ class ChatRow extends StatelessWidget {
   final Color foreground;
   final Preferences? draft;
   final bool pinned;
-  final VoidCallback open, options;
+  final VoidCallback open;
+  final VoidCallback? options;
   final VoidCallback? openMention, openReaction;
   const ChatRow(
     this.session,

@@ -19,6 +19,7 @@ part 'folder_sync.dart';
 
 class Session extends ChangeNotifier {
   late final chatFolders = ChatFolders(this);
+  void pinsChanged() => notifyListeners();
 
   static void Function(Session)? onSent;
   static void Function(Session, Json)? onStories;

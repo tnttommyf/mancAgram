@@ -8,3 +8,5 @@ Unter Designs kannst du zwischen der persönlichen und der schlichten Darstellun
 Unter Designs → Schriftart kannst du die Schrift auswählen, die allgemeine Schriftgröße ändern und die Textfarben gesendeter und empfangener Nachrichten getrennt einstellen. Die Vorschau zeigt beide Nachrichtenrichtungen.
 
 Die Designgalerie zeigt drei Vorschauen pro Reihe. Tippe auf ein Motiv, um es vor der Übernahme groß anzusehen. Die bisherigen Optionen für Farben und Animationen bleiben erhalten.
+
+Angepinnte Chats lassen sich durch Halten und Ziehen im jeweiligen Ordner sortieren. Halten ohne Ziehen und Loslassen öffnet das Menü. Telegram-Listen werden nach dem Speichern erneut abgefragt. Für rein lokale Ordner wird die Reihenfolge auf diesem Gerät gespeichert.

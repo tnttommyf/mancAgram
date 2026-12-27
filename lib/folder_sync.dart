@@ -139,6 +139,140 @@ class ChatFolders {
     );
   }
 
+  final _sorting = <String>{};
+  bool sorting(Folder f) => _sorting.contains(f.key);
+
+  // A filtered view can reorder its own slots only. Hidden pins keep their indices.
+  static List<int> ordered(List<int> all, List<int> visible, int from, int to) {
+    if (from < 0 ||
+        to < 0 ||
+        from >= visible.length ||
+        to >= visible.length ||
+        visible.toSet().length != visible.length ||
+        !listEquals(all.where(visible.contains).toList(), visible)) {
+      throw StateError('Pins changed');
+    }
+    final next = List.of(visible);
+    next.insert(to, next.removeAt(from));
+    var i = 0;
+    return [
+      for (final id in all)
+        if (visible.contains(id)) next[i++] else id,
+    ];
+  }
+
+  Future<List<int>> _remotePins(Json list) async {
+    final id = list['chat_folder_id'];
+    if (id != null) {
+      final r = await session.api.call('getChatFolder', {'chat_folder_id': id});
+      return List<int>.from(r['pinned_chat_ids']);
+    }
+    final r = await session.api.call('getChats', {
+      'chat_list': list,
+      'limit': 100,
+    });
+    final ids = List<int>.from(r['chat_ids']);
+    final pins = <int>[];
+    for (final id in ids) {
+      final chat = await session.api.call('getChat', {'chat_id': id});
+      final pos = (chat['positions'] as List).whereType<Json>().firstWhere(
+        (p) => p['list']['@type'] == list['@type'],
+      );
+      if (pos['source'] != null) continue;
+      if (pos['is_pinned'] == false) return pins;
+      if (pos['is_pinned'] != true) throw StateError('Missing pin state');
+      pins.add(id);
+    }
+    if (ids.isEmpty || r['total_count'] != ids.length) {
+      throw StateError('Incomplete Telegram list');
+    }
+    return pins;
+  }
+
+  Future<bool> reorderPins(
+    Folder f,
+    List<int> visible,
+    int from,
+    int to,
+  ) async {
+    final p = session.preferences, id = f.telegramId;
+    final before = List.of(f.pins);
+    final next = ordered(before, visible, from, to);
+    bool current() =>
+        identical(p, session.preferences) && p.folders.contains(f);
+    if (!current() || _editing.contains(id) || !_sorting.add(f.key)) {
+      throw StateError('Folder busy');
+    }
+    if (id != null) {
+      _editing.add(id);
+      _versions[id] = (_versions[id] ?? 0) + 1;
+    }
+    final Json? list = id != null
+        ? {'@type': 'chatListFolder', 'chat_folder_id': id}
+        : switch (f.key) {
+            'all' => {'@type': 'chatListMain'},
+            'archive' => {'@type': 'chatListArchive'},
+            _ => null,
+          };
+    f.pins
+      ..clear()
+      ..addAll(next);
+    session.pinsChanged();
+    try {
+      if (list != null) {
+        final remote = await _remotePins(list);
+        if (!current() || !listEquals(next, f.pins)) {
+          throw StateError('Folder changed');
+        }
+        // Preserve Telegram pins unknown to this client, including hidden chats.
+        final common = next.where(remote.contains).iterator;
+        final merged = <int>[
+          for (final v in remote)
+            if (next.contains(v) && common.moveNext()) common.current else v,
+        ];
+        for (var i = 0; i < next.length; i++) {
+          if (!remote.contains(next[i])) {
+            final after = next.skip(i + 1).where(merged.contains).firstOrNull;
+            merged.insert(
+              after == null ? merged.length : merged.indexOf(after),
+              next[i],
+            );
+          }
+        }
+        if (!listEquals(remote, merged)) {
+          final reply = await session.api.call('setPinnedChats', {
+            'chat_list': list,
+            'chat_ids': merged,
+          });
+          if (reply['@type'] != 'ok' ||
+              !current() ||
+              !listEquals(await _remotePins(list), merged)) {
+            throw StateError('Pin order not confirmed');
+          }
+        }
+      }
+      if (!current() || !listEquals(next, f.pins)) {
+        throw StateError('Folder changed');
+      }
+      p.changed();
+      await p.pending;
+      if (p.failed) throw StateError('Storage');
+      return list != null;
+    } catch (_) {
+      if (current() && listEquals(f.pins, next)) {
+        f.pins
+          ..clear()
+          ..addAll(before);
+        p.changed();
+      }
+      rethrow;
+    } finally {
+      _sorting.remove(f.key);
+      if (id != null) _editing.remove(id);
+      if (current()) session.pinsChanged();
+    }
+  }
+
   Future<void> setMembership(Folder f, Json chat, bool add) async {
     final p = session.preferences;
     final id = f.telegramId;

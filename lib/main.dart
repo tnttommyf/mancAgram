@@ -1,3 +1,4 @@
+import 'pinned_cards.dart';
 import 'hub.dart';
 import 'hub_audio.dart' show HubOverlay;
 import 'rotation.dart';
@@ -600,6 +601,7 @@ class _Home extends State<Home> {
           }
         });
       case 'pin':
+        if (session.chatFolders.sorting(f) || pins.indexOf(id) != i) return;
         if (f.togglePin(id)) {
           prefs.changed();
         } else {
@@ -608,9 +610,15 @@ class _Home extends State<Home> {
         }
       case 'up':
       case 'down':
-        pins.removeAt(i);
-        pins.insert(i + (action == 'up' ? -1 : 1), id);
-        prefs.changed();
+        if (session.chatFolders.sorting(f) || pins.indexOf(id) != i) return;
+        await session.guard(() async {
+          await session.chatFolders.reorderPins(
+            f,
+            List.of(pins),
+            i,
+            i + (action == 'up' ? -1 : 1),
+          );
+        });
       case 'archive':
         session.guard(() async {
           await session.api.call('addChatToList', {
@@ -1576,19 +1584,17 @@ class _Home extends State<Home> {
                       color: Colors.transparent,
                       child: Listener(
                         onPointerDown: (e) => rowPoint = e.position,
-                        child: ListView.builder(
-                          key: PageStorageKey(
-                            'overview-${session.slot}-${folder.key}',
-                          ),
-                          padding: EdgeInsets.fromLTRB(
+                        child: PinnedCards(
+                          session,
+                          folder,
+                          chats,
+                          EdgeInsets.fromLTRB(
                             9,
                             3,
                             9,
                             artwork ? MediaQuery.sizeOf(c).width * .21 : 10,
                           ),
-                          itemCount: chats.length,
-                          itemBuilder: (context, i) {
-                            final chat = chats[i];
+                          (context, chat, dragEnabled) {
                             final pinned = folder.pins.contains(chat['id']);
                             return ChatDimensions(
                               prefs,
@@ -1601,7 +1607,7 @@ class _Home extends State<Home> {
                                     fg,
                                     pinned,
                                     () => open(chat),
-                                    () => options(chat),
+                                    dragEnabled ? null : () => options(chat),
                                     openReaction: () => Navigator.push(
                                       context,
                                       roomRoute(session, chat, reaction: true),
@@ -1624,6 +1630,10 @@ class _Home extends State<Home> {
                               ),
                             );
                           },
+                          options,
+                          key: PageStorageKey(
+                            'overview-${session.slot}-${folder.key}',
+                          ),
                         ),
                       ),
                     ),
