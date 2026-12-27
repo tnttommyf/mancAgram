@@ -340,7 +340,7 @@ class _GroupProfile extends State<GroupProfile> {
     if (!mounted) return;
     switch (cmd) {
       case 'link':
-        await Clipboard.setData(ClipboardData(text: link));
+        await copyInvite(context, link);
       case 'search':
         search();
       case 'translate':

@@ -15,6 +15,62 @@ import 'requests.dart';
 import 'session.dart';
 import 'telegram.dart';
 
+Future<void> copyInvite(BuildContext c, String raw) async {
+  final link = raw.trim();
+  var ok = false;
+  try {
+    final uri = Uri.tryParse(link);
+    if (uri != null &&
+        uri.hasScheme &&
+        uri.host.isNotEmpty &&
+        !RegExp(r'\s').hasMatch(link)) {
+      await Clipboard.setData(ClipboardData(text: link));
+      ok = (await Clipboard.getData(Clipboard.kTextPlain))?.text == link;
+    }
+  } on Exception {
+    // No success feedback if the system refuses clipboard access.
+  }
+  if (!c.mounted) return;
+  final message = ok
+      ? tr(c, '✓ Link kopiert', '✓ Link copied')
+      : tr(
+          c,
+          'Kopieren konnte nicht bestätigt werden',
+          'Could not verify clipboard',
+        );
+  final overlay = Overlay.of(c, rootOverlay: true);
+  final palette = Theme.of(c).colorScheme;
+  final notice = OverlayEntry(
+    builder: (ctx) => Positioned(
+      left: 12,
+      right: 12,
+      bottom:
+          MediaQuery.viewInsetsOf(ctx).bottom +
+          MediaQuery.paddingOf(ctx).bottom +
+          22,
+      child: IgnorePointer(
+        child: Center(
+          child: Material(
+            color: palette.inverseSurface,
+            borderRadius: BorderRadius.circular(18),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 16),
+              child: Text(
+                message,
+                style: TextStyle(color: palette.onInverseSurface),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  overlay.insert(notice);
+  await Future<void>.delayed(const Duration(milliseconds: 1400));
+  notice.remove();
+  notice.dispose();
+}
+
 Json linkOptions(
   String name,
   bool approval,
@@ -282,13 +338,15 @@ class _Manager extends State<InviteManager> {
       (e['name'] ?? '').isEmpty ? e['invite_link'] : e['name'],
       {
         'copy': t('Kopieren', 'Copy'),
+        'details': t('Linkdetails', 'Link details'),
         if (mayRevoke(e)) 'revoke': t('Widerrufen', 'Revoke'),
       },
     );
     if (!mounted) return;
     if (action == 'copy') {
-      await Clipboard.setData(ClipboardData(text: e['invite_link']));
+      await copyInvite(context, e['invite_link']);
     }
+    if (action == 'details') await details(e);
     if (action == 'revoke') await revoke(e);
   }
 
@@ -333,7 +391,10 @@ class _Manager extends State<InviteManager> {
                 ? t('Linkdetails', 'Link details')
                 : entry['name'],
           ),
-          SelectableText(entry['invite_link']),
+          InkWell(
+            onTap: () => copyInvite(c, entry['invite_link']),
+            child: Text(entry['invite_link']),
+          ),
           if (entry['creator_user_id'] is int)
             Text(userName(entry['creator_user_id'])),
           if (entry['date'] is int)
@@ -379,7 +440,7 @@ class _Manager extends State<InviteManager> {
         : t('Aktiv', 'Active');
     return GestureDetector(
       onLongPress: () => menu(entry),
-      onTap: () => details(entry),
+      onTap: () => revoked ? details(entry) : copyInvite(context, link),
       child: Padding(
         padding: const EdgeInsets.only(bottom: 10),
         child: Glass(
@@ -393,7 +454,7 @@ class _Manager extends State<InviteManager> {
                   style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 5),
-                SelectableText(
+                Text(
                   link,
                   style: TextStyle(
                     color: Theme.of(context).colorScheme.primary,
@@ -415,8 +476,7 @@ class _Manager extends State<InviteManager> {
                     children: [
                       IconButton(
                         icon: const Icon(Icons.copy),
-                        onPressed: () =>
-                            Clipboard.setData(ClipboardData(text: link)),
+                        onPressed: () => copyInvite(context, link),
                       ),
                       IconButton(
                         icon: const Icon(Icons.share),
@@ -767,7 +827,7 @@ class _CreateGroupLink extends State<CreateGroupLink> {
                   name.trim(),
                   style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
-              SelectableText(link!),
+              InkWell(onTap: () => copyInvite(c, link!), child: Text(link!)),
             ],
           ],
         ),
@@ -787,15 +847,7 @@ class _CreateGroupLink extends State<CreateGroupLink> {
           else
             FilledButton.icon(
               icon: const Icon(Icons.copy),
-              onPressed: () async {
-                await Clipboard.setData(ClipboardData(text: link!));
-                if (c.mounted) {
-                  ScaffoldMessenger.of(c).showSnackBar(
-                    SnackBar(content: Text(t('Link kopiert', 'Link copied'))),
-                  );
-                  Navigator.pop(c);
-                }
-              },
+              onPressed: () => copyInvite(c, link!),
               label: Text(t('Link kopieren', 'Copy link')),
             ),
         ],
