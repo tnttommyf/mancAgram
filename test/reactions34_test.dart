@@ -46,6 +46,10 @@ void main() {
                 t.getTopRight(find.text('🔥')).dx,
             4,
           );
+          final label = t.getRect(find.byType(MessageReactionLabel));
+          final icon = t.getRect(find.text('🔥'));
+          expect(icon.top - label.top, closeTo(1, .01));
+          expect(label.bottom - icon.bottom, closeTo(1, .01));
           await t.tap(find.text('🔥'));
           await t.tap(find.text('124'));
           expect(taps, 2);

@@ -13,3 +13,6 @@ Während des Schreibens ersetzt die Tippanzeige kurz die Nachrichtenvorschau. Da
 
 Chatverlauf
 Private Chats, Gruppen und Kanäle öffnen am aktuellen Ende. Der Pfeil erscheint beim Scrollen in ältere Nachrichten und verschwindet am Ende wieder.
+
+Reaktionen
+Emoji-Reaktionen stehen kompakter unter dem Nachrichtentext. Emoji-Größe und Anzahl bleiben unverändert.

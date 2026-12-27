@@ -3862,7 +3862,9 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
 
   void updateLatestButton({bool target = false}) {
     if (!mounted || !historyScroll.hasClients ||
-        !historyScroll.position.hasContentDimensions) return;
+        !historyScroll.position.hasContentDimensions) {
+      return;
+    }
     final distance = historyScroll.position.extentBefore;
     // A layout/keyboard change alone must never turn the button on.
     final away = newerCursor != null ||
@@ -4779,7 +4781,7 @@ class MessageReactionLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 8),
+    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
     child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
