@@ -25,3 +25,6 @@ Die persönliche Schriftgröße bleibt von der Chat-Kopfzeile, der Leiste angehe
 
 21 · Empfangene Nachrichten
 Automatische Sprechblasenfarben und eingebettete Zitate folgen dem aktiven Chatdesign. Manuelle Farben und die Darstellung eigener Nachrichten bleiben erhalten.
+
+23 · GIFs, Sticker und Emojis
+Die Medienauswahl nutzt eine kompakte Umschaltung und eine gemeinsame ruhige Fläche. Größere Sticker, engere Raster und eine kompakte GIF-Suche schaffen mehr Platz für Inhalte.

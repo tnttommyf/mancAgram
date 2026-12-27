@@ -3,11 +3,56 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import 'appearance.dart';
-import 'glass.dart';
 import 'creative_library.dart';
 import 'session.dart';
 import 'telegram.dart';
 import 'gif_preview.dart';
+
+// Scope the flat controls to the media selector, never the input bar.
+class MediaPanel extends StatelessWidget {
+  final Widget child;
+  const MediaPanel(this.child, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    const compact = Size(40, 40);
+    return Material(
+      color: colors.surface.withValues(alpha: .94),
+      borderRadius: BorderRadius.circular(14),
+      clipBehavior: Clip.antiAlias,
+      child: Theme(
+        data: theme.copyWith(
+          textButtonTheme: TextButtonThemeData(
+            style: TextButton.styleFrom(
+              foregroundColor: colors.onSurface,
+              backgroundColor: Colors.transparent,
+              shape: const StadiumBorder(),
+              side: BorderSide.none,
+              minimumSize: compact,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+            ),
+          ),
+          iconButtonTheme: IconButtonThemeData(
+            style: IconButton.styleFrom(
+              foregroundColor: colors.onSurface,
+              backgroundColor: Colors.transparent,
+              side: BorderSide.none,
+              shape: const CircleBorder(),
+              iconSize: 20,
+              minimumSize: compact,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              padding: const EdgeInsets.all(4),
+            ),
+          ),
+        ),
+        child: child,
+      ),
+    );
+  }
+}
 
 class GifSearch extends StatefulWidget {
   final Session s;
@@ -169,25 +214,36 @@ class _Search extends State<GifSearch> {
   }
 
   @override
-  Widget build(BuildContext c) => Glass(
+  Widget build(BuildContext c) => MediaPanel(
     SafeArea(
       top: false,
       bottom: false,
       child: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.all(8),
+            padding: const EdgeInsets.fromLTRB(6, 3, 2, 3),
             child: Row(
               children: [
                 Expanded(
-                  child: Glass(
-                    TextField(
+                  child: TextField(
                       autofocus: true,
                       controller: field,
                       onChanged: change,
                       enabled: !sending,
                       decoration: InputDecoration(
-                        prefixIcon: const Icon(Icons.search),
+                        isDense: true,
+                        filled: true,
+                        fillColor: Theme.of(c).colorScheme.primary.withValues(alpha: .09),
+                        contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                        border: const OutlineInputBorder(
+                          borderRadius: BorderRadius.all(Radius.circular(18)),
+                          borderSide: BorderSide.none,
+                        ),
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        prefixIconConstraints: const BoxConstraints.tightFor(width: 38, height: 38),
+                        suffixIconConstraints: const BoxConstraints.tightFor(width: 38, height: 38),
+                        prefixIcon: const Icon(Icons.search, size: 19),
                         hintText: tr(c, 'GIFs suchen', 'Search GIFs'),
                         suffixIcon: field.text.isEmpty
                             ? null
@@ -199,15 +255,11 @@ class _Search extends State<GifSearch> {
                                 },
                               ),
                       ),
-                    ),
                   ),
                 ),
-                const SizedBox(width: 8),
-                Glass(
-                  IconButton(
-                    icon: const Icon(Icons.close),
-                    onPressed: () => widget.close(false),
-                  ),
+                IconButton(
+                  icon: const Icon(Icons.close),
+                  onPressed: () => widget.close(false),
                 ),
               ],
             ),
@@ -233,8 +285,9 @@ class _Search extends State<GifSearch> {
               addAutomaticKeepAlives: false,
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 3,
-                crossAxisSpacing: 2,
-                mainAxisSpacing: 2,
+                crossAxisSpacing: 1,
+                mainAxisSpacing: 1,
+                childAspectRatio: 1.24,
               ),
               itemCount: results.length,
               itemBuilder: (_, i) {

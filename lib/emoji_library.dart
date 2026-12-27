@@ -81,7 +81,7 @@ class _EmojiLibrary extends State<EmojiLibrary> {
     return Column(
       children: [
         SizedBox(
-          height: 40,
+          height: widget.backspace == null ? 40 : 38,
           child: search
               ? TextField(
                   autofocus: true,
@@ -112,7 +112,19 @@ class _EmojiLibrary extends State<EmojiLibrary> {
                     for (int i = 0; i < groups.length; i++)
                       TextButton(
                         onPressed: () => setState(() => tab = i),
-                        child: Text(groups[i].emoji.first.emoji),
+                        style: widget.backspace == null
+                            ? null
+                            : TextButton.styleFrom(
+                                backgroundColor: tab == i
+                                    ? Theme.of(c).colorScheme.primary.withValues(alpha: .16)
+                                    : Colors.transparent,
+                              ),
+                        child: Text(
+                          groups[i].emoji.first.emoji,
+                          style: widget.backspace == null
+                              ? null
+                              : const TextStyle(fontSize: 19),
+                        ),
                       ),
                   ],
                 ),
@@ -129,17 +141,20 @@ class _EmojiLibrary extends State<EmojiLibrary> {
                           ? EdgeInsets.zero
                           : const EdgeInsets.only(bottom: 52),
                       gridDelegate:
-                          const SliverGridDelegateWithMaxCrossAxisExtent(
-                            maxCrossAxisExtent: 51,
-                            mainAxisExtent: 44,
+                          SliverGridDelegateWithMaxCrossAxisExtent(
+                            maxCrossAxisExtent: widget.backspace == null ? 51 : 44,
+                            mainAxisExtent: widget.backspace == null ? 44 : 41,
                           ),
                       itemCount: entries.length,
                       itemBuilder: (_, i) => InkWell(
                         onTap: () => widget.pick(entries[i]),
                         child: Center(
-                          child: Text(
-                            entries[i],
-                            style: const TextStyle(fontSize: 24),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              entries[i],
+                              style: const TextStyle(fontSize: 24),
+                            ),
                           ),
                         ),
                       ),

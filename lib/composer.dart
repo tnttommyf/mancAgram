@@ -1204,7 +1204,7 @@ class _Picker extends State<Picker> {
             ? GifPreview(widget.s, d, key: ValueKey(file['id']))
             : d['_path'] != null
             ? Image.file(File(d['_path']), fit: BoxFit.contain)
-            : StickerTile(widget.s, d, size: 62),
+            : Center(child: StickerTile(widget.s, d, size: 76)),
       ),
     );
   }
@@ -1425,14 +1425,15 @@ class _Picker extends State<Picker> {
                       gridDelegate:
                           const SliverGridDelegateWithFixedCrossAxisCount(
                             crossAxisCount: 3,
-                            mainAxisExtent: 94,
+                            mainAxisExtent: 96,
+                            mainAxisSpacing: 1,
+                            crossAxisSpacing: 1,
                           ),
                       addAutomaticKeepAlives: false,
                       itemCount: count,
                       itemBuilder: (context, i) {
                         if (n == 0 && i == 0) {
-                          return Glass(
-                            TextButton(
+                          return TextButton(
                               onPressed: () => widget.s.guard(create),
                               child: FittedBox(
                                 fit: BoxFit.scaleDown,
@@ -1447,8 +1448,7 @@ class _Picker extends State<Picker> {
                                   ],
                                 ),
                               ),
-                            ),
-                          );
+                            );
                         }
                         final j =
                             i +
@@ -1511,7 +1511,7 @@ class _Picker extends State<Picker> {
                 ? all.skip(20).toList()
                 : all;
             if (list.isEmpty && n != 0) return const SizedBox.shrink();
-            final cols = gif ? 3 : 5;
+            final cols = gif ? 3 : 4;
             final cells = list.length + (n == 0 ? 1 : 0);
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1544,13 +1544,12 @@ class _Picker extends State<Picker> {
                       for (int k = j; k < j + cols; k++)
                         Expanded(
                           child: SizedBox(
-                            height: gif ? 94 : 68,
+                            height: gif ? 94 : 78,
                             child: Builder(
                               builder: (c) {
                                 if (k >= cells) return const SizedBox.shrink();
                                 if (n == 0 && k == 0) {
-                                  return Glass(
-                                    TextButton(
+                                  return TextButton(
                                       style: TextButton.styleFrom(
                                         padding: EdgeInsets.zero,
                                       ),
@@ -1572,8 +1571,7 @@ class _Picker extends State<Picker> {
                                           ],
                                         ),
                                       ),
-                                    ),
-                                  );
+                                    );
                                 }
                                 final offset = k - (n == 0 ? 1 : 0);
                                 return tile(
@@ -1710,21 +1708,21 @@ class _Picker extends State<Picker> {
   }
 
   @override
-  Widget build(BuildContext c) => Column(
+  Widget build(BuildContext c) => MediaPanel(Column(
     children: [
       SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(
-          spacing: 6,
+          spacing: 2,
           mainAxisSize: MainAxisSize.min,
           children: [
             for (int i = widget.stickers ? 0 : 2; i < 3; i++)
               TextButton(
                 style: TextButton.styleFrom(
-                  minimumSize: const Size(52, 48),
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  minimumSize: const Size(54, 38),
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
                   backgroundColor: index == i
-                      ? Theme.of(c).colorScheme.primary.withValues(alpha: .26)
+                      ? Theme.of(c).colorScheme.primary.withValues(alpha: .18)
                       : Colors.transparent,
                 ),
                 onPressed: () {
@@ -1745,7 +1743,7 @@ class _Picker extends State<Picker> {
                 ),
               ),
             IconButton(
-              constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+              constraints: const BoxConstraints(minHeight: 40, minWidth: 40),
               onPressed: widget.expand,
               icon: Icon(widget.large ? Icons.expand_more : Icons.expand_less),
             ),
@@ -1783,17 +1781,22 @@ class _Picker extends State<Picker> {
                             query.clear();
                             load();
                           },
+                          style: IconButton.styleFrom(
+                            backgroundColor: source == i && query.text.isEmpty
+                                ? Theme.of(c).colorScheme.primary.withValues(alpha: .16)
+                                : Colors.transparent,
+                          ),
                           icon: i < 2
                               ? Icon(
                                   i == 0 ? Icons.history : Icons.star_outline,
                                 )
-                              : packs[i - 2]['covers'].isEmpty
-                              ? Text(packs[i - 2]['title'])
+                              : (packs[i - 2]['covers'] as List?)?.isNotEmpty != true
+                              ? Text(packs[i - 2]['title'], maxLines: 1, overflow: TextOverflow.ellipsis)
                               : IgnorePointer(
                                   child: StickerTile(
                                     widget.s,
                                     packs[i - 2]['covers'].first,
-                                    size: 25,
+                                    size: 28,
                                   ),
                                 ),
                         ),
@@ -1832,13 +1835,11 @@ class _Picker extends State<Picker> {
           child: busy && index == 0 && query.text.isEmpty
               ? Align(
                   alignment: Alignment.topLeft,
-                  child: Glass(
-                    TextButton.icon(
+                  child: TextButton.icon(
                       onPressed: () => widget.s.guard(create),
                       icon: const Icon(Icons.add),
                       label: const Text('GIF erstellen'),
                     ),
-                  ),
                 )
               : busy
               ? const Center(child: CircularProgressIndicator())
@@ -1854,10 +1855,10 @@ class _Picker extends State<Picker> {
               : GridView.builder(
                   scrollCacheExtent: const ScrollCacheExtent.pixels(0),
                   gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: index == 0 ? 3 : 5,
-                    mainAxisExtent: index == 0 ? 96 : 68,
-                    mainAxisSpacing: 3,
-                    crossAxisSpacing: 3,
+                    crossAxisCount: index == 0 ? 3 : 4,
+                    mainAxisExtent: index == 0 ? 96 : 78,
+                    mainAxisSpacing: 1,
+                    crossAxisSpacing: 1,
                   ),
                   itemCount: items.length,
                   itemBuilder: (c, i) {
@@ -1874,7 +1875,7 @@ class _Picker extends State<Picker> {
           ),
         ),
     ],
-  );
+  ));
 }
 
 TextRange previousCharacter(TextEditingValue v) {

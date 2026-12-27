@@ -1,3 +1,5 @@
+import 'package:mancagram/composer.dart' show Picker;
+import 'package:mancagram/gif_search.dart' show MediaPanel;
 import 'package:mancagram/timeline.dart' show Quote;
 import 'package:mancagram/motif.dart' show Motif;
 import 'package:mancagram/finish.dart' show DisplayScale;
@@ -74,6 +76,47 @@ void main() {
     });
   }
   for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+    testWidgets('Compact media picker keeps tabs and actions $platform', (t) async {
+      final s = TestSession();
+      addTearDown(s.events.close);
+      s.api = Telegram((r) async => {
+        'sets': <Json>[],
+        'animations': <Json>[],
+        'stickers': <Json>[],
+      });
+      var expanded = false;
+      String? query;
+      for (final brightness in Brightness.values) {
+        await t.pumpWidget(MaterialApp(
+          theme: s.preferences.theme(brightness).copyWith(platform: platform),
+          home: Scaffold(body: SizedBox(
+            width: 320,
+            height: 190,
+            child: Picker(s, 4, true, (_) {}, (_) {}, () => expanded = true,
+                false, search: (value) => query = value),
+          )),
+        ));
+        await t.pumpAndSettle();
+        expect(find.byType(MediaPanel), findsOneWidget);
+        expect(t.getSize(find.widgetWithText(TextButton, 'GIFs')).height,
+            lessThanOrEqualTo(40));
+        await t.tap(find.text('GIFs'));
+        await t.pumpAndSettle();
+        expect(find.text('GIF erstellen'), findsOneWidget);
+        await t.tap(find.byIcon(Icons.search));
+        expect(query, '');
+        await t.tap(find.text('Stickers'));
+        await t.pumpAndSettle();
+        expect(find.byIcon(Icons.star_outline), findsOneWidget);
+        expect(find.byIcon(Icons.history), findsOneWidget);
+        await t.tap(find.text('Emoji'));
+        await t.pumpAndSettle();
+        expect(find.byIcon(Icons.backspace_outlined), findsOneWidget);
+        await t.tap(find.byIcon(Icons.expand_less));
+        expect(expanded, isTrue);
+        expect(t.takeException(), isNull);
+      }
+    });
     testWidgets('Chat card inset keeps avatar size and text origin $platform', (
       t,
     ) async {
