@@ -19,6 +19,34 @@ import 'room_test.dart' show TestSession;
 
 void main() {
   for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+    testWidgets('Public artwork remains visible in classic mode $platform', (t) async {
+      final s = TestSession()
+        ..me = {'id': 72}
+        ..state = 'Ready';
+      addTearDown(s.events.close);
+      final p = s.preferences;
+      p.options['skin'] = 'Sunflower';
+      final look = profileStyle(p, Brightness.dark);
+      p.options.addAll({
+        'skin': 'Galaxy Moon',
+        'publicLook39': look,
+        'classic46': true,
+      });
+      await t.pumpWidget(MaterialApp(
+        theme: p.theme(Brightness.dark).copyWith(platform: platform),
+        builder: (_, child) => ClassicScope(p.classic, child!),
+        home: Scaffold(body: PublicLookLink(s)),
+      ));
+      await t.tap(find.byType(PublicLookLink));
+      await t.pumpAndSettle();
+      final preview = t.element(find.byType(ProfileBackdrop));
+      expect(ProfileStyle.of(preview)!.skin.key, 'Sunflower');
+      expect(ClassicScope.of(preview), false);
+      expect(p.classic, true);
+      expect(p.options['skin'], 'Galaxy Moon');
+      expect(p.options['publicLook39'], look);
+      expect(t.takeException(), isNull);
+    });
     for (final direct in [true, false]) {
       testWidgets(
         'Non-owner sees public design only in Designs (profile: $direct, $platform)',
@@ -50,7 +78,6 @@ void main() {
               supportedLocales: const [Locale('de')],
               localizationsDelegates: GlobalMaterialLocalizations.delegates,
               theme: s.preferences.theme(Brightness.dark),
-              builder: (_, child) => ClassicScope(!direct, child!),
               home: direct ? Profile(s, 72) : DesignMenu(s),
             ),
           );
