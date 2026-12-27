@@ -196,7 +196,7 @@ class _Composer extends State<Composer> with WidgetsBindingObserver {
       s.dispatch({
         '@type': 'sendChatAction',
         'chat_id': id,
-        if (topic != null) 'topic_id': topic,
+        'topic_id': ?topic,
         'action': {'@type': type},
       });
     }
