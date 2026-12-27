@@ -20,3 +20,5 @@ Gruppeninhaber können unter Gruppenart die Speicherung mit Telegram einschränk
 In der Einladungslink-Verwaltung kopieren Link und Kopiersymbol die vollständige Adresse. Die Bestätigung erscheint nach dem Abgleich mit der Zwischenablage. Linkdetails sind über das Kontextmenü erreichbar.
 
 Beitritte und Austritte erzeugen im Gruppenchat keine leeren Sprechblasen mehr. Echte Nachrichten mit drei Punkten, Begrüßungen und Gruppenprotokolle bleiben erhalten.
+
+Systemweites Teilen mit Empfängersuche, Mehrfachauswahl, Vorschau und Begleittext. Der Versand startet erst nach „Senden“ in mancAgram. Unter iOS muss die Installation die Teilen-Erweiterung samt gemeinsamer App-Gruppe signieren. Nach „Weiter“ mancAgram öffnen und den Versand bestätigen.

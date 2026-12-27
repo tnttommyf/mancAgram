@@ -139,6 +139,45 @@ import UserNotifications
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     guard let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "LocalArtwork") else { return }
+    FlutterMethodChannel(name:"com.mancagram.app/incoming",binaryMessenger:registrar.messenger()).setMethodCallHandler { call,result in
+      let fm = FileManager.default
+      guard let root = fm.containerURL(forSecurityApplicationGroupIdentifier:"group.com.mancagram.app") else {result(nil);return}
+      do {
+        let directory = root.appendingPathComponent("recipients.json")
+        switch call.method {
+        case "directory":
+          guard var data = call.arguments as? [String:Any] else {
+            if fm.fileExists(atPath:directory.path) {try fm.removeItem(at:directory)}
+            result(nil);return
+          }
+          data["timestamp"] = Date().timeIntervalSince1970
+          let encoded = try JSONSerialization.data(withJSONObject:data)
+          try encoded.write(to:directory,options:[.atomic,.completeFileProtection])
+          result(nil)
+        case "take":
+          let folders = try fm.contentsOfDirectory(at:root,includingPropertiesForKeys:[.creationDateKey],options:.skipsHiddenFiles)
+          for dir in folders where UUID(uuidString:dir.lastPathComponent) != nil {
+            if let date = try dir.resourceValues(forKeys:[.creationDateKey]).creationDate, date.timeIntervalSinceNow < -86400 {
+              try? fm.removeItem(at:dir)
+              continue
+            }
+            let url = dir.appendingPathComponent("pending.json")
+            guard fm.fileExists(atPath:url.path) else {continue}
+            let raw = try Data(contentsOf:url)
+            guard let draft = try JSONSerialization.jsonObject(with:raw) as? [String:Any],
+                  let paths = draft["files"] as? [String], paths.count <= 50,
+                  paths.allSatisfy({ URL(fileURLWithPath:$0).resolvingSymlinksInPath().path.hasPrefix(dir.resolvingSymlinksInPath().path+"/") }) else {
+              try fm.removeItem(at:url)
+              result(["error":true]);return
+            }
+            try fm.removeItem(at:url)
+            result(draft);return
+          }
+          result(nil)
+        default:result(FlutterMethodNotImplemented)
+        }
+      } catch {result(FlutterError(code:"SHARE",message:"Übergabe nicht verfügbar",details:nil))}
+    }
     FlutterMethodChannel(name: "com.mancagram.app/matte37", binaryMessenger: registrar.messenger()).setMethodCallHandler { call, result in
       guard #available(iOS 17.0, *), call.method == "subject",
             let bytes = call.arguments as? FlutterStandardTypedData else { result(nil); return }

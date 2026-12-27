@@ -242,8 +242,16 @@ class MainActivity : AudioServiceFragmentActivity() {
         }
     }
 
+    private val shared by lazy { IncomingShare(this) }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        shared.accept(intent)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        shared.bind(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger,"com.mancagram.app/matte37").setMethodCallHandler { call,result ->
             val bytes = call.arguments as? ByteArray
             if (call.method != "subject" || bytes == null) {

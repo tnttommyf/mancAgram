@@ -1,3 +1,4 @@
+import 'share_inbox.dart';
 import 'pinned_cards.dart';
 import 'hub.dart';
 import 'hub_audio.dart' show HubOverlay;
@@ -369,6 +370,7 @@ class Home extends StatefulWidget {
 
 class _Home extends State<Home> {
   final publisher = ProfilePublisher();
+  late final inbox = ShareInbox(session, context);
   Timer? storyCheck;
   final session = accounts.current;
   Preferences get prefs => session.preferences;
@@ -389,6 +391,7 @@ class _Home extends State<Home> {
   @override
   void initState() {
     super.initState();
+    inbox.start();
     homeSignal.addListener(returnHome);
     storyCheck = Timer.periodic(
       const Duration(minutes: 5),
@@ -399,6 +402,7 @@ class _Home extends State<Home> {
   @override
   void dispose() {
     storyCheck?.cancel();
+    inbox.dispose();
     publisher.clear();
     homeSignal.removeListener(returnHome);
     super.dispose();
