@@ -1,6 +1,7 @@
 import 'emoji_library.dart';
 import 'outbox.dart';
 
+import 'dart:async' show Timer;
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -403,6 +404,27 @@ class Session extends ChangeNotifier {
   final reactionTotals = <int, int>{};
   final readRevision = <int, int>{};
   final profileEvents = ValueNotifier<Json?>(null);
+  // Short-lived TDLib actions are never persisted or shared across accounts.
+  final typingRevision = ValueNotifier<int>(0);
+  final _typing = <(int, int), Timer>{};
+  List<int> typingUsers(int chat) => [
+    for (final key in _typing.keys)
+      if (key.$1 == chat) key.$2,
+  ];
+
+  void _typingChanged(int chat, int uid, bool active) {
+    final key = (chat, uid);
+    final old = _typing.remove(key);
+    old?.cancel();
+    if (active) {
+      _typing[key] = Timer(
+        const Duration(seconds: 6),
+        () => _typingChanged(chat, uid, false),
+      );
+    }
+    if ((old != null) != active) typingRevision.value++;
+  }
+
   void update(Json u) {
     if (profileEvents.hasListeners &&
         const {
@@ -470,7 +492,22 @@ class Session extends ChangeNotifier {
           }
         }
         return;
+      case 'updateChatAction':
+        final who = u['sender_id']?['user_id'];
+        if (initialized && u['chat_id'] is int && who is int &&
+            who != me?['id'] && !isBlocked(who)) {
+          _typingChanged(
+            u['chat_id'], who, u['action']?['@type'] == 'chatActionTyping',
+          );
+        }
+        return;
       case 'updateNewMessage':
+        final incoming = u['message'];
+        final author = incoming?['sender_id']?['user_id'];
+        if (author is int && incoming?['chat_id'] is int &&
+            incoming['scheduling_state'] == null) {
+          _typingChanged(incoming['chat_id'], author, false);
+        }
         if (initialized && u['message'] is Json) {
           final Json message = u['message'];
           if (message['chat_id'] is int) {
@@ -494,6 +531,13 @@ class Session extends ChangeNotifier {
           'authorizationState',
           '',
         );
+        if (!ready && _typing.isNotEmpty) {
+          for (final timer in _typing.values) {
+            timer.cancel();
+          }
+          _typing.clear();
+          typingRevision.value++;
+        }
         if (state == 'WaitTdlibParameters') guard(configure);
         if (ready) {
           guard(identify);

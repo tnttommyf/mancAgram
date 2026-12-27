@@ -1,6 +1,7 @@
 name: mancagram
 description: "mancAgram – Telegram client for Android and iOS."
 publish_to: 'none'
+# Build 48 · foreground chat alerts and Telegram typing indicators
 version: 0.3.16+48
 
 environment:

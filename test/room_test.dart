@@ -215,10 +215,31 @@ void main() {
           expect(find.byIcon(Icons.arrow_back_ios_new), findsOneWidget);
         }
         if (!channel) {
+          if (group || kind == 'private') {
+            s.update({
+              '@type': 'updateChatAction',
+              'chat_id': id,
+              'sender_id': user(2),
+              'action': {'@type': 'chatActionTyping'},
+            });
+            await t.pump();
+            expect(find.textContaining(RegExp(group ? 'Name (is typing|schreibt)' : '^(typing|schreibt) …')), findsOneWidget);
+            s.update({
+              '@type': 'updateChatAction',
+              'chat_id': id,
+              'sender_id': user(2),
+              'action': {'@type': 'chatActionCancel'},
+            });
+            await t.pump();
+            expect(find.textContaining(RegExp('(typing|schreibt) …')), findsNothing);
+          }
           await t.enterText(find.byType(TextField), 'Outgoing');
           await t.pumpAndSettle();
           await t.tap(find.byIcon(Icons.send_rounded));
           await t.pumpAndSettle();
+          final actions = s.dispatched.where((v) => v['@type'] == 'sendChatAction');
+          expect(actions.map((v) => v['action']['@type']),
+              saved ? isEmpty : ['chatActionTyping', 'chatActionCancel']);
           expect(find.text('Outgoing', findRichText: true), findsOneWidget);
           expect(
             t.widget<TextField>(find.byType(TextField)).controller!.text,

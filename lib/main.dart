@@ -2706,13 +2706,39 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                                             ),
                                         ],
                                       ),
-                                      if (sub.isNotEmpty)
-                                        Text(
-                                          sub,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(fontSize: 11),
-                                        ),
+                                      ValueListenableBuilder<int>(
+                                        valueListenable: s.typingRevision,
+                                        builder: (context, _, _) {
+                                          final writers = s.typingUsers(id);
+                                          final typing = writers.isNotEmpty;
+                                          if (!typing && sub.isEmpty) {
+                                            return const SizedBox.shrink();
+                                          }
+                                          String label = sub;
+                                          if (typing) {
+                                            final name = s.users[writers.first]?['first_name'] ?? '';
+                                            if (uid != null) {
+                                              label = tr(c, 'schreibt …', 'typing …');
+                                            } else if (writers.length > 1) {
+                                              label = tr(c, '${writers.length} Personen schreiben …',
+                                                  '${writers.length} people typing …');
+                                            } else {
+                                              label = tr(c,
+                                                  '${name == '' ? 'Jemand' : name} schreibt …',
+                                                  '${name == '' ? 'Someone' : name} is typing …');
+                                            }
+                                          }
+                                          return Text(
+                                            label,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              color: typing ? Theme.of(context).colorScheme.primary : null,
+                                            ),
+                                          );
+                                        },
+                                      ),
                                     ],
                                   ),
                                 ),

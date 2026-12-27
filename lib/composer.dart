@@ -147,11 +147,71 @@ class Composer extends StatefulWidget {
   State<Composer> createState() => _Composer();
 }
 
-class _Composer extends State<Composer> {
+class _Composer extends State<Composer> with WidgetsBindingObserver {
   final focus = FocusNode();
+  Timer? _idle, _throttle;
+  VoidCallback? _cancelAction;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    focus.addListener(_focusChanged);
+  }
+
+  void _focusChanged() {
+    if (!focus.hasFocus) _stopTyping();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) _stopTyping();
+  }
+
+  void _stopTyping() {
+    _idle?.cancel();
+    _throttle?.cancel();
+    _cancelAction?.call();
+    _cancelAction = null;
+  }
+
+  void _typed(String text) {
+    final s = widget.session;
+    final account = s.me?['id'];
+    final chat = widget.chat;
+    final id = chat['id'];
+    if (text.trim().isEmpty || widget.editing || !s.initialized ||
+        id == account || chat['type']?['is_channel'] == true ||
+        chat['permissions']?['can_send_basic_messages'] == false ||
+        s.isBlocked(chat['type']?['user_id'])) {
+      _stopTyping();
+      return;
+    }
+    _idle?.cancel();
+    _idle = Timer(const Duration(seconds: 5), _stopTyping);
+    if (_throttle?.isActive == true) return;
+    final topic = widget.topic;
+    void action(String type) {
+      if (!s.initialized || s.me?['id'] != account) return;
+      s.dispatch({
+        '@type': 'sendChatAction',
+        'chat_id': id,
+        if (topic != null) 'topic_id': topic,
+        'action': {'@type': type},
+      });
+    }
+    action('chatActionTyping');
+    _cancelAction = () => action('chatActionCancel');
+    _throttle = Timer(const Duration(seconds: 4), () {});
+  }
+
   @override
   void didUpdateWidget(Composer old) {
     super.didUpdateWidget(old);
+    if (old.session != widget.session || old.chat['id'] != widget.chat['id'] ||
+        old.reply != widget.reply || widget.editing || widget.busy) {
+      _stopTyping();
+    }
     if (old.chat["id"] != widget.chat["id"] || old.session != widget.session) {
       panel = false;
       gifQuery = null;
@@ -210,6 +270,8 @@ class _Composer extends State<Composer> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _stopTyping();
     focus.dispose();
     pulse?.cancel();
     amplitudes?.cancel();
@@ -779,6 +841,7 @@ class _Composer extends State<Composer> {
                                   ? recordingBar(c)
                                   : TextField(
                                       controller: widget.input,
+                                      onChanged: _typed,
                                       focusNode: focus,
                                       minLines: 1,
                                       maxLines: 4,
@@ -850,6 +913,7 @@ class _Composer extends State<Composer> {
                               ? () => finishMic(true)
                               : active
                               ? () {
+                                  _stopTyping();
                                   widget.send();
                                   if (!panel) {
                                     focus.requestFocus();

@@ -28,3 +28,6 @@ Automatische Sprechblasenfarben und eingebettete Zitate folgen dem aktiven Chatd
 
 23 · GIFs, Sticker und Emojis
 Die Medienauswahl nutzt eine kompakte Umschaltung und eine gemeinsame ruhige Fläche. Größere Sticker, engere Raster und eine kompakte GIF-Suche schaffen mehr Platz für Inhalte.
+
+Chatbenachrichtigungen und Tippanzeige
+Bei aktiver App bleiben Chatbanner ausgeblendet. Ungelesene Nachrichten erscheinen mit fettem Zähler. Die Chat-Kopfzeile zeigt an, wer gerade schreibt. Eigene Tippaktivitäten werden über Telegram übermittelt.

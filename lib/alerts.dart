@@ -148,10 +148,13 @@ NotificationDetails messageDetails(
 
   return NotificationDetails(
     android: AndroidNotificationDetails(
-      'msg-$category-$audio-$tone-$vibrate-$pattern-false',
+      // Android keeps channel importance after creation. Leave push channels intact.
+      foreground
+          ? 'in-app-$category-$audio-$tone-$vibrate-$pattern'
+          : 'msg-$category-$audio-$tone-$vibrate-$pattern-false',
       admin ? 'Admin' : 'Chats',
-      importance: Importance.high,
-      priority: Priority.high,
+      importance: foreground ? Importance.defaultImportance : Importance.high,
+      priority: foreground ? Priority.defaultPriority : Priority.high,
       playSound: audio,
       sound: audio && tone != 'default'
           ? RawResourceAndroidNotificationSound(tone)
@@ -165,9 +168,9 @@ NotificationDetails messageDetails(
       visibility: NotificationVisibility.private,
     ),
     iOS: DarwinNotificationDetails(
-      presentAlert: true,
+      presentAlert: !foreground,
       presentList: true,
-      presentBanner: true,
+      presentBanner: !foreground,
       presentSound: audio,
       sound: audio && tone != 'default' ? '$tone.wav' : null,
       presentBadge: false,
@@ -323,7 +326,7 @@ Future<void> receive(Session s, Json m) async {
         category: category,
         id: id,
         slot: s.slot,
-        foreground: foreground,
+        foreground: WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
         admin: admin,
         silentMessage: m['disable_notification'] == true,
         soundId: effectiveSound(settings, scope),

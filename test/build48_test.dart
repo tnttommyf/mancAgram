@@ -1,3 +1,4 @@
+import 'package:mancagram/alerts.dart' show messageDetails;
 import 'package:mancagram/composer.dart' show Picker;
 import 'package:mancagram/gif_search.dart' show MediaPanel;
 import 'package:mancagram/timeline.dart' show Quote;
@@ -34,6 +35,51 @@ import 'package:mancagram/skins.dart';
 import 'room_test.dart' show TestSession;
 
 void main() {
+  test('Chat banners only in background, push channel remains unchanged', () {
+    for (final active in [true, false]) {
+      final details = messageDetails(
+        {}, category: 'groups', id: -7, slot: 0, foreground: active,
+        admin: false, silentMessage: false, soundId: null,
+      );
+      expect(details.iOS!.presentBanner, !active);
+      expect(details.iOS!.presentAlert, !active);
+      expect(details.android!.channelId.startsWith('msg-'), !active);
+      expect(details.android!.importance.name, active ? 'defaultImportance' : 'high');
+    }
+  });
+
+  testWidgets('TDLib typing is isolated and clears on send, cancel and timeout', (t) async {
+    final s = TestSession()
+      ..me = {'id': 1}
+      ..state = 'Ready';
+    addTearDown(s.events.close);
+    void action(int id, [String type = 'chatActionTyping']) => s.update({
+      '@type': 'updateChatAction',
+      'chat_id': -7,
+      'sender_id': user(id),
+      'action': {'@type': type},
+    });
+    action(1);
+    action(2);
+    action(3);
+    expect(s.typingUsers(-7), [2, 3]);
+    expect(s.typingUsers(-8), isEmpty);
+    action(2, 'chatActionCancel');
+    expect(s.typingUsers(-7), [3]);
+    s.update({
+      '@type': 'updateNewMessage',
+      'message': {'chat_id': -7, 'sender_id': user(3)},
+    });
+    expect(s.typingUsers(-7), isEmpty);
+    action(3);
+    await t.pump(const Duration(seconds: 4));
+    action(3);
+    await t.pump(const Duration(seconds: 3));
+    expect(s.typingUsers(-7), [3]);
+    await t.pump(const Duration(seconds: 4));
+    expect(s.typingUsers(-7), isEmpty);
+  });
+
   for (final id in [-7, -1001234567890]) {
     test('Group design survives stale reads and restart $id', () async {
       final s = TestSession();

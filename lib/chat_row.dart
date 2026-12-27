@@ -400,7 +400,7 @@ class ChatRow extends StatelessWidget {
                                     label: Text(
                                       unread > 999 ? '999+' : '$unread',
                                       style: TextStyle(
-                                        fontWeight: FontWeight.w600,
+                                        fontWeight: FontWeight.w800,
                                         fontSize: 11 * scale,
                                       ),
                                     ),
