@@ -1,7 +1,6 @@
 name: mancagram
 description: "mancAgram – Telegram client for Android and iOS."
 publish_to: 'none'
-# Build 49 · Chat list and message layout
 version: 0.3.17+49
 
 environment:

@@ -213,14 +213,18 @@ void main() {
     await t.pumpAndSettle();
     expect(
       find.text('Text 11', findRichText: true).hitTestable(),
-      findsOneWidget,
+      findsNothing,
     );
     expect(
       find.text('Text 60', findRichText: true).hitTestable(),
-      findsNothing,
+      findsOneWidget,
     );
     final arrow = find.byTooltip('Latest message');
     final history = find.byWidgetPredicate((w) => w is ListView && w.reverse);
+    expect(arrow, findsNothing);
+    await t.drag(history, const Offset(0, 340));
+    await t.pumpAndSettle();
+    expect(arrow, findsOneWidget);
     expect(
       t.getBottomRight(history).dy,
       lessThanOrEqualTo(t.getTopLeft(arrow).dy),
