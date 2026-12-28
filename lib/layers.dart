@@ -465,7 +465,8 @@ Future<bool> pickAssignment(
     }
     return !p.failed;
   }
-  final choice = k == 'colors' && s.preferences.classic
+  final choice = k == 'colors' && (s.preferences.classic ||
+      (value == null && standardSkins.any((skin) => fieldsMatch(v, skin))))
       ? 'all'
       : await choose(c, 'Zuordnung', {
           'all': 'Für alle Chats übernehmen',
@@ -866,14 +867,34 @@ class _SchemeEditor extends State<SchemeEditor> {
                 standard.name,
                 fieldsMatch(colors, standard),
                 (big) => gallerySkin(standard, widget.p, big),
-                () {
+                () async {
                   final scheme = schemeFor(standard);
-                  if (widget.direct) {
-                    Navigator.pop(c, scheme);
-                  } else {
+                  if (!widget.direct) {
                     setState(() => colors = scheme);
+                    return;
+                  }
+                  final yes = await showDialog<bool>(
+                    context: c,
+                    builder: (d) => GlassAlert(
+                      title: const Text('Design übernehmen und speichern?'),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(d, false),
+                          child: const Text('Abbrechen'),
+                        ),
+                        FilledButton(
+                          onPressed: () => Navigator.pop(d, true),
+                          child: const Text('Ja'),
+                        ),
+                      ],
+                    ),
+                  );
+                  if (yes == true && c.mounted &&
+                      identical(widget.p, widget.appSession?.preferences)) {
+                    Navigator.pop(c, scheme);
                   }
                 },
+                marking: widget.direct,
               );
             },
           ),

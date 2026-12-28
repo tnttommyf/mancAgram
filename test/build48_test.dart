@@ -386,11 +386,14 @@ void main() {
             ? 'Sunflower'
             : t.widget<GalleryTile>(tile).name;
         await tap(selected);
-        await t.tap(find.byKey(const ValueKey('gallery.apply')));
-        await t.pumpAndSettle();
         if (special) {
+          await t.tap(find.byKey(const ValueKey('gallery.apply')));
+          await t.pumpAndSettle();
           expect(find.text('Passende Animationen übernehmen?'), findsOneWidget);
           await tap('Nein, ohne Animationen übernehmen');
+        } else {
+          expect(find.text('Design übernehmen und speichern?'), findsOneWidget);
+          await tap('Ja');
         }
         expect(p.classic, false);
         expect(p.skin.name, selected);

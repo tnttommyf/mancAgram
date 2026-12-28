@@ -69,10 +69,13 @@ void main() {
       final key = t.widget<GalleryTile>(tile).name;
       await t.tap(tile);
       await t.pumpAndSettle();
-      await t.tap(find.byKey(const ValueKey('gallery.apply')));
+      expect(find.text('Design übernehmen und speichern?'), findsOneWidget);
+      await t.tap(find.text('Abbrechen'));
       await t.pumpAndSettle();
-      expect(find.text('Zuordnung'), findsOneWidget);
-      await t.tap(find.text('Für alle Chats übernehmen'));
+      expect(p.skin.key, 'Galaxy Moon');
+      await t.tap(tile);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Ja'));
       await t.pumpAndSettle();
       expect(p.skin.key, key);
       expect(restore().skin.key, key);

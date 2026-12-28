@@ -1,5 +1,6 @@
 import 'share_inbox.dart';
 import 'pinned_cards.dart';
+import 'standard_banner.dart';
 import 'hub.dart';
 import 'hub_audio.dart' show HubOverlay;
 import 'rotation.dart';
@@ -1282,6 +1283,7 @@ class _Home extends State<Home> {
         !prefs.classic &&
         skin.art != null &&
         prefs.options['specialHeader'] != false;
+    final waves = StandardBanner.applies(prefs);
     final image = prefs.classic ? null : prefs.image(prefs.banner);
     final bg = prefs.color('list') ?? Theme.of(c).colorScheme.surface;
     final fg = prefs.classic
@@ -1410,12 +1412,14 @@ class _Home extends State<Home> {
                               child: SceneArt(skin, prefs, top: true),
                             ),
                     )
+                  else if (waves)
+                    StandardBanner(prefs)
                   else if (image != null)
                     AspectRatio(
                       aspectRatio: 1280 / 426,
                       child: Image(image: image, fit: BoxFit.contain),
                     ),
-                  if (!artwork &&
+                  if (!artwork && !waves &&
                       (image == null ||
                           ![
                             'Metallic Blue',
