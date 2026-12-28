@@ -140,17 +140,35 @@ Future<void> main() async {
   );
 }
 
-class KeyboardDismiss extends StatelessWidget {
+class KeyboardDismiss extends StatefulWidget {
   final Widget child;
   const KeyboardDismiss({required this.child, super.key});
+
+  @override
+  State<KeyboardDismiss> createState() => _KeyboardDismissState();
+}
+
+class _KeyboardDismissState extends State<KeyboardDismiss> {
+  // The keyboard overlay sits above the Navigator. Only suppress its button
+  // while a conversation is the current route, not on pages pushed above it.
+  final _currentRooms = <_Room>{};
+
+  void roomVisibility(_Room room, bool current) {
+    final changed = current ? _currentRooms.add(room) : _currentRooms.remove(room);
+    if (!changed) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() {});
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final h = MediaQuery.viewInsetsOf(context).bottom;
     return Stack(
       fit: StackFit.expand,
       children: [
-        child,
-        if (h > 0)
+        widget.child,
+        if (h > 0 && _currentRooms.isEmpty)
           Positioned(
             left: 8,
             bottom: h + 54,
@@ -2103,6 +2121,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
   bool queued = false, reporting = false, again = false;
   Timer? retryRead;
   int failures = 0;
+  _KeyboardDismissState? _keyboardOverlay;
   Animation<double>? opening;
   void routeChanged(AnimationStatus status) {
     if (status == AnimationStatus.completed) checkViews();
@@ -2111,7 +2130,14 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final animation = ModalRoute.of(context)?.animation;
+    final route = ModalRoute.of(context);
+    final overlay = context.findAncestorStateOfType<_KeyboardDismissState>();
+    if (_keyboardOverlay != overlay) {
+      _keyboardOverlay?.roomVisibility(this, false);
+      _keyboardOverlay = overlay;
+    }
+    overlay?.roomVisibility(this, route?.isCurrent == true);
+    final animation = route?.animation;
     if (animation != opening) {
       opening?.removeStatusListener(routeChanged);
       opening = animation;
@@ -4231,6 +4257,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
       widget.session.outbox.editors.remove(id);
     }
     WidgetsBinding.instance.removeObserver(this);
+    _keyboardOverlay?.roomVisibility(this, false);
     opening?.removeStatusListener(routeChanged);
     retryRead?.cancel();
     flashEnd?.cancel();

@@ -87,7 +87,7 @@ void main() {
           await t.pump(const Duration(milliseconds: 32));
           expect(controller.offset, closeTo(0, .5));
           expect(arrow, findsNothing);
-          expect(dismiss, findsOneWidget);
+          expect(dismiss, findsNothing);
         }
         if (kind != 'channel') {
           await t.enterText(find.byType(EditableText).last, '');
@@ -120,6 +120,7 @@ void main() {
           s.events.add({'@type': 'updateNewMessage', 'message': msg(n)});
           await t.pumpAndSettle();
           expect(controller.offset, closeTo(reading, .5));
+          expect(dismiss, findsNothing);
           expect(arrow, n == 505 ? findsNothing : findsOneWidget);
         }
         await t.tap(arrow);
@@ -136,6 +137,7 @@ void main() {
             await t.pumpAndSettle();
             expect(controller.offset,closeTo(0,.5));
             expect(arrow,findsNothing);
+            expect(dismiss, findsNothing);
           }
         }
         await t.drag(view, const Offset(0, 220));
