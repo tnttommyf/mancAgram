@@ -4832,18 +4832,15 @@ class MessageReactionLabel extends StatelessWidget {
 
   // Only identities explicitly included with this reaction, never inferred
   // from chat membership or from the current participant.
-  List<Json> _photos(Session s) {
-    if (count < 1 || count > 3 || senders.length != count) return [];
-    final files = <Json>[];
-    for (final sender in senders) {
-      if (sender is! Json) return [];
-      final peer = s.sender(sender);
-      final file = (peer?['profile_photo'] ?? peer?['photo'])?['small'];
-      if (file is! Json || file['id'] is! int) return [];
-      files.add(file);
-    }
-    return files;
-  }
+  bool get _showPeople =>
+      count >= 1 &&
+      count <= 3 &&
+      senders.length == count &&
+      senders.every(
+        (sender) =>
+            sender is Json &&
+            (sender['user_id'] is int || sender['chat_id'] is int),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -4860,7 +4857,6 @@ class MessageReactionLabel extends StatelessWidget {
       ),
     );
     final s = session;
-    final photos = s == null ? const <Json>[] : _photos(s);
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(99),
@@ -4881,14 +4877,21 @@ class MessageReactionLabel extends StatelessWidget {
           children: [
             sticker ?? Text(emoji, style: const TextStyle(fontSize: 22)),
             const SizedBox(width: 4),
-            if (s == null || photos.isEmpty)
+            if (s == null || !_showPeople)
               number
             else
-              _ReactionPhotos(
-                key: ValueKey((s, photos.map((f) => f['id']).join(','))),
-                session: s,
-                photos: photos,
-                fallback: number,
+              SizedBox(
+                width: 16 + 10.0 * (count - 1),
+                height: 16,
+                child: Stack(
+                  children: [
+                    for (var i = 0; i < count; i++)
+                      Positioned(
+                        left: i * 10.0,
+                        child: _ReactionAvatar(s, senders[i], i < count - 1),
+                      ),
+                  ],
+                ),
               ),
           ],
         ),
@@ -4897,63 +4900,120 @@ class MessageReactionLabel extends StatelessWidget {
   }
 }
 
-class _ReactionPhotos extends StatefulWidget {
+class _ReactionAvatar extends StatefulWidget {
   final Session session;
-  final List<Json> photos;
-  final Widget fallback;
-  const _ReactionPhotos({
-    super.key,
-    required this.session,
-    required this.photos,
-    required this.fallback,
-  });
+  final Json sender;
+  final bool overlapped;
+  _ReactionAvatar(this.session, this.sender, this.overlapped)
+    : super(key: ValueKey((session, sender['user_id'], sender['chat_id'])));
+
   @override
-  State<_ReactionPhotos> createState() => _ReactionPhotosState();
+  State<_ReactionAvatar> createState() => _ReactionAvatarState();
 }
 
-class _ReactionPhotosState extends State<_ReactionPhotos> {
-  late final paths = Future.wait(widget.photos.map(widget.session.download));
-  bool failed = false;
+class _ReactionAvatarState extends State<_ReactionAvatar> {
+  // Coalesce lookups across emoji chips, never share results across accounts.
+  static final _pending = <(Session, int), Future<Json>>{};
+  late final int? uid = widget.sender['user_id'];
+  late final Future<Json>? info = _lookup();
 
-  Widget _failedImage(BuildContext context, Object error, StackTrace? trace) {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && !failed) setState(() => failed = true);
-    });
-    return const SizedBox.shrink();
+  Future<Json>? _lookup() {
+    final s = widget.session, id = uid;
+    if (id == null || id <= 0 || s.fullUsers.containsKey(id)) return null;
+    final key = (s, id);
+    return _pending.putIfAbsent(
+      key,
+      () => s.api
+          .call('getUserFullInfo', {'user_id': id})
+          .timeout(const Duration(seconds: 6))
+          .whenComplete(() {
+            _pending.remove(key);
+          }),
+    );
   }
 
+  int? photoId;
+  Future<String>? path;
+
   @override
-  Widget build(BuildContext context) => FutureBuilder<List<String>>(
-    future: paths,
-    builder: (context, snapshot) {
-      final files = snapshot.data;
-      if (files == null || failed) return widget.fallback;
-      return Semantics(
-        label: '${files.length}',
-        child: SizedBox(
-          width: 16 + 10.0 * (files.length - 1),
-          height: 16,
-          child: Stack(
-            children: [
-              for (var i = 0; i < files.length; i++)
-                Positioned(
-                  left: i * 10.0,
-                  child: ClipOval(
-                    child: Image.file(
-                      File(files[i]),
+  Widget build(BuildContext context) => ClipOval(
+    child: SizedBox.square(
+      dimension: 16,
+      child: FutureBuilder<Json>(
+        future: info,
+        builder: (context, snapshot) => ListenableBuilder(
+          listenable: widget.session,
+          builder: (context, _) {
+            final s = widget.session, colors = Theme.of(context).colorScheme;
+            final peer = s.sender(widget.sender);
+            final deleted = peer?['type']?['@type'] == 'userTypeDeleted';
+            final names =
+                [peer?['title'], peer?['first_name'], peer?['last_name']]
+                    .whereType<String>()
+                    .expand((v) => v.trim().split(RegExp(r'\s+')))
+                    .where((v) => v.isNotEmpty);
+            final initials = deleted
+                ? ''
+                : names
+                      .take(2)
+                      .map((v) => v.characters.first)
+                      .join()
+                      .toUpperCase();
+            final neutral = ColoredBox(
+              color: colors.surfaceContainerHighest,
+              child: Center(
+                child: initials.isEmpty
+                    ? Icon(Icons.person, size: 11, color: colors.onSurface)
+                    : Padding(
+                        padding: widget.overlapped
+                            ? const EdgeInsets.only(left: 1, right: 6)
+                            : EdgeInsets.zero,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            initials,
+                            style: TextStyle(
+                              fontSize: 8,
+                              fontWeight: FontWeight.bold,
+                              color: colors.onSurface,
+                            ),
+                          ),
+                        ),
+                      ),
+              ),
+            );
+            // The ordinary user, contact and chat photos have no public guarantee.
+            final full = s.fullUsers[uid] ?? snapshot.data;
+            final file = deleted || uid == null
+                ? null
+                : firstObject(full?['public_photo']?['sizes'])?['photo'];
+            if (file is! Json || file['id'] is! int) {
+              photoId = null;
+              path = null;
+              return neutral;
+            }
+            if (photoId != file['id']) {
+              photoId = file['id'];
+              path = s.download(file);
+            }
+            return FutureBuilder<String>(
+              key: ValueKey(photoId),
+              future: path,
+              builder: (context, image) => image.data == null
+                  ? neutral
+                  : Image.file(
+                      File(image.data!),
                       width: 16,
                       height: 16,
                       fit: BoxFit.cover,
                       cacheWidth: (16 * MediaQuery.devicePixelRatioOf(context))
                           .ceil(),
-                      errorBuilder: _failedImage,
+                      errorBuilder: (_, _, _) => neutral,
                     ),
-                  ),
-                ),
-            ],
-          ),
+            );
+          },
         ),
-      );
-    },
+      ),
+    ),
   );
 }

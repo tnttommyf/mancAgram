@@ -116,6 +116,84 @@ void main() {
         expect(t.takeException(), isNull);
       });
     }
+    testWidgets(
+      '$platform public image only, withdrawal and cached private photo',
+      (t) async {
+        final s = _Photos();
+        addTearDown(s.events.close);
+        s.users[5] = {
+          'id': 5,
+          'first_name': 'Max',
+          'last_name': 'M',
+          'profile_photo': {
+            'small': {'id': 700},
+          },
+        };
+        final calls = <String>[];
+        s.api = Telegram((request) async {
+          calls.add(request['@type']);
+          return {
+            'photo': {
+              'sizes': [
+                {
+                  'photo': {'id': 701},
+                },
+              ],
+            },
+            'personal_photo': {
+              'sizes': [
+                {
+                  'photo': {'id': 702},
+                },
+              ],
+            },
+            'public_photo': {
+              'sizes': [
+                {
+                  'photo': {'id': 42},
+                },
+              ],
+            },
+          };
+        });
+        await t.pumpWidget(
+          MaterialApp(
+            theme: ThemeData(platform: platform),
+            home: Center(
+              child: Wrap(
+                children: [
+                  for (final emoji in ['🔥', '🎉'])
+                    MessageReactionLabel(
+                      emoji,
+                      1,
+                      session: s,
+                      senders: [user(5)],
+                    ),
+                ],
+              ),
+            ),
+          ),
+        );
+        await t.pumpAndSettle();
+        expect(calls, ['getUserFullInfo']);
+        expect(s.ids, [42, 42]);
+        expect(find.byType(Image), findsNWidgets(2));
+        s.rememberUser(5, {
+          'photo': {
+            'sizes': [
+              {
+                'photo': {'id': 701},
+              },
+            ],
+          },
+        });
+        await t.pump();
+        expect(find.text('MM'), findsNWidgets(2));
+        expect(find.byType(Image), findsNothing);
+        expect(s.ids, [42, 42]);
+      },
+    );
+
     testWidgets('$platform visible reaction photos, count and gestures', (
       t,
     ) async {
@@ -128,7 +206,43 @@ void main() {
           },
         };
       }
-      s.users[4] = {'id': 4};
+      s.users[4] = {
+        'id': 4,
+        'first_name': 'Lisa',
+        'last_name': 'H.',
+        'profile_photo': {
+          'small': {'id': 400},
+        },
+      };
+      s.fullUsers[4] = {
+        'personal_photo': {
+          'sizes': [
+            {
+              'photo': {'id': 401},
+            },
+          ],
+        },
+        'photo': {
+          'sizes': [
+            {
+              'photo': {'id': 402},
+            },
+          ],
+        },
+      };
+      s.users[99]!['first_name'] = 'Alex';
+      for (final id in [1, 2, 3, 99]) {
+        s.fullUsers[id] = {
+          'public_photo': {
+            'sizes': [
+              {
+                'photo': {'id': id},
+              },
+            ],
+          },
+        };
+        s.users[id]!['profile_photo']['small']['id'] = id + 500;
+      }
       int taps = 0, holds = 0;
       Future<void> render(int count, List<int> ids) async {
         await t.pumpWidget(
@@ -159,9 +273,20 @@ void main() {
       expect(find.text('8'), findsOneWidget);
       expect(s.ids, isEmpty);
       await render(1, [4]);
-      expect(find.text('1'), findsOneWidget);
+      expect(find.text('LH'), findsOneWidget);
+      expect(s.ids, isEmpty);
       await render(1, [99]);
-      expect(find.text('1'), findsOneWidget);
+      expect(find.text('A'), findsOneWidget);
+      expect(s.ids, [99]);
+      await render(2, [1, 4]);
+      expect(find.text('LH'), findsOneWidget);
+      expect(s.ids, [99, 1]);
+      await render(2, [4, 1]);
+      expect(
+        t.getTopRight(find.text('LH')).dx,
+        lessThanOrEqualTo(t.getTopLeft(find.byType(ClipOval).last).dx),
+      );
+      expect(find.byType(Image), findsOneWidget);
       for (final n in [1, 2, 3]) {
         await render(n, [1, 2, 3].take(n).toList());
         expect(find.byType(ClipOval), findsNWidgets(n));
@@ -170,6 +295,7 @@ void main() {
         await t.tap(find.byType(ClipOval).last);
         await t.longPress(find.byType(ClipOval).last);
       }
+      expect(s.ids.every((id) => [1, 2, 3, 99].contains(id)), isTrue);
       expect(taps, 3);
       expect(holds, 3);
       await render(2, []);
