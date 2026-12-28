@@ -1154,6 +1154,8 @@ class MessageRow extends StatelessWidget {
   Widget build(BuildContext c) {
     final m = message;
     final own = m['is_outgoing'] == true && !log;
+    final id = m['chat_id'];
+    final layer = session.preferences.options['blitzLayers-$id']?['layers']?['bubble'];
     final who = m['sender_id'] as Json?;
     final sender = who == null ? null : session.sender(who);
     if (!log && m['content']?['@type'] == 'messagePinMessage') {
@@ -1478,15 +1480,11 @@ class MessageRow extends StatelessWidget {
                     : size.width * .76,
               ),
               child: Bubble(
-                m['chat_id'] is int &&
-                        (session.preferences.options.containsKey(
-                              "roomOverrides-${m['chat_id']}",
-                            ) ||
-                            session
-                                    .preferences
-                                    .options["blitzLayers-${m['chat_id']}"]?['layers']?['bubble']?['locked'] ==
-                                true)
-                    ? session.preferences.forChat(m['chat_id'])
+                id is int &&
+                        (session.preferences.options.containsKey('roomOverrides-$id') ||
+                            layer?['locked'] == true ||
+                            !own && layer?['value'] != null)
+                    ? session.preferences.forChat(id)
                     : session.preferences,
                 own,
                 fitMessage(

@@ -312,8 +312,17 @@ extension RoomPreferences on Preferences {
   }
 
   Preferences forChat(int id) {
-    final result = _Override(this, id, overridesFor(id));
     final overrides = overridesFor(id);
+    final layers = options['blitzLayers-$id']?['layers'];
+    final shared = layers?['bubble']?['value'];
+    // Keep an assigned incoming material independent of the app fill. An
+    // unlocked group supplies defaults, never persisted as personal edits.
+    final incoming = overrides['bubble'] is String
+        ? overrides
+        : shared is Json && layers['bubble']['locked'] != true
+        ? shared
+        : null;
+    final result = _Override(this, id, overrides, incoming);
     if (overrides.containsKey('wallpaper') &&
         !overrides.containsKey('wallpaperAuto')) {
       result.options.remove('wallpaperAuto');
@@ -324,7 +333,6 @@ extension RoomPreferences on Preferences {
         if (!overrides.containsKey(field)) result.options.remove(field);
       }
     }
-    final layers = options['blitzLayers-$id']?['layers'];
     if (layers?['bubble']?['locked'] == true) {
       result.options.removeWhere(
         (k, _) => const {
@@ -423,11 +431,32 @@ class _Override extends Preferences {
   final int id;
   final Set<String> explicit;
   bool? follow;
-  _Override(this.parent, this.id, Json overrides)
-    : explicit = overrides.keys.toSet(),
+  final Json? incoming;
+  _Override(this.parent, this.id, Json overrides, Json? material)
+    : incoming = material == null ? null : <String, dynamic>{
+        for (final key in directionalFields)
+          if (key.startsWith('received')) key: material[key],
+        'received': material['received'],
+        'receivedOpacity': material['receivedOpacity'] ?? material['opacity'] ??
+            (material['bubble'] == 'Liquid Glass' ? .71 : .95),
+      },
+      explicit = overrides.keys.toSet(),
       super((_) async {}, {
         'options': <String, dynamic>{...parent.options, ...overrides},
-      });
+      }) {
+    incoming?.forEach((key, value) {
+      if (!overrides.containsKey(key)) {
+        if (value == null) {
+          options.remove(key);
+        } else {
+          options[key] = value;
+        }
+      }
+    });
+  }
+
+  dynamic inherited(String key) => incoming?.containsKey(key) == true
+      ? incoming![key] : parent.options[key];
   @override
   void set(String key, dynamic value) {
     if (roomKeys.contains(key)) explicit.add(key);
@@ -445,13 +474,16 @@ class _Override extends Preferences {
       if (follow != null) 'followApp': follow,
       for (final k in roomKeys)
         if (options.containsKey(k) &&
-            (explicit.contains(k) || options[k] != parent.options[k]))
+            (explicit.contains(k) || options[k] != inherited(k)))
           k: options[k],
     };
     parent.set('roomOverrides-$id', data);
     for (final key in roomKeys) {
-      if (!options.containsKey(key) && parent.options.containsKey(key)) {
-        options[key] = parent.options[key];
+      if (!options.containsKey(key) &&
+          (incoming?.containsKey(key) == true
+              ? incoming![key] != null
+              : parent.options.containsKey(key))) {
+        options[key] = inherited(key);
       }
     }
     notifyListeners();

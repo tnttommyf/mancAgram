@@ -10,7 +10,8 @@ import 'hsv.dart';
 
 import 'package:material_ui/material_ui.dart';
 
-import 'appearance.dart' show tr;
+import 'appearance.dart' show tr, Design;
+import 'group_design.dart' show groupSkins;
 import 'catalog.dart';
 import 'catalog_owner.dart';
 import 'designs.dart';
@@ -351,6 +352,7 @@ Future<Json?> editLayer(
   Session s,
   String k, {
   Json? current,
+  Json? publicLayers,
   int? id,
   bool direct = false,
   bool appDesign = false,
@@ -373,32 +375,52 @@ Future<Json?> editLayer(
     );
   }
   if (k == 'bubble') {
-    final copy = Preferences((_) async {}, {
-      'options': <String, dynamic>{...p.options, ...?current},
-    });
+    final shared = publicLayers != null;
+    final options = <String, dynamic>{
+      if (!shared) ...p.options,
+      ...?current,
+    };
+    Skin? skin;
+    if (shared) {
+      final key = publicLayers['special']?['value']?['key'];
+      final base = groupSkins(s).where((v) => v.key == key).firstOrNull ??
+          standardSkins.firstWhere((v) => v.key == 'Graphite');
+      final colors = publicLayers['colors']?['value'];
+      skin = withScheme(base, colors);
+      options['skin'] = base.key;
+      if (colors != null) options['scheme'] = colors;
+      final paper = publicLayers['paper']?['value']?['key'];
+      if (paper != null) options['wallpaper'] = paper;
+    }
+    final copy = Preferences((_) async {}, {'options': options});
+    final editor = Scaffold(
+      body: BubbleSettings(
+        copy,
+        skin: skin,
+        nested: true,
+        saveAction: FilledButton(
+          onPressed: () => Navigator.of(c).pop(<String, dynamic>{
+            'bubble': 'Standard',
+            if (id != null) ...{
+              if (copy.options['bubbleTextScale'] != p.options['bubbleTextScale'])
+                'bubbleTextScale': copy.options['bubbleTextScale'],
+              for (final side in ['sent', 'received'])
+                if (p.options[side] != null && copy.options[side] == null)
+                  side: null,
+            },
+            for (final key in bubbleFields)
+              if (copy.options[key] != null && key != 'catalogBubble')
+                key: copy.options[key],
+          }),
+          child: const Text('Speichern'),
+        ),
+      ),
+    );
     return route<Json>(
       c,
-      Scaffold(
-        body: BubbleSettings(
-          copy,
-          nested: true,
-          saveAction: FilledButton(
-            onPressed: () => Navigator.of(c).pop(<String, dynamic>{
-              'bubble': 'Standard',
-              if (id != null) ...{
-                if (copy.options['bubbleTextScale'] != p.options['bubbleTextScale'])
-                  'bubbleTextScale': copy.options['bubbleTextScale'],
-                for (final side in ['sent', 'received'])
-                  if (p.options[side] != null && copy.options[side] == null)
-                    side: null,
-              },
-              for (final key in bubbleFields)
-                if (copy.options[key] != null && key != 'catalogBubble')
-                  key: copy.options[key],
-            }),
-            child: const Text('Speichern'),
-          ),
-        ),
+      skin == null ? editor : Theme(
+        data: copy.theme(Theme.of(c).brightness, previewSkin: skin),
+        child: editor,
       ),
     );
   }
@@ -1327,6 +1349,7 @@ class _PublicLayers extends State<PublicLayers> {
                                     s,
                                     k,
                                     current: v,
+                                    publicLayers: k == 'bubble' ? state['layers'] : null,
                                   );
                                   if (result != null && mounted) {
                                     await save(state, k, result, locked);
