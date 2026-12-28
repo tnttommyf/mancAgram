@@ -276,6 +276,9 @@ const directionalFields = {
 };
 const roomKeys = {
   ...directionalFields,
+  'bubbleTextScale',
+  'manualColors41-sent',
+  'manualColors41-received',
   'wallpaper',
   'wallpaperShade',
   'wallpaperTint',
@@ -297,6 +300,8 @@ const roomKeys = {
 };
 
 extension RoomPreferences on Preferences {
+  bool get isRoomOverride => this is _Override;
+
   Json overridesFor(int id) {
     final raw = options['roomOverrides-$id'];
     return <String, dynamic>{

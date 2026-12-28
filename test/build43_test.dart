@@ -95,10 +95,13 @@ void main() {
         expect(o['skin'], 'Galaxy Moon');
         await t.tap(find.text('Komplettes Design übernehmen'));
         await t.pumpAndSettle();
+        // Another save can finish while the animation dialog is visible.
+        p.set('publicLook39', <String,dynamic>{'skin':'Boxing'});
         await t.tap(find.text('Nein, ohne Animationen übernehmen'));
         await t.pumpAndSettle();
         expect(find.text('Zuordnung'), findsNothing);
         expect(p.skin.name, 'Sunflower');
+        expect(o['publicLook39'], {'skin':'Boxing'});
         expect(p.skin, isNot(isA<SchemeSkin>()));
         expect(trimOf(p).color, Motif.of(p.skin, true)!.accent);
         expect(o['rimWidth'], 2);

@@ -1041,6 +1041,12 @@ class _BubbleSettingsState extends State<BubbleSettings> {
                             next,
                             extra: {'${k}Font', '${k}Rim'},
                           );
+                          if (p.isRoomOverride && !next) {
+                            // Missing means inherit. Explicit null means use this room's theme.
+                            for (final field in [k, '${k}Font', '${k}Rim']) {
+                              p.options[field] = null;
+                            }
+                          }
                           p.changed();
                         }),
                         if (manual) ...[

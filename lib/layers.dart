@@ -293,9 +293,12 @@ Future<void> assignLayer(
         final chosen = standardSkins
             .where((skin) => fieldsMatch(value, skin))
             .firstOrNull;
-        if (chosen != null || p.classic) {
-          p.options['skin'] = (chosen ?? standardSkins.first).key;
-        }
+        // An edited standard palette need not match a preset exactly.
+        // Never paint it over the previous Special Design's artwork.
+        final current = standardSkins
+            .where((skin) => skin.key == p.rawSkin.key)
+            .firstOrNull;
+        p.options['skin'] = (chosen ?? current ?? standardSkins.first).key;
       }
       leaveStandardDesign(p);
     }
@@ -382,6 +385,13 @@ Future<Json?> editLayer(
           saveAction: FilledButton(
             onPressed: () => Navigator.of(c).pop(<String, dynamic>{
               'bubble': 'Standard',
+              if (id != null) ...{
+                if (copy.options['bubbleTextScale'] != p.options['bubbleTextScale'])
+                  'bubbleTextScale': copy.options['bubbleTextScale'],
+                for (final side in ['sent', 'received'])
+                  if (p.options[side] != null && copy.options[side] == null)
+                    side: null,
+              },
               for (final key in bubbleFields)
                 if (copy.options[key] != null && key != 'catalogBubble')
                   key: copy.options[key],
@@ -413,7 +423,7 @@ Future<bool> pickAssignment(
       value ??
       await editLayer(
         c, s, k,
-        direct: k == 'colors' && s.preferences.classic,
+        direct: k == 'colors',
         appDesign: k == 'colors',
       );
   if (v == null || !c.mounted) return false;
@@ -426,12 +436,6 @@ Future<bool> pickAssignment(
         !identical(p, s.preferences)) {
       return false;
     }
-    final staged = <String, dynamic>{
-      ...p.options,
-      for (final e in p.options.entries)
-        if (e.key.startsWith('roomOverrides-') && e.value is Json)
-          e.key: <String, dynamic>{...e.value},
-    };
     final enable = await chooseAnimation(c);
     if (enable == null ||
         !c.mounted ||
@@ -439,6 +443,13 @@ Future<bool> pickAssignment(
         !identical(p, s.preferences)) {
       return false;
     }
+    // Take the snapshot after both dialogs, preserving newer room/profile data.
+    final staged = <String, dynamic>{
+      ...p.options,
+      for (final e in p.options.entries)
+        if (e.key.startsWith('roomOverrides-') && e.value is Json)
+          e.key: <String, dynamic>{...e.value},
+    };
     matchMotion(staged, enable);
     applyCoverParts(c, p, staged, v['key'], parts);
     p.options

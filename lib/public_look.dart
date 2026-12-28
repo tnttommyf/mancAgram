@@ -203,10 +203,8 @@ class _LookState extends State<_Look> {
         }
         await share.prepare();
         if (!share.allowed) return;
-        await share.writeAndroidStyle(value);
-      } else {
-        await share.request(share.viewer, {'style': value});
       }
+      await share.writeProfileStyle(value);
       final saved = (await share.request(share.viewer))['style'];
       if (!share.valid ||
           saved is! Json ||

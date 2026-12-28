@@ -9,7 +9,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show defaultTargetPlatform, mapEquals;
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:material_ui/material_ui.dart';
 
 import 'appearance.dart';
@@ -34,7 +34,8 @@ class _Connection {
   bool restored = false;
   _Token? token;
   Future<_Token>? pending;
-  Future<void>? androidStyleWrite;
+  Future<void>? styleWrite;
+  int styleRevision = 0;
   final profiles = <int, ({String tag, Json data})>{};
 }
 
@@ -267,13 +268,14 @@ class ProfileShare {
   Future<Uint8List> media(String id) async =>
       (await _send('GET', '/v1/stories/$id/media')).bytes;
 
-  // The Android editor and publisher use distinct ProfileShare instances.
+  // Both platforms use distinct ProfileShare instances for the editor and publisher.
   // Serialize only their style writes, scoped to this account's preferences.
-  Future<void> writeAndroidStyle(Json value, {bool Function()? current}) async {
+  Future<void> writeProfileStyle(Json value, {bool Function()? current}) async {
     final connection = _state;
-    final previous = connection.androidStyleWrite;
+    if (current == null) connection.styleRevision++;
+    final previous = connection.styleWrite;
     final completed = Completer<void>();
-    connection.androidStyleWrite = completed.future;
+    connection.styleWrite = completed.future;
     try {
       if (previous != null) await previous;
       if (!allowed) throw StateError('account');
@@ -281,8 +283,8 @@ class ProfileShare {
       await request(viewer, {'style': value});
     } finally {
       completed.complete();
-      if (identical(connection.androidStyleWrite, completed.future)) {
-        connection.androidStyleWrite = null;
+      if (identical(connection.styleWrite, completed.future)) {
+        connection.styleWrite = null;
       }
     }
   }
@@ -480,7 +482,8 @@ class ProfilePublisher {
     _last = fingerprint;
     final id = ++_revision;
     _timer?.cancel();
-    bool active() => id == _revision && _enabled(s);
+    final revision = s._state.styleRevision;
+    bool active() => id == _revision && _enabled(s) && revision == s._state.styleRevision;
     void submit(int attempt) {
       _pending = _pending.then((_) async {
         if (!active()) return;
@@ -493,15 +496,11 @@ class ProfilePublisher {
           if (prior is! Json ||
               prior.length != value.length ||
               !value.keys.every((k) => prior[k] == value[k])) {
-            if (defaultTargetPlatform == TargetPlatform.android) {
-              await s.writeAndroidStyle(
-                value,
-                current: () =>
-                    active() && mapEquals(profileStyle(s.prefs, brightness), value),
-              );
-            } else {
-              await s.request(s.viewer, {'style': value});
-            }
+            await s.writeProfileStyle(
+              value,
+              current: () =>
+                  active() && mapEquals(profileStyle(s.prefs, brightness), value),
+            );
           }
           if (active() && s.prefs.options['hasLocalBanner'] == true) {
             await syncApprovedBanner(s, existing);

@@ -701,7 +701,14 @@ class DesignEditor extends State<DesignStage> {
       }
       if (!mounted || uid != real.me?['id']) return;
       final p = real.preferences;
-      mergeDesign(before, staged, p.options);
+      if (page is BubbleSettings && widget.room != null) {
+        final key = 'roomOverrides-${widget.room}';
+        final room = <String,dynamic>{...?p.options[key] as Json?};
+        mergeDesign(before[key] ?? <String,dynamic>{}, staged[key] ?? <String,dynamic>{}, room);
+        if (room.isNotEmpty || p.options.containsKey(key)) p.options[key] = room;
+      } else {
+        mergeDesign(before, staged, p.options);
+      }
       if (cover && limited == null) leaveStandardDesign(p);
       p.changed();
       await p.pending;

@@ -117,10 +117,10 @@ void main() {
       }),
     });
     final style = profileStyle(p, Brightness.dark);
-    final first = share.writeAndroidStyle(style);
+    final first = share.writeProfileStyle(style);
     await t.pump();
     expect(server.writes, 1);
-    final lateWrite = ProfileShare(s).writeAndroidStyle(style);
+    final lateWrite = ProfileShare(s).writeProfileStyle(style);
     s.me = {'id': 99};
     final checks = [
       expectLater(first, throwsStateError),
@@ -138,6 +138,7 @@ void main() {
     (TargetPlatform.android, false),
     (TargetPlatform.android, true),
     (TargetPlatform.iOS, false),
+    (TargetPlatform.iOS, true),
   ]) {
     final android = platform == TargetPlatform.android;
     final animated = delayedPublisher || !android;
