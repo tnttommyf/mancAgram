@@ -1073,39 +1073,7 @@ class World extends StatelessWidget {
                                           ),
                                           Builder(
                                             builder: (_) {
-                                              final image =
-                                                  r['image'] ??
-                                                  (r['fullTextAllowed'] ==
-                                                              true &&
-                                                          r['articleImages']
-                                                              is List
-                                                      ? (r['articleImages']
-                                                                as List)
-                                                            .whereType<String>()
-                                                            .firstOrNull
-                                                      : null);
-                                              const missing = Padding(
-                                                padding: EdgeInsets.all(10),
-                                                child: Icon(
-                                                  Icons.image_outlined,
-                                                  size: 36,
-                                                ),
-                                              );
-                                              if (image is! String ||
-                                                  Uri.tryParse(image)?.scheme !=
-                                                      'https') {
-                                                return missing;
-                                              }
-                                              return ConstrainedBox(
- constraints: const BoxConstraints(maxHeight:175),
-                                                child: Image.network(
-                                                  image,
-                                                  fit: BoxFit.contain,
-                                                  cacheWidth: 740,
-                                                  errorBuilder: (_, a, b) =>
-                                                      missing,
-                                                ),
-                                              );
+                                              return articlePreview(r);
                                             },
                                           ),
                                           if (r['media']=='video') const Row(children:[Icon(Icons.play_circle_outline,size:18), Text(' Video')]),
@@ -1464,4 +1432,24 @@ class ArticleReader extends StatelessWidget {
       ],
     );
   }
+}
+
+Widget articlePreview(Json row) {
+  final urls = [
+    row['image'],
+    if (row['fullTextAllowed'] == true && row['articleImages'] is List)
+      ...row['articleImages'] as List,
+  ].whereType<String>().map((v) => v.trim()).where((v) {
+    final uri = Uri.tryParse(v);
+    return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty && uri.userInfo.isEmpty;
+  }).toSet().toList();
+  Widget render(int i) {
+    if (i >= urls.length) {
+      return const Padding(padding: EdgeInsets.all(10),
+          child: Icon(Icons.image_outlined, size: 36));
+    }
+    return Image.network(urls[i], fit: BoxFit.contain, cacheWidth: 740,
+        errorBuilder: (_, _, _) => render(i+1));
+  }
+  return ConstrainedBox(constraints: const BoxConstraints(maxHeight: 175), child: render(0));
 }

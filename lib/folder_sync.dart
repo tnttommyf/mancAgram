@@ -214,6 +214,15 @@ class ChatFolders {
           final chat = await session.api.call('getChat', {'chat_id': chatId});
           final position = (chat['positions'] as List?)?.whereType<Json>()
               .where((v) => v['list']?['@type'] == list['@type']).firstOrNull;
+          // A locally pinned chat may since have moved to the other list.
+          // Only a confirmed position in that list can resolve the stale pin.
+          if (position == null && chat['id'] == chatId &&
+              (chat['positions'] as List?)?.whereType<Json>().any((v) =>
+                  v['list']?['@type'] == (list['@type'] == 'chatListMain'
+                      ? 'chatListArchive' : 'chatListMain') &&
+                  v['is_pinned'] is bool) == true) {
+            return false;
+          }
           if (position?['is_pinned'] is! bool) {
             throw StateError('Missing pin state');
           }

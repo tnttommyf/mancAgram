@@ -648,6 +648,15 @@ const styles = [
 ];
 Color bubbleColor(BuildContext c, Preferences p, bool own) {
   final s = Theme.of(c).colorScheme;
+  final profile = ProfileStyle.of(c);
+  if (profile != null) {
+    final color = profile.settings.color(own ? 'sent' : 'received');
+    if (color != null) return color;
+    final motif = Motif.of(profile.skin, Theme.of(c).brightness == Brightness.dark);
+    return (own ? motif?.sent : motif?.received) ??
+        (own ? Color.alphaBlend(s.primary.withValues(alpha: .17), s.surface)
+             : Theme.of(c).extension<CoverLight>()?.incoming ?? s.surface);
+  }
   if (!own && !p.classic) {
     final manual = p.color('received');
     if (manual != null) return manual;
@@ -1192,6 +1201,13 @@ class DensitySettings extends StatelessWidget {
                   ),
                 ),
               ),
+            Glass(
+              SwitchListTile.adaptive(
+                title: Text(tr(c, 'Sprachnachrichten-Button anzeigen', 'Show voice message button')),
+                value: p.options['showVoiceButton'] != false,
+                onChanged: (v) => p.set('showVoiceButton', v),
+              ),
+            ),
             designActions(
               c,
               TextButton(

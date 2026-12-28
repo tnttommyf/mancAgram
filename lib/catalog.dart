@@ -19,6 +19,13 @@ const categories = {
   'paper': 'Chat-Hintergründe',
   'bubble': 'Sprechblasen',
 };
+const effectKinds = {'orb': '3D-Seifenblasen', 'animation': 'Animationen'};
+
+ImageProvider? installedEffect(Object? key, String kind) {
+  if (key is! String || catalog.root == null || catalog.saved[key]?['kind'] != kind) return null;
+  return FileImage(catalog.file(key));
+}
+
 const tones = {
   'background': 'Hintergrund',
   'gradient': 'Verlauf',
@@ -40,6 +47,11 @@ bool validItem(Json x) {
     if (x[k] is! String || !RegExp(r'^[a-f0-9]{32}$').hasMatch(x[k])) {
       return false;
     }
+  }
+  if (effectKinds.containsKey(x['kind'])) {
+    return x['name'] is String && x['name'].trim().isNotEmpty &&
+        x['name'].length <= 64 && x['style'] == null &&
+        (x['category'] == null || (x['category'] is String && x['category'].length <= 64));
   }
   if (!categories.containsKey(x['kind']) ||
       x['name'] is! String ||
@@ -254,7 +266,7 @@ class DesignCatalog extends ChangeNotifier {
 
   void register(Json row) {
     final key = catalogKey(row);
-    final image = row['kind'] == 'special' || row['kind'] == 'paper';
+    final image = row['kind'] == 'special' || row['kind'] == 'paper' || effectKinds.containsKey(row['kind']);
     if (image && !file(key).existsSync()) return;
     saved[key] = row;
     if (['standard', 'special'].contains(row['kind'])) {
@@ -344,7 +356,12 @@ class DesignCatalog extends ChangeNotifier {
       '/${row['id']}/${row['rev']}/${thumb ? 'thumb' : 'full'}',
       thumb ? 400000 : 12000000,
     );
-    if (bytes.length < 4 || bytes.first != 255 || bytes[1] != 216) {
+    if (effectKinds.containsKey(row['kind'])) {
+      if (bytes.length < 12 || String.fromCharCodes(bytes.take(4)) != 'RIFF' ||
+          String.fromCharCodes(bytes.sublist(8,12)) != 'WEBP') {
+        throw StateError('webp');
+      }
+    } else if (bytes.length < 4 || bytes.first != 255 || bytes[1] != 216) {
       throw StateError('jpeg');
     }
     return (await File(
@@ -356,7 +373,7 @@ class DesignCatalog extends ChangeNotifier {
     if (!validItem(row)) throw StateError('format');
     final key = catalogKey(row);
     if (saved.containsKey(key)) return;
-    if (['paper', 'special'].contains(row['kind'])) await image(row);
+    if (['paper', 'special', ...effectKinds.keys].contains(row['kind'])) await image(row);
     if (row['kind'] == 'special') await sampleUpload(key, file(key));
     if (!saved.containsKey(key)) {
       register(row);

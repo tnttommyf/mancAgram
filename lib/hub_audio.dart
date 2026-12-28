@@ -77,7 +77,7 @@ List<Json> podcasts(String body) => [
     if (secure(r['feedUrl']))
       <String, dynamic>{
         'name': r['collectionName'],
-        'image': r['artworkUrl100'],
+        'image': [r['artworkUrl100'], r['artworkUrl600'], r['artworkUrl60']].whereType<String>().where(secure).firstOrNull,
         'feed': r['feedUrl'],
         'info': [r['artistName'], r['primaryGenreName']].whereType<String>().join(' · '),
       },

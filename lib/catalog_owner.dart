@@ -8,6 +8,7 @@ import 'hsv.dart';
 import 'package:file_selector/file_selector.dart' show openFiles, XTypeGroup;
 
 import 'catalog.dart';
+import 'effect_library.dart';
 import 'designs.dart' show SceneArt, designThemes, specialStyle, specialStylePicker;
 import 'skins.dart';
 import 'profile_glass.dart' show ProfileSetting;
@@ -37,7 +38,7 @@ class OwnerCatalogLinks extends StatelessWidget {
         appBar: AppBar(title: const Text('Designverwaltung')),
         body: SafeArea(child: ListView(children: [
         for (final upload in [true, false])
-          ProfileSetting(
+          _ManagementButton(
             upload ? uploadTitle : manageTitle,
             upload ? Icons.cloud_upload_outlined : Icons.inventory_2_outlined,
             () async {
@@ -59,6 +60,31 @@ class OwnerCatalogLinks extends StatelessWidget {
       )));
     });
   }
+}
+
+class _ManagementButton extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final VoidCallback onTap;
+  const _ManagementButton(this.label, this.icon, this.onTap);
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 7),
+    child: Glass(
+      InkWell(
+        borderRadius: BorderRadius.circular(24),
+        onTap: onTap,
+        child: SizedBox(height: 76, child: Row(children: [
+          const SizedBox(width: 14),
+          MetalIcon(icon, size: 32),
+          const SizedBox(width: 12),
+          Expanded(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft,
+            child: Text(label, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)))),
+          const SizedBox(width: 12),
+        ])),
+      ),
+    ),
+  );
 }
 
 String sizeText(int n) => n >= 1048576
@@ -107,7 +133,8 @@ Future<Json> commitDesign(
   );
   final result = await s.api('PUT', uri.toString(), {
     for (final k in ['kind', 'name', 'style']) k: x[k],
-    if (x['kind'] == 'special' && designThemes.contains(x['category']))
+    if ((x['kind'] == 'special' && designThemes.contains(x['category'])) ||
+        (effectKinds.containsKey(x['kind']) && x['category'] is String))
       'category': x['category'],
   });
   if (action != 'draft') await catalog.afterPublish();
@@ -166,7 +193,8 @@ class _Admin extends State<CatalogAdmin> {
     if (!mounted || !access(s)) return;
     await Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => CatalogEditor(s, item)),
+      MaterialPageRoute(builder: (_) => effectKinds.containsKey(item['kind'])
+          ? _EffectEditor(s, item) : CatalogEditor(s, item)),
     );
     await load();
   }
@@ -186,7 +214,7 @@ class _Admin extends State<CatalogAdmin> {
     await fetch();
   });
   Future<void> select(bool gallery) => run(() async {
-    final images = ['special', 'paper'].contains(kind);
+    final images = ['special', 'paper', ...effectKinds.keys].contains(kind);
     final files = gallery
         ? await ImagePicker().pickMultiImage(requestFullMetadata: false)
         : await openFiles(
@@ -194,7 +222,9 @@ class _Admin extends State<CatalogAdmin> {
               XTypeGroup(
                 label: 'Designs',
                 extensions: [
-                  if (images) ...['jpg', 'jpeg', 'png', 'webp'] else 'json',
+                  if (kind == 'animation') ...['gif','webp','png']
+                  else if (kind == 'orb') ...['png','webp']
+                  else if (images) ...['jpg', 'jpeg', 'png', 'webp'] else 'json',
                   'zip',
                 ],
                 uniformTypeIdentifiers: [
@@ -276,7 +306,7 @@ class _Admin extends State<CatalogAdmin> {
   @override
   Widget build(BuildContext c) {
     if (!access(s)) return const SizedBox.shrink();
-    final images = ['special', 'paper'].contains(kind);
+    final images = ['special', 'paper', ...effectKinds.keys].contains(kind);
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.upload ? uploadTitle : manageTitle),
@@ -306,10 +336,10 @@ class _Admin extends State<CatalogAdmin> {
                   ),
                   if (widget.upload) ...[
                     if (widget.category == null)
-                      for (final k in ['special', 'paper'])
+                      for (final k in ['special', 'paper', ...effectKinds.keys])
                         Glass(
                           ListTile(
-                            title: Text(categories[k]!),
+                            title: Text(effectKinds[k] ?? categories[k]!),
                             trailing: Icon(
                               kind == k
                                   ? Icons.check_circle
@@ -322,6 +352,10 @@ class _Admin extends State<CatalogAdmin> {
                           ),
                         ),
                     if (kind != null) ...[
+                      if (kind == 'orb')
+                        const Text('PNG oder WebP mit transparenter Mitte für das Profilbild.')
+                      else if (kind == 'animation')
+                        const Text('GIF, WebP oder PNG. Einzelmotive werden schwebend animiert. Bis zu 120 Bilder und 16 Millionen Pixel insgesamt.'),
                       if (images)
                         FilledButton.icon(
                           onPressed: () => select(true),
@@ -354,11 +388,11 @@ class _Admin extends State<CatalogAdmin> {
                         if (batch?.contains(x['id']) == true) entry(x),
                     ],
                   ] else
-                    for (final k in ['special', 'paper']) ...[
+                    for (final k in ['special', 'paper', ...effectKinds.keys]) ...[
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 12),
                         child: Text(
-                          categories[k]!,
+                          effectKinds[k] ?? categories[k]!,
                           style: Theme.of(c).textTheme.titleMedium,
                         ),
                       ),
@@ -733,6 +767,66 @@ class _Editor extends State<CatalogEditor> {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _EffectEditor extends StatefulWidget {
+  final ProfileShare service;
+  final Json row;
+  const _EffectEditor(this.service,this.row);
+  @override
+  State<_EffectEditor> createState()=>_EffectEditorState();
+}
+
+class _EffectEditorState extends State<_EffectEditor> {
+  late final preview = widget.service.effectPreview(widget.row);
+  late final name = TextEditingController(text:widget.row['name']);
+  late final category = TextEditingController(text:widget.row['category']);
+  bool busy=false;
+  @override
+  void dispose(){
+    name.dispose();
+    category.dispose();
+    super.dispose();
+  }
+
+  Future<void> save(String action) async {
+    if (busy || !access(widget.service)) return;
+    if (name.text.trim().isEmpty || category.text.trim().isEmpty) {
+      failure(context,const FormatException());
+      return;
+    }
+    setState(()=>busy=true);
+    try {
+      await commitDesign(widget.service, {...widget.row, 'name':name.text.trim(),
+        'category':category.text.trim()},action);
+      if(mounted) Navigator.pop(context);
+    } catch (e) {
+      if(mounted) failure(context,e);
+    } finally {
+      if(mounted) setState(()=>busy=false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext c) {
+    if(!access(widget.service))return const SizedBox.shrink();
+    final kind=widget.row['kind'] as String;
+    return Scaffold(
+      appBar:AppBar(title:Text(effectKinds[kind]!)),
+      body:SafeArea(child:ListView(padding:const EdgeInsets.all(14),children:[
+        const Text('Live-Vorschau'),
+        FutureBuilder<Uint8List>(future:preview,builder:(_,snapshot){
+          if(snapshot.hasError) return const Text('Vorschau nicht verfügbar');
+          if(!snapshot.hasData) return const LinearProgressIndicator();
+          return EffectSample(widget.service.prefs,kind,MemoryImage(snapshot.requireData));
+        }),
+        TextField(controller:name,maxLength:64,decoration:const InputDecoration(labelText:'Name')),
+        TextField(controller:category,maxLength:64,decoration:const InputDecoration(labelText:'Kategorie')),
+        FilledButton(onPressed:busy?null:()=>save('publish'),child:const Text('Veröffentlichen')),
+        TextButton(onPressed:busy?null:()=>save('draft'),child:const Text('Entwurf speichern')),
+      ])),
     );
   }
 }

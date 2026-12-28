@@ -282,8 +282,8 @@ class MotionTexture {
   ui.ImageShader? shader;
   final meshes = <int, ui.Vertices>{};
 
-  MotionTexture(this.id, VoidCallback ready)
-    : stream = AssetImage('assets/motion/$id.webp')
+  MotionTexture(this.id, VoidCallback ready, [ImageProvider? source])
+    : stream = (source ?? AssetImage('assets/motion/$id.webp'))
           .resolve(ImageConfiguration.empty) {
     listener = ImageStreamListener((image, synchronous) {
       info?.dispose();

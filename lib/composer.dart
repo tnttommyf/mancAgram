@@ -716,6 +716,8 @@ class _Composer extends State<Composer> with WidgetsBindingObserver {
           : <String>[];
       final recording = start != null;
       final active = v.text.trim().isNotEmpty;
+      final showAction = active || recording ||
+          (widget.session.preferences.options['showVoiceButton'] != false && can('voice_notes'));
       final height = MediaQuery.sizeOf(c).height;
       return PopScope(
         canPop: !panel,
@@ -901,13 +903,13 @@ class _Composer extends State<Composer> with WidgetsBindingObserver {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 4),
+                    if (widget.editing || showAction) const SizedBox(width: 4),
                     if (widget.editing)
                       IconButton.filled(
                         icon: const Icon(Icons.check),
                         onPressed: active && !widget.busy ? widget.send : null,
                       )
-                    else if (active || recording || can('voice_notes'))
+                    else if (showAction)
                       GestureDetector(
                         behavior: HitTestBehavior.opaque,
                         onLongPressStart: active ? null : (_) => startMic(),

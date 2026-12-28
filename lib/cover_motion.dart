@@ -4,6 +4,8 @@ import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 
 import 'designs.dart';
+import 'catalog.dart';
+import 'effect_library.dart';
 import 'glass.dart';
 import 'motif.dart';
 import 'skins.dart';
@@ -20,7 +22,7 @@ void matchMotion(Json o, bool enabled) {
     'enabled': enabled,
     'auto': true,
     'ids': <int>[],
-  };
+  }..remove('uploaded');
 }
 
 Future<bool?> chooseAnimation(BuildContext c) => showDialog<bool>(
@@ -154,7 +156,9 @@ List<int> matchedEffects(Skin skin, Color color) {
   ];
 }
 
+const uploadedMotionId = 1000000;
 List<int> activeMotion(Json cfg, Skin skin, Color accent) {
+  if (cfg['auto'] == false && cfg['uploaded'] is String) return [uploadedMotionId];
   final ids = List<int>.from(cfg['ids'] ?? [])
       .where((v) => v >= 0 && v < motionNames.length)
       .toSet()
@@ -186,7 +190,8 @@ MotionParams motionParams(Json cfg, int id) {
 class CoverMotion extends StatefulWidget {
   final Json config;
   final Skin skin;
-  const CoverMotion(this.config, this.skin, {super.key});
+  final ImageProvider? preview;
+  const CoverMotion(this.config, this.skin, {this.preview, super.key});
   @override
   State<CoverMotion> createState() => _MotionState();
 }
@@ -198,6 +203,7 @@ class _MotionState extends State<CoverMotion>
     duration: const Duration(seconds: 120),
   );
   final textures = <int, MotionTexture>{};
+  ImageProvider? custom;
   bool active = true;
   @override
   void initState() {
@@ -256,13 +262,19 @@ class _MotionState extends State<CoverMotion>
       if (!selected.contains(id)) textures.remove(id)!.dispose();
     }
     if (selected.isEmpty) return const SizedBox.shrink();
+    final source = widget.preview ?? installedEffect(cfg['uploaded'], 'animation');
+    if (custom != source) {
+      textures.remove(uploadedMotionId)?.dispose();
+      custom = source;
+    }
     for (final id in selected) {
+      if (id == uploadedMotionId && source == null) continue;
       if (id >= effects.length) {
         textures.putIfAbsent(
           id,
           () => MotionTexture(id, () {
             if (mounted) setState(() {});
-          }),
+          }, id == uploadedMotionId ? source : null),
         );
       }
     }
@@ -706,7 +718,7 @@ class _MotionSettings extends State<MotionSettings> {
           'ids': values,
           'enabled': values.isNotEmpty,
           'auto': false,
-        };
+        }..remove('uploaded');
       });
     }
 
@@ -766,13 +778,22 @@ class _MotionSettings extends State<MotionSettings> {
                           value: auto,
                           onChanged: (v) => setState(() {
                             chosen = null;
-                            cfg = {...cfg, 'auto': v, 'ids': v ? <int>[] : ids};
+                            cfg = {...cfg, 'auto': v, 'ids': v ? <int>[] : ids}..remove('uploaded');
                           }),
                         ),
                         ExpansionTile(
                           controller: dropdown,
-                          title: Text(motionLabel(id)),
+                          title: Text(id == uploadedMotionId
+                              ? (catalog.saved[cfg['uploaded']]?['name'] ?? 'Animation')
+                              : motionLabel(id)),
                           children: [
+                            LibraryEffects(p, kind: 'animation', onSelect: (row) {
+                              setState(() {
+                                chosen = null;
+                                cfg = uploadedMotion(cfg, catalogKey(row));
+                              });
+                              dropdown.collapse();
+                            }),
                             for (final group in motionGroups)
                               ExpansionTile(
                                 title: Text(group.name),
@@ -792,7 +813,7 @@ class _MotionSettings extends State<MotionSettings> {
                                       selected: i == id,
                                       onTap: () {
                                         select(
-                                          !auto && ids.contains(i) ? ids : [i],
+                                          [i],
                                           i,
                                         );
                                         dropdown.collapse();
@@ -800,14 +821,9 @@ class _MotionSettings extends State<MotionSettings> {
                                       trailing: Checkbox(
                                         value: ids.contains(i),
                                         onChanged: (v) {
-                                          final next = auto
-                                              ? <int>[]
-                                              : [...ids];
-                                          if (v == true) {
-                                            next.add(i);
-                                          } else {
-                                            next.remove(i);
-                                          }
+                                          final next = v == true
+                                              ? [i]
+                                              : ids.where((n) => n != i).toList();
                                           select(
                                             next,
                                             v == true

@@ -1,4 +1,5 @@
 import 'motif.dart';
+import 'catalog.dart' show installedEffect;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -126,11 +127,13 @@ class ThinPortrait extends InheritedWidget {
 class OrbLook extends ThemeExtension<OrbLook> {
   final Color? color;
   final double strength, gloss;
-  const OrbLook(this.color, this.strength, this.gloss);
+  final ImageProvider? overlay;
+  const OrbLook(this.color, this.strength, this.gloss, [this.overlay]);
   factory OrbLook.from(Preferences p) => OrbLook(
     p.options['orbColor'] is int ? Color(p.options['orbColor']) : null,
     ((p.options['orbStrength'] as num?) ?? 100).clamp(0, 100) / 100,
     ((p.options['orbGloss'] as num?) ?? 100).clamp(0, 100) / 100,
+    installedEffect(p.options['orbOverlay'], 'orb'),
   );
   @override
   OrbLook copyWith() => this;
@@ -158,7 +161,10 @@ class Lens extends StatelessWidget {
           child: IgnorePointer(
             child: Opacity(
               opacity: look?.strength ?? 1,
-              child: CustomPaint(painter: Orb(accent, soft, look?.gloss ?? 1)),
+              child: look?.overlay == null
+                  ? CustomPaint(painter: Orb(accent, soft, look?.gloss ?? 1))
+                  : ClipOval(child: Image(image: look!.overlay!, fit: BoxFit.contain,
+                      errorBuilder: (_, _, _) => CustomPaint(painter: Orb(accent, soft, look.gloss)))),
             ),
           ),
         ),

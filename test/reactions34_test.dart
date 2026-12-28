@@ -121,6 +121,7 @@ void main() {
       (t) async {
         final s = _Photos();
         addTearDown(s.events.close);
+        s.fullUsers[5] = {'personal_photo': {'id': 702}};
         s.users[5] = {
           'id': 5,
           'first_name': 'Max',

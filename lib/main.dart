@@ -3051,12 +3051,19 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                 behavior: HitTestBehavior.opaque,
                 onTap: toggle,
                 onLongPress: visible ? people : null,
-                child: MessageReactionLabel(
+                child: _ReactionSenders(
+                  key: ValueKey((widget.session, id, m['id'], emoji, custom,
+                      r['total_count'], visible, r['recent_sender_ids'].toString())),
+                  session: widget.session,
+                  message: m,
+                  reaction: r,
+                  allowed: visible,
+                  builder: (senders) => MessageReactionLabel(
                   reactionName(type),
                   r['total_count'],
                   chosen: r['is_chosen'] == true,
                   session: widget.session,
-                  senders: r['recent_sender_ids'] ?? const [],
+                  senders: senders,
                   sticker: custom == null
                       ? null
                       : SizedBox.square(
@@ -3067,6 +3074,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                             }, key: ValueKey(custom)),
                           ),
                         ),
+                ),
                 ),
               );
             },
@@ -4844,6 +4852,52 @@ class _MemberSearch extends State<MemberSearch> {
   );
 }
 
+class _ReactionSenders extends StatefulWidget {
+  final Session session;
+  final Json message, reaction;
+  final bool allowed;
+  final Widget Function(List) builder;
+  const _ReactionSenders({super.key, required this.session, required this.message,
+    required this.reaction, required this.allowed, required this.builder});
+  @override
+  State<_ReactionSenders> createState() => _ReactionSendersState();
+}
+
+class _ReactionSendersState extends State<_ReactionSenders> {
+  late List senders = widget.reaction['recent_sender_ids'] ?? const [];
+  @override
+  void initState() {
+    super.initState();
+    final count = widget.reaction['total_count'];
+    if (widget.allowed && count is int && count > 0 && count <= 3 &&
+        senders.length < count) {
+      load(count);
+    }
+  }
+
+  Future<void> load(int count) async {
+    try {
+      final result = await widget.session.api.call('getMessageAddedReactions', {
+        'chat_id': widget.message['chat_id'],
+        'message_id': widget.message['id'],
+        'reaction_type': widget.reaction['type'],
+        'offset': '',
+        'limit': 3,
+      }).timeout(const Duration(seconds: 6));
+      final people = (result['reactions'] as List).whereType<Json>()
+          .map((r) => r['sender_id']).whereType<Json>().toList();
+      if (mounted && people.length == count && result['total_count'] == count) {
+        setState(() => senders = people);
+      }
+    } catch (_) {
+      // Retain Telegram's count when the sender list isn't available.
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(senders);
+}
+
 class MessageReactionLabel extends StatelessWidget {
   final String emoji;
   final int count;
@@ -4946,16 +5000,16 @@ class _ReactionAvatarState extends State<_ReactionAvatar> {
   // Coalesce lookups across emoji chips, never share results across accounts.
   static final _pending = <(Session, int), Future<Json>>{};
   late final int? uid = widget.sender['user_id'];
+  late final Json? initial = widget.session.fullUsers[uid];
   late final Future<Json>? info = _lookup();
 
   Future<Json>? _lookup() {
     final s = widget.session, id = uid;
-    if (id == null || id <= 0 || s.fullUsers.containsKey(id)) return null;
+    if (id == null || id <= 0 || initial?['public_photo'] != null) return null;
     final key = (s, id);
     return _pending.putIfAbsent(
       key,
-      () => s.api
-          .call('getUserFullInfo', {'user_id': id})
+      () => Future<Json>.sync(() => s.api.call('getUserFullInfo', {'user_id': id}))
           .timeout(const Duration(seconds: 6))
           .whenComplete(() {
             _pending.remove(key);
@@ -5014,10 +5068,13 @@ class _ReactionAvatarState extends State<_ReactionAvatar> {
               ),
             );
             // The ordinary user, contact and chat photos have no public guarantee.
-            final full = s.fullUsers[uid] ?? snapshot.data;
-            final file = deleted || uid == null
+            final cached = s.fullUsers[uid];
+            final full = identical(cached, initial) ? snapshot.data ?? cached : cached;
+            final sizes = full?['public_photo']?['sizes'];
+            final file = deleted || uid == null || sizes is! List
                 ? null
-                : firstObject(full?['public_photo']?['sizes'])?['photo'];
+                : sizes.whereType<Json>().map((v) => v['photo']).whereType<Json>()
+                    .where((v) => v['id'] is int && v['id'] > 0).firstOrNull;
             if (file is! Json || file['id'] is! int) {
               photoId = null;
               path = null;

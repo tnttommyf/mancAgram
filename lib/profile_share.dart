@@ -236,7 +236,7 @@ class ProfileShare {
       final bytes = BytesBuilder(copy: false);
       await for (final part in res.timeout(const Duration(seconds: 15))) {
         if (bytes.length + part.length >
-            (path.endsWith('/media')
+            (path.endsWith('/media') || (path.startsWith('/v1/owner/designs/') && path.endsWith('/full'))
                 ? 16777216
                 : path == '/v1/owner/designs'
                 ? 2000000
@@ -261,6 +261,10 @@ class ProfileShare {
     return jsonDecode(utf8.decode(res.bytes)) as Json;
   }
 
+  Future<Uint8List> effectPreview(Json item) async => (await _send(
+    "GET",
+    "/v1/owner/designs/${item['id']}/${item['rev']}/full",
+  )).bytes;
   Future<Uint8List> designPreview(Json item) async => (await _send(
     "GET",
     "/v1/owner/designs/${item['id']}/${item['rev']}/thumb",

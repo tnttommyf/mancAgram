@@ -1,4 +1,5 @@
 import 'hub_topics.dart';
+import 'effect_library.dart';
 import 'mma.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -221,6 +222,7 @@ class Hub extends StatelessWidget {
                   ),
                 ),
               ),
+            LibraryEffects(p),
             for (final e in visibleHub(p))
               Padding(
                 padding: const EdgeInsets.only(top: 8),

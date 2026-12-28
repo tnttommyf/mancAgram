@@ -140,9 +140,10 @@ class SportImage extends StatelessWidget {
     final name = person ?? row['name'] ?? row['result'];
     final item = _portraits[name];
     final file = _hubMedia[name];
-    final link = Uri.tryParse(
-      (row['image'] ?? row['portrait'] ?? row['logo'] ?? '').toString(),
-    );
+    final link = [row['image'], row['portrait'], row['logo']]
+        .whereType<String>().map((v) => Uri.tryParse(v.trim())).whereType<Uri>()
+        .where((v) => v.scheme == 'https' && v.host.isNotEmpty && v.userInfo.isEmpty)
+        .firstOrNull;
     final remote =
         link != null &&
         link.scheme == 'https' &&
@@ -159,7 +160,7 @@ class SportImage extends StatelessWidget {
       ),
     );
     final credits = <Widget>[
-        if(!remote && file!=null) Wrap(alignment:WrapAlignment.center,children:[
+        if(file!=null && item==null) Wrap(alignment:WrapAlignment.center,children:[
         _credit(file[2].isEmpty?'Logo · ${file[1]} · Public Domain':'Foto · ${file[1]}',file[3]),if(file[2].isNotEmpty)_credit('Lizenz',file[2])]),
         if (remote)
           _references(
@@ -168,8 +169,8 @@ class SportImage extends StatelessWidget {
               row['imageLicense'],
               row['imageSource'],
             ].whereType<String>().join('\n'),
-          )
-        else if (item != null)
+          ),
+        if (item != null)
           Wrap(
             alignment: WrapAlignment.center,
             children: [
@@ -185,14 +186,18 @@ class SportImage extends StatelessWidget {
             ],
           ),
     ];
+    Widget local() => item != null
+        ? Image.asset('assets/portraits/${item[0]}',fit:BoxFit.contain,cacheWidth:400,semanticLabel:person,errorBuilder:(_,a,b)=>placeholder)
+        : file != null ? Image.network(file[0],fit:BoxFit.contain,cacheWidth:520,errorBuilder:(_,a,b)=>placeholder)
+        : placeholder;
     final image = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         if(!remote && file==null && item==null)placeholder
         else ConstrainedBox(
          constraints: BoxConstraints(maxHeight:height),
-         child: remote||file!=null?Image.network(remote?link.toString():file![0],fit:BoxFit.contain,cacheWidth:520,errorBuilder:(_,a,b)=>placeholder)
-           :Image.asset('assets/portraits/${item![0]}',fit:BoxFit.contain,cacheWidth:400,semanticLabel:person,errorBuilder:(_,a,b)=>placeholder)
+         child: remote ? Image.network(link.toString(),fit:BoxFit.contain,cacheWidth:520,
+              errorBuilder:(_,a,b)=>local()) : local()
         ),
         if (!compact) ...credits,
       ],

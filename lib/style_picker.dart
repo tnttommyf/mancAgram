@@ -1,4 +1,6 @@
 import 'design_draft.dart';
+import 'catalog.dart';
+import 'effect_library.dart';
 import 'color_mode.dart';
 import 'session.dart';
 import 'glass.dart';
@@ -104,6 +106,12 @@ class OrbSettings extends StatelessWidget {
                     children: [
                       OrbSwitch(p),
                       if (p.options['orbs'] != false) ...[
+                        LibraryEffects(p, kind: 'orb', onSelect: (row) => p.set('orbOverlay', catalogKey(row))),
+                        if (p.options['orbOverlay'] != null)
+                          TextButton(onPressed: () {
+                            p.options.remove('orbOverlay');
+                            p.changed();
+                          }, child: const Text('Standard-Seifenblase')),
                         colorModes(p, 'orb', {
                           'orbColor': Theme.of(c).colorScheme.primary,
                         }, p.changed),
@@ -131,6 +139,7 @@ class OrbSettings extends StatelessWidget {
                             for (final k in [
                               colorMemory('orb'),
                               'orbColor',
+                              'orbOverlay',
                               'orbStrength',
                               'orbGloss',
                               'orbs',

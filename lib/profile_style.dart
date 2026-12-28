@@ -115,6 +115,12 @@ Widget _styledProfile(Json style, Widget child, bool personal, String? family) {
   final local = Preferences((_) async {}, {
     'options': <String, dynamic>{
       ...style,
+      // withScheme wraps the skin. Read the original preset for this profile
+      // only, without importing personal chat colour overrides.
+      if (original.preset != null) ...{
+        'sent': toneOf(original.preset!, 'outgoing').toARGB32(),
+        'received': toneOf(original.preset!, 'incoming').toARGB32(),
+      },
       'uiTypeface': family,
       // Limit only the visual stroke of the personal profile. Do not write
       // this limit back to the app theme, chat overrides or remote preferences.
