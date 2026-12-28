@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -10,6 +11,7 @@ import 'preferences.dart';
 import 'telegram.dart';
 
 part 'motion_models.dart';
+part 'motion_collection.dart';
 
 bool motionEnabled(Json o) => o['coverMotion']?['enabled'] == true;
 void matchMotion(Json o, bool enabled) {
@@ -154,7 +156,7 @@ List<int> matchedEffects(Skin skin, Color color) {
 
 List<int> activeMotion(Json cfg, Skin skin, Color accent) {
   final ids = List<int>.from(cfg['ids'] ?? [])
-      .where((v) => v >= 0 && v < effects.length)
+      .where((v) => v >= 0 && v < motionNames.length)
       .toSet()
       .toList();
   return cfg['auto'] != false || ids.isEmpty
@@ -170,7 +172,12 @@ MotionParams motionParams(Json cfg, int id) {
   return (
     scale: read('size', 100, 25, 300) / 100,
     rate: read('speed', cfg['speed'] ?? 100, 10, 500) / 100,
-    count: read('count', defaultAmount(id), 1, 150).round(),
+    count: read(
+      'count',
+      id >= 76 && id <= 90 && id != 89 && id != 80 ? 22 : defaultAmount(id),
+      1,
+      150,
+    ).round(),
     alpha:
         1 - read('transparency', 100 - (cfg['strength'] ?? 55), 0, 100) / 100,
   );
@@ -190,6 +197,7 @@ class _MotionState extends State<CoverMotion>
     vsync: this,
     duration: const Duration(seconds: 120),
   );
+  final textures = <int, MotionTexture>{};
   bool active = true;
   @override
   void initState() {
@@ -226,6 +234,9 @@ class _MotionState extends State<CoverMotion>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    for (final texture in textures.values) {
+      texture.dispose();
+    }
     clock.dispose();
     super.dispose();
   }
@@ -238,8 +249,23 @@ class _MotionState extends State<CoverMotion>
       Theme.of(context).brightness == Brightness.dark,
     );
     final accent = m?.accent ?? Color(widget.skin.accent);
-    if (cfg['enabled'] == false) return const SizedBox.shrink();
-    final selected = activeMotion(cfg, widget.skin, accent);
+    final selected = cfg['enabled'] == false
+        ? <int>[]
+        : activeMotion(cfg, widget.skin, accent);
+    for (final id in textures.keys.toList()) {
+      if (!selected.contains(id)) textures.remove(id)!.dispose();
+    }
+    if (selected.isEmpty) return const SizedBox.shrink();
+    for (final id in selected) {
+      if (id >= effects.length) {
+        textures.putIfAbsent(
+          id,
+          () => MotionTexture(id, () {
+            if (mounted) setState(() {});
+          }),
+        );
+      }
+    }
     return IgnorePointer(
       child: RepaintBoundary(
         child: ClipRect(
@@ -250,6 +276,7 @@ class _MotionState extends State<CoverMotion>
               accent,
               m?.received ?? Color(widget.skin.border),
               {for (final id in selected) id: motionParams(cfg, id)},
+              textures,
             ),
           ),
         ),
@@ -263,8 +290,15 @@ class MotionPainter extends CustomPainter {
   final List<int> ids;
   final Color accent, second;
   final Map<int, MotionParams> settings;
-  MotionPainter(this.clock, this.ids, this.accent, this.second, this.settings)
-    : super(repaint: clock);
+  final Map<int, MotionTexture> textures;
+  MotionPainter(
+    this.clock,
+    this.ids,
+    this.accent,
+    this.second,
+    this.settings, [
+    this.textures = const {},
+  ]) : super(repaint: clock);
   @override
   bool shouldRepaint(MotionPainter old) => true;
   @override
@@ -276,6 +310,10 @@ class MotionPainter extends CustomPainter {
       final t = clock.value * 120 * params.rate;
       final opacity = params.alpha / sqrt(ids.length);
       if (opacity <= 0) continue;
+      if (id >= effects.length) {
+        textures[id]?.paint(canvas, s, params, t, opacity);
+        continue;
+      }
       final scale = params.scale;
       final count = params.count;
       for (var i = 0; i < count; i++) {
@@ -733,34 +771,53 @@ class _MotionSettings extends State<MotionSettings> {
                         ),
                         ExpansionTile(
                           controller: dropdown,
-                          title: Text(effects[id]),
+                          title: Text(motionLabel(id)),
                           children: [
-                            for (final (i, name) in effects.indexed)
-                              ListTile(
-                                title: Text(name),
-                                selected: i == id,
-                                onTap: () {
-                                  select(
-                                    !auto && ids.contains(i) ? ids : [i],
-                                    i,
-                                  );
-                                  dropdown.collapse();
-                                },
-                                trailing: Checkbox(
-                                  value: ids.contains(i),
-                                  onChanged: (v) {
-                                    final next = auto ? <int>[] : [...ids];
-                                    if (v == true) {
-                                      next.add(i);
-                                    } else {
-                                      next.remove(i);
-                                    }
-                                    select(
-                                      next,
-                                      v == true ? i : next.firstOrNull ?? i,
-                                    );
-                                  },
-                                ),
+                            for (final group in motionGroups)
+                              ExpansionTile(
+                                title: Text(group.name),
+                                children: [
+                                  for (final i in [
+                                    for (var n = 0; n < group.names.length; n++)
+                                      group.first + n,
+                                    ...group.legacy,
+                                  ])
+                                    ListTile(
+                                      key: ValueKey('motion-effect-$i'),
+                                      title: Text(
+                                        i == 43
+                                            ? 'Royal Crowns · Classic'
+                                            : motionNames[i],
+                                      ),
+                                      selected: i == id,
+                                      onTap: () {
+                                        select(
+                                          !auto && ids.contains(i) ? ids : [i],
+                                          i,
+                                        );
+                                        dropdown.collapse();
+                                      },
+                                      trailing: Checkbox(
+                                        value: ids.contains(i),
+                                        onChanged: (v) {
+                                          final next = auto
+                                              ? <int>[]
+                                              : [...ids];
+                                          if (v == true) {
+                                            next.add(i);
+                                          } else {
+                                            next.remove(i);
+                                          }
+                                          select(
+                                            next,
+                                            v == true
+                                                ? i
+                                                : next.firstOrNull ?? i,
+                                          );
+                                        },
+                                      ),
+                                    ),
+                                ],
                               ),
                           ],
                         ),

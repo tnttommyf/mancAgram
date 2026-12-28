@@ -46,6 +46,7 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
+    - assets/motion/
     - assets/portraits/
     - assets/world.png
     - assets/waves/
