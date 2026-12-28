@@ -81,6 +81,31 @@ void main() {
       expect(restore().skin.key, key);
       isolated(restore());
     });
+    testWidgets('Explicit Graphite reset preserves assignments $platform', (
+      t,
+    ) async {
+      final s = setup(t), p = s.preferences;
+      p.options['scheme'] = schemeFor(standardSkins.first);
+      await t.pumpWidget(
+        MaterialApp(
+          theme: p.theme(Brightness.dark).copyWith(platform: platform),
+          home: DesignMenu(s, sectionId: 1),
+        ),
+      );
+      await t.tap(find.text('Reset to default design'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Cancel'));
+      await t.pumpAndSettle();
+      expect(p.rawSkin.key, 'Galaxy Moon');
+      await t.tap(find.text('Reset to default design'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('OK'));
+      await t.pumpAndSettle();
+      expect(p.skin.key, 'Graphite');
+      expect(restore().skin.key, 'Graphite');
+      isolated(restore());
+    });
+
     testWidgets('Custom standard palette from special $platform', (t) async {
       final s = setup(t), p = s.preferences;
       await t.pumpWidget(

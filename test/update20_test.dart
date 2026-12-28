@@ -34,6 +34,7 @@ void main() {
     }
 
     final p = (await login(1)).preferences;
+    expect(p.skin.key, 'Graphite');
     p.set('sent', 0xffff2200);
     p.set('received', 0xff331199);
     p.set('soft', true);

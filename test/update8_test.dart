@@ -202,7 +202,7 @@ void main() {
       p.set('privateSkin-5', specialSkins.last.name);
       expect(assigned(s, 5), specialSkins.last);
       expect(assigned(s, 6), isNull);
-      expect(p.skin, standardSkins.first);
+      expect(p.skin.key, 'Graphite');
     },
   );
 }

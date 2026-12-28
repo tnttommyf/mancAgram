@@ -118,13 +118,14 @@ List<DesignLink> designLinks(BuildContext c, Session s) {
           c,
           tr(
             c,
-            'Manchester Luxury aktivieren? Individuelle Zuordnungen bleiben erhalten.',
-            'Restore Manchester Luxury and keep individual assignments?',
+            'Graphit aktivieren? Individuelle Zuordnungen bleiben erhalten.',
+            'Restore Graphite and keep individual assignments?',
           ),
         )) {
           leaveStandardDesign(p);
           p.options.remove('scheme');
-          p.set('skin', 'Manchester Luxury');
+          p.set('skin', 'Graphite');
+          await p.pending;
         }
       },
     ),

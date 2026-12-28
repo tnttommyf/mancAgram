@@ -50,7 +50,7 @@ void main() {
         await t.pageBack();
         await t.pumpAndSettle();
         expect(tiles, findsWidgets);
-        expect(p.options['skin'], isNull);
+        expect(p.options['skin'], 'Graphite');
       },
     );
   }

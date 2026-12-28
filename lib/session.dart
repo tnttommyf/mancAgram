@@ -187,7 +187,11 @@ class Session extends ChangeNotifier {
   }
 
   Json? me;
-  Preferences preferences = Preferences((_) async {}, {});
+  // The initial palette is only used until the account's stored preferences load.
+  static Json _newAppearance() => {
+    'options': <String, dynamic>{'skin': 'Graphite'},
+  };
+  Preferences preferences = Preferences((_) async {}, _newAppearance());
   int unread = 0;
   bool get initialized => ready && me != null;
   bool identified = false;
@@ -197,11 +201,7 @@ class Session extends ChangeNotifier {
     final stored = await vault.read(key: key);
     preferences = Preferences(
       (data) => vault.write(key: key, value: data),
-      stored == null
-          ? {
-              'options': <String, dynamic>{'skin': 'Manchester Luxury'},
-            }
-          : jsonDecode(stored),
+      stored == null ? _newAppearance() : jsonDecode(stored),
     );
     preferences.addListener(notifyListeners);
     me = account;
