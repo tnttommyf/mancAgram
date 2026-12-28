@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:mancagram/delta.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mancagram/updates.dart';
@@ -14,6 +17,60 @@ void main() {
     'state': 'live',
     'size': 1024,
   };
+  test(
+    'Android offer matches installed APK, skips builds, and fails closed',
+    () async {
+      final dir = Directory.systemTemp.createTempSync();
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final apk = File('${dir.path}/base.apk')..writeAsStringSync('installed');
+      final meta = {
+        'build': 51,
+        'base': fileHash(apk),
+        'size': 200,
+        'sha256': 'd' * 64,
+      };
+      final target = {
+        ...release,
+        'build': 52,
+        'version': '0.3.20',
+        'delta': meta,
+      };
+      final updates = MobileUpdates(target: 'android')..build = 51;
+      expect(updates.url().queryParameters, {'installed_build': '51'});
+      expect(updates.url('a' * 32).hasQuery, isFalse);
+      expect(
+        (MobileUpdates(target: 'ios')..build = 51).url().hasQuery,
+        isFalse,
+      );
+      expect((await androidOffer(target, 51, () async => apk))!['delta'], meta);
+      for (final n in [49, 50, 52, 53]) {
+        expect(
+          (await androidOffer(
+            target,
+            n,
+            () async => apk,
+          ))!.containsKey('delta'),
+          isFalse,
+        );
+      }
+      expect(newerUpdate('0.3.17', 49, target), isTrue);
+      expect(newerUpdate('0.3.20', 52, target), isFalse);
+      apk.writeAsStringSync('different');
+      expect(
+        (await androidOffer(target, 51, () async => apk))!.containsKey('delta'),
+        isFalse,
+      );
+      expect(
+        (await androidOffer(
+          target,
+          51,
+          () async => throw StateError('unreadable'),
+        ))!.containsKey('delta'),
+        isFalse,
+      );
+      expect(target['delta'], meta);
+    },
+  );
   test('Higher build mandatory, versions numeric, no rollback', () {
     expect(newerUpdate('0.3.3', 35, release), isTrue);
     expect(newerUpdate('0.3.4', 35, release), isTrue);

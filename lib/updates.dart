@@ -66,6 +66,41 @@ Json? parseUpdate(Json result, String platform) {
   return r;
 }
 
+Future<Json?> androidOffer(
+  Json? release,
+  int build,
+  Future<File> Function() installed,
+) async {
+  if (release == null || !release.containsKey('delta')) return release;
+  final delta = release['delta'];
+  final digest = RegExp(r'^[0-9a-f]{64}$');
+  if (release['build'] > build &&
+      delta is Json &&
+      delta['build'] == build &&
+      delta['size'] is int &&
+      delta['size'] > 132 &&
+      delta['size'] < release['size'] &&
+      delta['base'] is String &&
+      digest.hasMatch(delta['base']) &&
+      delta['sha256'] is String &&
+      digest.hasMatch(delta['sha256'])) {
+    try {
+      if (await matches(await installed(), delta['base'])) return release;
+    } catch (_) {
+      // An unreadable installation can only use the signed full APK.
+    }
+  }
+  return {...release}..remove('delta');
+}
+
+String _transferSize(Json r) {
+  if (r['platform'] != 'android') return updateSize(r['size']);
+  final delta = r['delta'];
+  return delta is Json
+      ? 'Delta-Update · ${updateSize(delta['size'])}'
+      : 'Vollständige APK · ${updateSize(r['size'])}';
+}
+
 final updates = MobileUpdates();
 
 class MobileUpdates extends ChangeNotifier {
@@ -92,7 +127,7 @@ class MobileUpdates extends ChangeNotifier {
       _state = File('${dir.path}/update-$platform.json');
       if (await _state!.exists()) {
         final Json stored = jsonDecode(await _state!.readAsString());
-        latest = parseUpdate(stored, platform);
+        latest = await _offer(stored);
         shown = stored['shown'];
         checked = stored['checked'];
       }
@@ -127,7 +162,22 @@ class MobileUpdates extends ChangeNotifier {
         !platforms59.contains(platform)) {
       throw const FormatException();
     }
-    return base.replace(pathSegments: ['v1', 'updates', platform, ?id]);
+    return base.replace(
+      pathSegments: ['v1', 'updates', platform, ?id],
+      queryParameters: platform == 'android' && id == null && build != null
+          ? {'installed_build': '$build'}
+          : null,
+    );
+  }
+
+  Future<Json?> _offer(Json data) async {
+    final release = parseUpdate(data, platform);
+    if (platform != 'android') return release;
+    return androidOffer(
+      release,
+      build!,
+      () async => File((await infoChannel.invokeMethod<String>('updateBase'))!),
+    );
   }
 
   Future<void> _check() async {
@@ -147,10 +197,7 @@ class MobileUpdates extends ChangeNotifier {
         if (bytes.length + b.length > 65536) throw const FormatException();
         bytes.add(b);
       }
-      latest = parseUpdate(
-        jsonDecode(utf8.decode(bytes.takeBytes())),
-        platform,
-      );
+      latest = await _offer(jsonDecode(utf8.decode(bytes.takeBytes())));
       checked = DateTime.now().millisecondsSinceEpoch ~/ 1000;
       error = null;
       await save();
@@ -233,7 +280,7 @@ class _Watch extends State<UpdateWatch> with WidgetsBindingObserver {
         scrollable: true,
         title: const Text('Update verfügbar'),
         content: Text(
-          'Installiert · ${updates.version} (${updates.build})\nNeu · ${r["version"]} · Build ${r["build"]}\n${updateSize(r["size"])}\n\n${r["notes"]}',
+          'Installiert · ${updates.version} (${updates.build})\nNeu · ${r["version"]} · Build ${r["build"]}\n${_transferSize(r)}\n\n${r["notes"]}',
         ),
         actions: [
           TextButton(
@@ -399,7 +446,8 @@ class _UpdatePage extends State<UpdatePage> {
 
         final uri = updates.url(r['id']);
         bool restored = false;
-        final info = r['delta'];
+        final transfer = android ? updates.latest! : r;
+        final info = transfer['delta'];
         if (info is Json &&
             info['build'] == updates.build &&
             info['size'] is int &&
@@ -422,7 +470,7 @@ class _UpdatePage extends State<UpdatePage> {
                 message = 'Update wird zusammengesetzt …';
                 percent = null;
               });
-              await reconstruct(baseFile, patch, tmp, r);
+              await reconstruct(baseFile, patch, tmp, transfer);
               restored = true;
             }
           } catch (_) {
@@ -433,7 +481,7 @@ class _UpdatePage extends State<UpdatePage> {
           }
         }
         if (!restored && mounted && !cancel) {
-          if (info != null) {
+          if (info != null || (android && r['delta'] != null)) {
             final allow = await showDialog<bool>(
               context: context,
               builder: (c) => GlassAlert(
@@ -582,10 +630,11 @@ class _UpdatePage extends State<UpdatePage> {
                           'Veröffentlicht · ${r["version"]} · Build ${r["build"]}',
                         ),
                         Text(
-                          '${updateTime(r["published"])} · ${updateSize(r["size"])}',
+                          '${updateTime(r["published"])} · ${_transferSize(r)}',
                         ),
                         const SizedBox(height: 10),
-                        if (r['delta'] is Json &&
+                        if (updates.platform == 'ios' &&
+                            r['delta'] is Json &&
                             r['delta']['build'] == updates.build &&
                             r['delta']['size'] is int)
                           Text(
