@@ -60,6 +60,7 @@ import 'timeline.dart';
 import 'app_information.dart';
 
 import 'dart:async';
+import 'dart:io' show File;
 
 import 'creative_library.dart';
 
@@ -3024,6 +3025,8 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                   reactionName(type),
                   r['total_count'],
                   chosen: r['is_chosen'] == true,
+                  session: widget.session,
+                  senders: r['recent_sender_ids'] ?? const [],
                   sticker: custom == null
                       ? null
                       : SizedBox.square(
@@ -4815,34 +4818,142 @@ class MessageReactionLabel extends StatelessWidget {
   final int count;
   final Widget? sticker;
   final bool chosen;
+  final Session? session;
+  final List senders;
   const MessageReactionLabel(
     this.emoji,
     this.count, {
     super.key,
     this.sticker,
     this.chosen = false,
+    this.session,
+    this.senders = const [],
   });
 
+  // Only identities explicitly included with this reaction, never inferred
+  // from chat membership or from the current participant.
+  List<Json> _photos(Session s) {
+    if (count < 1 || count > 3 || senders.length != count) return [];
+    final files = <Json>[];
+    for (final sender in senders) {
+      if (sender is! Json) return [];
+      final peer = s.sender(sender);
+      final file = (peer?['profile_photo'] ?? peer?['photo'])?['small'];
+      if (file is! Json || file['id'] is! int) return [];
+      files.add(file);
+    }
+    return files;
+  }
+
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        sticker ?? Text(emoji, style: const TextStyle(fontSize: 22)),
-        const SizedBox(width: 4),
-        Text(
-          '$count',
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: chosen ? FontWeight.w900 : FontWeight.w600,
-            color: chosen
-                ? Theme.of(context).colorScheme.primary
-                : DefaultTextStyle.of(context).style.color ??
-                      Theme.of(context).colorScheme.onSurface,
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final tint = chosen ? colors.primary : colors.onSurface;
+    final number = Text(
+      '$count',
+      style: TextStyle(
+        fontSize: 14,
+        fontWeight: chosen ? FontWeight.w900 : FontWeight.w600,
+        color: chosen
+            ? colors.primary
+            : DefaultTextStyle.of(context).style.color ?? colors.onSurface,
+      ),
+    );
+    final s = session;
+    final photos = s == null ? const <Json>[] : _photos(s);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(99),
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            tint.withValues(alpha: chosen ? .26 : .11),
+            tint.withValues(alpha: chosen ? .15 : .05),
+          ],
+        ),
+        border: chosen ? Border.all(color: tint.withValues(alpha: .65)) : null,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            sticker ?? Text(emoji, style: const TextStyle(fontSize: 22)),
+            const SizedBox(width: 4),
+            if (s == null || photos.isEmpty)
+              number
+            else
+              _ReactionPhotos(
+                key: ValueKey((s, photos.map((f) => f['id']).join(','))),
+                session: s,
+                photos: photos,
+                fallback: number,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ReactionPhotos extends StatefulWidget {
+  final Session session;
+  final List<Json> photos;
+  final Widget fallback;
+  const _ReactionPhotos({
+    super.key,
+    required this.session,
+    required this.photos,
+    required this.fallback,
+  });
+  @override
+  State<_ReactionPhotos> createState() => _ReactionPhotosState();
+}
+
+class _ReactionPhotosState extends State<_ReactionPhotos> {
+  late final paths = Future.wait(widget.photos.map(widget.session.download));
+  bool failed = false;
+
+  Widget _failedImage(BuildContext context, Object error, StackTrace? trace) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !failed) setState(() => failed = true);
+    });
+    return const SizedBox.shrink();
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<List<String>>(
+    future: paths,
+    builder: (context, snapshot) {
+      final files = snapshot.data;
+      if (files == null || failed) return widget.fallback;
+      return Semantics(
+        label: '${files.length}',
+        child: SizedBox(
+          width: 16 + 10.0 * (files.length - 1),
+          height: 16,
+          child: Stack(
+            children: [
+              for (var i = 0; i < files.length; i++)
+                Positioned(
+                  left: i * 10.0,
+                  child: ClipOval(
+                    child: Image.file(
+                      File(files[i]),
+                      width: 16,
+                      height: 16,
+                      fit: BoxFit.cover,
+                      cacheWidth: (16 * MediaQuery.devicePixelRatioOf(context))
+                          .ceil(),
+                      errorBuilder: _failedImage,
+                    ),
+                  ),
+                ),
+            ],
           ),
         ),
-      ],
-    ),
+      );
+    },
   );
 }
