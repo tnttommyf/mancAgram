@@ -14,6 +14,16 @@ import 'package:mancagram/timeline.dart' show StickerTile;
 import 'room_test.dart' show TestSession;
 
 void main() {
+  test('Reviewed styles keep stable IDs and respect new owner choices', () {
+    final bundled = specialSkins.where((s) => !s.local).map(
+        (s) => specialStyle('builtin-${s.art}', 'Boxing World', null));
+    expect(bundled.where((x) => x == 'Classic Edition'), hasLength(54));
+    expect(bundled.where((x) => x == 'Full Cover Edition'), hasLength(20));
+    expect(bundled.where((x) => x == 'Blur Edition'), hasLength(19));
+    expect(specialStyle('builtin-f12', 'Blur Edition', null), 'Blur Edition');
+    expect(specialStyle('1b60fff00d3b5843396740c9b35476df', 'Abstract & Surreal', null), 'Blur Edition');
+  });
+
   test(
     'Promoter UTC, deduplication, schedule replacement and cancellations',
     () {
