@@ -84,8 +84,9 @@ List<Json> championRows(List<Json> tables) {
             RegExp(
               'defenses|multi-division|former',
               caseSensitive: false,
-            ).hasMatch(row['name'] ?? '')))
+            ).hasMatch(row['name'] ?? ''))) {
       continue;
+    }
     final ci = cols.indexOf('Champion'),
         di = cols.indexOf('Division'),
         since = cols.indexOf('Since');
@@ -101,8 +102,9 @@ List<Json> championRows(List<Json> tables) {
           .first
           .trim();
       if (name.isEmpty ||
-          RegExp(r'vacant|^[-–—]$', caseSensitive: false).hasMatch(name))
+          RegExp(r'vacant|^[-–—]$', caseSensitive: false).hasMatch(name)) {
         continue;
+      }
       final division = (lineage ? row['name'] : values[di]).toString();
       final year = RegExp(r'\b(?:19|20)\d\d\b')
           .firstMatch(
@@ -136,8 +138,9 @@ Widget champions(List<Json> rows) {
     final group = key;
     sections.putIfAbsent(group, () => []).add(r);
   }
-  if (sections.isEmpty)
+  if (sections.isEmpty) {
     return const Text('Keine bestätigten Titelträger verfügbar');
+  }
   return Column(
     children: [
       for (final e in sections.entries) ...[
@@ -178,7 +181,7 @@ Widget champions(List<Json> rows) {
 List<Widget> raceViews(List<Json> rows, String tab) {
   if (rows.isEmpty) return [const Text('Keine bestätigten Daten verfügbar')];
   if (tab == 'Weltmeister') {
-    if (rows.first['holder'] != null)
+    if (rows.first['holder'] != null) {
       return [
         champions(rows),
         for (final url in rows.map((r) => r['url']).toSet())
@@ -191,6 +194,7 @@ List<Widget> raceViews(List<Json> rows, String tab) {
             ].join('\n'),
           ),
       ];
+    }
     return [
       champions([
         for (final r in rows)
