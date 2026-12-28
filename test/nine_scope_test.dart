@@ -124,8 +124,8 @@ void main() {
         }, {});
         final key = p.rawSkin.key;
         final rows = specialEntries([
-          {'id': 'one', 'name': 'Boxing', 'published': 12},
-          {'id': 'two', 'name': 'Luxury', 'published': 45},
+          {'id': 'one', 'name': 'Boxing', 'published': 12, 'category': 'Full Cover Edition'},
+          {'id': 'two', 'name': 'Luxury', 'published': 45, 'category': 'Classic Edition'},
         ], []);
         await t.pumpWidget(
           page(
@@ -145,7 +145,7 @@ void main() {
           ['one'],
         );
         expect(p.rawSkin.key, key);
-        expect(designThemes.toSet(), hasLength(17));
+        expect(designThemes, ['Classic Edition', 'Full Cover Edition', 'Blur Edition']);
         Future<void> mode(String name) async {
           await t.tap(find.byType(DropdownButton<String>).first);
           await t.pumpAndSettle();
@@ -160,13 +160,29 @@ void main() {
           t.getTopLeft(find.text('Luxury')).dx,
           lessThan(t.getTopLeft(find.text('Boxing')).dx),
         );
-        await mode('Designkategorien');
+        await mode('Designstile');
         expect(find.text('Boxing'), findsNothing);
         expect(find.text('Luxury'), findsOneWidget);
+        Future<void> style(String label) async {
+          await t.tap(find.byType(DropdownButton<String>).last);
+          await t.pumpAndSettle();
+          await t.tap(find.text(label).last);
+          await t.pumpAndSettle();
+        }
+        await style('Designstil 2 – Full Cover Edition');
+        expect(find.text('Boxing'), findsOneWidget);
+        expect(find.text('Luxury'), findsNothing);
+        await style('Designstil 3 – Blur Edition');
+        expect(find.text('Boxing'), findsNothing);
+        expect(find.text('Luxury'), findsNothing);
+        await style('Designstil 1 – Classic Edition');
+        expect(specialStyle('one', 'Boxing World', 'Blur Edition'), 'Blur Edition');
+        expect(specialStyle('one', 'Classic Edition', 'Blur Edition'), 'Classic Edition');
+        expect(specialStyle('one', 'Boxing World', 'Ocean World'), isNull);
         p.set('specialCategory/one', 'Boxing World');
         await p.pending;
         final synced = specialEntries([
-          {'id':'one', 'name':'Boxing', 'category':'Luxury & Elegance'},
+          {'id':'one', 'name':'Boxing', 'category':'Classic Edition'},
         ], []);
         await t.pumpWidget(page(CustomScrollView(slivers:[
           SpecialGrid(p, synced, (_, i) => Text(synced[i].name)),
@@ -177,8 +193,8 @@ void main() {
         final skin = specialSkins.firstWhere((s) => !s.local);
         final before = catalog.bundled;
         addTearDown(() => catalog.bundled = before);
-        catalog.bundled = {skin.art!: {'category':'Ocean World'}};
-        expect(specialEntries([], [skin]).single.category, 'Ocean World');
+        catalog.bundled = {skin.art!: {'category':'Blur Edition'}};
+        expect(specialEntries([], [skin]).single.category, 'Blur Edition');
       },
     );
     testWidgets('DE/EN matched stickers local first and single tap $platform', (

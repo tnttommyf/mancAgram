@@ -1,49 +1,51 @@
 part of 'designs.dart';
 
 const designThemes = [
-  'Luxury & Elegance',
-  '3D Glass & Chrome',
-  'Rainbow & Neon',
-  'Boxing World',
-  'Football World',
-  'Motorsport',
-  'Cute & Kawaii',
-  '3D Animation World',
-  'Nature & Animals',
-  'Ocean World',
-  'Fantasy & Magic',
-  'Space & Galaxy',
-  'Dark & Horror',
-  'Love & Romance',
-  'Movies & Cinema',
-  'Seasons & Holidays',
-  'Abstract & Surreal',
+  'Classic Edition',
+  'Full Cover Edition',
+  'Blur Edition',
 ];
 
-String suggestedTheme(String name) {
-  final n = name.toLowerCase();
-  for (final rule in const {
-    3: 'boxing|boxen|muhammad ali|tnt fury|fight night|holo punch|knockout',
-    4: 'football|fußball|manchester|soccer|real madrid|bayern|bvb',
-    5: 'motorsport|muscle car|formel|moto.?gp|racing',
-    14: 'cinema|hollywood|movie|kino|strainger things|lighthouse edition',
-    15: 'christmas|halloween|new year|easter|spring|summer|autumn|winter|weihnacht|ostern|herbst',
-    11: 'space|galaxy|planet|galaxie|weltraum|universe',
-    9: 'ocean|warnemünde|meer|dolphin|pirate|unterwasser|octopus|atlantis|axolotl',
-    2: 'rainbow|neon|regenbogen|prism|holographic',
-    1: 'glass|chrome|glas|bubble',
-    13: 'love|romance|romantic|herz|heart',
-    12: 'gothic|horror|dark|forbidden|black rose|nightmare|creepy|demon|twisted toys|spooky|skeleton',
-    7: '3d|animation|ghost friends|cartoon|dinosaur|cloud party|monster|bloopers|antenna buddies|cyber fluffies|electric hairball',
-    10: 'magic|mystic|fantasy|fairy|unicorn|emerald explorer|egyptian|kingdom|witch|gods|medusa|aphrodite|zeus|leprechaun|steampunk city|worlds between|door to infinit',
-    6: 'cute|kawaii|candy|teddy|sweet|donut|piggy|strawberry|penguin|lazy days|funny|panda|chocolate|squishy|knitted|fluffy|bunnies|cuddles|rabbits|babies|oddballs',
-    0: 'luxury|elegan|gold|royal|diamant|luxus|diamond|velvet',
-    8: 'flower|butterfly|wolf|tiger|rose|cherry|jungle|bushcraft|safari|northern lights|bee|frog|leopard|alpine|wood|nature|tier|wald|elefant|forest|animal|fox|cow|thunderstorm|irland|schottland|finnland|ice world',
-  }.entries) {
-    if (RegExp(rule.value).hasMatch(n)) return designThemes[rule.key];
-  }
-  return designThemes.last;
+const _styleDescriptions = [
+  'Kompakte Motive lassen viel ruhige Fläche für Nachrichten.',
+  'Eine detailreiche Motivwelt füllt den gesamten Hintergrund.',
+  'Scharfe Motive oben und unten mit stark weichgezeichneter Mitte.',
+];
+
+String? specialStyle(String id, Object? synced, Object? local) {
+  if (designThemes.contains(synced)) return synced as String;
+  if (designThemes.contains(local)) return local as String;
+  return null;
 }
+
+Widget specialStylePicker(String? selected, ValueChanged<String>? change) =>
+    DropdownButton<String>(
+      value: selected,
+      isExpanded: true,
+      itemHeight: null,
+      hint: const Text('Designstil auswählen'),
+      items: [
+        for (var i = 0; i < designThemes.length; i++)
+          DropdownMenuItem(
+            value: designThemes[i],
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Designstil ${i + 1} – ${designThemes[i]}',
+                      style: const TextStyle(fontWeight: FontWeight.bold)),
+                  Text(_styleDescriptions[i], style: const TextStyle(fontSize: 13)),
+                ],
+              ),
+            ),
+          ),
+      ],
+      onChanged: change == null ? null : (v) {
+        if (v != null) change(v);
+      },
+    );
 
 typedef SpecialEntry = ({String id, String name, int published, String? category});
 List<SpecialEntry> specialEntries(List<Json> rows, List<Skin> skins) => [
@@ -79,7 +81,7 @@ class _SpecialGrid extends State<SpecialGrid> {
     'Alle Designs',
     'Zuletzt hinzugefügt',
     'Meine Favoriten',
-    'Designkategorien',
+    'Designstile',
   ];
   String mode = modes.first, category = designThemes.first;
   @override
@@ -101,9 +103,8 @@ class _SpecialGrid extends State<SpecialGrid> {
     } else if (mode == modes[3]) {
       indices.removeWhere(
         (i) =>
-            (entries[i].category ??
-                p.options['specialCategory/${entries[i].id}'] ??
-                suggestedTheme(entries[i].name)) !=
+            specialStyle(entries[i].id, entries[i].category,
+                p.options['specialCategory/${entries[i].id}']) !=
             category,
       );
     }
@@ -131,7 +132,7 @@ class _SpecialGrid extends State<SpecialGrid> {
               children: [
                 select(modes, mode, (v) => mode = v),
                 if (mode == modes[3])
-                  select(designThemes, category, (v) => category = v),
+                  specialStylePicker(category, (v) => setState(() => category = v)),
               ],
             ),
           ),

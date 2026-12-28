@@ -8,7 +8,7 @@ import 'hsv.dart';
 import 'package:file_selector/file_selector.dart' show openFiles, XTypeGroup;
 
 import 'catalog.dart';
-import 'designs.dart' show SceneArt, designThemes, suggestedTheme;
+import 'designs.dart' show SceneArt, designThemes, specialStyle, specialStylePicker;
 import 'skins.dart';
 import 'profile_glass.dart' show ProfileSetting;
 import 'profile_share.dart';
@@ -437,9 +437,9 @@ class _Editor extends State<CatalogEditor> {
   late final name = TextEditingController(text: item['name']);
   Json? palette, replacement;
   late final categoryKey = "specialCategory/${item['id']}";
-  late String category = designThemes.contains(item['category'])
-      ? item['category']
-      : widget.service.prefs.options[categoryKey] ?? suggestedTheme(item['name']);
+  late String? category = specialStyle(
+    item['id'], item['category'], widget.service.prefs.options[categoryKey],
+  );
   String get kind => item['kind'];
   bool get photo => ['paper', 'special'].contains(kind);
   bool busy = false;
@@ -465,9 +465,9 @@ class _Editor extends State<CatalogEditor> {
     item['name'] = name.text.trim();
     if (item['name'].isEmpty) throw const FormatException();
     item['style'] = kind == 'paper' ? null : palette;
-    if (kind == 'special') item['category'] = category;
+    if (kind == 'special' && category != null) item['category'] = category;
     await commitDesign(widget.service, item, action, image: replacement?['id']);
-    if(kind=='special'){
+    if (kind == 'special' && category != null) {
       widget.service.prefs.set(categoryKey,category);
       await widget.service.prefs.pending;
       if(widget.service.prefs.failed) throw StateError('Storage');
@@ -617,11 +617,11 @@ class _Editor extends State<CatalogEditor> {
                     onChanged: (_) => setState(() {}),
                     decoration: const InputDecoration(labelText: 'Designname'),
                   ),
-                  if (kind=='special') DropdownButton<String>(
-                    isExpanded:true, value:category,
-                    items:[for(final v in designThemes) DropdownMenuItem(value:v,child:Text(v))],
-                    onChanged:busy?null:(v){if(v!=null)setState(()=>category=v);},
-                  ),
+                  if (kind == 'special')
+                    specialStylePicker(
+                      category,
+                      busy ? null : (v) => setState(() => category = v),
+                    ),
                   Wrap(
                     spacing: 5,
                     children: [
