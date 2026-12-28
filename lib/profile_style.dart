@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'appearance.dart';
 import 'catalog.dart';
+import 'cover_motion.dart' show matchMotion;
 import 'finish.dart';
 import 'preferences.dart';
 import 'skins.dart';
@@ -122,6 +123,8 @@ Widget _styledProfile(Json style, Widget child, bool personal, String? family) {
       'mode': light ? 'light' : 'dark',
     },
   });
+  // Render only in this profile's temporary preferences.
+  if (style['profileMotion'] == true) matchMotion(local.options, true);
   final theme = local.theme(
     light ? Brightness.light : Brightness.dark,
     previewSkin: palette,

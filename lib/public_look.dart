@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 
 import 'catalog.dart';
+import 'cover_motion.dart' show chooseAnimation;
 import 'designs.dart'
     show GalleryTile, GalleryRemote, gallerySkin, gallerySliver;
 import 'effects.dart';
@@ -119,8 +120,15 @@ class _LookState extends State<_Look> {
       }
     }
     if (skin != null && !catalog.offered(skin)) return;
+    bool? motion;
+    if (skin?.art != null) {
+      motion = await chooseAnimation(context);
+      if (!mounted || motion == null || !catalog.offered(skin!)) return;
+    }
     setState(() {
-      draft = skin == null ? null : base(skin);
+      draft = skin == null
+          ? null
+          : {...base(skin), 'profileMotion': ?motion};
       colorChanged = false;
     });
     await save();

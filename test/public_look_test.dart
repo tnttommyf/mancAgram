@@ -1,5 +1,6 @@
 
 import 'package:mancagram/profile_style.dart';
+import 'package:mancagram/cover_motion.dart' show CoverMotion;
 import 'package:mancagram/finish.dart' show ClassicScope;
 import 'package:mancagram/profile_glass.dart';
 import 'package:mancagram/design_menu.dart';
@@ -18,6 +19,26 @@ import 'room_test.dart' show TestSession;
 
 void main() {
   for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+    testWidgets('Public motion is isolated and opt-in $platform', (t) async {
+      final s = TestSession();
+      addTearDown(s.events.close);
+      final p = s.preferences;
+      p.options['skin'] = 'Sunflower';
+      final look = profileStyle(p, Brightness.dark);
+      expect(look.containsKey('profileMotion'), isFalse);
+      for (final enabled in [null, true, false, true, null]) {
+        final style = {...look, 'profileMotion': ?enabled};
+        await t.pumpWidget(MaterialApp(
+          theme: p.theme(Brightness.dark).copyWith(platform: platform),
+          home: styledProfile(style, const ProfileBackdrop(SizedBox.expand())),
+        ));
+        await t.pump(const Duration(milliseconds: 50));
+        expect(find.byType(CoverMotion), enabled == true ? findsOneWidget : findsNothing);
+        expect(p.options.containsKey('coverMotion'), isFalse);
+        expect(style.containsKey('coverMotion'), isFalse);
+      }
+    });
+
     testWidgets('Public artwork remains visible in classic mode $platform', (t) async {
       final s = TestSession()
         ..me = {'id': 72}
@@ -127,6 +148,17 @@ void main() {
           await t.tap(tile);
           await t.pumpAndSettle();
           await t.tap(find.text('Ja'));
+          await t.pumpAndSettle();
+          expect(find.text('Passende Animationen übernehmen?'), findsOneWidget);
+          await t.binding.handlePopRoute();
+          await t.pumpAndSettle();
+          expect(s.preferences.options['publicLook39'], isNull);
+          expect(find.text('Profilgestaltung verbinden'), findsNothing);
+          await t.tap(tile);
+          await t.pumpAndSettle();
+          await t.tap(find.text('Ja'));
+          await t.pumpAndSettle();
+          await t.tap(find.text('Nein, ohne Animationen übernehmen'));
           await t.pumpAndSettle();
           expect(t.widget<GalleryTile>(row).selected, true);
           final preview = ProfileStyle.of(

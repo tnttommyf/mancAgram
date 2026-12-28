@@ -134,11 +134,17 @@ void main() {
     expect(p.options['profilePrivate'], true);
   });
 
-  for (final delayedPublisher in [false, true]) {
+  for (final (platform, delayedPublisher) in [
+    (TargetPlatform.android, false),
+    (TargetPlatform.android, true),
+    (TargetPlatform.iOS, false),
+  ]) {
+    final android = platform == TargetPlatform.android;
+    final animated = delayedPublisher || !android;
     testWidgets(
-      'Android profile survives restart, delayed publisher=$delayedPublisher',
+      '$platform profile survives restart, delayed publisher=$delayedPublisher',
       (t) async {
-        debugDefaultTargetPlatformOverride = TargetPlatform.android;
+        debugDefaultTargetPlatformOverride = platform;
         addTearDown(() => debugDefaultTargetPlatformOverride = null);
         final server = _Blitz();
         final previous = HttpOverrides.current;
@@ -193,15 +199,28 @@ void main() {
         }
         await t.tap(find.text('Ja'));
         await t.pumpAndSettle();
+        expect(find.text('Passende Animationen übernehmen?'), findsOneWidget);
+        await t.tap(find.text(animated
+            ? 'Ja, Animationen aktivieren'
+            : 'Nein, ohne Animationen übernehmen'));
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 400));
+        await t.pump();
         final beforeReply = disk;
         server.gate.complete();
         await t.pump(const Duration(milliseconds: 200));
         await t.pumpAndSettle();
         expect(server.writes, delayedPublisher ? 2 : 1);
         expect(server.profile['style']['skin'], 'Sunflower');
-        expect(beforeReply, isNotEmpty);
-        final restored = Preferences((_) async {}, jsonDecode(beforeReply));
+        if (android) expect(beforeReply, isNotEmpty);
+        final restored = Preferences(
+          (_) async {},
+          jsonDecode(android ? beforeReply : disk),
+        );
         expect(profileStyle(restored, Brightness.dark)['skin'], 'Sunflower');
+        expect(server.profile['style']['profileMotion'], animated);
+        expect(profileStyle(restored, Brightness.dark)['profileMotion'], animated);
+        expect(restored.options.containsKey('coverMotion'), isFalse);
         expect(restored.options['skin'], 'Galaxy Moon');
         expect(restored.options['privateSkin-5'], 'Rustic Wood');
         expect(find.byType(PublicLookLink), findsOneWidget);
