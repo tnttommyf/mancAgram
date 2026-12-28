@@ -2,7 +2,8 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 
 import 'catalog.dart';
-import 'designs.dart' show coverGrid;
+import 'designs.dart'
+    show GalleryTile, GalleryRemote, gallerySkin, gallerySliver;
 import 'effects.dart';
 import 'glass.dart';
 import 'finish.dart' show ClassicScope;
@@ -71,6 +72,85 @@ class _LookState extends State<_Look> {
           ? Brightness.light
           : Brightness.dark,
     );
+  }
+
+  bool colorChanged = false;
+
+  Future<bool> confirm() async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (d) => AlertDialog(
+          title: const Text('Design übernehmen?'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(d, false),
+              child: const Text('Nein'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(d, true),
+              child: const Text('Ja'),
+            ),
+          ],
+        ),
+      ) ==
+      true;
+
+  Future<void> apply({Skin? skin, Json? remote}) async {
+    if (busy || !await confirm() || !mounted) return;
+    if (remote != null) {
+      final key = catalogKey(remote);
+      setState(() => busy = true);
+      try {
+        await catalog.install(remote);
+        if (!mounted) return;
+        if (!catalog.live('special').any((r) => catalogKey(r) == key)) return;
+        skin = catalog.skins[key]!;
+      } catch (_) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Design konnte nicht geladen werden.'),
+            ),
+          );
+        }
+        return;
+      } finally {
+        if (mounted) setState(() => busy = false);
+      }
+    }
+    if (skin != null && !catalog.offered(skin)) return;
+    setState(() {
+      draft = skin == null ? null : base(skin);
+      colorChanged = false;
+    });
+    await save();
+  }
+
+  Widget profileGrid(String? selected) {
+    final rows = catalog.live('special');
+    final skins = catalog.available.map(catalog.resolve).toList();
+    return gallerySliver(rows.length + skins.length, (c, i) {
+      if (i < rows.length) {
+        final row = rows[i], key = catalogKey(row);
+        return GalleryTile(
+          row['name'],
+          selected == key,
+          (big) => GalleryRemote(row, big),
+          () => apply(remote: row),
+          marking: true,
+          key: ValueKey(key),
+        );
+      }
+      final skin = skins[i - rows.length];
+      return GalleryTile(
+        catalog.label(skin),
+        selected == skin.key,
+        (big) => gallerySkin(skin, p, big),
+        () => apply(skin: skin),
+        marking: true,
+        key: ValueKey(skin.key),
+      );
+    });
   }
 
   Future<void> save() async {
@@ -193,37 +273,29 @@ class _LookState extends State<_Look> {
                             palette37(
                               'Akzentfarbe',
                               Color(value['accent'] ?? value['accentBase']),
-                              (v) => setState(
-                                () => draft = {
+                              (v) => setState(() {
+                                colorChanged = true;
+                                draft = {
                                   ...value,
                                   'accent': v.toARGB32(),
                                   'accentBase': v.toARGB32(),
                                   'auto': false,
-                                },
-                              ),
+                                };
+                              }),
                             ),
+                            if (colorChanged)
+                              TextButton(
+                                onPressed: busy ? null : save,
+                                child: const Text('Akzentfarbe übernehmen'),
+                              ),
                           ],
                         ),
                       ),
-                      coverGrid(
-                        p,
-                        value['skin'],
-                        (skin) => setState(() => draft = base(skin)),
-                      ),
+                      profileGrid(value['skin']),
                       SliverToBoxAdapter(
-                        child: settingsActions(
-                          TextButton(
-                            onPressed: busy
-                                ? null
-                                : () => setState(() => draft = null),
-                            child: const Text('Zurücksetzen'),
-                          ),
-                          Glass(
-                            TextButton(
-                              onPressed: busy ? null : save,
-                              child: const Text('Speichern'),
-                            ),
-                          ),
+                        child: TextButton(
+                          onPressed: busy ? null : () => apply(),
+                          child: const Text('Zurücksetzen'),
                         ),
                       ),
                     ],

@@ -14,7 +14,6 @@ import 'package:mancagram/public_look.dart';
 import 'package:mancagram/telegram.dart';
 
 import 'room_test.dart' show TestSession;
-import 'settings_scroll.dart';
 
 class _Headers extends Fake implements HttpHeaders {
   @override
@@ -181,13 +180,8 @@ void main() {
         await t.pumpAndSettle();
         await t.tap(find.text('Sunflower').first);
         await t.pumpAndSettle();
-        await t.tap(find.byKey(const ValueKey('gallery.apply')));
-        await t.pumpAndSettle();
-        await revealAction(
-          t,
-          find.text('Speichern'),
-          list: find.byType(CustomScrollView).last,
-        );
+        expect(find.text('Design übernehmen?'), findsOneWidget);
+        expect(find.text('Speichern'), findsNothing);
         if (delayedPublisher) {
           final publisher = ProfilePublisher();
           addTearDown(publisher.clear);
@@ -197,7 +191,7 @@ void main() {
           await t.pumpAndSettle();
           expect(server.writes, 1);
         }
-        await t.tap(find.text('Speichern'));
+        await t.tap(find.text('Ja'));
         await t.pumpAndSettle();
         final beforeReply = disk;
         server.gate.complete();

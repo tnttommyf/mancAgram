@@ -1,4 +1,3 @@
-import 'settings_scroll.dart';
 
 import 'package:mancagram/profile_style.dart';
 import 'package:mancagram/finish.dart' show ClassicScope;
@@ -120,7 +119,14 @@ void main() {
           );
           await t.tap(tile);
           await t.pumpAndSettle();
-          await t.tap(find.byKey(const ValueKey('gallery.apply')));
+          expect(find.text('Design übernehmen?'), findsOneWidget);
+          expect(find.text('Speichern'), findsNothing);
+          await t.tap(find.text('Nein'));
+          await t.pumpAndSettle();
+          expect(s.preferences.options['publicLook39'], isNull);
+          await t.tap(tile);
+          await t.pumpAndSettle();
+          await t.tap(find.text('Ja'));
           await t.pumpAndSettle();
           expect(t.widget<GalleryTile>(row).selected, true);
           final preview = ProfileStyle.of(
@@ -135,13 +141,6 @@ void main() {
             ),
             findsWidgets,
           );
-          await revealAction(
-            t,
-            find.text('Speichern'),
-            list: find.byType(CustomScrollView).last,
-          );
-          await t.tap(find.text('Speichern'));
-          await t.pumpAndSettle();
           expect(find.text('Profilgestaltung verbinden'), findsOneWidget);
           expect(find.byType(PublicGroups), findsNothing);
           expect(t.takeException(), isNull);
