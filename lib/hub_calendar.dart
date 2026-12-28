@@ -69,7 +69,7 @@ class CalendarChoices extends StatelessWidget {
       builder: (c, _) {
         Widget toggle(String k, String label, String v, Iterable<String> base) {
           final values = List<String>.from(p.options[k] ?? base);
-          return SwitchListTile(
+          return SwitchListTile(dense:true,
             title: Text(label),
             value: values.contains(v),
             onChanged: (b) {
@@ -85,7 +85,7 @@ class CalendarChoices extends StatelessWidget {
             toggle('sports', 'Im Kalender anzeigen', name, []),
             if ((p.options['sports'] ?? []).contains(name)) ...[
               ListTile(
-                title: const Text('Übertragungsland'),
+                dense:true, title: const Text('Übertragungsland'), subtitle:const Text('Gemeinsamer Kalender'),
                 trailing: DropdownButton<String>(
                   value: p.options['tvRegion'] ?? 'DE',
                   items: [
@@ -285,14 +285,14 @@ class _Month extends State<HubMonth> {
                   e['title'],
                   style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
-                subtitle: Text(
+                subtitle: Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(
                   [
                     kick(e),
                     e['venue'],
                     e['source'],
-                    ...calendarDetails(e, widget.region),
+
                   ].whereType<String>().join(' · '),
-                ),
+                ),Transmission(e,widget.region)]),
                 trailing:
                     DateTime.tryParse(kick(e))?.isAfter(DateTime.now()) == true
                     ? widget.bell(e['title'], e)
@@ -310,6 +310,7 @@ Iterable<String> calendarDetails(Json row, String region) sync* {
   final participants = row['teams'] ?? row['participants'];
   if (participants is List) {
     final names = participants
+        .map((item) => item is Map ? item['name'] : item)
         .whereType<String>()
         .where((s) => s.isNotEmpty)
         .toList();
@@ -320,7 +321,8 @@ Iterable<String> calendarDetails(Json row, String region) sync* {
   final rights = row['broadcasts'];
   final regional = rights is Map ? rights[region] : null;
   if (regional is String && regional.isNotEmpty) yield regional;
-  final data = regional is Map ? regional : row;
+  final data = regional is Map ? regional : rights==null && (row['region']==null||row['region']==region)?row:const {};
+  if(data['access'] is String && (data['access'] as String).trim().isNotEmpty) yield data['access'];
   for (final pair in const {
     'tv': 'TV',
     'streaming': 'Streaming',

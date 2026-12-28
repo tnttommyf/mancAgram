@@ -135,7 +135,9 @@ class SportImage extends StatelessWidget {
   });
   @override
   Widget build(BuildContext context) {
-    final item = _portraits[person];
+    final name = person ?? row['name'] ?? row['result'];
+    final item = _portraits[name];
+    final file = _hubMedia[name];
     final link = Uri.tryParse(
       (row['image'] ?? row['portrait'] ?? row['logo'] ?? '').toString(),
     );
@@ -150,33 +152,21 @@ class SportImage extends StatelessWidget {
     final placeholder = Center(
       child: Icon(
         person != null ? Icons.person_outline : fallback,
-        size: height * .48,
+        size: height.clamp(18,28).toDouble(),
         color: Theme.of(context).colorScheme.primary,
       ),
     );
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        SizedBox(
-          height: height,
-          width: double.infinity,
-          child: remote
-              ? Image.network(
-                  link.toString(),
-                  fit: BoxFit.contain,
-                  cacheWidth: 520,
-                  errorBuilder: (_, a, b) => placeholder,
-                )
-              : item == null
-              ? placeholder
-              : Image.asset(
-                  'assets/portraits/${item[0]}',
-                  fit: BoxFit.contain,
-                  cacheWidth: 400,
-                  semanticLabel: person,
-                  errorBuilder: (_, a, b) => placeholder,
-                ),
+        if(!remote && file==null && item==null)placeholder
+        else ConstrainedBox(
+         constraints: BoxConstraints(maxHeight:height),
+         child: remote||file!=null?Image.network(remote?link.toString():file![0],fit:BoxFit.contain,cacheWidth:520,errorBuilder:(_,a,b)=>placeholder)
+           :Image.asset('assets/portraits/${item![0]}',fit:BoxFit.contain,cacheWidth:400,semanticLabel:person,errorBuilder:(_,a,b)=>placeholder)
         ),
+        if(!remote && file!=null) Wrap(alignment:WrapAlignment.center,children:[
+        _credit(file[2].isEmpty?'Logo · ${file[1]} · Public Domain':'Foto · ${file[1]}',file[3]),if(file[2].isNotEmpty)_credit('Lizenz',file[2])]),
         if (remote)
           _references(
             [

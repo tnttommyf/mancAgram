@@ -79,6 +79,7 @@ List<Json> podcasts(String body) => [
         'name': r['collectionName'],
         'image': r['artworkUrl100'],
         'feed': r['feedUrl'],
+        'info': [r['artistName'], r['primaryGenreName']].whereType<String>().join(' · '),
       },
 ];
 List<Json> parseFeed(String body, Json show) {
@@ -377,13 +378,73 @@ class HubPlayer extends StatefulWidget {
   State<HubPlayer> createState() => _Controls();
 }
 
+Future<List<Json>> podcastDiscovery(String code, List<String> interests) async {
+  final country=code.toLowerCase();
+  final result=<Json>[];
+  Future<void> charts() async {
+    final raw=jsonDecode(await rss('https://rss.marketingtools.apple.com/api/v2/$country/podcasts/top/10/podcasts.json'));
+    final ids=[for(final entry in raw['feed']['results']) if(RegExp(r'^\d+$').hasMatch('${entry["id"]}')) entry['id']].join(',');
+    if(ids.isEmpty)return;
+    final lookup=await publicFeed('https://itunes.apple.com/lookup?id=$ids&country=$country&entity=podcast');
+    final ranking=ids.split(',');
+    final records=(jsonDecode(lookup)['results'] as List).where((r)=>ranking.contains('${r['collectionId']}')).toList()
+      ..sort((a,b)=>ranking.indexOf("${a['collectionId']}").compareTo(ranking.indexOf("${b['collectionId']}")));
+    final found=podcasts(jsonEncode({'results':records}));
+    for(final r in found){r['group']='Beliebte Podcasts';result.add(r);}
+  }
+  Future<void> suggestions() async {
+    if(interests.isEmpty)return;
+    final term=Uri.encodeQueryComponent(interests.first.split(' & ').first);
+    final found=podcasts(await publicFeed('https://itunes.apple.com/search?term=$term&media=podcast&country=$country'));
+    for(final r in found.take(6)){r['group']='Empfehlungen';result.add(r);}
+  }
+  await Future.wait([for(final f in [charts,suggestions]) f().catchError((Object _) {})]);
+  if(result.isEmpty)throw const FormatException();
+  result.setAll(0,[for(final label in ['Beliebte Podcasts','Empfehlungen']) ...result.where((row)=>row['group']==label)]);
+  return result;
+}
+
+DateTime? episodeDate(String? value){
+ if(value==null)return null;
+ final raw=value.trim();
+ final iso=DateTime.tryParse(raw);
+ if(iso!=null)return iso;
+ final match=RegExp(r'^(?:[A-Za-z]{3},\s*)?(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})\s+(\d\d:\d\d(?::\d\d)?)\s+(GMT|UTC|[+-]\d\d:?\d\d)$').firstMatch(raw);
+ if(match==null)return null;
+ final month=const ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'].indexOf(match[2]!.toLowerCase())+1;
+ if(month<1)return null;
+ final tz=['UTC','GMT'].contains(match[5])?'Z':match[5];
+ return DateTime.tryParse("${match[3]}-${month.toString().padLeft(2,'0')}-${match[1]!.padLeft(2,'0')}T${match[4]}$tz");
+}
+
+Future<List<Json>> latestEpisodes(List<Json> shows) async {
+  final latest=<Json>[];
+  await Future.wait([for(final show in shows.take(4)) () async {
+    try {
+      final rows=await compute(_parse,(await rss(show['feed']),show));
+      if(rows.isEmpty)return;
+      final dates=<String,DateTime>{};
+      for(final r in rows) {
+        try{dates[r['url']]=HttpDate.parse(r['date']);}catch(_){
+          final date=episodeDate(r['date']);
+          if(date!=null)dates[r['url']]=date;
+        }
+      }
+      rows.removeWhere((r)=>!dates.containsKey(r['url']) || dates[r['url']]!.isAfter(DateTime.now()));
+      rows.sort((a,b)=>dates[b['url']]!.compareTo(dates[a['url']]!));
+      if(rows.isNotEmpty) latest.add({...rows.first,'group':'Aktuelle Folgen','stamp':dates[rows.first['url']]!.millisecondsSinceEpoch});
+    }catch(_){}
+  }()]);
+  return latest..sort((a,b)=>b['stamp'].compareTo(a['stamp']));
+}
+
 class _Controls extends State<HubPlayer> {
   Preferences get p => widget.s.preferences;
   Playback get audio => playback(widget.s);
   bool expanded = false, loading = false;
   late bool pod = p.options['listenMode'] == true;
   late String filter = p.options['stationView'] ?? 'Favoriten';
-  String search = '', error = '', category = 'Abos';
+  String search = '', error = '', category = 'Entdecken';
   int request = 0;
   List<Json> rows = [];
   Json? show;
@@ -412,6 +473,11 @@ class _Controls extends State<HubPlayer> {
     setState(() {});
   }
 
+  @override
+  void initState(){
+    super.initState();
+    if(pod)load();
+  }
   Future<void> load({Json? feed}) async {
     final n = ++request;
     setState(() {
@@ -422,7 +488,21 @@ class _Controls extends State<HubPlayer> {
     });
     final result = <Json>[];
     var failed = 0;
-    if (pod && category == 'Offline' && search.isEmpty) {
+    final discover=pod && feed==null && category=='Entdecken' && search.isEmpty;
+    if(discover){
+      if(enabled.isEmpty){error='Bitte eine Podcast-Sprache auswählen';}
+      await Future.wait([for(final code in enabled) () async {
+        try{result.addAll(await podcastDiscovery(code,selected('interests',topics)));}catch(_){failed++;}
+      }()]);
+      if(!mounted||n!=request)return;
+      final chosen=<String>{for(final fav in library('shows')) fav['feed']};
+      result.removeWhere((e)=>!chosen.add(e['feed']));
+      result.setAll(0,[for(final label in ['Beliebte Podcasts','Empfehlungen']) ...result.where((row)=>row['group']==label)]);
+      for(final r in library('shows').reversed){result.insert(0,{...r,'group':'Favoriten'});}
+      setState(()=>rows=result.toList());
+      final latest=await latestEpisodes([...library('subscriptions'),...result]);
+      result.insertAll(0,latest);
+    }else if (pod && category == 'Offline' && search.isEmpty) {
       result.addAll(library('offlineCasts'));
     } else if (feed != null) {
       try {
@@ -583,9 +663,9 @@ class _Controls extends State<HubPlayer> {
     );
     if (mounted) {
       if (pod && !selected('interests', topics).contains(category)) {
-        category = 'Abos';
+        category = 'Entdecken';
       }
-      if (expanded) {
+      if (expanded || pod) {
         load();
       } else {
         setState(() {});
@@ -611,7 +691,7 @@ class _Controls extends State<HubPlayer> {
       final duration = a.active ? a.player.duration : null;
       final choices = pod
           ? [
-              'Abos',
+              'Entdecken', 'Abos',
               'Favoriten',
               if (library('offlineCasts').isNotEmpty) 'Offline',
               ...selected('interests', topics),
@@ -632,10 +712,12 @@ class _Controls extends State<HubPlayer> {
                           pod = k;
                           search = '';
                           expanded = false;
+                          if(k)category='Entdecken';
                           show = null;
                           request++;
                         });
                         p.set('listenMode', k);
+                        if(k)load();
                       },
                     ),
                   ),
@@ -767,7 +849,29 @@ class _Controls extends State<HubPlayer> {
                 ),
               ],
             ),
+            if(pod && !expanded && category=='Entdecken') ...[
+              if(loading)const LinearProgressIndicator(),
+              if(error.isNotEmpty) Text(error),
+              for(final group in ['Favoriten','Beliebte Podcasts','Empfehlungen','Aktuelle Folgen'])
+              if(rows.where((r)=>r['group']==group).firstOrNull case final r?)
+                ListTile(leading:logo(r),title:Text(group,style:const TextStyle(fontWeight:FontWeight.bold)),subtitle:Text([r['name'],r['info']].whereType<String>().join(' · '),maxLines:2,overflow:TextOverflow.ellipsis),
+                 onTap:(){
+                   if(r['show']!=null){a.start(r, rows.where((v)=>v['show']!=null).toList());return;}
+                   expanded=true;
+                   load(feed:r);
+                 }),
+              TextButton(onPressed:(){expanded=true;load();},child:const Text('Podcast-Themen, Sprachen & Suche')),
+
+            ],
             if (expanded) ...[
+              if (pod && show==null) Wrap(spacing:4, children:[
+                for(final entry in languages.entries)
+                  FilterChip(label:Text(entry.value),selected:enabled.contains(entry.key),onSelected:(v){
+                    final next=enabled;
+                    if(v){next.add(entry.key);}else{next.remove(entry.key);}
+                    p.set('spoken',next);load();
+                  }),
+              ]),
               if (show == null) ...[
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
@@ -823,11 +927,13 @@ class _Controls extends State<HubPlayer> {
                   itemCount: rows.length,
                   itemBuilder: (c, i) {
                     final r = rows[i];
+                    Widget grouped(Widget tile)=>pod && category=='Entdecken' && show==null && search.isEmpty && r['group']!=null && (i==0 || rows[i-1]['group']!=r['group'])
+                      ? Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(r['group'],style:const TextStyle(fontWeight:FontWeight.bold)),tile]) : tile;
                     if (r['show'] != null) {
-                      return ExpansionTile(
+                      return grouped(ExpansionTile(
                         leading: r['new'] == true
                             ? const Badge(label: Text('Neu'))
-                            : null,
+                            : logo(r),
                         title: Text(r['name']),
                         subtitle: Text(r['date'] ?? ''),
                         children: [
@@ -858,7 +964,7 @@ class _Controls extends State<HubPlayer> {
                               },
                             ),
                           TextButton.icon(
-                            onPressed: () => a.start(r, rows),
+                            onPressed: () => a.start(r, rows.where((v)=>v['show']!=null).toList()),
                             icon: const Icon(Icons.play_arrow),
                             label: Text(
                               stamp(
@@ -869,9 +975,9 @@ class _Controls extends State<HubPlayer> {
                             ),
                           ),
                         ],
-                      );
+                      ));
                     }
-                    return ListTile(
+                    return grouped(ListTile(
                       leading: logo(r),
                       title: Text(
                         r['name'],
@@ -879,7 +985,7 @@ class _Controls extends State<HubPlayer> {
                         overflow: TextOverflow.ellipsis,
                       ),
                       subtitle: pod
-                          ? null
+                          ? Text(r['info']??'',maxLines:2,overflow:TextOverflow.ellipsis)
                           : Text(countries[r['country']] ?? ''),
                       onTap: () {
                         if (pod) {
@@ -924,7 +1030,7 @@ class _Controls extends State<HubPlayer> {
                           ),
                         ],
                       ),
-                    );
+                    ));
                   },
                 ),
               ),

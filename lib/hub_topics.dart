@@ -46,6 +46,7 @@ const sportTabs = {
     'Spielplan',
     'Spielergebnisse',
     'Tabellen',
+    'Weltmeister',
     'Torschützen',
     'Vereine',
     'Spieler',
@@ -70,8 +71,18 @@ List<String> sectionsFor(String area) {
       'Favoriten',
     ];
   }
+  if(area=='f1') return ['Aktuelles','Spielplan','Ergebnisse','Fahrer','Teams','Fahrerwertung','Konstrukteurswertung','Weltmeister'];
+
   if (area == 'mancSpace' || area == 'mancCalendar') return [];
-  return ['Aktuelles', 'Spielplan', 'Ergebnisse'];
+  return ['Aktuelles', 'Spielplan', 'Ergebnisse',if(sportNames.containsKey(area))'Weltmeister'];
+}
+
+void setHubArea(Preferences p,String area,bool enable) {
+  final key='hubParts/$area';
+  if(enable && area!='audio' && !p.options.containsKey(key) && p.options['hub/$area']!=true && sectionsFor(area).isNotEmpty){
+    p.options[key]=sectionsFor(area).toList();
+  }
+  p.set('hub/$area',enable);
 }
 
 List<String> sectionSelection(Preferences p, String area) {
@@ -82,7 +93,11 @@ List<String> sectionSelection(Preferences p, String area) {
       .toList();
 }
 
+bool politicalFun(Json row) => const ['NDR · extra 3','NewsThump','Der Postillon'].contains(row['source']) ||
+ RegExp(r'\b(politik\w*|politisch\w*|politic\w*|kanzler\w*|bundestag\w*|parteien?|regierung\w*|president\w*|präsident\w*|minister\w*|trump|merz|putin|afd|cdu|spd|election\w*|wahlen|krieg|parlament\w*|democrats?|republicans?)\b',caseSensitive:false).hasMatch("${row['title']} ${row['summary']}");
+
 bool inSection(String k, String label, Json row) {
+  if(k=='fun' && politicalFun(row)) return false;
   final filters = worldFilters[k] ?? [];
   final index = filters.indexWhere((f) => f.$1 == label);
   if (index < 0) return false;
@@ -136,7 +151,7 @@ TextStyle hubHeadingStyle(BuildContext c) {
   final theme = Theme.of(c);
   final base = theme.textTheme.titleMedium!;
   return base.copyWith(
-    fontSize: (base.fontSize ?? 16) * 1.2,
+    fontSize: (base.fontSize ?? 16) * 1.3,
     fontWeight: FontWeight.bold,
     color: theme.colorScheme.primary,
   );
@@ -256,7 +271,7 @@ class HubSections extends StatelessWidget {
                       children: [
                         for (final label in sectionsFor(area))
                           SwitchListTile(
-                            value: picked.contains(label),
+                            dense:true, value: picked.contains(label),
                             title: Text(label),
                             onChanged: (v) {
                               final next = sectionSelection(p, area);

@@ -102,7 +102,8 @@ class FighterChooser extends StatefulWidget {
   final Map<String, String> fighters;
   final String label;
   final Widget Function(String) star;
-  const FighterChooser(this.fighters, this.label, this.star, {super.key});
+  final int reload;
+  const FighterChooser(this.fighters, this.label, this.star, {super.key,this.reload=0});
   @override
   State<FighterChooser> createState() => _Chooser();
 }
@@ -111,8 +112,14 @@ class _Chooser extends State<FighterChooser> {
   final picks = <String?>[null, null];
   final terms = ['', ''];
   final fields = [TextEditingController(), TextEditingController()];
-  late final Future<List<Json>> extra = fixtures(
-    widget.label == 'Boxer' ? 'boxers' : 'fighters',
+  late Future<List<Json>> extra = profiles();
+  @override
+  void didUpdateWidget(FighterChooser oldWidget){
+    super.didUpdateWidget(oldWidget);
+    if(widget.reload!=oldWidget.reload)extra=profiles();
+  }
+  Future<List<Json>> profiles()=>fixtures(
+    widget.label == 'Boxer' ? 'boxers' : 'fighters',refresh:widget.reload>0,
   );
   @override
   void dispose() {
@@ -133,6 +140,7 @@ class _Chooser extends State<FighterChooser> {
       }
       return Column(
         children: [
+          if(fetchStamp(s.data??[]) case final stamp?)Text(stamp),
           for (int i = 0; i < 2; i++) ...[
             TextField(
               controller: fields[i],

@@ -68,11 +68,11 @@ const worldFilters = <String, List<(String, String)>>{
     ('Kriminalfälle', 'krimi|mord|verbrechen|betrug'),
     ('Ungelöste Fälle', 'ungelöst|cold case|vermisst'),
     ('Ermittlungen', 'ermittl|polizei|fahnd'),
-    ('Forensik', 'forens|dna|spuren'),
+    ('Forensik', 'forens|dna|spuren|fingerabdruck|fingerprint|rechtsmedizin'),
     ('Entwicklungen', 'neuigkeiten|entwicklung'),
     ('Gerichtsprozesse', 'prozess|gericht|urteil'),
     ('Vermisstenfälle', 'vermisst'),
-    ('Historische Fälle', 'historisch'),
+    ('Historische Fälle', 'historisch|historical case|kriminalgeschichte|historical crime'),
     ('Dokumentationen', 'doku'),
   ],
   'facts': [
@@ -83,7 +83,7 @@ const worldFilters = <String, List<(String, String)>>{
   ],
   'gaming': [
     ('Gaming-News', 'ankündigung|trailer|release'),
-    ('Konsole', 'konsole'),
+    ('Konsole', 'konsole|console|playstation|nintendo switch|xbox'),
     ('PC & Hardware', 'pc|hardware|geforce|steam'),
     ('Mobile Gaming', 'mobile|android|ios'),
     ('E-Sports', 'esport|e-sport|turnier'),
@@ -152,7 +152,7 @@ const worldFilters = <String, List<(String, String)>>{
   ],
   'mystery': [
     ('UFOs und UAP', 'ufo|uap|alien'),
-    ('Paranormales', 'paranormal|spuk|geist|ghost'),
+    ('Paranormales', 'paranormal|spuk|gespenst|geister|ghost|haunted|übersinnlich|poltergeist|hellseh'),
     ('Archäologie', 'archäo|archaeo|antike'),
     ('Mythen und Legenden', 'myth|legend|nessie'),
   ],
@@ -167,7 +167,7 @@ const worldFilters = <String, List<(String, String)>>{
     ('Schwarzer Humor', 'schwarzer humor|dark humor|black humour'),
     ('Lustige Tierclips', 'tier|hund|katze|animal|dog|cat'),
     ('Kuriose Fakten', 'fakt|kurios|fact'),
-    ('Lustige Sprüche', 'spruch|sprüche|zitat|quote'),
+    ('Lustige Sprüche', 'spruch|sprüche|zitat|quote|lustige posts|funny posts|funny bluesky posts'),
   ],
 };
 int categoryFor(String k, Json row) {
@@ -414,7 +414,7 @@ Future<WorldResult> fetchWorld(
               if (r['image'] == null && cached[r['url']]?['image'] != null)
                 'image': cached[r['url']]!['image'],
               'topic': k,
-              'time': (r['date'] as int) * 1000,
+              if (r['archive'] != true) 'time': (r['date'] as int) * 1000,
               'cat': categoryFor(k, r),
               'lang': r['en'] == true ? 'en' : 'de',
             };
@@ -1096,9 +1096,8 @@ class World extends StatelessWidget {
                                                       'https') {
                                                 return missing;
                                               }
-                                              return SizedBox(
-                                                height: 175,
-                                                width: double.infinity,
+                                              return ConstrainedBox(
+ constraints: const BoxConstraints(maxHeight:175),
                                                 child: Image.network(
                                                   image,
                                                   fit: BoxFit.contain,
@@ -1109,6 +1108,7 @@ class World extends StatelessWidget {
                                               );
                                             },
                                           ),
+                                          if (r['media']=='video') const Row(children:[Icon(Icons.play_circle_outline,size:18), Text(' Video')]),
                                           if (r['stream'] is String &&
                                               Uri.tryParse(r['stream'])
                                                       ?.scheme ==
@@ -1358,7 +1358,8 @@ class ArticleReader extends StatelessWidget {
   });
   @override
   Widget build(BuildContext c) {
-    final full = hasArticle(row);
+    final full = hasArticle(row) && !['summary','excerpt','description'].any((k)=>row[k] is String && (row[k] as String).trim()==allowedBody(row));
+
     final content = text.trim();
     final url = Uri.tryParse(row['url'] ?? '');
     final canOpen =
@@ -1378,22 +1379,22 @@ class ArticleReader extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (expanded && !full)
+              if (expanded && !full) ...[
+                Text('Kein freigegebener Volltext verfügbar.', style:caption),
                 Text(
                   content.isEmpty
                       ? 'Die Quelle stellt nur die Überschrift bereit.'
                       : 'Zusammenfassung',
                   style: caption,
                 ),
+              ],
               if (content.isNotEmpty &&
                   (expanded || full || content.length > 140))
                 Text(
                   content,
                   maxLines: expanded
                       ? null
-                      : full
-                      ? 4
-                      : 2,
+                      : full ? 4 : 2,
                   overflow: expanded ? null : TextOverflow.ellipsis,
                 ),
               if (expanded) ...[
@@ -1415,6 +1416,7 @@ class ArticleReader extends StatelessWidget {
                     'Quelle',
                     row['source'],
                     row['author'],
+                    if(row['image']!=null && (row['imageCredit']??'')!='') 'Bild · ${row['imageCredit']}',
                     if (full) row['license'],
                     if (row['translated'] == true) 'Übersetzt',
                   ].whereType<String>().join(' · '),

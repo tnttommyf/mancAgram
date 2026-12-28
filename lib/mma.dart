@@ -52,6 +52,7 @@ class _Mma extends State<MmaPage> {
   final failed = <String>{};
   String section = 'Fightcards';
 
+  int reload=0;
   bool loading = false;
   Timer? timer;
   List<String> get favorites =>
@@ -117,7 +118,7 @@ class _Mma extends State<MmaPage> {
       while (mounted && todo.isNotEmpty) {
         final k = todo.removeAt(0);
         try {
-          final rows = await widget.request(k);
+          final rows = reload>0 && !automatic && widget.request==fixtures ? await fixtures(k,refresh:true):await widget.request(k);
           if (!mounted) return;
           data[k] = rows;
           failed.remove(k);
@@ -187,6 +188,7 @@ class _Mma extends State<MmaPage> {
           ),
           children: [
             SportImage(e),
+            Transmission(e,s.preferences.options['tvRegion']??'DE'),
             if (future(e))
               ListTile(
                 title: const Text('Veranstaltung'),
@@ -229,7 +231,7 @@ class _Mma extends State<MmaPage> {
         }
       }
     }
-    return Glass(FighterChooser(fighters, 'Kämpfer', star));
+    return Glass(FighterChooser(fighters, 'Kämpfer', star,reload:reload));
   }
 
   @override
@@ -260,7 +262,7 @@ class _Mma extends State<MmaPage> {
             },
           ),
           IconButton(
-            onPressed: loading ? null : () => load(),
+            onPressed: loading ? null : () {reload++;load();},
             icon: const Icon(Icons.refresh),
           ),
         ],
@@ -285,6 +287,7 @@ class _Mma extends State<MmaPage> {
                   ],
                 ),
                 if (loading) const LinearProgressIndicator(),
+                if(fetchStamp(data.values.expand((x)=>x)) case final stamp?)Text(stamp),
                 if (failed.isNotEmpty)
                   Text(
                     "Nicht erreichbar · ${failed.map((k) => promotions[k] ?? mmaTables[k] ?? 'News').join(', ')}",
@@ -322,7 +325,7 @@ class _Mma extends State<MmaPage> {
                 else if (section == 'Champions' || section == 'Ranglisten')
                   BoxTables(
                     section == 'Ranglisten',
-                    mma: true,
+                    mma: true, refresh:reload,
                     key: ValueKey(section),
                   )
                 else ...[
@@ -367,7 +370,7 @@ class _Mma extends State<MmaPage> {
                             e['title'],
                             style: const TextStyle(fontWeight: FontWeight.bold),
                           ),
-                          subtitle: Text("${kick(e)} · ${e['source']}"),
+                          subtitle:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text([kick(e),e['venue'],e['source']].whereType<String>().join(' · ')),Transmission(e,s.preferences.options['tvRegion']??'DE')]),
                         ),
                       ),
                       for (final f in bouts(e))

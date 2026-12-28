@@ -17,6 +17,8 @@ import 'profile_share.dart' show endpoint;
 import 'world.dart' show World;
 
 part 'hub_calendar.dart';
+part 'hub_sport_detail.dart';
+part 'hub_media.dart';
 part 'hub_portraits.dart';
 part 'hub_fights.dart';
 
@@ -45,10 +47,10 @@ const competitions = {
   'fr.1': 'Ligue 1',
   'ffb1': 'Frauen-Bundesliga',
 };
-Future<List<Json>> fixtures(String code) async {
+Future<List<Json>> fixtures(String code,{bool refresh=false}) async {
   try {
     return List<Json>.from(
-      jsonDecode(await publicFeed('$endpoint/v1/sports/$code')),
+      jsonDecode(await publicFeed('$endpoint/v1/sports/$code${refresh?'?refresh=true':''}')),
     );
   } catch (_) {
     if (!['bl1', 'bl2', 'dfb', 'ucl', 'ffb1'].contains(code)) rethrow;
@@ -135,6 +137,7 @@ class _SportsPage extends State<SportsPage> {
   final data = <String, List<Json>>{};
   final errors = <String>{};
   Timer? timer;
+  int reload=0;
   bool busy = false, pending = false;
   bool get extra => !box && !calendar && area != "mancBall";
   late String tab = calendar
@@ -145,6 +148,7 @@ class _SportsPage extends State<SportsPage> {
   List<String> list(String k, List<String> base) =>
       List<String>.from(s.preferences.options[k] ?? base);
   List<String> get leagues => list('leagues', competitions.keys.toList());
+  String get titleKey =>area=='motogp'?'mototitles':'holders-$area';
   List<String> get keys => calendar
       ? calendarKeys(s.preferences.options)
       : box
@@ -235,18 +239,19 @@ class _SportsPage extends State<SportsPage> {
     }
   }
 
-  Future<void> load({bool live = false}) async {
+  Future<void> load({bool live = false,bool refresh=false}) async {
     if (busy) return;
     setState(() => busy = true);
-    final todo = keys
+    final todo = [...keys,
+      if(!calendar && const {'tennis','darts','snooker','rugby','nfl','basket','hockey','motogp','f1'}.contains(area) && sectionSelection(s.preferences,area).contains('Aktuelles'))'reports-$area',if(area=='f1')'f1grid', if(!calendar && !box && area!='f1' && sectionSelection(s.preferences,area).contains('Weltmeister')) titleKey]
         .where((k) => !live || ['bl1', 'bl2', 'dfb', 'ucl', 'ffb1'].contains(k))
         .toList();
     Future<void> worker() async {
       while (todo.isNotEmpty && mounted) {
         final k = todo.removeAt(0);
         try {
-          final rows = (await fixtures(k))
-            ..sort((a, b) => kick(a).compareTo(kick(b)));
+          final rows = await fixtures(k,refresh:refresh);
+          if(!k.startsWith('reports-')&&k!='f1grid'&& k!=titleKey)rows.sort((a,b)=>kick(a).compareTo(kick(b)));
           if (!mounted) return;
           if (live && !calendar) await alerts(k, rows);
           data[k] = rows;
@@ -381,6 +386,7 @@ class _SportsPage extends State<SportsPage> {
       ),
       children: [
         if (!calendar) SportImage(r),
+        Transmission(r,s.preferences.options['tvRegion']??'DE'),
         if (showFuture(r))
           ListTile(
             title: Text(
@@ -489,7 +495,7 @@ class _SportsPage extends State<SportsPage> {
             for (final b in f['pair']) b['name'] as String: record(b),
     },
     'Boxer',
-    star,
+    star,reload:reload,
   );
 
   String? teamWinner(Json r) {
@@ -523,6 +529,12 @@ class _SportsPage extends State<SportsPage> {
               .take(10)
         : rows;
     return [
+      if(tab=='Aktuelles')
+        for(final report in data['reports-$area']??<Json>[])
+          Padding(padding:const EdgeInsets.only(top:8),child:Glass(ListTile(
+            title:Text(report['title'],style:const TextStyle(fontWeight:FontWeight.bold)),
+            subtitle:_credit("BBC Sport · ${report['start'].substring(0,10)}",report['url']),
+          ))),
       if (rows.isEmpty && !busy)
         Text(
           results
@@ -555,6 +567,7 @@ class _SportsPage extends State<SportsPage> {
                           ? bell(r['title'], r)
                           : null,
                     ),
+                    Transmission(r,s.preferences.options['tvRegion']??'DE'),
                     if (r['teams'] != null)
                       Versus(
                         List<String>.from(r['teams']),
@@ -639,6 +652,7 @@ class _SportsPage extends State<SportsPage> {
               ),
             for (final n in items)
               ListTile(
+                subtitle: _hubMedia.containsKey(n)? SportImage({},person:n,height:72):null,
                 title: Text(tab == 'Torschützen' ? '${counts[n]} · $n' : n),
                 trailing: tab == 'Tabellen' ? null : star(n),
               ),
@@ -665,14 +679,17 @@ class _SportsPage extends State<SportsPage> {
               icon: const Icon(Icons.tune),
               onPressed: () async {
                 await sectionSettings(context, s, area);
-                if (mounted) setState(() {});
+                if (mounted) {
+                  setState(() {});
+                  if(!box && !calendar && area!='f1' && sectionSelection(s.preferences,area).contains('Weltmeister') && !data.containsKey(titleKey))load();
+                }
               },
             ),
           if (!box && !extra && !calendar)
             IconButton(icon: const Icon(Icons.settings), onPressed: settings),
           IconButton(
             icon: const Icon(Icons.refresh),
-            onPressed: busy ? null : () => load(),
+            onPressed: busy ? null : () {reload++;load(refresh:true);},
           ),
         ],
       ),
@@ -716,10 +733,11 @@ class _SportsPage extends State<SportsPage> {
                     child: const Text('Unterkategorien auswählen'),
                   ),
                 if (busy) const LinearProgressIndicator(),
+                if(fetchStamp(data.values.expand((x)=>x)) case final stamp?) Text(stamp),
                 if (calendar || tab != '')
-                  for (final k in keys.where(errors.contains))
+                  for (final k in [...keys,if(area=='f1')'f1grid',if(!calendar && !box && area!='f1') titleKey].where(errors.contains))
                     Text(
-                      '${promotions[k] ?? competitions[k] ?? boxSources[k] ?? sportNames[k] ?? k} · Abruf fehlgeschlagen',
+                      '${promotions[k] ?? competitions[k] ?? boxSources[k] ?? sportNames[k] ?? (k=='f1grid'?'Formel 1':k==titleKey?'Weltmeister':k)} · Abruf fehlgeschlagen',
                     ),
                 if (calendar) ...[
                   if (keys.isEmpty)
@@ -734,7 +752,9 @@ class _SportsPage extends State<SportsPage> {
                 ] else if (tab == '')
                   const SizedBox.shrink()
                 else if (tab == 'Aktuelle Weltmeister')
-                  const BoxTables(false)
+                  BoxTables(false,refresh:reload)
+                else if (['Fahrer','Teams','Fahrerwertung','Konstrukteurswertung','Weltmeister'].contains(tab))
+                  ...raceViews(data[area=='f1'?'f1grid':titleKey]??[],tab)
                 else if (tab.endsWith('rgebnisse') ||
                     extra ||
                     box && tab == 'Fightcards')
@@ -755,7 +775,8 @@ class _SportsPage extends State<SportsPage> {
 class BoxTables extends StatefulWidget {
   final bool ranks;
   final bool mma;
-  const BoxTables(this.ranks, {super.key, this.mma = false});
+  final int refresh;
+  const BoxTables(this.ranks, {super.key, this.mma = false,this.refresh=0});
   @override
   State<BoxTables> createState() => _BoxTables();
 }
@@ -764,7 +785,18 @@ class _BoxTables extends State<BoxTables> {
   late String code = widget.mma
       ? (widget.ranks ? 'ufcranks' : 'ufctitles')
       : 'WBC';
-  late Future<List<Json>> results = fixtures(code);
+  Future<List<Json>> request({bool refresh=false}) async{
+    if(!widget.ranks && code!='pfltitles'){
+      try{return await fixtures('holders-$code',refresh:refresh);}catch(_){}
+    }
+    return fixtures(code,refresh:refresh);
+  }
+  late Future<List<Json>> results = request(refresh:widget.refresh>0);
+  @override
+  void didUpdateWidget(BoxTables oldWidget){
+    super.didUpdateWidget(oldWidget);
+    if(oldWidget.refresh!=widget.refresh)results=request(refresh:true);
+  }
   @override
   Widget build(BuildContext context) => Column(
     children: [
@@ -781,7 +813,7 @@ class _BoxTables extends State<BoxTables> {
               selected: k == code,
               onSelected: (_) => setState(() {
                 code = k;
-                results = fixtures(k);
+                results = request();
               }),
             ),
         ],
@@ -791,7 +823,7 @@ class _BoxTables extends State<BoxTables> {
         builder: (c, snap) {
           if (snap.hasError) {
             return TextButton(
-              onPressed: () => setState(() => results = fixtures(code)),
+              onPressed: () => setState(() => results = request(refresh:true)),
               child: const Text('Abruf fehlgeschlagen · Erneut versuchen'),
             );
           }
@@ -802,8 +834,15 @@ class _BoxTables extends State<BoxTables> {
           final rows = snap.requireData;
           if (rows.isEmpty) return const Text('Keine bestätigten Daten');
           final source = rows.first;
+          if(!widget.ranks){return Column(children:[
+            if(fetchStamp(rows) case final stamp?)Text(stamp),
+            champions(rows),
+            _references(source['source']!=null?"${source['source']}\n${source['url']}":"Wikipedia · CC BY-SA 4.0\n${source['url']}\nhttps://creativecommons.org/licenses/by-sa/4.0/"),
+            if(rows.any((r)=>r['group']=='Women'))_references("Wikipedia · CC BY-SA 4.0\n${rows.last['url']}\nhttps://creativecommons.org/licenses/by-sa/4.0/"),
+          ]);}
           return Column(
             children: [
+              if(fetchStamp(rows) case final stamp?)Text(stamp),
               Glass(
                 Padding(
                   padding: const EdgeInsets.all(10),

@@ -140,7 +140,7 @@ class HubSettings extends StatelessWidget {
                         (k == 'audio' || sectionsFor(k).isNotEmpty);
                     return Padding(
                       key: ValueKey(k),
-                      padding: const EdgeInsets.only(bottom: 12),
+                      padding: const EdgeInsets.only(bottom: 16),
                       child: Glass(
                         Column(
                           children: [
@@ -156,7 +156,7 @@ class HubSettings extends StatelessWidget {
                               trailing: Switch(
                                 value: p.options['hub/$k'] == true,
                                 onChanged: (v) {
-                                  p.set('hub/$k', v);
+                                  setHubArea(p,k,v);
                                   if (feed != null) visibleTopic(p, feed, v);
                                 },
                               ),
@@ -172,7 +172,7 @@ class HubSettings extends StatelessWidget {
                               ),
                               ListTile(
                                 leading: const Icon(Icons.tune),
-                                title: Text('$label konfigurieren'),
+                                dense: true, title: Text('$label konfigurieren', style: const TextStyle(fontWeight: FontWeight.bold)),
                                 trailing: Icon(
                                   Icons.chevron_right,
                                   size: 28,
