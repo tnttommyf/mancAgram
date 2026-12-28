@@ -536,7 +536,7 @@ class _Home extends State<Home> {
         (
           'pin',
           Icons.push_pin_outlined,
-          '${i < 0 ? t("Anheften", "Pin") : t("Lösen", "Unpin")} · ${pins.length}/20',
+          '${i < 0 ? t("Anheften", "Pin") : t("Anheftung lösen", "Unpin")} · ${pins.length}/20',
         ),
         if (i > 0) ('up', Icons.arrow_upward, t('Nach oben', 'Move up')),
         if (i >= 0 && i < pins.length - 1)
@@ -629,6 +629,10 @@ class _Home extends State<Home> {
         });
       case 'pin':
         if (session.chatFolders.sorting(f) || pins.indexOf(id) != i) return;
+        if (i >= 0) {
+          await session.guard(() => session.chatFolders.unpin(f, id));
+          return;
+        }
         if (f.togglePin(id)) {
           prefs.changed();
           if (i < 0) {

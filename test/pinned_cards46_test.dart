@@ -168,6 +168,10 @@ void main() {
                 },
               ],
             };
+          case 'toggleChatIsPinned':
+            expect(r['chat_list'], {'@type': 'chatListMain'});
+            expect(r['is_pinned'], isFalse);
+            pins.remove(r['chat_id']);
           case 'setPinnedChats':
             expect(r['chat_list']['@type'], 'chatListMain');
             pins = List<int>.from(r['chat_ids']);
@@ -208,6 +212,7 @@ void main() {
       await t.tap(find.textContaining('3/20'));
       await t.pumpAndSettle();
       expect(f.pins, [4, 2]);
+      expect(pins, [4, 2]);
       expect(find.byType(SnackBar), findsNothing);
       await t.longPress(find.text('Entry 5'));
       await t.pumpAndSettle();

@@ -189,6 +189,69 @@ class ChatFolders {
     return pins;
   }
 
+  Future<void> unpin(Folder f, int chatId) async {
+    final p = session.preferences, id = f.telegramId;
+    bool current() => identical(p, session.preferences) &&
+        p.folders.contains(f) && f.pins.contains(chatId);
+    if (!current() || _editing.contains(id) || !_sorting.add(f.key)) {
+      throw StateError('Folder busy');
+    }
+    if (id != null) {
+      _editing.add(id);
+      _versions[id] = (_versions[id] ?? 0) + 1;
+    }
+    try {
+      final Json? list = id != null
+          ? {'@type': 'chatListFolder', 'chat_folder_id': id}
+          : switch (f.key) {
+              'all' => {'@type': 'chatListMain'},
+              'archive' => {'@type': 'chatListArchive'},
+              _ => null,
+            };
+      if (list != null) {
+        Future<bool> pinned() async {
+          if (id != null) return (await _remotePins(list)).contains(chatId);
+          final chat = await session.api.call('getChat', {'chat_id': chatId});
+          final position = (chat['positions'] as List?)?.whereType<Json>()
+              .where((v) => v['list']?['@type'] == list['@type']).firstOrNull;
+          if (position?['is_pinned'] is! bool) {
+            throw StateError('Missing pin state');
+          }
+          return position!['is_pinned'] as bool;
+        }
+
+        // Older local pins may never have reached Telegram. Do not replace
+        // the entire remote list or change pins hidden by this folder.
+        if (await pinned()) {
+          if (!current()) throw StateError('Folder changed');
+          final reply = await session.api.call('toggleChatIsPinned', {
+            'chat_list': list,
+            'chat_id': chatId,
+            'is_pinned': false,
+          });
+          if (reply['@type'] != 'ok' || !current() || await pinned()) {
+            throw StateError('Unpin not confirmed');
+          }
+        }
+      }
+      if (!current()) throw StateError('Folder changed');
+      final index = f.pins.indexOf(chatId);
+      f.pins.removeAt(index);
+      p.changed();
+      await p.pending;
+      if (p.failed) {
+        if (list == null && !f.pins.contains(chatId)) {
+          f.pins.insert(index.clamp(0, f.pins.length), chatId);
+        }
+        throw StateError('Storage');
+      }
+    } finally {
+      _sorting.remove(f.key);
+      if (id != null) _editing.remove(id);
+      if (identical(p, session.preferences)) session.pinsChanged();
+    }
+  }
+
   Future<bool> reorderPins(
     Folder f,
     List<int> visible,
