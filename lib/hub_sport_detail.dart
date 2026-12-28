@@ -70,6 +70,18 @@ class Transmission extends StatelessWidget {
   }
 }
 
+String? pflDivision(List<Json> tables, String division, String holder) {
+  for(final title in tables) {
+    final name = title['name'];
+    if(name != "$division Championship" && name != "Women's $division Championship") continue;
+    if((title['rows'] as List).any((line)=>line is List && line.length>1 &&
+        line[1].toString().split(' def. ').first==holder)){
+      return name=="$division Championship"?'Men':'Women';
+    }
+  }
+  return null;
+}
+
 List<Json> championRows(List<Json> tables) {
   final result = <Json>[];
   for (final row in tables) {
@@ -94,7 +106,7 @@ List<Json> championRows(List<Json> tables) {
       if (values is! List || values.length != cols.length) continue;
       final lineage =
           cols.contains('Titelzeit') &&
-          values[2].toString().contains('present');
+          values.length > 2 && values[2].toString().toLowerCase().contains('present');
       if (!lineage && (ci < 0 || di < 0)) continue;
       final name = (lineage ? values[1] : values[ci])
           .toString()
@@ -118,7 +130,12 @@ List<Json> championRows(List<Json> tables) {
       result.add({
         'holder': name,
         'division': division,
-        'group': row['group'] ?? row['name'],
+        'group': row['group'] ?? (lineage && tables.any((t)=>t['group']=='Women')
+            ? 'Men'
+            : row['name']=='Current champions' &&
+              row['url'].toString().endsWith('/List_of_Professional_Fighters_League_champions')
+            ? pflDivision(tables, division, name)
+            : row['name']),
         'season': ?year,
       });
     }
@@ -135,7 +152,7 @@ Widget champions(List<Json> rows) {
         : RegExp(r'\bmen\b|\bmale\b|männer').hasMatch(desc)
         ? 'Männer'
         : '';
-    final group = key;
+    final group = key.isEmpty && r['source']=='UFC' ? 'Männer' : key;
     sections.putIfAbsent(group, () => []).add(r);
   }
   if (sections.isEmpty) {
@@ -149,28 +166,18 @@ Widget champions(List<Json> rows) {
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Glass(
-              Row(
-                children: [
-                  SizedBox(
-                    width: 100,
-                    child: SportImage(r, person: r['holder'], height: 80),
-                  ),
-                  Expanded(
-                    child: ListTile(
-                      title: Text(
-                        r['holder'],
-                        style: const TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                      subtitle: Text(
-                        [
-                          r['division'],
-                          r['season'],
-                        ].whereType<String>().join(' · '),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+              Builder(builder:(context)=>SizedBox(
+                height: 96 * MediaQuery.textScalerOf(context).scale(14)/14,
+                child: Row(children:[
+                  SizedBox(width:88, child:Center(child:SportImage(r, person:r['holder'],height:76,compact:true))),
+                  const SizedBox(width:10),
+                  Expanded(child:Column(mainAxisAlignment:MainAxisAlignment.center,crossAxisAlignment:CrossAxisAlignment.start,children:[
+                    Flexible(child:FittedBox(fit:BoxFit.scaleDown,child:Text(r['holder'],style:const TextStyle(fontWeight:FontWeight.bold,fontSize:17)))),
+                    Flexible(child:FittedBox(fit:BoxFit.scaleDown, child:Text([r['division'],r['season']].where((v)=>v!=null).join(' · ')))),
+                  ])),
+                  const SizedBox(width:8),
+                ]),
+              )),
             ),
           ),
       ],

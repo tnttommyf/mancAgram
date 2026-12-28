@@ -7,7 +7,7 @@ import 'room_test.dart' show TestSession;
 
 void main() {
   for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
-    for (final kind in ['private', 'group', 'channel']) {
+    for (final kind in ['private', 'group', 'supergroup', 'channel']) {
       testWidgets('Latest arrow $platform $kind', (t) async {
         t.view.physicalSize = const Size(390, 830);
         t.view.devicePixelRatio = 1;
@@ -45,7 +45,7 @@ void main() {
             _ => {
               '@type': 'chatTypeSupergroup',
               'supergroup_id': 12,
-              'is_channel': true,
+              'is_channel': kind == 'channel',
             },
           },
         };
@@ -93,11 +93,29 @@ void main() {
         await t.drag(view, const Offset(0, 420));
         await t.pumpAndSettle();
         expect(arrow.hitTestable(), findsOneWidget);
+        final reading = controller.offset;
+        for(final n in [504,505]) {
+          s.events.add({'@type':'updateNewMessage','message':msg(n)});
+          await t.pumpAndSettle();
+          expect(controller.offset,closeTo(reading,.5));
+          expect(arrow,findsOneWidget);
+        }
         await t.tap(arrow);
         await t.pumpAndSettle();
         expect(controller.offset, 0);
         expect(arrow, findsNothing);
         expect(t.getSize(view), size);
+        var seq=505;
+        for (final keyboard in [0.0,290.0,0.0]) {
+          t.view.viewInsets=FakeViewPadding(bottom:keyboard);
+          await t.pumpAndSettle();
+          for(int i=0;i<3;i++){
+            s.events.add({'@type':'updateNewMessage','message':msg(++seq)});
+            await t.pumpAndSettle();
+            expect(controller.offset,closeTo(0,.5));
+            expect(arrow,findsNothing);
+          }
+        }
         await t.drag(view, const Offset(0, 220));
         await t.pumpAndSettle();
         expect(arrow, findsOneWidget);

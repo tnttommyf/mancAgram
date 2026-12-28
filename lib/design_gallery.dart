@@ -173,6 +173,7 @@ Widget coverGrid(
   ValueChanged<Skin>? hold,
   bool local = false,
   bool standards = false,
+  Preferences? favorites,
 }) {
   final rows = catalog.live('special');
   final skins = [
@@ -180,7 +181,7 @@ Widget coverGrid(
     for (final s in specialSkins)
       if ((local || !s.local) && catalog.offered(s)) catalog.resolve(s),
   ];
-  return gallerySliver(rows.length + skins.length, (c, i) {
+  Widget tile(BuildContext c,int i) {
     if (i < rows.length) {
       final row = rows[i], key = catalogKey(row);
       Future<void> use(ValueChanged<Skin> callback) async {
@@ -233,5 +234,7 @@ Widget coverGrid(
       hold: skin.local || hold == null ? null : () => hold(skin),
       key: ValueKey(skin.key),
     );
-  });
+  }
+  return favorites==null?gallerySliver(rows.length+skins.length,tile):
+      SpecialGrid(favorites,specialEntries(rows,skins),tile);
 }

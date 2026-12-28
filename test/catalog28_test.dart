@@ -31,6 +31,7 @@ void main() {
           ),
         ),
       );
+      expect(find.text('Designverwaltung'), findsNothing);
       expect(find.text(uploadTitle), findsNothing);
       expect(find.text(manageTitle), findsNothing);
       final style = defaultStyle(t.element(find.byType(Column).first));

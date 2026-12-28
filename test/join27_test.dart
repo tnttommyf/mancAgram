@@ -126,6 +126,13 @@ void main() {
         }
         final last = find.byKey(const ValueKey('join-profile-56'));
         expect(last, findsOneWidget);
+        final dot=find.byKey(const ValueKey('join-online-56'));
+        expect(dot,findsNothing);
+        for(final state in ['userStatusOnline','userStatusRecently','userStatusOffline']){
+          s.events.add({'@type':'updateUserStatus','user_id':56,'status':{'@type':state,'expires':DateTime.now().millisecondsSinceEpoch~/1000+60}});
+          await t.pumpAndSettle();
+          expect(dot,state=='userStatusOnline'?findsOneWidget:findsNothing);
+        }
         final pos = controller.offset;
         for (final target in [
           find.descendant(of: last, matching: find.byType(Avatar)),

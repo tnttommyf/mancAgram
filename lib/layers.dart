@@ -976,9 +976,7 @@ class _ArtGrid extends State<ArtGrid> {
                   (name, name.replaceAll('_', ' '), null, null),
             ],
           ];
-          return CustomScrollView(
-            slivers: [
-              gallerySliver(data.length, (_, i) {
+          Widget tile(BuildContext c, int i) {
                 final (key, name, skin, row) = data[i];
                 return GalleryTile(
                   name,
@@ -1022,7 +1020,12 @@ class _ArtGrid extends State<ArtGrid> {
                   marking: deleting,
                   key: ValueKey(key),
                 );
-              }),
+          }
+          return CustomScrollView(
+            slivers: [
+              if (special && !deleting)
+                SpecialGrid(widget.s.preferences,specialEntries(catalog.live(widget.kind),catalog.available.toList()),tile)
+              else gallerySliver(data.length,tile),
             ],
           );
         },

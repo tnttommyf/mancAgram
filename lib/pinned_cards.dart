@@ -12,6 +12,7 @@ class PinnedCards extends StatefulWidget {
   final EdgeInsets padding;
   final Widget Function(BuildContext, Json, bool) row;
   final ValueChanged<Json> menu;
+  final ValueChanged<int?>? positioning;
   const PinnedCards(
     this.session,
     this.folder,
@@ -19,6 +20,7 @@ class PinnedCards extends StatefulWidget {
     this.padding,
     this.row,
     this.menu, {
+    this.positioning,
     super.key,
   });
   @override
@@ -84,8 +86,10 @@ class _Pins extends State<PinnedCards> {
                   for (final r in widget.rows.take(count)) r['id'] as int,
                 ];
                 held = widget.rows[i];
+                widget.positioning?.call(held!['id']);
               },
               onReorderEnd: (_) {
+                widget.positioning?.call(null);
                 if (!moved && held != null && f.pins.contains(held!['id'])) {
                   widget.menu(held!);
                 }
@@ -117,5 +121,33 @@ class _Pins extends State<PinnedCards> {
         ],
       ),
     );
+  }
+}
+
+class PinPulse extends StatefulWidget {
+  final Widget child;
+  final Preferences prefs;
+  const PinPulse(this.child,this.prefs,{super.key});
+  @override
+  State<PinPulse> createState()=>_Pulse();
+}
+class _Pulse extends State<PinPulse> with SingleTickerProviderStateMixin {
+  late final pulse=AnimationController(vsync:this,duration:const Duration(milliseconds:850))..repeat(reverse:true);
+  @override
+  void dispose(){pulse.dispose();super.dispose();}
+  @override
+  Widget build(BuildContext context) {
+    final color=Theme.of(context).colorScheme.primary;
+    final radius=(widget.prefs.options['cardRadius'] as num?)?.toDouble();
+    return Stack(fit:StackFit.expand,children:[
+      widget.child,
+      IgnorePointer(child:FadeTransition(
+        opacity:Tween(begin:.45,end:1.0).animate(pulse.drive(CurveTween(curve:Curves.easeInOut))),
+        child:DecoratedBox(decoration:BoxDecoration(
+          borderRadius:BorderRadius.circular(radius==null?19:radius*.4),
+          border:Border.all(color:color,width:2.5),
+        )),
+      )),
+    ]);
   }
 }

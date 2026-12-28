@@ -280,24 +280,9 @@ class _Month extends State<HubMonth> {
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Glass(
-              ListTile(
-                title: Text(
-                  e['title'],
-                  style: const TextStyle(fontWeight: FontWeight.bold),
-                ),
-                subtitle: Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(
-                  [
-                    kick(e),
-                    e['venue'],
-                    e['source'],
-
-                  ].whereType<String>().join(' · '),
-                ),Transmission(e,widget.region)]),
-                trailing:
-                    DateTime.tryParse(kick(e))?.isAfter(DateTime.now()) == true
-                    ? widget.bell(e['title'], e)
-                    : null,
-              ),
+              _EventCard(e, widget.region,
+                DateTime.tryParse(kick(e))?.isAfter(DateTime.now()) == true
+                    ? widget.bell(e['title'], e) : null),
             ),
           ),
       ],

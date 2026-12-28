@@ -401,6 +401,7 @@ class _Home extends State<Home> {
 
   @override
   void dispose() {
+    pinTimeout?.cancel();
     storyCheck?.cancel();
     inbox.dispose();
     publisher.clear();
@@ -484,6 +485,7 @@ class _Home extends State<Home> {
 
   Future<void> optionsFor(Json chat) async {
     final int id = chat['id'];
+    finishPin();
     final f = folder, pins = f.pins;
     final i = pins.indexOf(id);
     final archive = f.key == 'archive', muted = session.chatMuted(chat);
@@ -615,6 +617,9 @@ class _Home extends State<Home> {
                 identical(currentPrefs, prefs) &&
                 !currentPrefs.failed &&
                 f.pins.contains(id)) {
+              pinTimeout?.cancel();
+              setState(() => pinMark = (f,id));
+              pinTimeout = Timer(const Duration(seconds: 8), finishPin);
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
                   content: Text(
@@ -671,6 +676,13 @@ class _Home extends State<Home> {
         await showFolderPicker(context, session, chat);
         if (mounted) setState(() {});
     }
+  }
+
+  Timer? pinTimeout;
+  (Folder,int)? pinMark;
+  void finishPin() {
+    pinTimeout?.cancel();
+    if (mounted && pinMark != null) setState(() => pinMark = null);
   }
 
   Offset? rowPoint;
@@ -1653,9 +1665,7 @@ class _Home extends State<Home> {
                           ),
                           (context, chat, dragEnabled) {
                             final pinned = folder.pins.contains(chat['id']);
-                            return ChatDimensions(
-                              prefs,
-                              child: Glass(
+                            final card = Glass(
                                 Material(
                                   type: MaterialType.transparency,
                                   child: ChatRow(
@@ -1684,10 +1694,22 @@ class _Home extends State<Home> {
                                         paper(prefs, 'listArt') == null
                                     ? .95
                                     : .73,
-                              ),
+                            );
+                            return ChatDimensions(
+                              prefs,
+                              child: pinned && pinMark == (folder,chat['id'])
+                                  ? PinPulse(card, prefs)
+                                  : card,
                             );
                           },
                           options,
+                          positioning: (id) {
+                            if (id != null && pinMark == (folder,id)) {
+                              pinTimeout?.cancel();
+                            } else {
+                              finishPin();
+                            }
+                          },
                           key: PageStorageKey(
                             'overview-${session.slot}-${folder.key}',
                           ),
@@ -3563,6 +3585,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
             buffered.add(m['id']);
           }
           messages[m['id']] = m;
+          followNewHead();
         case 'updateDeleteMessages':
           // Local cache eviction isn't a Telegram deletion or loss of access.
           if (u['from_cache'] == true && u['is_permanent'] != true) return;
@@ -3866,14 +3889,26 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
       return;
     }
     final distance = historyScroll.position.extentBefore;
-    // A layout/keyboard change alone must never turn the button on.
+    // Only a drag towards history or a deliberate message target can leave the end.
     final away = newerCursor != null ||
         (distance > (showLatest ? .5 : 8) &&
-            (showLatest || draggingHistory || target || !openAtLatest));
+            (showLatest || target || !openAtLatest));
     if (showLatest == away) return;
     setState(() {
       showLatest = away;
       if (!away) buffered.clear();
+    });
+  }
+
+  void followNewHead() {
+    if (showLatest || draggingHistory || locating || initialJump || newerCursor != null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || showLatest || draggingHistory || locating || initialJump ||
+          newerCursor != null || !historyScroll.hasClients) { return; }
+      final pos = historyScroll.position;
+      if (pos.hasContentDimensions && pos.extentBefore > .5) {
+        historyScroll.jumpTo(pos.minScrollExtent);
+      }
     });
   }
 
@@ -4336,8 +4371,13 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                           });
                         }
                         if (n is! ScrollNotification || n.depth != 0) return false;
+                        if (n is ScrollUpdateNotification && draggingHistory &&
+                            n.dragDetails != null && (n.scrollDelta ?? 0) > 0) {
+                          updateLatestButton(target: true);
+                        }
                         if (n is ScrollEndNotification) {
                           draggingHistory = false;
+                          followNewHead();
                         }
                         if (n is ScrollStartNotification && n.dragDetails != null) {
                           draggingHistory = true;

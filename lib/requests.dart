@@ -452,7 +452,7 @@ class _Requests extends State<Requests> {
                                         child: Row(
                                           children: [
                                             ProfilePortrait(
-                                              Avatar(s, u, size: 68),
+                                              _RequestAvatar(s, uid, u, key: ValueKey(uid)),
                                             ),
                                             const SizedBox(width: 12),
                                             Expanded(
@@ -521,4 +521,51 @@ class _Requests extends State<Requests> {
       ),
     ),
   );
+}
+
+class _RequestAvatar extends StatefulWidget {
+  final Session session;
+  final int uid;
+  final Json? person;
+  const _RequestAvatar(this.session,this.uid,this.person,{super.key});
+  @override
+  State<_RequestAvatar> createState()=>_RequestAvatarState();
+}
+
+class _RequestAvatarState extends State<_RequestAvatar> {
+  late final StreamSubscription<Json> events;
+  Timer? expiry;
+  bool online=false;
+  void status(dynamic value) {
+    expiry?.cancel();
+    final until=value?['expires'];
+    final remaining=value?['@type']=='userStatusOnline' && until is int
+        ? until*1000-DateTime.now().millisecondsSinceEpoch : 0;
+    online=remaining>0;
+    if(online) expiry=Timer(Duration(milliseconds:remaining),()=>setState(()=>online=false));
+  }
+  @override
+  void initState(){
+    super.initState();
+    status(widget.person?['status']);
+    events=widget.session.updates.listen((e){
+      if(e['@type']=='updateUserStatus' && e['user_id']==widget.uid){
+        setState(()=>status(e['status']));
+      }else if(e['@type']=='updateUser' && e['user']?['id']==widget.uid){
+        setState(()=>status(e['user']['status']));
+      }
+    });
+  }
+  @override
+  void dispose(){
+    events.cancel();
+    expiry?.cancel();
+    super.dispose();
+  }
+  @override
+  Widget build(BuildContext context)=>Stack(children:[
+    Avatar(widget.session,widget.person,size:68),
+    if(online && widget.person?['type']?['@type']!='userTypeBot')
+      Positioned(right:3,bottom:3,child:Icon(Icons.circle,key:ValueKey('join-online-${widget.uid}'),size:13,color:Colors.green)),
+  ]);
 }

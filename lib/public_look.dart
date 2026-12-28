@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'catalog.dart';
 import 'cover_motion.dart' show chooseAnimation;
 import 'designs.dart'
-    show GalleryTile, GalleryRemote, gallerySkin, gallerySliver;
+    show GalleryTile, GalleryRemote, gallerySkin, SpecialGrid, specialEntries;
 import 'effects.dart';
 import 'glass.dart';
 import 'finish.dart' show ClassicScope;
@@ -137,7 +137,7 @@ class _LookState extends State<_Look> {
   Widget profileGrid(String? selected) {
     final rows = catalog.live('special');
     final skins = catalog.available.map(catalog.resolve).toList();
-    return gallerySliver(rows.length + skins.length, (c, i) {
+    return SpecialGrid(p, specialEntries(rows,skins), (c, i) {
       if (i < rows.length) {
         final row = rows[i], key = catalogKey(row);
         return GalleryTile(

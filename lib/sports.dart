@@ -17,6 +17,7 @@ import 'profile_share.dart' show endpoint;
 import 'world.dart' show World;
 
 part 'hub_calendar.dart';
+part 'calendar_cards.dart';
 part 'hub_sport_detail.dart';
 part 'hub_media.dart';
 part 'hub_portraits.dart';
@@ -243,6 +244,7 @@ class _SportsPage extends State<SportsPage> {
     if (busy) return;
     setState(() => busy = true);
     final todo = [...keys,
+      if (calendar && keys.contains('boxresults')) 'mvp',
       if(!calendar && const {'tennis','darts','snooker','rugby','nfl','basket','hockey','motogp','f1'}.contains(area) && sectionSelection(s.preferences,area).contains('Aktuelles'))'reports-$area',if(area=='f1')'f1grid', if(!calendar && !box && area!='f1' && sectionSelection(s.preferences,area).contains('Weltmeister')) titleKey]
         .where((k) => !live || ['bl1', 'bl2', 'dfb', 'ucl', 'ffb1'].contains(k))
         .toList();
@@ -250,7 +252,9 @@ class _SportsPage extends State<SportsPage> {
       while (todo.isNotEmpty && mounted) {
         final k = todo.removeAt(0);
         try {
-          final rows = await fixtures(k,refresh:refresh);
+          final rows = calendar && k=='mvp'
+              ? mvpCalendar(await publicFeed('https://www.mostvaluablepromotions.com/events/'))
+              : await fixtures(k,refresh:refresh);
           if(!k.startsWith('reports-')&&k!='f1grid'&& k!=titleKey)rows.sort((a,b)=>kick(a).compareTo(kick(b)));
           if (!mounted) return;
           if (live && !calendar) await alerts(k, rows);
@@ -735,9 +739,9 @@ class _SportsPage extends State<SportsPage> {
                 if (busy) const LinearProgressIndicator(),
                 if(fetchStamp(data.values.expand((x)=>x)) case final stamp?) Text(stamp),
                 if (calendar || tab != '')
-                  for (final k in [...keys,if(area=='f1')'f1grid',if(!calendar && !box && area!='f1') titleKey].where(errors.contains))
+                  for (final k in [...keys,if(calendar && keys.contains('boxresults'))'mvp',if(area=='f1')'f1grid',if(!calendar && !box && area!='f1') titleKey].where(errors.contains))
                     Text(
-                      '${promotions[k] ?? competitions[k] ?? boxSources[k] ?? sportNames[k] ?? (k=='f1grid'?'Formel 1':k==titleKey?'Weltmeister':k)} · Abruf fehlgeschlagen',
+                      '${promotions[k] ?? competitions[k] ?? boxSources[k] ?? sportNames[k] ?? (k=='mvp'?'Most Valuable Promotions':k=='f1grid'?'Formel 1':k==titleKey?'Weltmeister':k)} · Abruf fehlgeschlagen',
                     ),
                 if (calendar) ...[
                   if (keys.isEmpty)
@@ -745,7 +749,10 @@ class _SportsPage extends State<SportsPage> {
                       'Wettbewerbe unter Einstellungen → mancHub auswählen.',
                     ),
                   HubMonth(
-                    [for (final k in keys) ...?data[k]],
+                    calendarRows({
+                      for (final k in keys) k: data[k] ?? [],
+                      if (keys.contains('boxresults')) 'mvp': data['mvp'] ?? [],
+                    }),
                     bell,
                     s.preferences.options['tvRegion'] ?? 'DE',
                   ),

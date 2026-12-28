@@ -78,6 +78,7 @@ List<String> suggestions(String text) {
     'kaffee coffee': '☕',
     'musik music': '🎶 🎧',
     'traurig sad': '😢 😭',
+    'müde tired sleepy': '😴 🥱 💤',
     'sonne sun': '☀️',
   };
   return {
@@ -774,7 +775,8 @@ class _Composer extends State<Composer> with WidgetsBindingObserver {
                       scrollDirection: Axis.horizontal,
                       children: [
                         for (final e in emojis)
-                          TextButton(
+                          SizedBox.square(dimension:44, child:TextButton(
+                            style:TextButton.styleFrom(padding:EdgeInsets.zero),
                             onPressed: () {
                               final current = widget.input.text;
                               if (widget.busy || working || current != v.text) {
@@ -808,7 +810,23 @@ class _Composer extends State<Composer> with WidgetsBindingObserver {
                               e,
                               style: const TextStyle(fontSize: 24),
                             ),
-                          ),
+                          )),
+                        if(can('other_messages'))
+                          StickerMatches(s,id,emojis.first,(d){
+                            if(widget.busy || working || widget.input.text!=word || !can('other_messages'))return;
+                            guard(() async {
+                              await sendItem({
+                                '@type':'inputMessageSticker',
+                                'sticker':{
+                                  '@type':'inputSticker',
+                                  'sticker':{'@type':'inputFileId','id':d['sticker']['id']},
+                                  'width':d['width'],'height':d['height'],
+                                },
+                                'emoji':d['emoji']??emojis.first,
+                              });
+                              if(mounted && widget.input.text==word)widget.input.clear();
+                            });
+                          },key:ValueKey((s,id,word))),
                       ],
                     ),
                   ),
@@ -1960,4 +1978,54 @@ TextRange previousCharacter(TextEditingValue v) {
     pos = next;
   }
   return TextRange.empty;
+}
+
+class StickerMatches extends StatefulWidget {
+  final Session session;
+  final int chat;
+  final String emoji;
+  final ValueChanged<Json> send;
+  const StickerMatches(this.session,this.chat,this.emoji,this.send,{super.key});
+  @override
+  State<StickerMatches> createState()=>_StickerMatches();
+}
+class _StickerMatches extends State<StickerMatches> {
+  late final Timer timer;
+  final matches=<Json>[];
+  @override
+  void initState(){
+    super.initState();
+    timer=Timer(const Duration(milliseconds:180),load);
+  }
+  Future<void> load() async {
+    const type={'@type':'stickerTypeRegular'};
+    for(final local in [true,false]){
+      if(!mounted || matches.length>=6)return;
+      try{
+        final result=await widget.session.api.call(local?'getStickers':'searchStickers',{
+          'sticker_type':type,'limit':6,
+          if(local)...{'chat_id':widget.chat,'query':widget.emoji}
+          else ...{'emojis':widget.emoji,'query':'','input_language_codes':['de','en'],'offset':0},
+        }).timeout(const Duration(seconds:3));
+        if(!mounted)return;
+        final ids={for(final d in matches)d['sticker']['id']};
+        for(final d in (result['stickers'] as List).whereType<Json>()){
+          if(matches.length==6)break;
+          final id=d['sticker']?['id'];
+          if(id is int && d['format'] is Json && ids.add(id))matches.add(d);
+        }
+        setState((){});
+      }catch(_){/* Emoji suggestions remain usable offline. */}
+    }
+  }
+  @override
+  void dispose(){timer.cancel();super.dispose();}
+  @override
+  Widget build(BuildContext context)=>Row(mainAxisSize:MainAxisSize.min,children:[
+    if(matches.isNotEmpty)const VerticalDivider(width:8,indent:8,endIndent:8),
+    for(final d in matches)SizedBox.square(dimension:44,child:InkWell(
+      onTap:()=>widget.send(d),
+      child:Center(child:IgnorePointer(child:StickerTile(widget.session,d,size:34))),
+    )),
+  ]);
 }

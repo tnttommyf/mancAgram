@@ -126,11 +126,13 @@ class SportImage extends StatelessWidget {
   final String? person;
   final double height;
   final IconData fallback;
+  final bool compact;
   const SportImage(
     this.row, {
     super.key,
     this.person,
     this.height = 96,
+    this.compact = false,
     this.fallback = Icons.image_outlined,
   });
   @override
@@ -156,15 +158,7 @@ class SportImage extends StatelessWidget {
         color: Theme.of(context).colorScheme.primary,
       ),
     );
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if(!remote && file==null && item==null)placeholder
-        else ConstrainedBox(
-         constraints: BoxConstraints(maxHeight:height),
-         child: remote||file!=null?Image.network(remote?link.toString():file![0],fit:BoxFit.contain,cacheWidth:520,errorBuilder:(_,a,b)=>placeholder)
-           :Image.asset('assets/portraits/${item![0]}',fit:BoxFit.contain,cacheWidth:400,semanticLabel:person,errorBuilder:(_,a,b)=>placeholder)
-        ),
+    final credits = <Widget>[
         if(!remote && file!=null) Wrap(alignment:WrapAlignment.center,children:[
         _credit(file[2].isEmpty?'Logo · ${file[1]} · Public Domain':'Foto · ${file[1]}',file[3]),if(file[2].isNotEmpty)_credit('Lizenz',file[2])]),
         if (remote)
@@ -190,8 +184,25 @@ class SportImage extends StatelessWidget {
                 ),
             ],
           ),
+    ];
+    final image = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if(!remote && file==null && item==null)placeholder
+        else ConstrainedBox(
+         constraints: BoxConstraints(maxHeight:height),
+         child: remote||file!=null?Image.network(remote?link.toString():file![0],fit:BoxFit.contain,cacheWidth:520,errorBuilder:(_,a,b)=>placeholder)
+           :Image.asset('assets/portraits/${item![0]}',fit:BoxFit.contain,cacheWidth:400,semanticLabel:person,errorBuilder:(_,a,b)=>placeholder)
+        ),
+        if (!compact) ...credits,
       ],
     );
+    if (!compact || credits.isEmpty) return image;
+    return Stack(alignment:Alignment.center,children:[image, Positioned(right:0,bottom:0,
+      child:IconButton.filledTonal(tooltip:'Bildnachweis',iconSize:16,
+        onPressed:()=>showDialog<void>(context:context,builder:(_)=>SimpleDialog(title:const Text('Bildnachweis'),children:credits)),
+        icon:const Icon(Icons.info_outline)))]);
+
   }
 }
 

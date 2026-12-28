@@ -31,6 +31,7 @@ import 'preferences.dart';
 import 'skins.dart';
 import 'telegram.dart';
 part 'design_gallery.dart';
+part 'special_categories.dart';
 
 // Persist relative names because iOS can move the app sandbox on update.
 Directory? artRoot;
@@ -970,6 +971,7 @@ class DesignPicker extends StatelessWidget {
                                     editor?.pickedCover = true;
                                     p.selectSkin(skin);
                                   },
+                                  favorites: editor?.real.preferences ?? p,
                                   local: true,
                                   hold: editor == null
                                       ? null
