@@ -26,7 +26,7 @@ void main() {
           'sender_id': user(3),
           'content': {
             '@type': 'messageText',
-            'text': {'text': 'Message $n', 'entities': []},
+            'text': {'text': 'Message $n${'\nLine' * (n % 4)}', 'entities': []},
           },
         };
         final Json chat = {
@@ -66,6 +66,7 @@ void main() {
         await t.pumpWidget(
           MaterialApp(
             theme: ThemeData(platform: platform),
+            builder: (_, child) => app.KeyboardDismiss(child: child!),
             home: app.Room(s, chat),
           ),
         );
@@ -76,12 +77,26 @@ void main() {
         expect(controller.offset, 0);
         expect(arrow, findsNothing);
         final size = t.getSize(view);
-        t.view.viewInsets = const FakeViewPadding(bottom: 290);
-        await t.pumpAndSettle();
-        expect(arrow, findsNothing);
+        final dismiss = find.byIcon(Icons.keyboard_arrow_down);
+        if (kind != 'channel') {
+          await t.enterText(find.byType(EditableText).last, 'Hallo');
+          await t.pumpAndSettle();
+        }
+        for (final inset in [46.0, 153.0, 290.0]) {
+          t.view.viewInsets = FakeViewPadding(bottom: inset);
+          await t.pump(const Duration(milliseconds: 32));
+          expect(controller.offset, closeTo(0, .5));
+          expect(arrow, findsNothing);
+          expect(dismiss, findsOneWidget);
+        }
+        if (kind != 'channel') {
+          await t.enterText(find.byType(EditableText).last, '');
+          await t.pumpAndSettle();
+        }
         t.view.resetViewInsets();
         await t.pumpAndSettle();
         expect(arrow, findsNothing);
+        expect(dismiss, findsNothing);
         for (final n in [502, 503]) {
           s.events.add({
             '@type': 'updateNewMessage',
@@ -94,18 +109,25 @@ void main() {
         await t.pumpAndSettle();
         expect(arrow.hitTestable(), findsOneWidget);
         final reading = controller.offset;
-        for(final n in [504,505]) {
-          s.events.add({'@type':'updateNewMessage','message':msg(n)});
+        for (final n in [504, 505, 506]) {
+          if (n == 505) {
+            t.view.viewInsets = const FakeViewPadding(bottom: 240);
+          } else {
+            t.view.resetViewInsets();
+          }
           await t.pumpAndSettle();
-          expect(controller.offset,closeTo(reading,.5));
-          expect(arrow,findsOneWidget);
+          expect(controller.offset, closeTo(reading, .5));
+          s.events.add({'@type': 'updateNewMessage', 'message': msg(n)});
+          await t.pumpAndSettle();
+          expect(controller.offset, closeTo(reading, .5));
+          expect(arrow, n == 505 ? findsNothing : findsOneWidget);
         }
         await t.tap(arrow);
         await t.pumpAndSettle();
         expect(controller.offset, 0);
         expect(arrow, findsNothing);
         expect(t.getSize(view), size);
-        var seq=505;
+        var seq = 506;
         for (final keyboard in [0.0,290.0,0.0]) {
           t.view.viewInsets=FakeViewPadding(bottom:keyboard);
           await t.pumpAndSettle();
