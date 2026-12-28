@@ -107,6 +107,8 @@ Future<Json> commitDesign(
   );
   final result = await s.api('PUT', uri.toString(), {
     for (final k in ['kind', 'name', 'style']) k: x[k],
+    if (x['kind'] == 'special' && designThemes.contains(x['category']))
+      'category': x['category'],
   });
   if (action != 'draft') await catalog.afterPublish();
   return result;
@@ -435,7 +437,9 @@ class _Editor extends State<CatalogEditor> {
   late final name = TextEditingController(text: item['name']);
   Json? palette, replacement;
   late final categoryKey = "specialCategory/${item['id']}";
-  late String category = widget.service.prefs.options[categoryKey] ?? suggestedTheme(item['name']);
+  late String category = designThemes.contains(item['category'])
+      ? item['category']
+      : widget.service.prefs.options[categoryKey] ?? suggestedTheme(item['name']);
   String get kind => item['kind'];
   bool get photo => ['paper', 'special'].contains(kind);
   bool busy = false;
@@ -461,6 +465,7 @@ class _Editor extends State<CatalogEditor> {
     item['name'] = name.text.trim();
     if (item['name'].isEmpty) throw const FormatException();
     item['style'] = kind == 'paper' ? null : palette;
+    if (kind == 'special') item['category'] = category;
     await commitDesign(widget.service, item, action, image: replacement?['id']);
     if(kind=='special'){
       widget.service.prefs.set(categoryKey,category);

@@ -45,15 +45,24 @@ String suggestedTheme(String name) {
   return designThemes.last;
 }
 
-typedef SpecialEntry = ({String id, String name, int published});
+typedef SpecialEntry = ({String id, String name, int published, String? category});
 List<SpecialEntry> specialEntries(List<Json> rows, List<Skin> skins) => [
   for (final r in rows)
     (
       id: r['id'] as String,
+      category: designThemes.contains(r['category']) ? r['category'] as String : null,
       name: r['name'] as String,
       published: (r['published'] as int?) ?? 0,
     ),
-  for (final s in skins) (id: 'builtin-${s.art}', name: s.key, published: 0),
+  for (final s in skins)
+    (
+      id: 'builtin-${s.art}',
+      name: s.key,
+      published: 0,
+      category: designThemes.contains(catalog.bundled[s.art]?['category'])
+          ? catalog.bundled[s.art]['category'] as String
+          : null,
+    ),
 ];
 
 class SpecialGrid extends StatefulWidget {
@@ -92,7 +101,8 @@ class _SpecialGrid extends State<SpecialGrid> {
     } else if (mode == modes[3]) {
       indices.removeWhere(
         (i) =>
-            (p.options['specialCategory/${entries[i].id}'] ??
+            (entries[i].category ??
+                p.options['specialCategory/${entries[i].id}'] ??
                 suggestedTheme(entries[i].name)) !=
             category,
       );

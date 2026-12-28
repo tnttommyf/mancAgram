@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:mancagram/skins.dart';
+import 'package:mancagram/catalog.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -162,6 +163,22 @@ void main() {
         await mode('Designkategorien');
         expect(find.text('Boxing'), findsNothing);
         expect(find.text('Luxury'), findsOneWidget);
+        p.set('specialCategory/one', 'Boxing World');
+        await p.pending;
+        final synced = specialEntries([
+          {'id':'one', 'name':'Boxing', 'category':'Luxury & Elegance'},
+        ], []);
+        await t.pumpWidget(page(CustomScrollView(slivers:[
+          SpecialGrid(p, synced, (_, i) => Text(synced[i].name)),
+        ])));
+        await t.pumpAndSettle();
+        expect(find.text('Boxing'), findsOneWidget);
+        expect(p.options['specialCategory/one'], 'Boxing World');
+        final skin = specialSkins.firstWhere((s) => !s.local);
+        final before = catalog.bundled;
+        addTearDown(() => catalog.bundled = before);
+        catalog.bundled = {skin.art!: {'category':'Ocean World'}};
+        expect(specialEntries([], [skin]).single.category, 'Ocean World');
       },
     );
     testWidgets('DE/EN matched stickers local first and single tap $platform', (
