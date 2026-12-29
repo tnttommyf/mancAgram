@@ -3064,7 +3064,8 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                 onLongPress: visible ? people : null,
                 child: _ReactionSenders(
                   key: ValueKey((widget.session, id, m['id'], emoji, custom,
-                      r['total_count'], visible, r['recent_sender_ids'].toString())),
+                      r['total_count'], visible, r['is_chosen'], r['used_sender_id'].toString(),
+                      r['recent_sender_ids'].toString())),
                   session: widget.session,
                   message: m,
                   reaction: r,
@@ -4908,6 +4909,13 @@ class _ReactionSendersState extends State<_ReactionSenders> {
   void initState() {
     super.initState();
     final count = widget.reaction['total_count'];
+    final own = widget.reaction['used_sender_id'];
+    if (widget.reaction['is_chosen'] == true && own is Json &&
+        own['user_id'] is int && count is int && count <= 3 &&
+        senders.length < count &&
+        !senders.any((sender) => sender['user_id'] == own['user_id'])) {
+      senders = [...senders, own];
+    }
     if (widget.allowed && count is int && count > 0 && count <= 3 &&
         senders.length < count) {
       load(count);
@@ -5118,10 +5126,16 @@ class _ReactionAvatarState extends State<_ReactionAvatar> {
                       ),
               ),
             );
-            // The ordinary user, contact and chat photos have no public guarantee.
+            // Never use an address-book image or a cached thumbnail by itself.
             final cached = s.fullUsers[uid];
             final full = identical(cached, initial) ? snapshot.data ?? cached : cached;
-            final public = full?['public_photo'];
+            final avatar = peer?['profile_photo'];
+            final main = full?['photo'];
+            final verified = main is Json && main['id'] is int &&
+                main['id'] != 0 && avatar?['id'] == main['id'] &&
+                avatar?['is_personal'] != true && full?['personal_photo'] == null &&
+                (identical(full, snapshot.data) || uid == s.me?['id']);
+            final public = full?['public_photo'] ?? (verified ? main : null);
             final sizes = public?['sizes'];
             final files = <int, Json>{};
             void add(dynamic file) {
@@ -5135,9 +5149,7 @@ class _ReactionAvatarState extends State<_ReactionAvatar> {
                   add(size['photo']);
                 }
               }
-              final avatar = peer?['profile_photo'];
-              // A small Telegram thumbnail is safe only for the exact public ID.
-              if (public['id'] is int && public['id'] > 0 &&
+              if (public['id'] is int && public['id'] != 0 &&
                   avatar?['id'] == public['id'] && avatar?['is_personal'] != true) {
                 add(avatar['small']);
               }

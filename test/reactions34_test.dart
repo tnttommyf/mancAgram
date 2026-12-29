@@ -198,6 +198,22 @@ void main() {
       },
     );
 
+    testWidgets('$platform fresh matching reaction image without fallback photo', (t) async {
+      final s = _Photos();
+      addTearDown(s.events.close);
+      s.users[5] = {'id': 5, 'first_name':'Toni',
+        'profile_photo': {'id': -70, 'small': {'id': 701}}};
+      s.api = Telegram((request) async => {'photo': {'id': -70}});
+      await t.pumpWidget(MaterialApp(theme: ThemeData(platform: platform),
+        home: MessageReactionLabel('🔥',1,session:s,senders:[user(5)])));
+      await t.pumpAndSettle();
+      expect(s.ids, [701]);
+      expect(find.byType(Image), findsOneWidget);
+      s.rememberUser(5, {});
+      await t.pumpAndSettle();
+      expect(find.byType(Image), findsNothing);
+    });
+
     testWidgets('$platform visible reaction photos, count and gestures', (
       t,
     ) async {
