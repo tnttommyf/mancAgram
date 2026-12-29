@@ -62,6 +62,7 @@ Json simpleRegistration(String secret) => {
 String _store(Session s) => 'wake58-${s.slot}-${s.me!['id']}';
 final _registered = Expando<String>();
 final _queue = Expando<Future<void>>();
+final _pairing = <String, Completer<bool>>{};
 
 Future<void> registerRelay(
   Session s,
@@ -72,7 +73,12 @@ Future<void> registerRelay(
 }) {
   final fingerprint = pushHash('$platform:$topic:$token');
   final task = (_queue[s] ?? Future<void>.value()).then((_) async {
-    if (!current() || !s.initialized || _registered[s] == fingerprint) return;
+    if (!current() || !s.initialized) return;
+    if (_registered[s] == fingerprint && _web[s] != null) {
+      await _web[s]!.sync();
+      return;
+    }
+    _registered[s] = null;
     final key = _store(s);
     final old = (await Session.vault.read(key: key))?.split(':');
     final rng = Random.secure();
@@ -90,13 +96,14 @@ Future<void> registerRelay(
     });
     if (!s.initialized || key != _store(s)) return;
     if (!current()) return;
-    final receiver = await s.api
-        .call('registerDevice', simpleRegistration(secret))
-        .timeout(const Duration(seconds: 18));
-    if (receiver['@type'] != 'pushReceiverId' ||
-        (int.tryParse('${receiver['id']}') ?? 0) == 0) {
-      throw StateError('Telegram push registration');
-    }
+    // Simple Push only wakes TDLib. It cannot deliver visible alerts and
+    // must not prevent registration of the encrypted Web Push subscription.
+    unawaited(
+      s.api
+          .call('registerDevice', simpleRegistration(secret))
+          .timeout(const Duration(seconds: 18))
+          .then<void>((_) {}, onError: (Object _) {}),
+    );
     if (!s.initialized || key != _store(s)) return;
     await Session.vault.write(key: key, value: '$fingerprint:$secret');
     final proof = await Session.vault.read(key: 'web-$key');
@@ -109,9 +116,19 @@ Future<void> registerRelay(
         () => s.initialized && key == _store(s),
       );
     } else {
-      await _blitz('pair', {'secret': secret});
+      final route = pushHash(secret);
+      final verified = Completer<bool>();
+      _pairing[route] = verified;
+      try {
+        await _blitz('pair', {'secret': secret});
+        if (!await verified.future.timeout(const Duration(seconds: 22))) {
+          throw StateError('Push verification failed');
+        }
+      } finally {
+        _pairing.remove(route);
+      }
     }
-    if (current()) _registered[s] = fingerprint;
+    if (current() && _web[s]?.secret == secret) _registered[s] = fingerprint;
   });
   _queue[s] = task.catchError((Object _) {});
   return task;
@@ -180,11 +197,7 @@ bool pushEnabled(Json opts) =>
     opts['notifications'] != false &&
     (opts['private'] != false ||
         opts['groups'] != false ||
-        opts['channels'] != false ||
-        opts['mentions'] != false ||
-        opts.entries.any(
-          (e) => e.key.startsWith('alerts-') && e.value == true,
-        ));
+        opts['channels'] != false);
 
 bool relayActive(Session s) => _registered[s] != null;
 
@@ -299,7 +312,11 @@ Future<void> _startWeb(
           'other_user_ids': <int>[],
         })
         .timeout(const Duration(seconds: 15));
-    if (r['@type'] != 'pushReceiverId' || !current()) return;
+    if (!current()) return;
+    if (r['@type'] != 'pushReceiverId' ||
+        (int.tryParse('${r['id']}') ?? 0) == 0) {
+      throw StateError('Missing Telegram Web Push receiver');
+    }
     _web[s]?.stop();
     _web[s] = sub;
     sub.listen();
@@ -342,13 +359,73 @@ Future<bool> confirmPush(
   final stored = await Session.vault.read(key: key);
   if (!matchesWake(stored, route)) return false;
   bool current() => s.initialized && key == _store(s) && sessions().contains(s);
-  await _startWeb(s, stored!.split(':').last, proof, current);
-  return current();
+  final pending = _pairing[route];
+  var ok = false;
+  try {
+    if (!current() || !pushEnabled(s.preferences.options)) return false;
+    final pair = stored!.split(':');
+    await _startWeb(s, pair.last, proof, current);
+    ok =
+        current() &&
+        pushEnabled(s.preferences.options) &&
+        _web[s]?.secret == pair.last &&
+        await Session.vault.read(key: key) == stored;
+    if (ok) _registered[s] = pair.first;
+    return ok;
+  } finally {
+    if (pending != null && !pending.isCompleted) pending.complete(ok);
+  }
 }
 
 Json webPolicy(Session s, String route, Map<String, Json> scopes) {
   final p = s.preferences.options;
   final rules = <String, int>{};
+  final defaults = <String, int>{};
+  int rule(String category, Json n, {int? id, Json? chat}) {
+    if (!pushEnabled(p) || p[category] == false) return 0;
+    Object? effective(String field) =>
+        id == null || n['use_default_$field'] == true
+        ? (scopes[category]?[field])
+        : n[field];
+    if (effective('mute_for') != 0) return 0;
+    final names = p['showNames'] != false;
+    final preview =
+        names &&
+        p['preview'] == true &&
+        effective('show_preview') == true &&
+        chat?['has_protected_content'] != true &&
+        (chat?['message_auto_delete_time'] ?? 0) == 0;
+    final audible = effective('sound_id')?.toString() != '0';
+    int flags(String category) {
+      bool on(String k) =>
+          (p['$k:chat-$id'] ?? p['$k:$category'] ?? p[k]) != false;
+      final tone =
+          (id == null ? null : p['tone:chat-$id']) ??
+          p['tone:$category'] ??
+          p['chatTone'] ??
+          'default';
+      final toneId = tone is String ? max(0, toneNames.indexOf(tone)) : 0;
+      return 16 |
+          (names ? 1 : 0) |
+          (preview ? 2 : 0) |
+          (audible && on('sound') ? 4 : 0) |
+          (audible && on('vibrate') ? 8 : 0) |
+          (toneId << 5) |
+          (p['doubleBuzz'] == true ? 512 : 0);
+    }
+
+    final normal = flags(category);
+    return normal |
+        ((category == 'groups' &&
+                    effective('disable_mention_notifications') != true
+                ? flags('mentions')
+                : normal) <<
+            10);
+  }
+
+  for (final category in ['private', 'groups', 'channels']) {
+    defaults[category] = rule(category, {});
+  }
   if (pushEnabled(p)) {
     for (final entry in s.chats.entries) {
       final c = entry.value, id = entry.key;
@@ -360,59 +437,18 @@ Json webPolicy(Session s, String route, Map<String, Json> scopes) {
           type['is_channel'] == true ? 'channels' : 'groups',
         _ => null,
       };
-      final n = c['notification_settings'];
-      if (category == null ||
-          n is! Json ||
-          (p['alerts-$id'] ?? p[category]) == false) {
-        continue;
+      if (category == null || p[category] == false) continue;
+      final settings = c['notification_settings'];
+      final value = settings is Json
+          ? rule(category, settings, id: id, chat: c)
+          : 0;
+      if (value != defaults[category]) {
+        rules[pushHash('$route:chat:$id')] = value;
       }
-      Object? effective(String field) => n['use_default_$field'] == true
-          ? (scopes[category]?[field])
-          : n[field];
-      if (effective('mute_for') != 0) continue;
-      final names = p['showNames'] != false;
-      final preview =
-          names &&
-          p['preview'] == true &&
-          effective('show_preview') == true &&
-          c['has_protected_content'] != true &&
-          (c['message_auto_delete_time'] ?? 0) == 0;
-      final audible =
-          (n['use_default_sound'] == true
-                  ? (scopes[category]?['sound_id'])
-                  : n['sound_id'])
-              ?.toString() !=
-          '0';
-      int flags(String category) {
-        bool on(String k) =>
-            (p['$k:chat-$id'] ?? p['$k:$category'] ?? p[k]) != false;
-        final tone =
-            p['tone:chat-$id'] ??
-            p['tone:$category'] ??
-            p['chatTone'] ??
-            'default';
-        final toneId = tone is String ? max(0, toneNames.indexOf(tone)) : 0;
-        return 16 |
-            (names ? 1 : 0) |
-            (preview ? 2 : 0) |
-            (audible && on('sound') ? 4 : 0) |
-            (audible && on('vibrate') ? 8 : 0) |
-            (toneId << 5) |
-            (p['doubleBuzz'] == true ? 512 : 0);
-      }
-
-      final normal = flags(category);
-      rules[pushHash('$route:chat:$id')] =
-          normal |
-          ((category == 'groups' &&
-                      effective('disable_mention_notifications') != true
-                  ? flags('mentions')
-                  : normal) <<
-              10);
-      if (rules.length >= 800) break;
     }
   }
   return {
+    'defaults': defaults,
     'account': pushHash('$route:user:${s.me!['id']}'),
     'mentions': p['mentions'] != false,
     'chats': rules,
@@ -426,13 +462,13 @@ class _Web {
   _Web(this.s, this.secret, this.proof, this.current);
   final scopes = <String, Json>{};
   StreamSubscription<Json>? events;
-  Timer? timer;
+  Timer? timer, retry;
   Future<Json>? previous;
   Json get auth => {'secret': secret, 'proof': proof};
   Future<Json> sync() {
     final op = (previous ?? Future<Json>.value({})).then((_) async {
       if (!current()) return <String, dynamic>{};
-      if (scopes.isEmpty && pushEnabled(s.preferences.options)) {
+      if (scopes.length < 3 && pushEnabled(s.preferences.options)) {
         await Future.wait(
           {
             'private': 'PrivateChats',
@@ -455,7 +491,10 @@ class _Web {
       final policy = webPolicy(s, pushHash(secret), scopes);
       if (Platform.isAndroid) {
         final channels = <String>{};
-        for (final flags in (policy['chats'] as Map<String, int>).values) {
+        for (final flags in {
+          ...(policy['defaults'] as Map<String, int>).values,
+          ...(policy['chats'] as Map<String, int>).values,
+        }) {
           for (final rule in [flags & 1023, flags >> 10]) {
             final tone = toneNames[(rule >> 5) & 15];
             final sound = (rule & 4) != 0;
@@ -473,8 +512,13 @@ class _Web {
           /* Existing channels remain available. */
         }
       }
-      return jsonDecode(await _blitz('sync', {...auth, 'policy': policy}))
-          as Json;
+      final reply =
+          jsonDecode(await _blitz('sync', {...auth, 'policy': policy})) as Json;
+      retry?.cancel();
+      if (scopes.length < 3 && pushEnabled(s.preferences.options)) {
+        retry = Timer(const Duration(seconds: 20), refresh);
+      }
+      return reply;
     });
     previous = op.catchError((Object _) => <String, dynamic>{});
     return op;
@@ -487,7 +531,13 @@ class _Web {
     }
     timer?.cancel();
     timer = Timer(const Duration(milliseconds: 350), () {
-      sync().catchError((Object _) => <String, dynamic>{});
+      sync().catchError((Object _) {
+        if (current() && events != null) {
+          retry?.cancel();
+          retry = Timer(const Duration(seconds: 15), refresh);
+        }
+        return <String, dynamic>{};
+      });
     });
   }
 
@@ -510,7 +560,9 @@ class _Web {
 
   void stop() {
     timer?.cancel();
+    retry?.cancel();
     events?.cancel();
+    events = null;
     s.preferences.removeListener(refresh);
   }
 }

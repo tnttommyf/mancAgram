@@ -227,15 +227,13 @@ Future<void> receive(Session s, Json m) async {
         : type;
     final foreground =
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
-    final local = type == 'private' ? null : opts['alerts-$id'];
+    // The existing in-app owner alarm is independent of remote push.
+    final remote = (Platform.isIOS || Platform.isAndroid) && !foreground;
+    final ownerAlarm = admin && !remote;
+    if (!ownerAlarm && opts[type] == false) return;
     final settings = chat['notification_settings'];
     Json? scope;
-    if (!admin &&
-        (local == false ||
-            (!mention && local == null && opts[type] == false) ||
-            foreground && opts['inApp'] == false)) {
-      return;
-    }
+    if (!admin && foreground && opts['inApp'] == false) return;
     if (settings?['use_default_mute_for'] == true ||
         settings?['use_default_show_preview'] == true ||
         settings?['use_default_sound'] == true ||
@@ -256,14 +254,11 @@ Future<void> receive(Session s, Json m) async {
         : (settings?[key]);
     if (mention && value('disable_mention_notifications') == true) {
       mention = false;
-      if (opts[type] == false && local != true) return;
     }
-    final remote = (Platform.isIOS || Platform.isAndroid) && !foreground;
-    if (remote && (local == false || (local == null && opts[type] == false) ||
-        settings == null || (settings['use_default_mute_for'] == true && scope == null))) {
+    if (remote && (settings == null || (settings['use_default_mute_for'] == true && scope == null))) {
       return;
     }
-    if ((remote || (!admin && !mention)) && (value('mute_for') ?? 0) > 0) return;
+    if (!ownerAlarm && (value('mute_for') ?? 0) > 0) return;
     final preview =
         m['suppress_preview'] != true &&
         opts['preview'] == true &&
@@ -539,24 +534,38 @@ Future<void> registerApple(String token) async {
 }
 
 Future<void> _relay(String token, String platform) async {
-  for (final s in accounts.sessions.values.toList()) {
-    if (!s.initialized || !pushEnabled(s.preferences.options)) continue;
+  await Future.wait(accounts.sessions.values.toList().map((s) async {
+    if (!s.initialized || !pushEnabled(s.preferences.options)) return;
     final uid = s.me?['id'];
-    bool current() => s.initialized && accounts.sessions[s.slot] == s &&
+    bool current() => (platform == 'android' || appleToken == token) &&
+        s.initialized && accounts.sessions[s.slot] == s &&
         s.me?['id'] == uid && pushEnabled(s.preferences.options);
-    try {
-      await registerRelay(s,token,platform,current,topic:platform=='android'?null:appleTopic);
-      if (current() && relayActive(s)) {
-        appleErrors.remove(s);
-        connection.value = 'registered';
-      }
-    } catch (_) {
-      if (current() && Platform.isIOS) {
-        appleErrors.add(s);
-        connection.value = 'error';
+    for (var attempt = 0; attempt < 2 && current(); attempt++) {
+      try {
+        await registerRelay(s, token, platform, current,
+            topic: platform == 'android' ? null : appleTopic);
+        if (current() && relayActive(s)) {
+          appleErrors.remove(s);
+          connection.value = 'registered';
+        }
+        return;
+      } catch (error) {
+        if (!current()) return;
+        if (Platform.isIOS) {
+          if (error is TimeoutException) {
+            connection.value = 'timeout';
+          } else {
+            appleErrors.add(s);
+            connection.value = 'error';
+          }
+        }
+        if (attempt == 0) {
+          await Future<void>.delayed(const Duration(seconds: 12));
+          if (relayActive(s)) return;
+        }
       }
     }
-  }
+  }));
 }
 
 Future<void> _firebase() async {
@@ -594,6 +603,10 @@ Future<void> activateAlerts(Session s, {bool retry = false}) async {
             ?.checkPermissions();
       } on Exception {
         /* Token registration is independent of diagnostic support. */
+      }
+      if (!pushEnabled(s.preferences.options)) {
+        connection.value='disabled';
+        return;
       }
       if (!retry && appleToken != null) {
         await _apple(appleToken!);
@@ -736,6 +749,7 @@ Future<void> startAlerts() async {
         if (enabled) {
           unawaited(activateAlerts(s, retry: true));
         } else {
+          if (Platform.isIOS) connection.value='disabled';
           unawaited(disableRelay(s));
         }
       });
@@ -787,7 +801,12 @@ Future<void> startAlerts() async {
       }
       if (!tapped && decoded is Map && decoded['manc_wake'] is String) {
         if (decoded['manc_pair'] is String) {
-          return confirmPush(decoded['manc_wake'],decoded['manc_pair'],()=>accounts.sessions.values);
+          final confirmed=await confirmPush(decoded['manc_wake'],decoded['manc_pair'],()=>accounts.sessions.values);
+          if(confirmed) {
+            appleErrors.removeWhere(relayActive);
+            connection.value='registered';
+          }
+          return confirmed;
         }
         return handleWake(decoded['manc_wake'], () => accounts.sessions.values);
       }
@@ -940,7 +959,7 @@ class AlertSettings extends StatelessWidget {
                                     iosPermissions.value?.isSoundEnabled) ==
                                 false)
                               t('iOS-Ton deaktiviert', 'iOS sound disabled'),
-                            if (deviceReceivers.containsKey(s))
+                            if (relayActive(s) || deviceReceivers.containsKey(s))
                               t(
                                 'Zustellung nicht bestätigt',
                                 'Delivery unconfirmed',
@@ -951,7 +970,7 @@ class AlertSettings extends StatelessWidget {
                           {'registered', 'error'}.contains(connection.value)
                       ? (appleErrors.contains(s)
                             ? 'telegramError'
-                            : deviceReceivers.containsKey(s)
+                            : relayActive(s) || deviceReceivers.containsKey(s)
                             ? 'registered'
                             : connection.value == 'error'
                             ? 'error'
@@ -977,13 +996,14 @@ class AlertSettings extends StatelessWidget {
                       'Gerätetoken vorhanden · Telegram-Registrierung fehlgeschlagen',
                       'Token received · Telegram registration failed',
                     ),
+                    'disabled' => t('Benachrichtigungen aus', 'Notifications off'),
                     'denied' => t(
                       'Systemfreigabe fehlt',
                       'System permission denied',
                     ),
                     'registered' => t(
-                      'APNs-Token bei Telegram registriert',
-                      'APNs token registered with Telegram',
+                      'APNs und Telegram-Push registriert',
+                      'APNs and Telegram push registered',
                     ),
                     'service' => t(
                       'Android-Empfangsdienst angefordert',
@@ -1154,62 +1174,6 @@ class AlertSettings extends StatelessWidget {
                       ),
                     ),
                   ],
-                ),
-              ),
-              ListTile(
-                title: Text(t('Einzelne Chats', 'Individual chats')),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.push(
-                  c,
-                  MaterialPageRoute(
-                    builder: (_) => Scaffold(
-                      appBar: AppBar(
-                        title: Text(t('Chats', 'Chats')),
-                        actions: const [HomeButton()],
-                      ),
-                      body: ListenableBuilder(
-                        listenable: p,
-                        builder: (c, _) {
-                          final chats = s.chats.values.toList();
-                          return ListView.builder(
-                            itemCount: chats.length,
-                            itemBuilder: (c, i) {
-                              final chat = chats[i];
-                              final k = 'alerts-${chat['id']}';
-                              return ListTile(
-                                leading: Avatar(s, chat),
-                                title: Text(chat['title']),
-                                trailing: GlassDropdown<String>(
-                                  value: o[k]?.toString() ?? 'auto',
-                                  items: [
-                                    for (final item in [
-                                      'auto',
-                                      'true',
-                                      'false',
-                                    ])
-                                      DropdownMenuItem(
-                                        value: item,
-                                        child: Text(
-                                          item == 'auto'
-                                              ? 'Auto'
-                                              : item == 'true'
-                                              ? t('An', 'On')
-                                              : t('Aus', 'Off'),
-                                        ),
-                                      ),
-                                  ],
-                                  onChanged: (v) => p.set(
-                                    k,
-                                    v == 'auto' ? null : v == 'true',
-                                  ),
-                                ),
-                              );
-                            },
-                          );
-                        },
-                      ),
-                    ),
-                  ),
                 ),
               ),
             ],
