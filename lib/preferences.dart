@@ -293,6 +293,7 @@ const roomKeys = {
   'received',
   'font',
   'catalogBubble',
+  'messageContour',
   'bubble',
   'edge',
   'opacity',
@@ -345,6 +346,7 @@ extension RoomPreferences on Preferences {
           'blur',
           'edge',
           'catalogBubble',
+          'messageContour',
         }.contains(k),
       );
       result.options.removeWhere(

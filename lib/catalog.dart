@@ -1,3 +1,4 @@
+import 'message_contour.dart';
 import 'motif.dart';
 
 import 'dart:async';
@@ -47,6 +48,10 @@ bool validItem(Json x) {
     if (x[k] is! String || !RegExp(r'^[a-f0-9]{32}$').hasMatch(x[k])) {
       return false;
     }
+  }
+  if (x['kind']=='contour') {
+    return x['name'] is String && x['name'].trim().isNotEmpty && x['name'].length<=64 &&
+      x['style']==null && MessageContour.valid(x['contour']);
   }
   if (effectKinds.containsKey(x['kind'])) {
     return x['name'] is String && x['name'].trim().isNotEmpty &&

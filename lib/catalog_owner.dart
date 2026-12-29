@@ -1,3 +1,4 @@
+import 'message_contour.dart';
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
@@ -123,6 +124,7 @@ Future<Json> commitDesign(
   Json x,
   String action, {
   String? image,
+  bool refresh=true,
 }) async {
   if (!access(s)) throw StateError('permission');
   final uri = Uri(
@@ -133,11 +135,12 @@ Future<Json> commitDesign(
   );
   final result = await s.api('PUT', uri.toString(), {
     for (final k in ['kind', 'name', 'style']) k: x[k],
+    if(x['kind']=='contour') 'contour':x['contour'],
     if ((x['kind'] == 'special' && designThemes.contains(x['category'])) ||
         (effectKinds.containsKey(x['kind']) && x['category'] is String))
       'category': x['category'],
   });
-  if (action != 'draft') await catalog.afterPublish();
+  if (refresh && action != 'draft') await catalog.afterPublish();
   return result;
 }
 
@@ -189,8 +192,56 @@ class _Admin extends State<CatalogAdmin> {
     space = data['available'];
   }
 
+  final checked=<String>{};
+  Widget get batchActions => Wrap(children:[
+    TextButton(onPressed:()=>setState((){
+      checked.clear();
+      checked.addAll(rows.where((r)=>r['kind']=='contour' && (!widget.upload || batch?.contains(r['id'])==true)).map((r)=>r['id'] as String));
+    }), child:const Text('Alle Formen auswählen')),
+    if(checked.isNotEmpty) ...[
+      TextButton(onPressed:()=>bulk(false),child:const Text('Auswahl veröffentlichen')),
+      TextButton(onPressed:()=>bulk(true),child:const Text('Auswahl entfernen')),
+    ],
+  ]);
+  Future<void> bulk(bool remove)=>run(()async{
+    if(!await confirm(context, '${checked.length} Formen ${remove?"entfernen":"veröffentlichen"}?'))return;
+    try{
+      for(final x in rows.where((r)=>r['kind']=='contour' && checked.contains(r['id']))){
+        if(!access(s))throw StateError('permission');
+        if(remove){
+          await s.api('DELETE','$adminPath/${x['id']}?rev=${x['rev']}');
+        }else if(x['state']!='live'){
+          await commitDesign(s,x,'publish',refresh:false);
+        }
+        checked.remove(x['id']);
+      }
+    }finally{
+      await fetch();
+      await catalog.afterPublish();
+    }
+  });
+
   Future<void> edit(Json item) async {
     if (!mounted || !access(s)) return;
+    if(item['kind']=='contour'){
+      String name=item['name'];
+      final action=await showDialog<String>(context:context,builder:(c)=>AlertDialog(
+        title:const Text('Sprechblasenform'),
+        content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+          TextFormField(initialValue:name,onChanged:(v)=>name=v.trim(),maxLength:64,decoration:const InputDecoration(labelText:'Name')),
+          for(final own in [false,true])
+            Align(alignment:own?Alignment.centerRight:Alignment.centerLeft,child:
+              Bubble(s.prefs,own,Text(own?'Bis gleich!':'Hallo 👋'),message:true,previewContour:item['contour'])),
+        ])),
+        actions:[
+          TextButton(onPressed:()=>Navigator.pop(c),child:const Text('Abbrechen')),
+          TextButton(onPressed:()=>Navigator.pop(c,'draft'),child:const Text('Entwurf speichern')),
+          FilledButton(onPressed:()=>Navigator.pop(c,'publish'),child:const Text('Veröffentlichen')),
+        ],
+      ));
+      if(action!=null && mounted) await change({...item,'name':name},action);
+      return;
+    }
     await Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => effectKinds.containsKey(item['kind'])
@@ -222,19 +273,20 @@ class _Admin extends State<CatalogAdmin> {
               XTypeGroup(
                 label: 'Designs',
                 extensions: [
-                  if (kind == 'animation') ...['gif','webp','png']
+                  if (kind == 'contour') 'svg' else if (kind == 'animation') ...['gif','webp','png']
                   else if (kind == 'orb') ...['png','webp']
                   else if (images) ...['jpg', 'jpeg', 'png', 'webp'] else 'json',
                   'zip',
                 ],
                 uniformTypeIdentifiers: [
-                  if (images) 'public.image' else 'public.json',
+                  if (kind=='contour') 'public.svg-image' else if (images) 'public.image' else 'public.json',
                   'public.zip-archive',
                 ],
               ),
             ],
           );
     if (files.isEmpty) return;
+    checked.clear();
     batch = {};
     try {
       for (final f in files) {
@@ -263,7 +315,7 @@ class _Admin extends State<CatalogAdmin> {
       Column(
         children: [
           ListTile(
-            leading: x['art'] != null
+            leading: x['kind']=='contour'?ContourIcon(x['contour']):x['art'] != null
                 ? SizedBox(
                     width: 44,
                     height: 54,
@@ -277,7 +329,9 @@ class _Admin extends State<CatalogAdmin> {
                   ),
             title: Text(x['name']),
             subtitle: Text('$label · $date · ${sizeText(x['bytes'])}'),
-            trailing: const Icon(Icons.edit),
+            trailing: x['kind']=='contour'?Checkbox(value:checked.contains(x['id']),onChanged:(v)=>setState((){
+              if(v==true){checked.add(x['id']);}else{checked.remove(x['id']);}
+            })):const Icon(Icons.edit),
             onTap: () => edit(x),
           ),
           Wrap(
@@ -336,23 +390,25 @@ class _Admin extends State<CatalogAdmin> {
                   ),
                   if (widget.upload) ...[
                     if (widget.category == null)
-                      for (final k in ['special', 'paper', ...effectKinds.keys])
+                      for (final k in ['special', 'paper', 'contour', ...effectKinds.keys])
                         Glass(
                           ListTile(
-                            title: Text(effectKinds[k] ?? categories[k]!),
+                            title: Text(k=='contour'?'Sprechblasenformen':effectKinds[k] ?? categories[k]!),
                             trailing: Icon(
                               kind == k
                                   ? Icons.check_circle
                                   : Icons.circle_outlined,
                             ),
                             onTap: () => setState(() {
+                              checked.clear();
                               kind = k;
                               batch = null;
                             }),
                           ),
                         ),
                     if (kind != null) ...[
-                      if (kind == 'orb')
+                      if (kind == 'contour') const Text('Eine SVG-Form oder ZIP mit bis zu 48 Formen.')
+                      else if (kind == 'orb')
                         const Text('PNG oder WebP mit transparenter Mitte für das Profilbild.')
                       else if (kind == 'animation')
                         const Text('GIF, WebP oder PNG. Einzelmotive werden schwebend animiert. Bis zu 120 Bilder und 16 Millionen Pixel insgesamt.'),
@@ -362,7 +418,7 @@ class _Admin extends State<CatalogAdmin> {
                           icon: const Icon(Icons.photo_library),
                           label: const Text('Galerie'),
                         )
-                      else
+                      else if(kind!='contour')
                         FilledButton.icon(
                           onPressed: () => edit({
                             'id': 'new',
@@ -378,24 +434,26 @@ class _Admin extends State<CatalogAdmin> {
                         onPressed: () => select(false),
                         icon: const Icon(Icons.folder),
                         label: Text(
-                          images ? 'Bilder oder ZIP' : 'JSON oder ZIP',
+                          kind=='contour'?'SVG oder ZIP': images ? 'Bilder oder ZIP' : 'JSON oder ZIP',
                         ),
                       ),
-                      const Text(
+                      if(kind=='contour' && batch!=null) batchActions,
+                      if(kind!='contour') const Text(
                         'Bis 16 MiB je Datei. ZIP bis 48 MiB entpackt. Alle Einträge werden als Entwürfe gespeichert. Kategorie vor dem Veröffentlichen einzeln anpassbar.',
                       ),
                       for (final x in rows)
                         if (batch?.contains(x['id']) == true) entry(x),
                     ],
                   ] else
-                    for (final k in ['special', 'paper', ...effectKinds.keys]) ...[
+                    for (final k in ['special', 'paper', 'contour', ...effectKinds.keys]) ...[
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 12),
                         child: Text(
-                          effectKinds[k] ?? categories[k]!,
+                          k=='contour'?'Sprechblasenformen':effectKinds[k] ?? categories[k]!,
                           style: Theme.of(c).textTheme.titleMedium,
                         ),
                       ),
+                      if(k=='contour' && rows.any((r)=>r['kind']==k)) batchActions,
                       for (final x in rows)
                         if (x['kind'] == k) entry(x),
                       if (!rows.any((x) => x['kind'] == k))

@@ -1,3 +1,4 @@
+import 'message_contour.dart';
 import 'motif.dart';
 import 'color_mode.dart';
 import 'catalog.dart';
@@ -696,6 +697,7 @@ Color? personalInk(BuildContext c, Preferences p, bool own, Color bg) {
 }
 
 class Bubble extends StatelessWidget {
+  final String? previewContour;
   final bool message;
   final Preferences prefs;
   final bool own, selected, bare;
@@ -707,6 +709,7 @@ class Bubble extends StatelessWidget {
     this.selected = false,
     this.bare = false,
     this.message = false,
+    this.previewContour,
     super.key,
   });
   @override
@@ -751,10 +754,11 @@ class Bubble extends StatelessWidget {
     final automatic = !own && !selected && prefs.color('received') == null;
     final direction = own ? 'sent' : 'received';
     final ink = message && !selected ? personalInk(c, prefs, own, bg) : null;
-    if (!selected &&
+    final contour = previewContour ?? (message ? (catalog.saved[o['messageContour']]?['contour'] as String?) : null);
+    if (!selected && (contour != null ||
         directionalFields.any(
           (key) => key.startsWith(direction) && o[key] != null,
-        )) {
+        ))) {
       final values = bubbleFinish(c, prefs, own);
       final blur = bubbleBlur(prefs, own);
       final tone = Color.lerp(
@@ -766,9 +770,9 @@ class Bubble extends StatelessWidget {
         alpha: values.opacity * (1 - .28 * values.frost),
       );
       final surface = CustomPaint(
-        painter: FinishPainter(values, Theme.of(c).colorScheme.outline),
+        painter: contour == null ? FinishPainter(values, Theme.of(c).colorScheme.outline) : null,
         child: Padding(
-          padding: EdgeInsets.symmetric(
+          padding: contour != null ? const EdgeInsets.all(14) : EdgeInsets.symmetric(
             vertical: switch (o['density']) {
               'spacious' => 9,
               'normal' => 6,
@@ -809,6 +813,17 @@ class Bubble extends StatelessWidget {
               child: surface,
             )
           : ColoredBox(color: fill, child: surface);
+      if (contour != null) {
+        final clip = MessageContour(contour);
+        return ClipPath(
+          clipper: clip,
+          child: CustomPaint(
+            foregroundPainter: ContourFinish(clip,values),
+            child: blur == 0 ? panel : BackdropFilter(
+              filter: ImageFilter.blur(sigmaX:blur,sigmaY:blur),child:panel),
+          ),
+        );
+      }
       return ClipRRect(
         borderRadius: BorderRadius.circular(values.radius),
         child: blur == 0
@@ -1034,6 +1049,17 @@ class _BubbleSettingsState extends State<BubbleSettings> {
                       key: ValueKey(k),
                       padding: const EdgeInsets.only(bottom: 10),
                       children: [
+                        ListenableBuilder(listenable:catalog,builder:(context,_) {
+                          final shapes=catalog.saved.values.where((r)=>r['kind']=='contour');
+                          if(shapes.isEmpty) return const SizedBox.shrink();
+                          return ExpansionTile(title:const Text('Sprechblasenformen'),children:[
+                            ListTile(title:const Text('Standardform'),onTap:()=>p.set('messageContour',null)),
+                            for(final row in shapes)
+                              ListTile(leading:ContourIcon(row['contour']),title:Text(row['name']),
+                                trailing:p.options['messageContour']==catalogKey(row)?const Icon(Icons.check):null,
+                                onTap:()=>p.set('messageContour',catalogKey(row))),
+                          ]);
+                        }),
                         level(
                           tr(c, 'Schriftgröße', 'Font size'),
                           chatTextScale(p),
@@ -1129,6 +1155,7 @@ class _BubbleSettingsState extends State<BubbleSettings> {
                                     const {
                                       'bubbleTextScale',
                                       'catalogBubble',
+                                      'messageContour',
                                       'sent',
                                       'received',
                                       'sentOpacity',

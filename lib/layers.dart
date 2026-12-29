@@ -45,6 +45,7 @@ const bubbleFields = {
   'edge',
   'opacity',
   'catalogBubble',
+  'messageContour',
 };
 const backgroundFields = {
   'wallpaper',

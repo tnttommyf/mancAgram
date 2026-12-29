@@ -1,3 +1,4 @@
+import 'message_contour.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'catalog.dart';
@@ -116,13 +117,24 @@ class LibraryEffects extends StatelessWidget {
         for (final type in effectKinds.keys)
           if (kind == null || type == kind) ...catalog.live(type),
       ];
-      if (rows.isEmpty) return const SizedBox.shrink();
+      final shapes=kind==null?catalog.live('contour'):<Json>[];
+      if (rows.isEmpty && shapes.isEmpty) return const SizedBox.shrink();
       final groups = <String, List<Json>>{};
       for (final row in rows) {
         final title = "${effectKinds[row['kind']]} · ${row['category']}";
         (groups[title] ??= []).add(row);
       }
       final sections = [
+        if(shapes.isNotEmpty)
+          ExpansionTile(title:const Text('Sprechblasenformen'),children:[
+            for(final row in shapes)
+              ListTile(leading:ContourIcon(row['contour']),title:Text(row['name']),
+                trailing: Icon(catalog.saved.containsKey(catalogKey(row)) ? Icons.check : Icons.download),
+                onTap:()async{
+                  try{await catalog.install(row);}
+                  catch(_){if(context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Form konnte nicht geladen werden.')));}
+                }),
+          ]),
         for (final group in groups.entries)
           ExpansionTile(
             title: Text(group.key),
