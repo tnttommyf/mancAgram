@@ -2,6 +2,7 @@ import 'cover_motion.dart';
 import 'rotation.dart';
 import 'typeface_picker.dart';
 import 'effects.dart';
+import 'dm_banner.dart';
 import 'public_look.dart';
 import 'layers.dart';
 import 'catalog.dart';
@@ -108,6 +109,12 @@ List<DesignLink> designLinks(BuildContext c, Session s) {
       'Profile banner',
       Icons.panorama_outlined,
       () => show(BannerEditor(s)),
+    ),
+    (
+      'DM-Banner',
+      'DM-Banner',
+      Icons.mark_chat_unread_outlined,
+      () => show(DmBannerSettings(p)),
     ),
     (
       'Auf Standarddesign zurücksetzen',
@@ -264,7 +271,8 @@ class DesignMenu extends StatelessWidget {
                             }),
                     ),
                     PublicLookLink(session),
-                    row(entries[entries.length - 2]),
+                    row(entries[10]),
+                    row(entries[11]),
                   ]),
                 if (sectionId == 2)
                   section([for (final e in effectLinks(c, session)) row(e)]),

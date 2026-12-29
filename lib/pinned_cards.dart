@@ -196,8 +196,14 @@ Widget unreadDirectFrame(Session session, Json chat, Widget card) {
       session.users[user]?['type']?['@type'] != 'userTypeRegular') {
     return card;
   }
-  return _DirectPulse(session.preferences, card);
+  return dmBannerFrame(session.preferences, card);
 }
+
+Color dmBannerColor(Preferences prefs) =>
+    prefs.color('dmBannerColor') ?? const Color(0xffff0000);
+
+Widget dmBannerFrame(Preferences prefs, Widget child) =>
+    _DirectPulse(prefs, child);
 
 class _DirectPulse extends StatefulWidget {
   final Preferences prefs;
@@ -249,7 +255,7 @@ class _DirectPulseState extends State<_DirectPulse>
   Widget build(BuildContext context) {
     final prefs = widget.prefs;
     final theme = Theme.of(context);
-    const accent = Color(0xffff0000);
+    final accent = dmBannerColor(prefs);
     final custom = prefs.options['cardRadius'] as num?;
     final radius = prefs.classic
         ? 10.0
