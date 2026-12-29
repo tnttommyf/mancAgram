@@ -41,13 +41,19 @@ class PushWakeService : FirebaseMessagingService() {
             if (android.os.Build.VERSION.SDK_INT >= 26) {
                 val manager = app.getSystemService(android.app.NotificationManager::class.java)
                 for (audio in 0..1) for (buzz in 0..1) {
-                    val id = "manc-push-$audio$buzz"
+                    val id = "manc-noicon-$audio$buzz"
                     manager.createNotificationChannel(android.app.NotificationChannel(
                         id, "Chats", android.app.NotificationManager.IMPORTANCE_HIGH
                     ).apply {
                         if (audio == 0) setSound(null,null)
                         enableVibration(buzz == 1)
-                        setShowBadge(true)
+                        manager.getNotificationChannel(id.replaceFirst("manc-noicon-", "manc-push-"))?.let { old ->
+                            importance = old.importance
+                            setSound(old.sound, old.audioAttributes)
+                            vibrationPattern = old.vibrationPattern
+                            enableVibration(old.shouldVibrate())
+                        }
+                        setShowBadge(false)
                     })
                 }
             }
@@ -56,7 +62,7 @@ class PushWakeService : FirebaseMessagingService() {
                     if (android.os.Build.VERSION.SDK_INT >= 26) {
                         val manager = app.getSystemService(android.app.NotificationManager::class.java)
                         for (id in (call.arguments as? List<*>)?.filterIsInstance<String>().orEmpty()) {
-                            val parts = Regex("manc-push-([01])([01])(?:-(bell|chime|crystal|drop|echo|orbit|pearl|pulse|ring|velvet|wood))?(-double)?").matchEntire(id)?.groupValues ?: continue
+                            val parts = Regex("manc-noicon-([01])([01])(?:-(bell|chime|crystal|drop|echo|orbit|pearl|pulse|ring|velvet|wood))?(-double)?").matchEntire(id)?.groupValues ?: continue
                             manager.createNotificationChannel(android.app.NotificationChannel(
                                 id, "Chats", android.app.NotificationManager.IMPORTANCE_HIGH
                             ).apply {
@@ -66,7 +72,13 @@ class PushWakeService : FirebaseMessagingService() {
                                     android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION).build())
                                 if (parts[4].isNotEmpty()) vibrationPattern = longArrayOf(0,240,100,300)
                                 enableVibration(parts[2] == "1")
-                                setShowBadge(true)
+                                manager.getNotificationChannel(id.replaceFirst("manc-noicon-", "manc-push-"))?.let { old ->
+                            importance = old.importance
+                            setSound(old.sound, old.audioAttributes)
+                            vibrationPattern = old.vibrationPattern
+                            enableVibration(old.shouldVibrate())
+                        }
+                        setShowBadge(false)
                             })
                         }
                     }

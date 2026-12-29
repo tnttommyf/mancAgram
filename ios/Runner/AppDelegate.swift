@@ -407,7 +407,7 @@ final class GroupCaptureShield {
           case "Mikrofon": AVCaptureDevice.requestAccess(for: .audio) { _ in done() }
           case "Kamera": AVCaptureDevice.requestAccess(for: .video) { _ in done() }
           default:
-            UNUserNotificationCenter.current().requestAuthorization(options: [.alert,.badge,.sound]) { _, error in
+            UNUserNotificationCenter.current().requestAuthorization(options: [.alert,.sound]) { _, error in
               DispatchQueue.main.async { result(error == nil) }
             }
           }

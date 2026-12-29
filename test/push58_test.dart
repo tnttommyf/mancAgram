@@ -84,10 +84,11 @@ void main() {
       admin: false,
       silentMessage: false,
       soundId: 1,
-      badge: 7,
     );
-    expect(d.iOS!.badgeNumber, 7);
-    expect(d.android!.number, 7);
+    expect(d.iOS!.badgeNumber, 0);
+    expect(d.android!.number, isNull);
+    expect(d.android!.channelShowBadge, isFalse);
+    expect(d.iOS!.presentBadge, isFalse);
     expect(d.android!.enableVibration, isFalse);
     expect(d.iOS!.presentSound, isFalse);
     expect(d.android!.playSound, isFalse);

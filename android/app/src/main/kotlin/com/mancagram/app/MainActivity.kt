@@ -236,7 +236,7 @@ class MainActivity : AudioServiceFragmentActivity() {
             val channel = old.channelId ?: continue
             if (channel == quiet || !entry.isClearable) continue
             if (manager.getNotificationChannel(channel)?.canShowBadge() != true) continue
-            if (!(channel.startsWith("msg-") || channel.startsWith("stories-") ||
+            if (!(channel.startsWith("manc-push-") || channel.startsWith("msg-") || channel.startsWith("stories-") ||
                   channel.startsWith("join-") || channel.startsWith("boxing"))) continue
             runCatching {
                 manager.createNotificationChannel(android.app.NotificationChannel(

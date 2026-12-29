@@ -128,7 +128,6 @@ NotificationDetails messageDetails(
   required bool admin,
   required bool silentMessage,
   required Object? soundId,
-  int? badge,
 }) {
   final silent = !admin && (silentMessage || soundId?.toString() == '0');
   final audio =
@@ -154,7 +153,7 @@ NotificationDetails messageDetails(
       // Android keeps channel importance after creation. Leave push channels intact.
       foreground
           ? 'in-app-$category-$audio-$tone-$vibrate-$pattern'
-          : '${badge == null ? 'msg' : 'msg-push'}-$category-$audio-$tone-$vibrate-$pattern-false',
+          : 'msg-$category-$audio-$tone-$vibrate-$pattern-false',
       admin ? 'Admin' : 'Chats',
       importance: foreground ? Importance.defaultImportance : Importance.high,
       priority: foreground ? Priority.defaultPriority : Priority.high,
@@ -166,8 +165,7 @@ NotificationDetails messageDetails(
       vibrationPattern: vibrate && pattern
           ? Int64List.fromList([0, 240, 100, 300])
           : null,
-      channelShowBadge: badge != null,
-      number: badge,
+      channelShowBadge: false,
 
       visibility: NotificationVisibility.private,
     ),
@@ -177,8 +175,8 @@ NotificationDetails messageDetails(
       presentBanner: !foreground,
       presentSound: audio,
       sound: audio && tone != 'default' ? '$tone.wav' : null,
-      presentBadge: badge != null,
-      badgeNumber: badge ?? 0,
+      presentBadge: false,
+      badgeNumber: 0,
       threadIdentifier: '$slot:$id',
     ),
   );
@@ -444,9 +442,6 @@ Future<void> receive(Session s, Json m) async {
         admin: admin,
         silentMessage: m['disable_notification'] == true,
         soundId: effectiveSound(settings, scope),
-        badge: remote ? accounts.sessions.values.where((v) =>
-            v.initialized && pushEnabled(v.preferences.options))
-            .fold<int>(0, (n, v) => n + v.unread).clamp(1, 99999) : null,
       ),
     );
   } catch (_) {

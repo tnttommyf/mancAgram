@@ -279,7 +279,7 @@ Future<bool> permitAlerts() async {
             .resolvePlatformSpecificImplementation<
               IOSFlutterLocalNotificationsPlugin
             >()
-            ?.requestPermissions(alert: true, sound: true, badge: true) ??
+            ?.requestPermissions(alert: true, sound: true, badge: false) ??
         false;
   }
   return await notifications

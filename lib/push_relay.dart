@@ -502,12 +502,13 @@ class _Web {
             final custom = sound && tone != 'default' ? '-$tone' : '';
             final double = buzz && rule & 512 != 0 ? '-double' : '';
             channels.add(
-              'manc-push-${sound ? 1 : 0}${buzz ? 1 : 0}$custom$double',
+              'manc-noicon-${sound ? 1 : 0}${buzz ? 1 : 0}$custom$double',
             );
           }
         }
         try {
           await wakeChannel.invokeMethod('channels', channels.toList());
+          policy['noIcon'] = true;
         } on Exception {
           /* Existing channels remain available. */
         }
