@@ -53,6 +53,56 @@ class _Blitz extends Fake implements HttpClient {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('Interrupted confirmation retries authenticated sync without another device challenge', () async {
+    final s = TestSession()
+      ..me = {'id': 9}
+      ..state = 'Ready';
+    final secret = 'a' * 64;
+    final proof = 'b' * 64;
+    FlutterSecureStorage.setMockInitialValues({
+      'wake58-0-9': '${pushHash('development:topic:test')}:$secret',
+    });
+    var calls = 0, pairs = 0, accepted = 0;
+    s.api = Telegram(
+      (r) async => r['device_token']?['@type'] == 'deviceTokenWebPush'
+          ? {'@type': 'pushReceiverId', 'id': '12'}
+          : {'@type': 'ok'},
+    );
+    final server = _Blitz((path) async {
+      if (path == 'sync') return calls++ == 0 ? 503 : 200;
+      if (path == 'pair') {
+        pairs++;
+        Timer.run(() async {
+          await expectLater(
+            confirmPush(pushHash(secret), proof, () => [s]),
+            throwsStateError,
+          );
+        });
+      }
+      return 204;
+    });
+    await HttpOverrides.runZoned(() async {
+      Future<void> start() => registerRelay(
+        s,
+        'test',
+        'development',
+        () => true,
+        topic: 'topic',
+        foregroundRetry: () => true,
+        accepted: () {
+          accepted++;
+        },
+      );
+      await expectLater(start(), throwsStateError);
+      expect(accepted, 1);
+      expect(relayActive(s), isFalse);
+      await start();
+      expect(relayActive(s), isTrue);
+      expect(pairs, 1);
+      expect(calls, 2);
+      await s.events.close();
+    }, createHttpClient: (_) => server);
+  });
   for (final platform in ['development', 'android']) {
     test(
       '$platform expired proof pairs again and refresh renews Telegram',

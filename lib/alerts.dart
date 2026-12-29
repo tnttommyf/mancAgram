@@ -32,6 +32,7 @@ GlobalKey<NavigatorState> alertNav(Session s) =>
 
 final connection = ValueNotifier('local');
 final appleErrors = <Session>{};
+final _appleAccepted = Expando<bool>();
 final iosPermissions = ValueNotifier<NotificationsEnabledOptions?>(null);
 final deviceReceivers = <Session, String>{};
 String? pendingTap;
@@ -658,7 +659,15 @@ Future<void> _relay(String token, String platform, {bool renew = false}) async {
     for (var attempt = 0; attempt < 2 && current(); attempt++) {
       try {
         await registerRelay(s, token, platform, current,
-            topic: platform == 'android' ? null : appleTopic, renew: renew);
+            topic: platform == 'android' ? null : appleTopic, renew: renew,
+            foregroundRetry: () => (attempt > 0 || renew || _failures > 0) &&
+                WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
+            accepted: () {
+              if (Platform.isIOS) {
+                _appleAccepted[s] = true;
+                connection.value = 'waitingProof';
+              }
+            });
         if (current() && relayActive(s)) {
           appleErrors.remove(s);
           _failures = 0;
@@ -901,7 +910,12 @@ Future<void> startAlerts() async {
       sandboxPush = a['mode'] == 'development';
       final previous = appleToken;
       appleToken = a['token'];
-      if (previous != appleToken) deviceReceivers.clear();
+      if (previous != appleToken) {
+        deviceReceivers.clear();
+        for (final s in accounts.sessions.values) {
+          _appleAccepted[s] = null;
+        }
+      }
       if (appleToken == null || appleToken!.isEmpty) {
         _registrationGeneration++;
         appleToken = null;
@@ -927,7 +941,8 @@ Future<void> startAlerts() async {
       if (tapped && decoded is Map && decoded['manc_route'] is String) {
         return _tapPush(decoded);
       }
-      if (!tapped && decoded is Map && decoded['manc_wake'] is String) {
+      if (decoded is Map && decoded['manc_wake'] is String &&
+          (!tapped || decoded['manc_pair'] is String)) {
         if (decoded['manc_pair'] is String) {
           final confirmed=await confirmPush(decoded['manc_wake'],decoded['manc_pair'],()=>accounts.sessions.values);
           if(confirmed) {
@@ -1071,6 +1086,8 @@ class AlertSettings extends StatelessWidget {
                                 'Gerätetoken erhalten',
                                 'Device token received',
                               ),
+                            if (_appleAccepted[s] == true && !relayActive(s))
+                              t('APNs hat die Anfrage angenommen', 'APNs accepted the request'),
                             if (appleDiagnostics.value['lock'] == false)
                               t(
                                 'iOS-Sperrbildschirm deaktiviert',
@@ -1115,6 +1132,10 @@ class AlertSettings extends StatelessWidget {
                     'registering' => t(
                       'Push-Registrierung läuft',
                       'Registering for push',
+                    ),
+                    'waitingProof' => t(
+                      'Gerätebestätigung ausstehend',
+                      'Waiting for device confirmation',
                     ),
                     'timeout' => t(
                       'Bestätigung ausstehend · automatischer Neuversuch',

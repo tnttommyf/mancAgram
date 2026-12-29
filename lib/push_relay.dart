@@ -34,7 +34,7 @@ Future<String> _blitz(String path, [Json? data]) async {
       req.contentLength = bytes.length;
       req.add(bytes);
     }
-    final res = await req.close().timeout(const Duration(seconds: 7));
+    final res = await req.close().timeout(Duration(seconds: path == 'pair' ? 20 : 7));
     if (path == 'sync' && (res.statusCode == 403 || res.statusCode == 410)) {
       throw _ExpiredProof();
     }
@@ -76,6 +76,8 @@ Future<void> registerRelay(
   bool Function() current, {
   String? topic,
   bool renew = false,
+  bool Function()? foregroundRetry,
+  void Function()? accepted,
 }) {
   final fingerprint = pushHash('$platform:$topic:$token');
   final task = (_queue[s] ?? Future<void>.value()).then((_) async {
@@ -137,7 +139,12 @@ Future<void> registerRelay(
       final verified = Completer<bool>();
       _pairing[route] = verified;
       try {
-        await _blitz('pair', {'secret': secret});
+        await _blitz('pair', {
+          'secret': secret,
+          if (platform != 'android' && foregroundRetry?.call() == true)
+            'foreground': true,
+        });
+        if (current() && !verified.isCompleted) accepted?.call();
         if (!await verified.future.timeout(const Duration(seconds: 22))) {
           throw StateError('Push verification failed');
         }
@@ -381,6 +388,12 @@ Future<bool> confirmPush(
   try {
     if (!current() || !pushEnabled(s.preferences.options)) return false;
     final pair = stored!.split(':');
+    // A lost sync response must not strand an already paired server route.
+    // Retry this credential through the same authenticated sync on next launch.
+    if (pending != null && !pending.isCompleted && !relayActive(s)) {
+      await Session.vault.write(key: 'web-$key', value: '${pair.last}:$proof');
+      if (!current() || !pushEnabled(s.preferences.options)) return false;
+    }
     await _startWeb(s, pair.last, proof, current);
     ok =
         current() &&

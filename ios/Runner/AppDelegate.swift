@@ -84,6 +84,27 @@ final class GroupCaptureShield {
     guard pushReady, let channel = alerts else { pendingOpen = json; return }
     channel.invokeMethod("openRemote", arguments: json)
   }
+  override func userNotificationCenter(_ center: UNUserNotificationCenter,
+      willPresent notification: UNNotification,
+      withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+    let request = notification.request
+    if request.trigger is UNPushNotificationTrigger {
+      let payload = request.content.userInfo
+      if payload["manc_pair"] is String, payload["manc_wake"] is String {
+        completionHandler([])
+        self.application(UIApplication.shared, didReceiveRemoteNotification: payload,
+                         fetchCompletionHandler: { _ in })
+        return
+      }
+      // The active Telegram session already presents the permitted in-app alert.
+      if payload["manc_route"] is String {
+        completionHandler([])
+        return
+      }
+    }
+    super.userNotificationCenter(center, willPresent: notification, withCompletionHandler: completionHandler)
+  }
+
   override func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
     let request = response.notification.request
     if request.trigger is UNPushNotificationTrigger,
