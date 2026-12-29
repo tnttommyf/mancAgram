@@ -108,13 +108,14 @@ Future<Json?> sendPhotos(
   final contents = <Json>[];
   for (final file in files) {
     if (file.startsWith('video:')) {
-      final source = await photosBridge.invokeMethod<String>('movie', file);
+      final picked = localMediaPath(file);
+      final source = picked ?? await photosBridge.invokeMethod<String>('movie', file);
       if (source == null) throw FormatException(failure);
       late final String path;
       try {
         path = await safeMovie(source, failure);
       } finally {
-        await File(source).delete();
+        if (picked == null) await File(source).delete();
       }
       final player = VideoPlayerController.file(File(path));
       try {
@@ -143,7 +144,7 @@ Future<Json?> sendPhotos(
     try {
       final bytes =
           renders[file] ??
-          await photosBridge.invokeMethod<Uint8List>('photo', file);
+          await chatPhotoBytes(file);
       if (bytes == null) throw StateError('unavailable');
       data = await localPhoto(XFile.fromData(bytes), original, slot);
     } catch (_) {

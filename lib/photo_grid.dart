@@ -1,3 +1,8 @@
+import 'dart:io';
+
+import 'package:image_picker/image_picker.dart';
+import 'package:video_player/video_player.dart';
+
 import 'glass_sheet.dart';
 import 'session.dart';
 import 'photo_edit39.dart';
@@ -34,11 +39,26 @@ class AssetPathEntity {
   ];
 }
 
+String? localMediaPath(String id) {
+  for (final prefix in ['photo:local:', 'video:local:']) {
+    if (id.startsWith(prefix)) return id.substring(prefix.length);
+  }
+  return null;
+}
+
+Future<Uint8List?> chatPhotoBytes(String id) {
+  final path = localMediaPath(id);
+  return path == null
+      ? photosBridge.invokeMethod<Uint8List>('photo', id)
+      : File(path).readAsBytes();
+}
+
 class AssetEntity {
   final String id;
   final int? bytes;
   bool get video => id.startsWith('video:');
   AssetEntity(this.id, this.bytes);
+  String? get pickedPath => localMediaPath(id);
   late final Future<int> fileSize = bytes != null
       ? Future.value(bytes!)
       : photosBridge.invokeMethod<int>('size', id).then((v) => v ?? 0);
@@ -259,9 +279,7 @@ class _PhotoGrid extends State<PhotoGrid> {
   final renders = <String, Uint8List>{};
   Future<void> edit(AssetEntity f) async {
     try {
-      final bytes =
-          renders[f.id] ??
-          await photosBridge.invokeMethod<Uint8List>('photo', f.id);
+      final bytes = renders[f.id] ?? await chatPhotoBytes(f.id);
       if (!mounted || bytes == null) return;
       final result = await Navigator.push<Uint8List>(
         context,
@@ -305,7 +323,7 @@ class _PhotoGrid extends State<PhotoGrid> {
   }
 
   final photos = <AssetEntity>[];
-  List<AssetPathEntity> albums = [];
+  bool picking = false;
   int page = 0, ttl = 0;
   AssetPathEntity? folder;
   bool busy = false,
@@ -335,18 +353,7 @@ class _PhotoGrid extends State<PhotoGrid> {
           denied = true;
           return;
         }
-        albums = [
-          for (final entry in (await photosBridge.invokeListMethod('albums', {
-            'images': widget.images,
-            'videos': widget.videos,
-          }))!)
-            AssetPathEntity(entry['id'], entry['name']),
-        ];
-        if (albums.isEmpty) {
-          more = false;
-          return;
-        }
-        folder = albums.first;
+        folder = AssetPathEntity('', '');
       }
       final result = await folder!.getAssetListPaged(
         page: page,
@@ -361,6 +368,71 @@ class _PhotoGrid extends State<PhotoGrid> {
       error = true;
     } finally {
       if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> pick({bool camera = false, bool video = false}) async {
+    if (picking || sending) return;
+    setState(() => picking = true);
+    try {
+      final picker = ImagePicker();
+      final List<XFile> files;
+      if (camera) {
+        final file = video
+            ? await picker.pickVideo(source: ImageSource.camera)
+            : await picker.pickImage(
+                source: ImageSource.camera,
+                requestFullMetadata: false,
+              );
+        files = [?file];
+      } else if (widget.images && widget.videos) {
+        files = await picker.pickMultipleMedia(requestFullMetadata: false);
+      } else if (widget.images) {
+        files = await picker.pickMultiImage(requestFullMetadata: false);
+      } else {
+        final file = await picker.pickVideo(source: ImageSource.gallery);
+        files = [?file];
+      }
+      final added = <AssetEntity>[];
+      for (final file in files) {
+        final movie = camera
+            ? video
+            : !widget.images ||
+                  file.mimeType?.startsWith('video/') == true ||
+                  RegExp(
+                    r'\.(mov|mp4|m4v|3gp|webm|mkv|avi|mpeg|mpg)$',
+                    caseSensitive: false,
+                  ).hasMatch(file.path);
+        if (movie ? !widget.videos : !widget.images) continue;
+        final id = "${movie ? 'video' : 'photo'}:local:${file.path}";
+        added.add(AssetEntity(id, await file.length()));
+      }
+      if (!mounted || added.isEmpty) return;
+      if (selected.isEmpty) widget.expand?.call();
+      setState(() {
+        for (final f in added) {
+          selected[f.id] = f;
+        }
+        if (selected.values.any((f) => f.video)) {
+          original = false;
+          ttl = 0;
+        }
+        if (selected.length != 1) ttl = 0;
+      });
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              camera
+                  ? t('Kamera nicht verfügbar', 'Camera unavailable')
+                  : t('Medien nicht verfügbar', 'Media unavailable'),
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => picking = false);
     }
   }
 
@@ -405,36 +477,73 @@ class _PhotoGrid extends State<PhotoGrid> {
       backgroundColor: Colors.transparent,
       surfaceTintColor: Colors.transparent,
 
-      title: Text(
-        t('Galerie', 'Gallery'),
-        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
-      ),
-      actions: [
-        if (folder != null)
-          SizedBox(
-            width: MediaQuery.sizeOf(context).width * .55,
-            child: GlassDropdown<AssetPathEntity>(
-              isExpanded: true,
-              value: folder,
-              items: [
-                for (final f in albums)
-                  DropdownMenuItem(
-                    value: f,
-                    child: Text(f.name, overflow: TextOverflow.ellipsis),
+      titleSpacing: 6,
+      title: (widget.images || widget.videos)
+          ? Row(
+              children: [
+                Expanded(
+                  flex: 4,
+                  child: Glass(
+                    TextButton.icon(
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 2),
+                      ),
+                      onPressed: picking || sending ? null : () => pick(),
+                      icon: const MetalIcon(
+                        Icons.photo_library_outlined,
+                        size: 19,
+                      ),
+                      label: Text(t('Fotos', 'Photos'), maxLines: 1),
+                    ),
+                    radius: 19,
                   ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  flex: 6,
+                  child: Glass(
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextButton.icon(
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 2,
+                              ),
+                            ),
+                            onPressed: picking || sending
+                                ? null
+                                : () =>
+                                      pick(camera: true, video: !widget.images),
+                            icon: MetalIcon(
+                              widget.images
+                                  ? Icons.photo_camera_outlined
+                                  : Icons.videocam_outlined,
+                              size: 19,
+                            ),
+                            label: Text(t('Kamera', 'Camera'), maxLines: 1),
+                          ),
+                        ),
+                        if (widget.images && widget.videos)
+                          IconButton(
+                            tooltip: t('Video aufnehmen', 'Record video'),
+                            onPressed: picking || sending
+                                ? null
+                                : () => pick(camera: true, video: true),
+                            icon: const MetalIcon(
+                              Icons.videocam_outlined,
+                              size: 21,
+                            ),
+                          ),
+                      ],
+                    ),
+                    radius: 19,
+                  ),
+                ),
               ],
-              onChanged: busy || sending
-                  ? null
-                  : (f) {
-                      if (f == folder) return;
-                      folder = f;
-                      photos.clear();
-                      page = 0;
-                      more = true;
-                      load();
-                    },
-            ),
-          ),
+            )
+          : null,
+      actions: [
         IconButton(
           icon: const Icon(Icons.close),
           onPressed: () => Navigator.pop(context),
@@ -871,13 +980,45 @@ class _Tile extends State<PhotoTile> {
     'thumb',
     widget.asset.id,
   );
+  VideoPlayerController? movie;
+  late final Future<void> ready = (movie = VideoPlayerController.file(
+    File(widget.asset.pickedPath!),
+  )).initialize();
   @override
-  Widget build(BuildContext c) => FutureBuilder(
-    future: data,
-    builder: (_, v) => v.data != null
-        ? Image.memory(v.data!, fit: BoxFit.cover)
-        : v.connectionState == ConnectionState.done
-        ? const Icon(Icons.broken_image)
-        : const SizedBox.shrink(),
-  );
+  void dispose() {
+    movie?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext c) {
+    final path = widget.asset.pickedPath;
+    if (path != null) {
+      if (!widget.asset.video) {
+        return Image.file(File(path), cacheWidth: 180, fit: BoxFit.cover);
+      }
+      return FutureBuilder<void>(
+        future: ready,
+        builder: (_, state) {
+          if (movie?.value.isInitialized != true) {
+            return const Icon(Icons.videocam);
+          }
+          return Center(
+            child: AspectRatio(
+              aspectRatio: movie!.value.aspectRatio,
+              child: VideoPlayer(movie!),
+            ),
+          );
+        },
+      );
+    }
+    return FutureBuilder(
+      future: data,
+      builder: (_, v) => v.data != null
+          ? Image.memory(v.data!, fit: BoxFit.cover)
+          : v.connectionState == ConnectionState.done
+          ? const Icon(Icons.broken_image)
+          : const SizedBox.shrink(),
+    );
+  }
 }

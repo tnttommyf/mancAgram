@@ -31,9 +31,7 @@ void main() {
             photosBridge,
             (m) async => switch (m.method) {
               'access' => true,
-              'albums' => [
-                {'id': '', 'name': 'Library'},
-              ],
+              'albums' => fail('Album list must not be loaded'),
               'page' => [
                 for (final id in ['a', 'b']) {'id': id, 'size': png.length},
               ],
@@ -75,6 +73,10 @@ void main() {
           );
           await t.tap(find.byIcon(Icons.attach_file));
           await t.pumpAndSettle();
+          expect(find.text('Photos'), findsOneWidget);
+          expect(find.text('Camera'), findsOneWidget);
+          expect(find.byTooltip('Record video'), findsOneWidget);
+          expect(find.text('Library'), findsNothing);
           await t.tap(find.byType(PhotoTile).first);
           await t.pumpAndSettle();
           if (album) {
