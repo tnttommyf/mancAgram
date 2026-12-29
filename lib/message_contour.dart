@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+export 'builtin_contours.dart' show builtinContours;
+import 'builtin_contours.dart';
 import 'finish.dart';
 
 // Only geometry from the validated SVG subset is transported by the catalog.
@@ -17,6 +19,7 @@ class MessageContour extends CustomClipper<Path> {
 
   @override
   Path getClip(Size size) {
+    if (builtinContours.containsKey(data)) return builtinPath(data, size);
     // Preserve corner proportions. Only the central spans grow with text.
     final scale = math.min(.58, size.shortestSide / 100);
     final tokens = data.split(' ');

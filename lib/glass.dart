@@ -754,7 +754,10 @@ class Bubble extends StatelessWidget {
     final automatic = !own && !selected && prefs.color('received') == null;
     final direction = own ? 'sent' : 'received';
     final ink = message && !selected ? personalInk(c, prefs, own, bg) : null;
-    final contour = previewContour ?? (message ? (catalog.saved[o['messageContour']]?['contour'] as String?) : null);
+    final key = o['messageContour'];
+    final builtin = message && builtinContours.containsKey(key);
+    final contour = previewContour ?? (builtin ? key as String :
+        message ? (catalog.saved[key]?['contour'] as String?) : null);
     if (!selected && (contour != null ||
         directionalFields.any(
           (key) => key.startsWith(direction) && o[key] != null,
@@ -772,7 +775,9 @@ class Bubble extends StatelessWidget {
       final surface = CustomPaint(
         painter: contour == null ? FinishPainter(values, Theme.of(c).colorScheme.outline) : null,
         child: Padding(
-          padding: contour != null ? const EdgeInsets.all(14) : EdgeInsets.symmetric(
+          padding: builtin
+              ? const EdgeInsets.symmetric(horizontal: 24, vertical: 21)
+              : contour != null ? const EdgeInsets.all(14) : EdgeInsets.symmetric(
             vertical: switch (o['density']) {
               'spacious' => 9,
               'normal' => 6,
@@ -1051,9 +1056,16 @@ class _BubbleSettingsState extends State<BubbleSettings> {
                       children: [
                         ListenableBuilder(listenable:catalog,builder:(context,_) {
                           final shapes=catalog.saved.values.where((r)=>r['kind']=='contour');
-                          if(shapes.isEmpty) return const SizedBox.shrink();
                           return ExpansionTile(title:const Text('Sprechblasenformen'),children:[
                             ListTile(title:const Text('Standardform'),onTap:()=>p.set('messageContour',null)),
+                            for (final entry in builtinContours.entries)
+                              ListTile(
+                                leading: ContourIcon(entry.key),
+                                title: Text(entry.value),
+                                trailing: p.options['messageContour'] == entry.key
+                                    ? const Icon(Icons.check) : null,
+                                onTap: () => p.set('messageContour', entry.key),
+                              ),
                             for(final row in shapes)
                               ListTile(leading:ContourIcon(row['contour']),title:Text(row['name']),
                                 trailing:p.options['messageContour']==catalogKey(row)?const Icon(Icons.check):null,

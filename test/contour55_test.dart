@@ -66,7 +66,10 @@ void main() {
         await t.pumpAndSettle();
         await t.tap(find.text('Sprechblasenformen'));
         await t.pumpAndSettle();
-        await t.tap(find.text('Wolke'));
+        final uploaded = find.widgetWithText(ListTile, 'Wolke').last;
+        await t.ensureVisible(uploaded);
+        await t.pumpAndSettle();
+        await t.tap(uploaded);
         await t.pumpAndSettle();
         expect(
           find.byWidgetPredicate(
