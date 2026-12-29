@@ -7,7 +7,6 @@ import 'session.dart';
 import 'telegram.dart';
 import 'appearance.dart';
 import 'finish.dart';
-import 'skins.dart';
 
 class PinnedCards extends StatefulWidget {
   final Session session;
@@ -250,14 +249,7 @@ class _DirectPulseState extends State<_DirectPulse>
   Widget build(BuildContext context) {
     final prefs = widget.prefs;
     final theme = Theme.of(context);
-    final skin = prefs.skin;
-    final accent = prefs.classic
-        ? theme.colorScheme.primary
-        : prefs.color('accent') != null || prefs.color('derived') != null
-        ? theme.extension<CoverLight>()?.highlight ?? theme.colorScheme.primary
-        : skin.key == 'Graphite' && prefs.options['scheme'] == null
-        ? const Color(0xff329cff)
-        : Color(skin.accent);
+    const accent = Color(0xffff0000);
     final custom = prefs.options['cardRadius'] as num?;
     final radius = prefs.classic
         ? 10.0
@@ -275,9 +267,9 @@ class _DirectPulseState extends State<_DirectPulse>
             borderRadius: corners,
             boxShadow: [
               BoxShadow(
-                color: accent.withValues(alpha: .28 + .25 * v),
-                blurRadius: 6 + 6 * v,
-                spreadRadius: .2,
+                color: accent.withValues(alpha: .40 + .42 * v),
+                blurRadius: 6 + 8 * v,
+                spreadRadius: .4 + 1.1 * v,
                 blurStyle: BlurStyle.outer,
               ),
             ],
@@ -287,12 +279,8 @@ class _DirectPulseState extends State<_DirectPulse>
             decoration: BoxDecoration(
               borderRadius: corners,
               border: Border.all(
-                width: 2.1,
-                color: Color.lerp(
-                  accent,
-                  Colors.white,
-                  .24 * v,
-                )!.withValues(alpha: .78 + .22 * v),
+                width: 2.1 + .9 * v,
+                color: accent.withValues(alpha: .78 + .22 * v),
               ),
             ),
             child: child,

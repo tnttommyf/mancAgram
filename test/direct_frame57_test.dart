@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mancagram/pinned_cards.dart';
 import 'package:mancagram/session.dart';
-import 'package:mancagram/skins.dart';
 
 void main() {
   for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
@@ -20,6 +19,7 @@ void main() {
         'type': {'@type': 'chatTypePrivate', 'user_id': 2},
       };
       var taps = 0;
+      var brightness = Brightness.dark;
       final card = GestureDetector(
         onTap: () => taps++,
         behavior: HitTestBehavior.opaque,
@@ -28,7 +28,7 @@ void main() {
       Future<void> show() => t.pumpWidget(
         MaterialApp(
           theme: s.preferences
-              .theme(Brightness.dark)
+              .theme(brightness)
               .copyWith(platform: platform),
           home: Center(
             child: SizedBox(
@@ -50,15 +50,23 @@ void main() {
               .border!
               .top
               .color;
-      for (final skin in ['Royal Glass', 'Black & Champagne']) {
+      for (final skin in ['Royal Glass', 'Black & Champagne', 'Broken Glass', 'Graphite']) {
+        brightness = taps.isEven ? Brightness.light : Brightness.dark;
+        s.preferences.options['accent'] = 0xff00ff00;
         s.preferences.options['skin'] = skin;
         await show();
         final color = rim();
-        expect(color, Color(s.preferences.skin.accent).withValues(alpha: .78));
+        expect(color, const Color(0xffff0000).withValues(alpha: .78));
         expect(t.getSize(find.byWidget(card)), const Size(350, 70));
         await t.tap(find.byWidget(card));
         await t.pump(const Duration(milliseconds: 900));
         expect(rim(), isNot(color));
+        expect(rim().withValues(alpha: 1), const Color(0xffff0000));
+        final shadows = t.widgetList<DecoratedBox>(find.byType(DecoratedBox))
+            .map((box) => box.decoration).whereType<BoxDecoration>()
+            .expand((box) => box.boxShadow ?? const <BoxShadow>[]);
+        expect(shadows.any((shadow) => shadow.blurStyle == BlurStyle.outer &&
+          shadow.color.withValues(alpha: 1) == const Color(0xffff0000)), isTrue);
         await t.pumpAndSettle();
         expect(rim(), color);
         await t.pump(const Duration(milliseconds: 650));
@@ -69,10 +77,10 @@ void main() {
         expect(unreadDirectFrame(s, chat, card), same(card));
         chat['unread_count'] = 2;
       }
-      expect(taps, 2);
+      expect(taps, 4);
       s.preferences.options['skin'] = 'Graphite';
       await show();
-      expect(rim(), const Color(0xff329cff).withValues(alpha: .78));
+      expect(rim(), const Color(0xffff0000).withValues(alpha: .78));
       s.preferences.options['classic46'] = true;
       await show();
       final before = rim();
