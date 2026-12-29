@@ -216,18 +216,32 @@ class _DirectPulseState extends State<_DirectPulse>
     duration: const Duration(milliseconds: 1100),
   );
 
+  Timer? pause;
+
+  Future<void> breathe() async {
+    pause = null;
+    await pulse.forward(from: 0);
+    await pulse.reverse();
+    if (mounted) {
+      pause = Timer(const Duration(milliseconds: 600), breathe);
+    }
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (MediaQuery.disableAnimationsOf(context) || widget.prefs.classic) {
+      pause?.cancel();
+      pause = null;
       pulse.value = 1;
-    } else if (!pulse.isAnimating) {
-      pulse.repeat(reverse: true);
+    } else if (!pulse.isAnimating && pause == null) {
+      breathe();
     }
   }
 
   @override
   void dispose() {
+    pause?.cancel();
     pulse.dispose();
     super.dispose();
   }

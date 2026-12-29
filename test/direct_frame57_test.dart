@@ -59,6 +59,11 @@ void main() {
         await t.tap(find.byWidget(card));
         await t.pump(const Duration(milliseconds: 900));
         expect(rim(), isNot(color));
+        await t.pumpAndSettle();
+        expect(rim(), color);
+        await t.pump(const Duration(milliseconds: 650));
+        await t.pump(const Duration(milliseconds: 500));
+        expect(rim(), isNot(color));
         chat['unread_count'] = 0;
         await show();
         expect(unreadDirectFrame(s, chat, card), same(card));
