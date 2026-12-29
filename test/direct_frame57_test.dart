@@ -70,6 +70,17 @@ void main() {
         chat['unread_count'] = 2;
       }
       expect(taps, 2);
+      s.preferences.options['skin'] = 'Graphite';
+      await show();
+      expect(rim(), const Color(0xff329cff).withValues(alpha: .78));
+      s.preferences.options['classic46'] = true;
+      await show();
+      final before = rim();
+      await t.pump(const Duration(milliseconds: 800));
+      expect(rim(), isNot(before));
+      chat['unread_count'] = 0;
+      await show();
+      chat['unread_count'] = 2;
       for (final kind in ['chatTypeSupergroup', 'chatTypeBasicGroup']) {
         for (final channel in [true, false]) {
           chat['type'] = {'@type': kind, 'is_channel': channel};

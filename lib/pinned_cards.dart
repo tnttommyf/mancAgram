@@ -230,7 +230,7 @@ class _DirectPulseState extends State<_DirectPulse>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context) || widget.prefs.classic) {
+    if (MediaQuery.disableAnimationsOf(context)) {
       pause?.cancel();
       pause = null;
       pulse.value = 1;
@@ -250,9 +250,14 @@ class _DirectPulseState extends State<_DirectPulse>
   Widget build(BuildContext context) {
     final prefs = widget.prefs;
     final theme = Theme.of(context);
+    final skin = prefs.skin;
     final accent = prefs.classic
         ? theme.colorScheme.primary
-        : Color(prefs.skin.accent);
+        : prefs.color('accent') != null || prefs.color('derived') != null
+        ? theme.extension<CoverLight>()?.highlight ?? theme.colorScheme.primary
+        : skin.key == 'Graphite' && prefs.options['scheme'] == null
+        ? const Color(0xff329cff)
+        : Color(skin.accent);
     final custom = prefs.options['cardRadius'] as num?;
     final radius = prefs.classic
         ? 10.0
