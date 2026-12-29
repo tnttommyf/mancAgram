@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:flutter/services.dart';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +11,25 @@ import 'package:mancagram/appearance.dart';
 import 'room_test.dart' show TestSession;
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  test('One or several gallery photos: only an explicit caption, no filenames',()async{
+    final dir=await Directory.systemTemp.createTemp();
+    addTearDown(()=>dir.delete(recursive:true));
+    const channel=MethodChannel('plugins.flutter.io/path_provider');
+    final messenger=TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel,(call)async=>dir.path);
+    addTearDown(()=>messenger.setMockMethodCallHandler(channel,null));
+    final a=await File('assets/world.png').copy('${dir.path}/IMG.png');
+    final b=await a.copy('${dir.path}/IMG.tmp');
+    final one=await sharePayload([a.path],1,'error','IMG.png','');
+    expect(one.single['@type'],'inputMessagePhoto');
+    expect(one.single.containsKey('caption'),isFalse);
+    final two=await sharePayload([a.path,b.path],1,'error','IMG.png','Hallo');
+    expect(two.map((x)=>x['@type']),['inputMessagePhoto','inputMessagePhoto']);
+    expect(two.first['caption']['text'],'Hallo');
+    expect(two.last.containsKey('caption'),isFalse);
+    expect(two.first['photo']['photo']['path'],isNot(two.last['photo']['photo']['path']));
+  });
   test('Shared text is preserved at emoji boundaries', () {
     final input = '${'a' * 4095}👩🏾‍💻 link';
     final rows = splitText(input).toList();

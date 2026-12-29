@@ -257,10 +257,37 @@ bool raster(String path) => const {
   'tiff',
 }.contains(ext(path));
 
+Future<List<Json>> sharePayload(List<String> files, int slot, String failure, String text, String note) async {
+  final items=<Json>[
+    for(final path in files) await shareFile(path,slot,failure),
+  ];
+  final media=items.isNotEmpty && items.every((x)=>const {'inputMessagePhoto','inputMessageVideo'}.contains(x['@type']));
+  // A gallery provider can supply a filename or title as additional text.
+  final body = [
+    if(!media && text.isNotEmpty) text,
+    if(note.trim().isNotEmpty) note.trim(),
+  ].join('\n');
+  if(media && body.isNotEmpty && body.length<=1024){
+    items.first['caption']=formatted(body);
+  }else{
+    for(final part in splitText(body)){
+      items.add({'@type':'inputMessageText','text':formatted(part)});
+    }
+  }
+  return items;
+}
+
 Future<Json> shareFile(String path, int slot, String failure) async {
   final file = XFile(path);
   final kind = ext(path);
-  if (raster(path)) {
+  bool photoType=raster(path);
+  if(!photoType && !const {'gif','mp4','m4v','mov','3gp','3gpp','qt'}.contains(kind)){
+    final head=await File(path).openRead(0,12).expand((b)=>b).toList();
+    final magic=String.fromCharCodes(head);
+    photoType=magic.startsWith('\xff\xd8\xff') || magic.startsWith('\x89PNG\r\n\x1a\n') ||
+      (head.length>=12 && const {'ftypheic','ftypheix','ftypmif1','ftypavif'}.contains(magic.substring(4)));
+  }
+  if (photoType) {
     final photo = await localPhoto(file, false, slot);
     return {
       '@type': 'inputMessagePhoto',
@@ -405,21 +432,13 @@ class _Review extends State<ShareReview> {
   Future<void> send() async {
     if (sending || chosen.isEmpty) return;
     final targets = chosen.toList();
-    final body = [
-      if (widget.text.isNotEmpty) widget.text,
-      if (note.text.trim().isNotEmpty) note.text.trim(),
-    ].join('\n');
     setState(() {
       sending = true;
       error = '';
     });
     final failure = blockedMedia(context);
     try {
-      final payload = <Json>[
-        for (final path in widget.files) await shareFile(path, s.slot, failure),
-        for (final part in splitText(body))
-          {'@type': 'inputMessageText', 'text': formatted(part)},
-      ];
+      final payload = await sharePayload(widget.files,s.slot,failure,widget.text,note.text);
       if (payload.isEmpty) throw const FormatException();
       for (final id in targets) {
         if (!mounted ||
