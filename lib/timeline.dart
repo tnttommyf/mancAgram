@@ -10,6 +10,7 @@ import 'preferences.dart';
 import 'profile_parts.dart' show followLink;
 
 import 'gallery.dart' show SenderPhoto, best;
+import 'timed_media.dart';
 
 import 'dart:io';
 import 'dart:typed_data';
@@ -789,15 +790,14 @@ class MediaPart extends StatelessWidget {
         ],
       );
     }
-    if (data['@type'] == 'messageExpiredPhoto') {
-      return Text(tr(c, 'Bild abgelaufen', 'Photo expired'));
-    }
-    if (data['is_secret'] == true) {
-      if (message?['is_outgoing'] == true && data['@type'] == 'messagePhoto') {
+    if (expiredMedia(data)) return Text(tr(c, 'Abgelaufen', 'Expired'));
+    if (message != null && timedMedia(message!)) {
+      if (message!['is_outgoing'] == true && data['@type'] == 'messagePhoto') {
         return SenderPhoto(session, message!);
       }
-      return const Icon(Icons.timer);
+      return timedLabel(c, session, message!);
     }
+    if (data['is_secret'] == true) return const Icon(Icons.timer, size: 32);
     if (data['@type'] == 'messagePhoto') {
       return ChatPhotoView(
         data,
@@ -1318,7 +1318,7 @@ class MessageRow extends StatelessWidget {
       if (!compact ||
           details == null ||
           data['has_spoiler'] == true ||
-          data['is_secret'] == true) {
+          data['is_secret'] == true || timedMedia(m)) {
         return child;
       }
       return SizedBox(

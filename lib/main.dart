@@ -56,6 +56,7 @@ import 'group.dart';
 import 'chat_guard.dart';
 import 'composer.dart';
 import 'timeline.dart';
+import 'timed_media.dart';
 
 import 'app_information.dart';
 
@@ -2297,6 +2298,10 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
     if (data['@type'] == 'messageDice') {
       return diceMessage(widget.session, data);
     }
+    if (expiredMedia(data) || timedMedia(m) && data['@type'] != 'messagePhoto' &&
+        data['@type'] != 'messageVideo') {
+      return const SizedBox.shrink();
+    }
     if (m['content']['@type'] == 'messageVoiceNote') return speech(m);
     if (translations[m['id']] != null) return Text(translations[m['id']]!);
     final text = data['text'] ?? data['caption'];
@@ -2569,7 +2574,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
     for (final key in sorted) {
       final m = messages[key]!;
       final Json d = m['content'];
-      if (d['is_secret'] == true ||
+      if (timedMedia(m) || d['is_secret'] == true ||
           (d['has_spoiler'] == true && m != selected)) {
         continue;
       }
@@ -4562,8 +4567,12 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                                           ),
                                         )
                                       : null,
+                                  behavior: timedMedia(m) ? HitTestBehavior.opaque : null,
                                   onTap: picked.isEmpty
-                                      ? null
+                                      ? timedMedia(m) ? () async {
+                                          await openTimed(c, widget.session, m);
+                                          if (mounted) setState(() {});
+                                        } : null
                                       : () => setState(() {
                                           if (!picked.remove(m['id'])) {
                                             picked.add(m['id']);

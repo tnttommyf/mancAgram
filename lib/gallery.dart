@@ -1,3 +1,4 @@
+import 'timed_media.dart' show timedLabel;
 import 'voice.dart' show stamp;
 import 'chat_guard.dart';
 import 'protected_story_ios.dart';
@@ -542,8 +543,8 @@ class SenderPhoto extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Glass(
     TextButton.icon(
-      icon: const Icon(Icons.timer_outlined),
-      label: Text(tr(context, 'Eigenes Bild ansehen', 'View my photo')),
+      icon: const SizedBox.shrink(),
+      label: timedLabel(context, s, message),
       onPressed: () => Navigator.push(
         context,
         MaterialPageRoute(builder: (_) => _PrivatePhoto(s, message)),

@@ -132,6 +132,7 @@ Future<Json?> sendPhotos(
             'supports_streaming': false,
           },
           'has_spoiler': spoiler,
+          if (ttl != 0) 'self_destruct_type': timerType(ttl),
         });
       } finally {
         await player.dispose();
@@ -169,13 +170,7 @@ Future<Json?> sendPhotos(
               },
               'caption': text,
               'has_spoiler': spoiler,
-              if (ttl != 0)
-                'self_destruct_type': ttl < 0
-                    ? {'@type': 'messageSelfDestructTypeImmediately'}
-                    : {
-                        '@type': 'messageSelfDestructTypeTimer',
-                        'self_destruct_time': ttl,
-                      },
+              if (ttl != 0) 'self_destruct_type': timerType(ttl),
             },
     );
   }
@@ -209,6 +204,10 @@ Future<Json?> sendPhotos(
     return sent;
   }
 }
+
+Json timerType(int seconds) => seconds < 0
+    ? {'@type': 'messageSelfDestructTypeImmediately'}
+    : {'@type': 'messageSelfDestructTypeTimer', 'self_destruct_time': seconds};
 
 class DropDownTimer extends StatelessWidget {
   final int ttl;

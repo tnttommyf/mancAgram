@@ -723,7 +723,6 @@ class _PhotoGrid extends State<PhotoGrid> {
                                     ),
                                   if (!original &&
                                       widget.timer &&
-                                      !selected.values.any((e) => e.video) &&
                                       selected.length == 1)
                                     DropDownTimer(
                                       ttl,
