@@ -753,7 +753,7 @@ void main() {
       );
     }
     for (final count in [0, 20, 500]) {
-      testWidgets('Protected group opens at end $count $platform', (t) async {
+      testWidgets('Protected group opens at unread boundary $count $platform', (t) async {
         final s = TestSession()
           ..me = {'id': 1}
           ..state = 'Ready';
@@ -814,17 +814,21 @@ void main() {
         await preview('chatMemberStatusMember');
         expect(find.text('GIF'), findsOneWidget);
         chat['last_message'] = msg(501);
+        final read = <int>[];
         s.api = Telegram((r) async {
           if (r['@type'] == 'getChatHistory') {
             final int start = r['from_message_id'] == 0
                 ? 501
-                : r['from_message_id'] - 1;
+                : r['offset'] < 0
+                    ? r['from_message_id'] - r['offset']
+                    : r['from_message_id'] - 1;
             return {
               'messages': [
                 for (int i = start; i > 0 && i > start - 50; i--) msg(i),
               ],
             };
           }
+          if (r['@type'] == 'viewMessages') read.addAll((r['message_ids'] as List).cast<int>());
           return {};
         });
         await t.pumpWidget(
@@ -836,10 +840,15 @@ void main() {
         await t.pumpAndSettle();
         final view = find.byWidgetPredicate((w) => w is ListView && w.reverse);
         final controller = t.widget<ListView>(view).controller!;
-        expect(controller.offset, 0);
+        if (count == 0) {
+          expect(controller.offset, 0);
+        } else {
+          expect(find.text('Unread messages').hitTestable(), findsOneWidget);
+          expect(read, isNot(contains(501)));
+        }
         expect(controller.keepScrollOffset, false);
         expect(
-          find.text('Message 501 🐝', findRichText: true).hitTestable(),
+          find.text('Message ${count == 0 ? 501 : 502 - count} 🐝', findRichText: true).hitTestable(),
           findsOneWidget,
         );
         await t.drag(view, const Offset(0, 490));

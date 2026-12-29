@@ -42,8 +42,6 @@ void main() {
       'ids': [45, 161, 182, 45, 199],
     };
     expect(activeMotion(options, standardSkins.first, Colors.blue), [
-      45,
-      161,
       182,
     ]);
   });

@@ -90,8 +90,7 @@ const effects = [
   'Fantasy Mushrooms',
   'Boxing Gloves',
 ];
-// A full cover contributes one automatic effect. Only explicitly combined
-// manual effects may share the same layer.
+// A full cover contributes one automatic effect.
 final _motifs = <String, int>{
   r'boxing|boxdesign|boxhandschuh|boxring|boxkampf|boxer|boxsport|boxen|knock.?out|punch|fight night|muhammad ali|tnt fury|🥊':
       45,
@@ -165,7 +164,7 @@ List<int> activeMotion(Json cfg, Skin skin, Color accent) {
       .toList();
   return cfg['auto'] != false || ids.isEmpty
       ? matchedEffects(skin, accent)
-      : ids;
+      : [ids.last];
 }
 
 typedef MotionParams = ({double scale, double rate, int count, double alpha});
@@ -810,7 +809,7 @@ class _MotionSettings extends State<MotionSettings> {
                                             ? 'Royal Crowns · Classic'
                                             : motionNames[i],
                                       ),
-                                      selected: i == id,
+                                      selected: enabled && i == id,
                                       onTap: () {
                                         select(
                                           [i],
@@ -819,7 +818,7 @@ class _MotionSettings extends State<MotionSettings> {
                                         dropdown.collapse();
                                       },
                                       trailing: Checkbox(
-                                        value: ids.contains(i),
+                                        value: enabled && ids.contains(i),
                                         onChanged: (v) {
                                           final next = v == true
                                               ? [i]
@@ -866,6 +865,9 @@ class _MotionSettings extends State<MotionSettings> {
                     ),
                     FilledButton(
                       onPressed: () async {
+                        if (!auto && cfg['uploaded'] == null && (cfg['ids'] as List?)?.isNotEmpty == true) {
+                          cfg = {...cfg, 'ids': [id]};
+                        }
                         p.set('coverMotion', cfg);
                         await p.pending;
                         if (!c.mounted) return;

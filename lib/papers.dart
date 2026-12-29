@@ -603,13 +603,15 @@ class HeadPicker extends StatelessWidget {
                                             children: [
                                               Text(
                                                 display(s.me),
+                                                style: TextStyle(fontSize: dimensionValue(p, 'headerNameSize'),
+                                                    fontWeight: FontWeight.w700),
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
                                               ),
-                                              const Text(
+                                              Text(
                                                 'Online',
                                                 maxLines: 1,
-                                                style: TextStyle(fontSize: 11),
+                                                style: TextStyle(fontSize: dimensionValue(p, 'headerStatusSize')),
                                               ),
                                             ],
                                           ),
@@ -671,6 +673,8 @@ class HeadPicker extends StatelessWidget {
                         TextButton(
                           onPressed: () {
                             p.options.remove('headerTransparency');
+                            p.options.remove('headerNameSize');
+                            p.options.remove('headerStatusSize');
                             p.options.remove('headerHeight');
                             p.options.remove('headerWidth');
                             p.options.remove(colorMemory('header'));

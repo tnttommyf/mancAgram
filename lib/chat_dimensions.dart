@@ -10,6 +10,8 @@ double dimensionValue(Preferences p, String key) {
     'cardHeight' => (75.0, 125.0, 100.0),
     'cardWidth' => (80.0, 100.0, 100.0),
     'headerHeight' => (80.0, 125.0, 100.0),
+    'headerNameSize' => (12.0, 22.0, 15.0),
+    'headerStatusSize' => (9.0, 16.0, 11.0),
     'headerWidth' => (75.0, 100.0, 100.0),
     _ => throw ArgumentError(key),
   };
@@ -27,6 +29,8 @@ Widget sizeControls(
     for (final (key, label, min, max)
         in header
             ? [
+                ('headerNameSize', 'Schriftgröße des Namens', 12.0, 22.0),
+                ('headerStatusSize', 'Schriftgröße des Online-Status', 9.0, 16.0),
                 ('headerHeight', 'Höhe der Chat-Kopfzeile', 80.0, 125.0),
                 ('headerWidth', 'Breite der Chat-Kopfzeile', 75.0, 100.0),
               ]
@@ -41,7 +45,7 @@ Widget sizeControls(
             children: [
               Expanded(child: Text(label)),
               Text(
-                '${dimensionValue(p, key).round()}${key == 'cardGap' ? '' : ' %'}',
+                '${dimensionValue(p, key).round()}${key == 'cardGap' || key.endsWith('Size') ? '' : ' %'}',
               ),
             ],
           ),

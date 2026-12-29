@@ -151,6 +151,9 @@ void main() {
             'public_photo': {
               'sizes': [
                 {
+                  'photo': {'id': 99},
+                },
+                {
                   'photo': {'id': 42},
                 },
               ],
@@ -177,7 +180,7 @@ void main() {
         );
         await t.pumpAndSettle();
         expect(calls, ['getUserFullInfo']);
-        expect(s.ids, [42, 42]);
+        expect(s.ids, [99, 99, 42, 42]);
         expect(find.byType(Image), findsNWidgets(2));
         s.rememberUser(5, {
           'photo': {
@@ -191,7 +194,7 @@ void main() {
         await t.pump();
         expect(find.text('MM'), findsNWidgets(2));
         expect(find.byType(Image), findsNothing);
-        expect(s.ids, [42, 42]);
+        expect(s.ids, [99, 99, 42, 42]);
       },
     );
 

@@ -170,22 +170,14 @@ void main() {
           t.getTopLeft(find.text('Luxury')).dx,
           lessThan(t.getTopLeft(find.text('Boxing')).dx),
         );
-        await mode('Designstile');
-        expect(find.text('Boxing'), findsNothing);
-        expect(find.text('Luxury'), findsOneWidget);
-        Future<void> style(String label) async {
-          await t.tap(find.byType(DropdownButton<String>).last);
-          await t.pumpAndSettle();
-          await t.tap(find.text(label).last);
-          await t.pumpAndSettle();
-        }
-        await style('Designstil 2 – Full Cover Edition');
+        await mode('Alle Designs');
         expect(find.text('Boxing'), findsOneWidget);
-        expect(find.text('Luxury'), findsNothing);
-        await style('Designstil 3 – Blur Edition');
-        expect(find.text('Boxing'), findsNothing);
-        expect(find.text('Luxury'), findsNothing);
-        await style('Designstil 1 – Classic Edition');
+        expect(find.text('Luxury'), findsOneWidget);
+        await t.tap(find.byType(DropdownButton<String>).first);
+        await t.pumpAndSettle();
+        expect(find.text('Designstile'), findsNothing);
+        await t.tap(find.text('Alle Designs').last);
+        await t.pumpAndSettle();
         expect(specialStyle('one', 'Boxing World', 'Blur Edition'), 'Blur Edition');
         expect(specialStyle('one', 'Classic Edition', 'Blur Edition'), 'Classic Edition');
         expect(specialStyle('one', 'Boxing World', 'Ocean World'), isNull);

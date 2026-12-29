@@ -5,7 +5,7 @@ import 'package:image_picker/image_picker.dart';
 
 import 'hsv.dart';
 
-import 'package:file_selector/file_selector.dart' show openFiles, XTypeGroup;
+import 'package:file_selector/file_selector.dart' show openFile, openFiles, XTypeGroup;
 
 import 'catalog.dart';
 import 'effect_library.dart';
@@ -780,7 +780,38 @@ class _EffectEditor extends StatefulWidget {
 }
 
 class _EffectEditorState extends State<_EffectEditor> {
-  late final preview = widget.service.effectPreview(widget.row);
+  late Future<Uint8List> preview = widget.service.effectPreview(widget.row);
+  String? replacement;
+
+  Future<void> replaceFile() async {
+    final service = widget.service;
+    if (busy || !access(service)) return;
+    setState(() => busy = true);
+    try {
+      final kind = widget.row['kind'] as String;
+      final file = await openFile(acceptedTypeGroups: [
+        XTypeGroup(label: effectKinds[kind]!, extensions: [
+          'png', 'webp', if (kind == 'animation') 'gif',
+        ], uniformTypeIdentifiers: const ['public.image']),
+      ]);
+      if (file == null || !mounted || !access(service)) return;
+      final ids = await stage(service, file, kind);
+      final data = await service.api('GET', adminPath);
+      final row = (data['items'] as List).whereType<Json>().singleWhere(
+        (x) => x['id'] == ids.single && x['kind'] == kind && validItem(x),
+      );
+      final bytes = await service.effectPreview(row);
+      if (!mounted || !access(service)) return;
+      setState(() {
+        replacement = row['id'];
+        preview = Future.value(bytes);
+      });
+    } catch (e) {
+      if (mounted) failure(context, e);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
   late final name = TextEditingController(text:widget.row['name']);
   late final category = TextEditingController(text:widget.row['category']);
   bool busy=false;
@@ -800,7 +831,7 @@ class _EffectEditorState extends State<_EffectEditor> {
     setState(()=>busy=true);
     try {
       await commitDesign(widget.service, {...widget.row, 'name':name.text.trim(),
-        'category':category.text.trim()},action);
+        'category':category.text.trim()},action, image: replacement);
       if(mounted) Navigator.pop(context);
     } catch (e) {
       if(mounted) failure(context,e);
@@ -822,6 +853,11 @@ class _EffectEditorState extends State<_EffectEditor> {
           if(!snapshot.hasData) return const LinearProgressIndicator();
           return EffectSample(widget.service.prefs,kind,MemoryImage(snapshot.requireData));
         }),
+        TextButton.icon(
+          onPressed: busy ? null : replaceFile,
+          icon: const Icon(Icons.upload_file),
+          label: const Text('Datei ersetzen'),
+        ),
         TextField(controller:name,maxLength:64,decoration:const InputDecoration(labelText:'Name')),
         TextField(controller:category,maxLength:64,decoration:const InputDecoration(labelText:'Kategorie')),
         FilledButton(onPressed:busy?null:()=>save('publish'),child:const Text('Veröffentlichen')),

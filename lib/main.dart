@@ -936,6 +936,10 @@ class _Home extends State<Home> {
     );
     final entries = <(String, String, IconData, VoidCallback)>[
       ('Designs', 'Designs', Icons.auto_awesome, openDesigns),
+      ('Chat-Darstellung', 'Chat appearance', Icons.chat_bubble_outline,
+        () => Navigator.push(c, MaterialPageRoute(
+          builder: (_) => DensitySettings(session.preferences),
+        ))),
       (
         'Benachrichtigungen & Töne',
         'Notifications & Sounds',
@@ -2029,11 +2033,12 @@ class Room extends StatelessWidget {
 
 class _ChatTitle extends StatelessWidget {
   final String title;
-  const _ChatTitle(this.title);
+  final double nameSize;
+  const _ChatTitle(this.title, this.nameSize);
   @override
   Widget build(BuildContext context) {
     final style = DefaultTextStyle.of(context).style
-        .copyWith(fontWeight: FontWeight.w700, fontSize: 15);
+        .copyWith(fontWeight: FontWeight.w700, fontSize: nameSize);
     final painter = TextPainter(
       text: TextSpan(text: title, style: style),
       textDirection: Directionality.of(context),
@@ -2048,8 +2053,8 @@ class _ChatTitle extends StatelessWidget {
       child: LayoutBuilder(
         builder: (_, box) {
           final size = width > box.maxWidth
-              ? (15 * box.maxWidth / width).clamp(12.0, 15.0)
-              : 15.0;
+              ? (nameSize * box.maxWidth / width).clamp(12.0, nameSize)
+              : nameSize;
           return Align(
             alignment: AlignmentDirectional.centerStart,
             widthFactor: 1,
@@ -2760,6 +2765,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                                               id == s.me?['id']
                                                   ? 'mancSpace'
                                                   : chat['title'],
+                                              dimensionValue(s.preferences, 'headerNameSize'),
                                             ),
                                           ),
                                           if (muted)
@@ -2796,7 +2802,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
                                             style: TextStyle(
-                                              fontSize: 11,
+                                              fontSize: dimensionValue(s.preferences, 'headerStatusSize'),
                                               color: typing ? Theme.of(context).colorScheme.primary : null,
                                             ),
                                           );
@@ -3555,8 +3561,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
       unawaited(nextMention(heart: widget.reaction));
     }
     final openingChat = widget.session.chats[id] ?? widget.chat;
-    // Normal chat and channel opens always start at the reversed list's head.
-    if (!openAtLatest &&
+    if ((isGroupRoom || !openAtLatest) &&
         widget.highlight == null &&
         !widget.fromAlert &&
         !widget.mention &&
@@ -4025,7 +4030,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
     scheduleFill();
   }
 
-  int? unreadBoundary;
+  int? unreadBoundary, firstUnread;
   bool locating = false, initialJump = false;
   bool pendingFill = false;
   void scheduleFill() {
@@ -4149,9 +4154,23 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
       final hit = widget.linkedMessage;
       final linked =
           cursor == 0 && hit != null && jumpTarget == hit['id'] && locating;
-      var rows = linked
-          ? await page(hit['id'], offset: -20)
-          : await page(cursor);
+      final start = unreadBoundary;
+      List rows = const [];
+      var aroundUnread = false;
+      if (cursor == 0 && start != null && start > 0 && isGroupRoom &&
+          ((widget.session.chats[id] ?? widget.chat)['unread_count'] ?? 0) > 50) {
+        final around = await page(start, offset: -30);
+        if (!mounted) return;
+        if (unreadBoundary == start && around.any((m) => m['id'] == start) &&
+            around.any((m) => m['id'] > start && m['is_outgoing'] != true &&
+                !hiddenMembership(m['content']))) {
+          rows = around;
+          aroundUnread = true;
+        }
+      }
+      if (!aroundUnread) {
+        rows = linked ? await page(hit['id'], offset: -20) : await page(cursor);
+      }
       if (cursor != 0 && historyCursor != cursor) return;
       if (linked && locating && !removed.contains(hit['id'])) {
         rows = [...rows, hit];
@@ -4192,7 +4211,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
           }
         }
       }
-      if (linked && locating && rows.any(valid)) {
+      if ((linked && locating || aroundUnread) && rows.any(valid)) {
         final top = rows.where(valid).map<int>((m) => m['id']).reduce(math.max);
         final last =
             (widget.session.chats[id] ?? widget.chat)['last_message']?['id'];
@@ -4250,7 +4269,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
               !buffered.contains(mid),
         );
         if (candidates.isNotEmpty) {
-          jumpTarget = candidates.reduce(math.min);
+          firstUnread = jumpTarget = candidates.reduce(math.min);
           locating = true;
         }
       }
@@ -4493,6 +4512,17 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                                     ),
                                   ),
                                 ),
+                              if (firstUnread == m['id'])
+                                Row(children: [
+                                  const Expanded(child: Divider()),
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                    child: Text(tr(c, 'Ungelesene Nachrichten', 'Unread messages'),
+                                        style: TextStyle(color: Theme.of(c).colorScheme.primary,
+                                            fontWeight: FontWeight.bold)),
+                                  ),
+                                  const Expanded(child: Divider()),
+                                ]),
                               ReplyDrag(
                                 onBack: picked.isEmpty
                                     ? () => Navigator.maybePop(c)
@@ -5017,8 +5047,20 @@ class _ReactionAvatarState extends State<_ReactionAvatar> {
     );
   }
 
-  int? photoId;
+  String? photoId;
   Future<String>? path;
+
+  Future<String> publicImage(List<Json> files) async {
+    for (final file in files) {
+      try {
+        final image = await widget.session.download(file);
+        if (image.isNotEmpty && File(image).existsSync()) return image;
+      } catch (_) {
+        // Another size of the same public photo may still be available.
+      }
+    }
+    throw StateError('Public image unavailable');
+  }
 
   @override
   Widget build(BuildContext context) => ClipOval(
@@ -5070,19 +5112,36 @@ class _ReactionAvatarState extends State<_ReactionAvatar> {
             // The ordinary user, contact and chat photos have no public guarantee.
             final cached = s.fullUsers[uid];
             final full = identical(cached, initial) ? snapshot.data ?? cached : cached;
-            final sizes = full?['public_photo']?['sizes'];
-            final file = deleted || uid == null || sizes is! List
-                ? null
-                : sizes.whereType<Json>().map((v) => v['photo']).whereType<Json>()
-                    .where((v) => v['id'] is int && v['id'] > 0).firstOrNull;
-            if (file is! Json || file['id'] is! int) {
+            final public = full?['public_photo'];
+            final sizes = public?['sizes'];
+            final files = <int, Json>{};
+            void add(dynamic file) {
+              if (file is Json && file['id'] is int && file['id'] > 0) {
+                files[file['id']] = file;
+              }
+            }
+            if (!deleted && uid != null && public is Json) {
+              if (sizes is List) {
+                for (final size in sizes.whereType<Json>()) {
+                  add(size['photo']);
+                }
+              }
+              final avatar = peer?['profile_photo'];
+              // A small Telegram thumbnail is safe only for the exact public ID.
+              if (public['id'] is int && public['id'] > 0 &&
+                  avatar?['id'] == public['id'] && avatar?['is_personal'] != true) {
+                add(avatar['small']);
+              }
+            }
+            if (files.isEmpty) {
               photoId = null;
               path = null;
               return neutral;
             }
-            if (photoId != file['id']) {
-              photoId = file['id'];
-              path = s.download(file);
+            final key = files.keys.join(',');
+            if (photoId != key) {
+              photoId = key;
+              path = publicImage(files.values.toList());
             }
             return FutureBuilder<String>(
               key: ValueKey(photoId),

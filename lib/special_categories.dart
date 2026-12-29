@@ -82,9 +82,8 @@ class _SpecialGrid extends State<SpecialGrid> {
     'Alle Designs',
     'Zuletzt hinzugefügt',
     'Meine Favoriten',
-    'Designstile',
   ];
-  String mode = modes.first, category = designThemes.first;
+  String mode = modes.first;
   @override
   Widget build(BuildContext context) {
     final p = widget.preferences, entries = widget.entries;
@@ -101,13 +100,6 @@ class _SpecialGrid extends State<SpecialGrid> {
       });
     } else if (mode == modes[2]) {
       indices.removeWhere((i) => !favorites.contains(entries[i].id));
-    } else if (mode == modes[3]) {
-      indices.removeWhere(
-        (i) =>
-            specialStyle(entries[i].id, entries[i].category,
-                p.options['specialCategory/${entries[i].id}']) !=
-            category,
-      );
     }
     Widget select(
       List<String> labels,
@@ -132,8 +124,6 @@ class _SpecialGrid extends State<SpecialGrid> {
             child: Column(
               children: [
                 select(modes, mode, (v) => mode = v),
-                if (mode == modes[3])
-                  specialStylePicker(category, (v) => setState(() => category = v)),
               ],
             ),
           ),
