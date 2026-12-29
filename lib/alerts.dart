@@ -631,7 +631,24 @@ Future<void> registerApple(String token) async {
   }
 }
 
-Future<void> _relay(String token, String platform) async {
+Timer? _nextRegistration;
+int _failures = 0;
+
+void _retryRegistration() {
+  if (_nextRegistration?.isActive == true) return;
+  const delays = [45, 120, 300, 900];
+  _nextRegistration = Timer(Duration(seconds: delays[_failures]), () {
+    if (_failures < delays.length - 1) _failures++;
+    for (final s in accounts.sessions.values) {
+      if (s.initialized && pushEnabled(s.preferences.options) && !relayActive(s)) {
+        unawaited(activateAlerts(s));
+        break;
+      }
+    }
+  });
+}
+
+Future<void> _relay(String token, String platform, {bool renew = false}) async {
   await Future.wait(accounts.sessions.values.toList().map((s) async {
     if (!s.initialized || !pushEnabled(s.preferences.options)) return;
     final uid = s.me?['id'];
@@ -641,9 +658,10 @@ Future<void> _relay(String token, String platform) async {
     for (var attempt = 0; attempt < 2 && current(); attempt++) {
       try {
         await registerRelay(s, token, platform, current,
-            topic: platform == 'android' ? null : appleTopic);
+            topic: platform == 'android' ? null : appleTopic, renew: renew);
         if (current() && relayActive(s)) {
           appleErrors.remove(s);
+          _failures = 0;
           connection.value = 'registered';
         }
         return;
@@ -660,19 +678,25 @@ Future<void> _relay(String token, String platform) async {
         if (attempt == 0) {
           await Future<void>.delayed(const Duration(seconds: 12));
           if (relayActive(s)) return;
+        } else {
+          _retryRegistration();
         }
       }
     }
   }));
 }
 
-Future<void> _firebase() async {
+Future<void> _firebase({bool renew = false}) async {
   try {
     final token = await androidPushToken();
-    if (token != null && token.isNotEmpty) await _relay(token, 'android');
-  } on Exception {
-    // Preserve local delivery if the push provider isn't configured.
+    if (token != null && token.isNotEmpty) {
+      await _relay(token, 'android', renew: renew);
+      return;
+    }
+  } catch (_) {
+    // Keep local notifications while Firebase is temporarily unavailable.
   }
+  _retryRegistration();
 }
 
 Future<void> _apple(String token) async {
@@ -690,7 +714,7 @@ Future<void> activateAlerts(Session s, {bool retry = false}) async {
       return;
     }
     if (Platform.isAndroid && pushEnabled(s.preferences.options)) {
-      unawaited(_firebase());
+      unawaited(_firebase(renew: retry));
     }
     if (Platform.isIOS) {
       try {
@@ -706,13 +730,18 @@ Future<void> activateAlerts(Session s, {bool retry = false}) async {
         connection.value='disabled';
         return;
       }
-      if (!retry && appleToken != null) {
-        await _apple(appleToken!);
+      if (appleToken != null) {
+        if (retry) connection.value = 'registering';
+        await _relay(appleToken!, sandboxPush ? 'development' : 'production',
+            renew: retry);
       } else {
         connection.value = 'registering';
         await bridge.invokeMethod('register');
         Future<void>.delayed(const Duration(seconds: 25), () {
-          if (connection.value == 'registering') connection.value = 'timeout';
+          if (connection.value == 'registering' && appleToken == null) {
+            connection.value = 'timeout';
+            _retryRegistration();
+          }
         });
       }
     } else if (Platform.isAndroid &&
@@ -879,12 +908,13 @@ Future<void> startAlerts() async {
         connection.value = 'error';
         return null;
       }
-      await _apple(appleToken!);
+      unawaited(_apple(appleToken!));
     }
     if (call.method == 'unavailable') {
       _registrationGeneration++;
       appleToken = null;
       deviceReceivers.clear();
+      if (call.arguments != 'entitlement') _retryRegistration();
       connection.value = call.arguments == 'entitlement'
           ? 'entitlement'
           : 'registration';
@@ -1087,12 +1117,12 @@ class AlertSettings extends StatelessWidget {
                       'Registering for push',
                     ),
                     'timeout' => t(
-                      'Keine Registrierungsbestätigung · erneut versuchen',
-                      'No registration confirmation · retry',
+                      'Bestätigung ausstehend · automatischer Neuversuch',
+                      'Awaiting confirmation · automatic retry',
                     ),
                     'telegramError' => t(
-                      'Gerätetoken vorhanden · Telegram-Registrierung fehlgeschlagen',
-                      'Token received · Telegram registration failed',
+                      'Gerätetoken vorhanden · Push-Verbindung wird erneut geprüft',
+                      'Token received · retrying push registration',
                     ),
                     'disabled' => t('Benachrichtigungen aus', 'Notifications off'),
                     'denied' => t(

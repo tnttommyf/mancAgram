@@ -14,6 +14,8 @@ import 'telegram.dart';
 const wakeChannel = MethodChannel('com.mancagram.app/wake');
 String pushHash(String value) => sha256.convert(utf8.encode(value)).toString();
 
+class _ExpiredProof implements Exception {}
+
 Future<String> _blitz(String path, [Json? data]) async {
   final origin = Uri.parse(endpoint);
   if (origin.scheme != 'https' || origin.origin != endpoint) {
@@ -33,6 +35,9 @@ Future<String> _blitz(String path, [Json? data]) async {
       req.add(bytes);
     }
     final res = await req.close().timeout(const Duration(seconds: 7));
+    if (path == 'sync' && (res.statusCode == 403 || res.statusCode == 410)) {
+      throw _ExpiredProof();
+    }
     if (res.statusCode != (data == null || path == 'sync' ? 200 : 204)) {
       throw StateError('Push unavailable');
     }
@@ -70,13 +75,18 @@ Future<void> registerRelay(
   String platform,
   bool Function() current, {
   String? topic,
+  bool renew = false,
 }) {
   final fingerprint = pushHash('$platform:$topic:$token');
   final task = (_queue[s] ?? Future<void>.value()).then((_) async {
     if (!current() || !s.initialized) return;
-    if (_registered[s] == fingerprint && _web[s] != null) {
-      await _web[s]!.sync();
-      return;
+    if (!renew && _registered[s] == fingerprint && _web[s] != null) {
+      try {
+        await _web[s]!.sync();
+        return;
+      } on _ExpiredProof {
+        // Re-establish device possession after an expired server binding.
+      }
     }
     _registered[s] = null;
     final key = _store(s);
@@ -109,13 +119,20 @@ Future<void> registerRelay(
     final proof = await Session.vault.read(key: 'web-$key');
     if (!current()) return;
     if (proof != null && proof.startsWith('$secret:')) {
-      await _startWeb(
-        s,
-        secret,
-        proof.split(':').last,
-        () => s.initialized && key == _store(s),
-      );
-    } else {
+      try {
+        await _startWeb(
+          s,
+          secret,
+          proof.split(':').last,
+          () => s.initialized && key == _store(s),
+        );
+        if (current() && _web[s]?.secret == secret) _registered[s] = fingerprint;
+        return;
+      } on _ExpiredProof {
+        if (!current()) return;
+      }
+    }
+    if (current()) {
       final route = pushHash(secret);
       final verified = Completer<bool>();
       _pairing[route] = verified;

@@ -73,12 +73,12 @@ class PushWakeService : FirebaseMessagingService() {
                                 if (parts[4].isNotEmpty()) vibrationPattern = longArrayOf(0,240,100,300)
                                 enableVibration(parts[2] == "1")
                                 manager.getNotificationChannel(id.replaceFirst("manc-noicon-", "manc-push-"))?.let { old ->
-                            importance = old.importance
-                            setSound(old.sound, old.audioAttributes)
-                            vibrationPattern = old.vibrationPattern
-                            enableVibration(old.shouldVibrate())
-                        }
-                        setShowBadge(false)
+                                    importance = old.importance
+                                    setSound(old.sound, old.audioAttributes)
+                                    vibrationPattern = old.vibrationPattern
+                                    enableVibration(old.shouldVibrate())
+                                }
+                                setShowBadge(false)
                             })
                         }
                     }
