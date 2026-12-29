@@ -1731,7 +1731,7 @@ class _Home extends State<Home> {
                               prefs,
                               child: pinned && pinMark == (folder,chat['id'])
                                   ? PinPulse(card, prefs)
-                                  : card,
+                                  : unreadDirectFrame(session, chat, card),
                             );
                           },
                           options,

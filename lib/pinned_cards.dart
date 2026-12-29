@@ -6,6 +6,8 @@ import 'preferences.dart';
 import 'session.dart';
 import 'telegram.dart';
 import 'appearance.dart';
+import 'finish.dart';
+import 'skins.dart';
 
 class PinnedCards extends StatefulWidget {
   final Session session;
@@ -180,5 +182,103 @@ class _Pulse extends State<PinPulse> with SingleTickerProviderStateMixin {
         )),
       )),
     ]);
+  }
+}
+
+Widget unreadDirectFrame(Session session, Json chat, Widget card) {
+  if ((chat['unread_count'] as int? ?? 0) <= 0) return card;
+  final type = chat['type'];
+  if (type?['@type'] != 'chatTypePrivate' && type?['@type'] != 'chatTypeSecret')
+    return card;
+  final user = type['user_id'];
+  if (user == null ||
+      user == session.me?['id'] ||
+      session.users[user]?['type']?['@type'] != 'userTypeRegular') {
+    return card;
+  }
+  return _DirectPulse(session.preferences, card);
+}
+
+class _DirectPulse extends StatefulWidget {
+  final Preferences prefs;
+  final Widget child;
+  const _DirectPulse(this.prefs, this.child);
+
+  @override
+  State<_DirectPulse> createState() => _DirectPulseState();
+}
+
+class _DirectPulseState extends State<_DirectPulse>
+    with SingleTickerProviderStateMixin {
+  late final pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1100),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context) || widget.prefs.classic) {
+      pulse.value = 1;
+    } else if (!pulse.isAnimating) {
+      pulse.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final prefs = widget.prefs;
+    final theme = Theme.of(context);
+    final accent = prefs.classic
+        ? theme.colorScheme.primary
+        : Color(prefs.skin.accent);
+    final custom = prefs.options['cardRadius'] as num?;
+    final radius = prefs.classic
+        ? 10.0
+        : (custom?.clamp(0, 100).toDouble() ??
+                  (theme.extension<SurfaceValues>()?.radius ?? 19) * 2.5) *
+              .4;
+    final corners = BorderRadius.circular(radius);
+    return AnimatedBuilder(
+      animation: pulse,
+      child: widget.child,
+      builder: (_, child) {
+        final v = Curves.easeInOut.transform(pulse.value);
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: corners,
+            boxShadow: [
+              BoxShadow(
+                color: accent.withValues(alpha: .28 + .25 * v),
+                blurRadius: 6 + 6 * v,
+                spreadRadius: .2,
+                blurStyle: BlurStyle.outer,
+              ),
+            ],
+          ),
+          child: DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: BoxDecoration(
+              borderRadius: corners,
+              border: Border.all(
+                width: 2.1,
+                color: Color.lerp(
+                  accent,
+                  Colors.white,
+                  .24 * v,
+                )!.withValues(alpha: .78 + .22 * v),
+              ),
+            ),
+            child: child,
+          ),
+        );
+      },
+    );
   }
 }
