@@ -153,78 +153,91 @@ void main() {
         expect(opens, 1);
       });
     }
-    testWidgets(
-      'Tap timer photo in conversation, failed download does not consume $platform',
-      (t) async {
-        final m = msg(5, kind: 'Photo');
-        final s = TestSession()
-          ..me = {'id': 1}
-          ..state = 'Ready';
-        addTearDown(s.events.close);
-        int attempts = 0, opens = 0;
-        s.api = Telegram((r) async {
-          switch (r['@type']) {
-            case 'getMessage':
-              return m;
-            case 'getChatHistory':
-              return {
-                'messages': r['from_message_id'] == 0 ? [m] : [],
-              };
-            case 'downloadFile':
-              attempts++;
-              if (attempts == 1) {
-                return {'@type': 'error', 'message': 'unavailable'};
-              }
-              return {
-                'local': {
-                  'is_downloading_completed': true,
-                  'path': 'assets/motion/46.webp',
-                },
-              };
-            case 'openMessageContent':
-              opens++;
-              return {'@type': 'ok'};
-          }
-          return {};
-        });
-        final Json chat = {
-          'id': 2,
-          'type': {'@type': 'chatTypePrivate', 'user_id': 2},
-          'title': 'Test',
-          'last_message': m,
-        };
-        s.chats[2] = chat;
-        await t.pumpWidget(
-          MaterialApp(
-            theme: ThemeData(platform: platform),
-            home: Room(s, chat),
-          ),
-        );
-        await t.pumpAndSettle();
-        await t.tap(find.text('Timer – 5 seconds'));
-        await t.pump(const Duration(milliseconds: 400));
-        await t.pumpAndSettle();
-        expect(attempts, 1);
-        expect(opens, 0);
-        expect(find.text('Could not open media'), findsOneWidget);
-        await t.tap(find.byIcon(Icons.close));
-        await t.pumpAndSettle();
-        expect(find.text('Timer – 5 seconds'), findsOneWidget);
-        await t.tap(find.byIcon(Icons.timer_outlined));
-        await t.pump(const Duration(milliseconds: 400));
-        await t.pump(const Duration(milliseconds: 400));
-        for (int i = 0; i < 50 && opens == 0; i++) {
-          await t.runAsync(
-            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    for (final ttl in [-1, 3, 5, 15, 30, 60]) {
+      testWidgets(
+        'Tap timer photo in conversation, failed download does not consume $platform $ttl',
+        (t) async {
+          final m = msg(ttl, kind: 'Photo');
+          final label = ttl < 0
+              ? 'View once – Open photo'
+              : 'Timer – $ttl seconds';
+          final s = TestSession()
+            ..me = {'id': 1}
+            ..state = 'Ready';
+          addTearDown(s.events.close);
+          int attempts = 0, opens = 0;
+          s.api = Telegram((r) async {
+            switch (r['@type']) {
+              case 'getMessage':
+                return m;
+              case 'getChatHistory':
+                return {
+                  'messages': r['from_message_id'] == 0 ? [m] : [],
+                };
+              case 'downloadFile':
+                attempts++;
+                if (attempts == 1) {
+                  return {'@type': 'error', 'message': 'unavailable'};
+                }
+                return {
+                  'local': {
+                    'is_downloading_completed': true,
+                    'path': 'assets/motion/46.webp',
+                  },
+                };
+              case 'openMessageContent':
+                opens++;
+                return {'@type': 'ok'};
+            }
+            return {};
+          });
+          final Json chat = {
+            'id': 2,
+            'type': {'@type': 'chatTypePrivate', 'user_id': 2},
+            'title': 'Test',
+            'last_message': m,
+          };
+          s.chats[2] = chat;
+          await t.pumpWidget(
+            MaterialApp(
+              theme: ThemeData(platform: platform),
+              home: Room(s, chat),
+            ),
           );
-          await t.pump(const Duration(milliseconds: 10));
-        }
-        expect(attempts, 2);
-        expect(opens, 1);
-        await t.pump(const Duration(seconds: 6));
-        await t.pumpAndSettle();
-        expect(find.text('Expired'), findsOneWidget);
-      },
-    );
+          await t.pumpAndSettle();
+          await t.tap(find.text(label));
+          await t.pump(const Duration(milliseconds: 400));
+          await t.pumpAndSettle();
+          expect(attempts, 1);
+          expect(opens, 0);
+          expect(find.text('Could not open media'), findsOneWidget);
+          await t.tap(find.byIcon(Icons.close));
+          await t.pumpAndSettle();
+          expect(find.text(label), findsOneWidget);
+          await t.tap(
+            find.byIcon(
+              ttl < 0 ? Icons.looks_one_outlined : Icons.timer_outlined,
+            ),
+          );
+          await t.pump(const Duration(milliseconds: 400));
+          await t.pump(const Duration(milliseconds: 400));
+          for (int i = 0; i < 50 && opens == 0; i++) {
+            await t.runAsync(
+              () => Future<void>.delayed(const Duration(milliseconds: 20)),
+            );
+            await t.pump(const Duration(milliseconds: 10));
+          }
+          expect(attempts, 2);
+          expect(opens, 1);
+          if (ttl > 0) {
+            await t.pump(Duration(seconds: ttl + 1));
+          } else {
+            await t.tap(find.byIcon(Icons.close));
+          }
+          await t.pumpAndSettle();
+          expect(find.text('Expired'), findsOneWidget);
+        },
+      );
+    }
   }
 }
