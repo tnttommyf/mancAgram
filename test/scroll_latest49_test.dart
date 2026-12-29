@@ -74,6 +74,12 @@ void main() {
         final view = find.byWidgetPredicate((w) => w is ListView && w.reverse);
         final controller = t.widget<ListView>(view).controller!;
         final arrow = find.byIcon(Icons.arrow_downward);
+        if (kind == 'group' || kind == 'supergroup') {
+          expect(controller.offset, greaterThan(0));
+          expect(find.textContaining('Message 482'), findsOneWidget);
+          await t.drag(view, const Offset(0, -2500));
+          await t.pumpAndSettle();
+        }
         expect(controller.offset, 0);
         expect(arrow, findsNothing);
         final size = t.getSize(view);
