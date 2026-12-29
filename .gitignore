@@ -70,3 +70,4 @@ boxing/public/
 *.zip
 *Lisa*
 PRIVAT*/
+/android/app/google-services.json

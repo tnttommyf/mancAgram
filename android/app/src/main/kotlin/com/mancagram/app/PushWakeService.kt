@@ -5,7 +5,6 @@ import android.os.Handler
 import android.os.Looper
 import androidx.core.app.NotificationManagerCompat
 import com.google.firebase.FirebaseApp
-import com.google.firebase.FirebaseOptions
 import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
@@ -23,9 +22,63 @@ class PushWakeService : FirebaseMessagingService() {
         private const val name = "com.mancagram.app/wake"
         private val main = Handler(Looper.getMainLooper())
 
+        private var pending: Map<String,String>? = null
+        private var listening = false
+
+        fun open(intent: android.content.Intent?, engine: FlutterEngine?) {
+            val source = intent ?: return
+            val route = source.getStringExtra("manc_route") ?: return
+            val chat = source.getStringExtra("manc_chat") ?: return
+            val mid = source.getStringExtra("manc_mid") ?: return
+            source.removeExtra("manc_route")
+            val values = mapOf("manc_route" to route, "manc_chat" to chat, "manc_mid" to mid)
+            if (engine == null || !listening) pending = values
+            else MethodChannel(engine.dartExecutor.binaryMessenger,name).invokeMethod("tap",values)
+        }
+
         fun bind(context: Context, engine: FlutterEngine) {
             val app = context.applicationContext
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                val manager = app.getSystemService(android.app.NotificationManager::class.java)
+                for (audio in 0..1) for (buzz in 0..1) {
+                    val id = "manc-push-$audio$buzz"
+                    manager.createNotificationChannel(android.app.NotificationChannel(
+                        id, "Chats", android.app.NotificationManager.IMPORTANCE_HIGH
+                    ).apply {
+                        if (audio == 0) setSound(null,null)
+                        enableVibration(buzz == 1)
+                        setShowBadge(true)
+                    })
+                }
+            }
             MethodChannel(engine.dartExecutor.binaryMessenger, name).setMethodCallHandler { call, result ->
+                if (call.method == "channels") {
+                    if (android.os.Build.VERSION.SDK_INT >= 26) {
+                        val manager = app.getSystemService(android.app.NotificationManager::class.java)
+                        for (id in (call.arguments as? List<*>)?.filterIsInstance<String>().orEmpty()) {
+                            val parts = Regex("manc-push-([01])([01])(?:-(bell|chime|crystal|drop|echo|orbit|pearl|pulse|ring|velvet|wood))?(-double)?").matchEntire(id)?.groupValues ?: continue
+                            manager.createNotificationChannel(android.app.NotificationChannel(
+                                id, "Chats", android.app.NotificationManager.IMPORTANCE_HIGH
+                            ).apply {
+                                if (parts[1] == "0") setSound(null, null)
+                                else if (parts[3].isNotEmpty()) setSound(
+                                    android.net.Uri.parse("android.resource://${app.packageName}/raw/${parts[3]}"),
+                                    android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION).build())
+                                if (parts[4].isNotEmpty()) vibrationPattern = longArrayOf(0,240,100,300)
+                                enableVibration(parts[2] == "1")
+                                setShowBadge(true)
+                            })
+                        }
+                    }
+                    result.success(null)
+                    return@setMethodCallHandler
+                }
+                if (call.method == "initial") {
+                    listening = true
+                    result.success(pending)
+                    pending = null
+                    return@setMethodCallHandler
+                }
                 if (call.method != "token") {
                     result.notImplemented()
                     return@setMethodCallHandler
@@ -36,38 +89,18 @@ class PushWakeService : FirebaseMessagingService() {
                         return@setMethodCallHandler
                     }
                     val config = call.arguments as Map<*, *>
-                    val f = configure(app, config)
-                    app.getSharedPreferences("push-client", Context.MODE_PRIVATE).edit().apply {
-                        for (key in listOf("project","app","sender","api")) putString(key, config[key] as String)
-                    }.apply()
+                    val f = FirebaseApp.getInstance().options
+                    require(f.applicationId == config["app"] && f.projectId == config["project"] &&
+                        f.gcmSenderId == config["sender"] && f.apiKey == config["api"])
                     FirebaseMessaging.getInstance().token.addOnCompleteListener {
-                        if (it.isSuccessful && FirebaseApp.getInstance() == f) result.success(it.result)
-                        else result.error("fcm", "Token unavailable", null)
+                        if (it.isSuccessful) result.success(it.result)
+                        else result.error("fcm","Token unavailable",null)
                     }
                 } catch (_: Exception) {
                     result.error("fcm", "Configuration unavailable", null)
                 }
             }
         }
-
-        private fun configure(context: Context, config: Map<*, *>): FirebaseApp {
-            val options = FirebaseOptions.Builder()
-                .setApplicationId(config["app"] as String)
-                .setProjectId(config["project"] as String)
-                .setGcmSenderId(config["sender"] as String)
-                .setApiKey(config["api"] as String).build()
-            val app = runCatching { FirebaseApp.getInstance() }.getOrNull()
-                ?: FirebaseApp.initializeApp(context, options)
-            require(app.options.applicationId == options.applicationId &&
-                app.options.projectId == options.projectId)
-            return app
-        }
-    }
-
-    override fun onCreate() {
-        super.onCreate()
-        val config = getSharedPreferences("push-client", MODE_PRIVATE).all
-        if (config.isNotEmpty()) runCatching { configure(applicationContext, config) }
     }
 
     override fun onNewToken(token: String) {
@@ -82,6 +115,9 @@ class PushWakeService : FirebaseMessagingService() {
         val route = message.data["manc_wake"] ?: return
         if (!route.matches(Regex("[a-f0-9]{64}")) ||
             !NotificationManagerCompat.from(this).areNotificationsEnabled()) return
+        val proof = message.data["manc_pair"]
+        val method = if (proof == null) "wake" else "pair"
+        val arguments: Any = if (proof == null) route else message.data
         val done = CountDownLatch(1)
         main.post {
             try {
@@ -93,11 +129,11 @@ class PushWakeService : FirebaseMessagingService() {
                     override fun error(code: String, message: String?, details: Any?) { done.countDown() }
                     override fun notImplemented() {
                         if (done.count > 0) main.postDelayed({
-                            if (done.count > 0) channel.invokeMethod("wake", route, this)
+                            if (done.count > 0) channel.invokeMethod(method, arguments, this)
                         }, 250)
                     }
                 }
-                channel.invokeMethod("wake", route, callback)
+                channel.invokeMethod(method, arguments, callback)
             } catch (_: Exception) { done.countDown() }
         }
         try { done.await(16, TimeUnit.SECONDS) }

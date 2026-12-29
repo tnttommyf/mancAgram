@@ -35,7 +35,7 @@ final iosPermissions = ValueNotifier<NotificationsEnabledOptions?>(null);
 final deviceReceivers = <Session, String>{};
 String? pendingTap;
 final appleDiagnostics = ValueNotifier<Map<String, dynamic>>({});
-String? appleToken;
+String? appleToken, appleTopic;
 int _registrationGeneration = 0;
 String appleMode(Map info) => switch (info['mode']) {
   'development' => 'Sandbox',
@@ -315,6 +315,7 @@ Future<void> receive(Session s, Json m) async {
     }
     if ((s.chats[id]?['last_read_inbox_message_id'] ?? 0) >= mid) return;
     if (remote && !await firstDelivery(uid,id,mid)) return;
+    if ((Platform.isIOS || Platform.isAndroid) && !await claimLocal(s,id,mid)) return;
     if (!s.initialized || s.me?['id'] != uid || accounts.sessions[s.slot] != s ||
         !pushEnabled(opts) || (s.chats[id]?['last_read_inbox_message_id'] ?? 0) >= mid) {
       return;
@@ -544,7 +545,7 @@ Future<void> _relay(String token, String platform) async {
     bool current() => s.initialized && accounts.sessions[s.slot] == s &&
         s.me?['id'] == uid && pushEnabled(s.preferences.options);
     try {
-      await registerRelay(s,token,platform,current);
+      await registerRelay(s,token,platform,current,topic:platform=='android'?null:appleTopic);
       if (current() && relayActive(s)) {
         appleErrors.remove(s);
         connection.value = 'registered';
@@ -569,11 +570,7 @@ Future<void> _firebase() async {
 
 Future<void> _apple(String token) async {
   await _relay(token, sandboxPush ? 'development' : 'production');
-  // Keep the existing direct APNs path when Blitz is not configured.
-  if (!accounts.sessions.values.any(relayActive) &&
-      accounts.sessions.values.every((s) => !s.initialized || pushEnabled(s.preferences.options))) {
-    await registerApple(token);
-  }
+
 }
 
 Future<void> activateAlerts(Session s, {bool retry = false}) async {
@@ -619,9 +616,25 @@ Future<void> activateAlerts(Session s, {bool retry = false}) async {
   }
 }
 
+Future<bool> _tapPush(Map data) async {
+  final id = int.tryParse('${data['manc_chat']}');
+  final mid = int.tryParse('${data['manc_mid']}');
+  final route = data['manc_route'];
+  if (route is! String || id==null || id==0 || mid==null || mid<1) return false;
+  final s = await wakeAccount(route, () => accounts.sessions.values);
+  if(s==null || !s.initialized) return false;
+  pendingTap = '${s.slot}:${s.me!['id']}:$id:$mid';
+  unawaited(openAlert());
+  return true;
+}
+
 Future<void> startAlerts() async {
   if (Platform.isAndroid) {
     wakeChannel.setMethodCallHandler((call) async {
+      if (call.method == 'tap' && call.arguments is Map) return _tapPush(call.arguments);
+      if (call.method == 'pair' && call.arguments is Map) {
+        return confirmPush(call.arguments['manc_wake'],call.arguments['manc_pair'],()=>accounts.sessions.values);
+      }
       if (call.method == 'refresh') {
         await _firebase();
       } else if (call.method == 'wake' && call.arguments is String) {
@@ -629,6 +642,11 @@ Future<void> startAlerts() async {
       }
       return false;
     });
+  }
+  if (Platform.isAndroid) {
+    unawaited(wakeChannel.invokeMapMethod<String,dynamic>('initial').then<void>((tap) {
+      if(tap!=null) unawaited(_tapPush(tap));
+    }).catchError((Object _) {}));
   }
   Session.onIncoming = receive;
   Session.onRequest = (s, id, ids) async {
@@ -733,11 +751,15 @@ Future<void> startAlerts() async {
   bridge.setMethodCallHandler((call) async {
     if (call.method == 'token') {
       final a = call.arguments;
-      if (a is Map && ['development', 'production'].contains(a['mode'])) {
-        sandboxPush = a['mode'] == 'development';
+      if (a is! Map || !['development', 'production'].contains(a['mode']) ||
+          a['bundle'] is! String) {
+        connection.value = 'entitlement';
+        return null;
       }
+      appleTopic = a['bundle'];
+      sandboxPush = a['mode'] == 'development';
       final previous = appleToken;
-      appleToken = a is Map ? a['token'] : a;
+      appleToken = a['token'];
       if (previous != appleToken) deviceReceivers.clear();
       if (appleToken == null || appleToken!.isEmpty) {
         _registrationGeneration++;
@@ -760,7 +782,13 @@ Future<void> startAlerts() async {
       // A cold-start notification can arrive before getMe and registerDevice.
       // Keep it only in memory and respect the system's background deadline.
       final decoded = jsonDecode(call.arguments);
+      if (tapped && decoded is Map && decoded['manc_route'] is String) {
+        return _tapPush(decoded);
+      }
       if (!tapped && decoded is Map && decoded['manc_wake'] is String) {
+        if (decoded['manc_pair'] is String) {
+          return confirmPush(decoded['manc_wake'],decoded['manc_pair'],()=>accounts.sessions.values);
+        }
         return handleWake(decoded['manc_wake'], () => accounts.sessions.values);
       }
       final data = {'payload': call.arguments};

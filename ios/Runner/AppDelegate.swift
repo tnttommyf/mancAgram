@@ -146,17 +146,27 @@ final class GroupCaptureShield {
     }
     channel.invokeMethod(method, arguments: value)
   }
+  // AltPair may change both the topic and the APNs environment. Read the
+  // embedded profile of the installed app, never infer them from build mode.
   private func provisioningMode() -> String {
-    // Sideloading can change the provisioning environment after compilation.
-    var mode = ""
-    if let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
-       let data = try? Data(contentsOf: url),
-       let start = data.range(of: Data("<plist".utf8)),
-       let end = data.range(of: Data("</plist>".utf8), in: start.lowerBound..<data.endIndex),
-       let profile = try? PropertyListSerialization.propertyList(from: data.subdata(in: start.lowerBound..<end.upperBound), options: [], format: nil) as? [String: Any],
-       let rights = profile["Entitlements"] as? [String: Any] {
-      mode = rights["aps-environment"] as? String ?? ""
-    }
+    guard let bundle = Bundle.main.bundleIdentifier,
+          let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+          let data = try? Data(contentsOf: url),
+          let start = data.range(of: Data("<plist".utf8)),
+          let end = data.range(of: Data("</plist>".utf8), in: start.lowerBound..<data.endIndex),
+          let profile = try? PropertyListSerialization.propertyList(
+            from: data.subdata(in: start.lowerBound..<end.upperBound),
+            options: [], format: nil) as? [String: Any],
+          let expiry = profile["ExpirationDate"] as? Date, expiry > Date(),
+          let teams = profile["TeamIdentifier"] as? [String],
+          let rights = profile["Entitlements"] as? [String: Any],
+          let team = rights["com.apple.developer.team-identifier"] as? String,
+          teams.contains(team),
+          let prefixes = profile["ApplicationIdentifierPrefix"] as? [String],
+          let identifier = rights["application-identifier"] as? String,
+          prefixes.contains(where: { identifier == $0 + "." + bundle }),
+          let mode = rights["aps-environment"] as? String,
+          ["development", "production"].contains(mode) else { return "" }
     return mode
   }
   private func diagnostics(_ result: @escaping FlutterResult) {
@@ -173,7 +183,12 @@ final class GroupCaptureShield {
   }
   override func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
     super.application(application, didRegisterForRemoteNotificationsWithDeviceToken: token)
-    registration("token", ["mode": provisioningMode(), "token": token.map { String(format: "%02x", $0) }.joined()])
+    let mode = provisioningMode()
+    guard !mode.isEmpty, let bundle = Bundle.main.bundleIdentifier else {
+      registration("unavailable", "entitlement")
+      return
+    }
+    registration("token", ["mode": mode, "bundle": bundle, "token": token.map { String(format: "%02x", $0) }.joined()])
 
   }
   override func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
