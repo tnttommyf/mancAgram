@@ -208,6 +208,17 @@ void main() {
       );
       await t.longPress(find.text('Entry 3'));
       await t.pumpAndSettle();
+      expect(find.textContaining('Unpin'), findsOneWidget);
+      Navigator.of(t.element(find.textContaining('Unpin'))).pop();
+      await t.pumpAndSettle();
+      final hold = await t.startGesture(t.getCenter(find.text('Entry 3')));
+      await t.pump(const Duration(milliseconds: 600));
+      await hold.moveBy(const Offset(11, 6));
+      await t.pump(const Duration(milliseconds: 650));
+      await t.pumpAndSettle();
+      expect(find.textContaining('Unpin'), findsOneWidget);
+      await hold.up();
+      await t.pumpAndSettle();
       expect(find.textContaining('3/20'), findsOneWidget);
       await t.tap(find.textContaining('3/20'));
       await t.pumpAndSettle();

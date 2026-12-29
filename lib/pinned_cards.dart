@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'package:flutter/gestures.dart' show kTouchSlop;
 import 'package:material_ui/material_ui.dart';
 
 import 'preferences.dart';
@@ -28,6 +30,14 @@ class PinnedCards extends StatefulWidget {
 }
 
 class _Pins extends State<PinnedCards> {
+  final listKey = GlobalKey<SliverReorderableListState>();
+  Timer? menuDelay;
+  @override
+  void dispose() {
+    menuDelay?.cancel();
+    super.dispose();
+  }
+
   Offset? down;
   bool moved = false;
   List<int>? initial;
@@ -72,14 +82,21 @@ class _Pins extends State<PinnedCards> {
         moved = false;
       },
       onPointerMove: (e) {
-        if (down != null && (e.position - down!).distance > 10) moved = true;
+        if (down != null && (e.position - down!).distance > kTouchSlop) {
+          moved = true;
+          menuDelay?.cancel();
+        }
       },
-      onPointerCancel: (_) => moved = true,
+      onPointerCancel: (_) {
+        moved = true;
+        menuDelay?.cancel();
+      },
       child: CustomScrollView(
         slivers: [
           SliverPadding(
             padding: widget.padding.copyWith(bottom: 0),
             sliver: SliverReorderableList(
+              key: listKey,
               itemCount: count,
               onReorderStart: (i) {
                 initial = [
@@ -87,8 +104,22 @@ class _Pins extends State<PinnedCards> {
                 ];
                 held = widget.rows[i];
                 widget.positioning?.call(held!['id']);
+                menuDelay?.cancel();
+                // A stationary hold opens the menu even before pointer-up.
+                menuDelay = Timer(const Duration(milliseconds: 450), () {
+                  final chat = held;
+                  if (moved || chat == null || !identical(f, widget.folder) ||
+                      !f.pins.contains(chat['id'])) {
+                    return;
+                  }
+                  held = null;
+                  listKey.currentState?.cancelReorder();
+                  widget.positioning?.call(null);
+                  widget.menu(chat);
+                });
               },
               onReorderEnd: (_) {
+                menuDelay?.cancel();
                 widget.positioning?.call(null);
                 if (!moved && held != null && f.pins.contains(held!['id'])) {
                   widget.menu(held!);
