@@ -101,10 +101,17 @@ class _EmojiLibrary extends State<EmojiLibrary> {
               : ListView(
                   scrollDirection: Axis.horizontal,
                   children: [
-                    IconButton(
-                      icon: const Icon(Icons.search),
-                      onPressed: () => setState(() => search = true),
-                    ),
+                    if (widget.backspace == null)
+                      IconButton(
+                        icon: const Icon(Icons.search),
+                        onPressed: () => setState(() => search = true),
+                      )
+                    else
+                      TextButton.icon(
+                        icon: const Icon(Icons.search, size: 19),
+                        label: Text(tr(c, 'Suchen', 'Search')),
+                        onPressed: () => setState(() => search = true),
+                      ),
                     IconButton(
                       icon: const Icon(Icons.history),
                       onPressed: () => setState(() => tab = -1),

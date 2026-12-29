@@ -982,22 +982,7 @@ class _Composer extends State<Composer> with WidgetsBindingObserver {
                                     : height * (large ? 0.48 : .31))
                                 .clamp(150, 420)
                                 .toDouble(),
-                        child: gifQuery != null
-                            ? GifSearch(
-                                s,
-                                id,
-                                sendItem,
-                                initial: gifQuery!,
-                                close: (sent) {
-                                  FocusScope.of(c).unfocus();
-                                  if (sent) {
-                                    hidePanel();
-                                  } else {
-                                    setState(() => gifQuery = null);
-                                  }
-                                },
-                              )
-                            : Picker(
+                        child: Picker(
                                 s,
                                 id,
                                 can('other_messages'),
@@ -1017,6 +1002,21 @@ class _Composer extends State<Composer> with WidgetsBindingObserver {
                                 },
                                 large,
                                 search: gifSearch,
+                                leaveSearch: () => setState(() => gifQuery = null),
+                                gifContent: gifQuery == null ? null : GifSearch(
+                                s,
+                                id,
+                                sendItem,
+                                initial: gifQuery!,
+                                close: (sent) {
+                                  FocusScope.of(c).unfocus();
+                                  if (sent) {
+                                    hidePanel();
+                                  } else {
+                                    setState(() => gifQuery = null);
+                                  }
+                                },
+                              ),
                               ),
                       )
                     : const SizedBox.shrink(),
@@ -1034,6 +1034,8 @@ class Picker extends StatefulWidget {
   final int chat;
   final bool stickers;
   final void Function(String) search;
+  final Widget? gifContent;
+  final VoidCallback? leaveSearch;
   final ValueChanged<String> insert;
   final ValueChanged<Json> send;
   final VoidCallback expand;
@@ -1047,6 +1049,8 @@ class Picker extends StatefulWidget {
     this.expand,
     this.large, {
     required this.search,
+    this.gifContent,
+    this.leaveSearch,
     super.key,
   });
   @override
@@ -1055,6 +1059,8 @@ class Picker extends StatefulWidget {
 
 class _Picker extends State<Picker> {
   int index = 2, source = 0, request = 0;
+  bool searching = false;
+  Timer? filterDelay;
   List<Json> items = [], packs = [];
   String? error;
   bool busy = false;
@@ -1097,6 +1103,7 @@ class _Picker extends State<Picker> {
   @override
   void dispose() {
     changes?.cancel();
+    filterDelay?.cancel();
     query.dispose();
     super.dispose();
   }
@@ -1794,69 +1801,44 @@ class _Picker extends State<Picker> {
   @override
   Widget build(BuildContext c) => MediaPanel(Column(
     children: [
-      ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 380),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            for (int i = widget.stickers ? 0 : 2; i < 3; i++)
-              Flexible(
-                flex: i == 1 ? 4 : 3,
-                child: TextButton(
-                  style: TextButton.styleFrom(
-                    minimumSize: const Size(54, 38),
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    backgroundColor: index == i
-                        ? Theme.of(c).colorScheme.primary.withValues(alpha: .18)
-                        : Colors.transparent,
-                  ),
-                  onPressed: () {
-                    setState(() {
-                      index = i;
-                      source = 1;
-                      query.clear();
-                    });
-                    load();
-                  },
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      ['GIFs', tr(c, 'Sticker', 'Stickers'), 'Emoji'][i],
-                      style: TextStyle(
-                        fontWeight: index == i
-                            ? FontWeight.bold
-                            : FontWeight.normal,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            IconButton(
-              constraints: const BoxConstraints(minHeight: 40, minWidth: 40),
-              onPressed: widget.expand,
-              icon: Icon(widget.large ? Icons.expand_more : Icons.expand_less),
-            ),
-          ],
-        ),
-      ),
-      if (index != 2) ...[
+      if (widget.gifContent != null)
+        Expanded(child: widget.gifContent!)
+      else if (index != 2) ...[
         SizedBox(
           height: 39,
           child: Row(
             children: [
-              IconButton(
-                onPressed: () async {
+              if (searching)
+                Expanded(child: TextField(
+                  autofocus: true,
+                  controller: query,
+                  onChanged: (_) {
+                    filterDelay?.cancel();
+                    filterDelay = Timer(const Duration(milliseconds: 280), load);
+                  },
+                  decoration: InputDecoration(
+                    hintText: tr(c, 'Sticker suchen', 'Search stickers'),
+                    isDense: true,
+                    prefixIcon: const Icon(Icons.search, size: 19),
+                    suffixIcon: IconButton(icon: const Icon(Icons.close), onPressed: () {
+                      filterDelay?.cancel();
+                      query.clear();
+                      setState(() => searching = false);
+                      load();
+                    }),
+                  ),
+                ))
+              else ...[
+              TextButton.icon(
+                onPressed: () {
                   if (index == 0) {
                     widget.search('');
-                    return;
-                  }
-                  final q = await ask(c, 'Sticker', query.text);
-                  if (q != null && mounted) {
-                    query.text = q;
-                    load();
+                  } else {
+                    setState(() => searching = true);
                   }
                 },
-                icon: const Icon(Icons.search),
+                icon: const Icon(Icons.search, size: 19),
+                label: Text(tr(c,'Suchen','Search')),
               ),
               Expanded(
                 child: ListView(
@@ -1912,6 +1894,7 @@ class _Picker extends State<Picker> {
                   ],
                 ),
               ),
+              ],
               if (index == 1)
                 IconButton(
                   onPressed: manage,
@@ -1963,6 +1946,55 @@ class _Picker extends State<Picker> {
             backspace: () => widget.insert(''),
           ),
         ),
+      ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 316, maxHeight: 40),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            for (int i = widget.stickers ? 0 : 2; i < 3; i++)
+              Flexible(
+                flex: i == 1 ? 4 : 3,
+                child: TextButton(
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(54, 38),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    backgroundColor: index == i
+                        ? Theme.of(c).colorScheme.primary.withValues(alpha: .18)
+                        : Colors.transparent,
+                  ),
+                  onPressed: () {
+                    setState(() {
+                      FocusScope.of(c).unfocus();
+                      if (widget.gifContent != null) widget.leaveSearch?.call();
+                      filterDelay?.cancel();
+                      searching = false;
+                      index = i;
+                      source = 1;
+                      query.clear();
+                    });
+                    load();
+                  },
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      ['GIFs', tr(c, 'Sticker', 'Stickers'), 'Emoji'][i],
+                      style: TextStyle(
+                        fontWeight: index == i
+                            ? FontWeight.bold
+                            : FontWeight.normal,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            IconButton(
+              constraints: const BoxConstraints(minHeight: 40, minWidth: 40),
+              onPressed: widget.expand,
+              icon: Icon(widget.large ? Icons.expand_more : Icons.expand_less),
+            ),
+          ],
+        ),
+      ),
     ],
   ));
 }

@@ -1,3 +1,4 @@
+import 'security_settings.dart' show deviceProtection;
 import 'push_relay.dart';
 import 'glass_sheet.dart';
 import 'profile_share.dart';
@@ -183,6 +184,97 @@ NotificationDetails messageDetails(
   );
 }
 
+VoidCallback? _dismissInApp;
+
+void showInAppMessage(Session s, Json chat, Json message, Json? sender,
+    String preview, String payload) {
+  final overlay = alertNav(s).currentState?.overlay;
+  final uid = s.me?['id'];
+  final id = chat['id'];
+  final options = s.preferences.options;
+  bool allowed() => s.initialized && s.me?['id'] == uid &&
+      accounts.sessions[accounts.active] == s &&
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+      !deviceProtection.locked && options['inApp'] != false &&
+      pushEnabled(options) && options[kind(chat)] != false &&
+      !s.chatMuted(s.chats[id] ?? chat) &&
+      !s.isBlocked(message['sender_id']?['user_id']) &&
+      (s.chats[id]?['last_read_inbox_message_id'] ?? 0) < message['id'];
+  if (overlay == null || !allowed()) return;
+  _dismissInApp?.call();
+  late final OverlayEntry entry;
+  late final Timer timer;
+  late final AppLifecycleListener life;
+  var closed = false;
+  void dismiss() {
+    if (closed) return;
+    closed = true;
+    timer.cancel();
+    life.dispose();
+    deviceProtection.removeListener(dismiss);
+    s.preferences.removeListener(dismiss);
+    entry.remove();
+    entry.dispose();
+    _dismissInApp = null;
+  }
+  entry = OverlayEntry(builder: (c) {
+    final name = display(sender);
+    return Positioned(
+      top: 0, left: 10, right: 10,
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Material(
+            type: MaterialType.transparency,
+            child: GestureDetector(
+              key: const ValueKey('in-app-message'),
+              behavior: HitTestBehavior.opaque,
+              onTap: () {
+                final open = allowed();
+                dismiss();
+                if (open) {
+                  pendingTap = payload;
+                  unawaited(openAlert());
+                }
+              },
+              child: Glass(
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  child: Row(children: [
+                    if (sender != null)
+                      Avatar(s, sender, size: 40)
+                    else
+                      const SizedBox.square(dimension: 40, child: Icon(Icons.message_outlined)),
+                    const SizedBox(width: 10),
+                    Expanded(child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(name.isEmpty ? 'mancAgram' : name, maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.bold)),
+                        Text(preview, maxLines: 1, overflow: TextOverflow.ellipsis),
+                      ],
+                    )),
+                  ]),
+                ),
+                radius: 24,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  });
+  _dismissInApp = dismiss;
+  life = AppLifecycleListener(onInactive: dismiss, onPause: dismiss);
+  timer = Timer(const Duration(seconds: 4), dismiss);
+  deviceProtection.addListener(dismiss);
+  s.preferences.addListener(dismiss);
+  overlay.insert(entry);
+}
+
 Future<void> receive(Session s, Json m) async {
   try {
     final int id = m['chat_id'], mid = m['id'];
@@ -278,8 +370,11 @@ Future<void> receive(Session s, Json m) async {
         opts['showNames'] != false &&
         chat['type']?['@type'] != 'chatTypeSecret' &&
         m['self_destruct_type'] == null;
+    Json? bannerSender = identity && type != 'groups' ? chat : null;
+    var bannerBody = body;
     if (identity) {
       if (preview && chat['has_protected_content'] != true) body = summary(m);
+      bannerBody = body;
       if (type == 'groups' && m['sender_id'] is Json) {
         final Json who = m['sender_id'];
         final userId = who['user_id'];
@@ -298,6 +393,7 @@ Future<void> receive(Session s, Json m) async {
                 .timeout(const Duration(seconds: 2));
           } catch (_) {}
         }
+        bannerSender = sender;
         final label = display(sender);
         if (label.isNotEmpty) body = '$label: $body';
       }
@@ -316,6 +412,13 @@ Future<void> receive(Session s, Json m) async {
       return;
     }
     final visible = identity && opts['showNames'] != false;
+    if (foreground) {
+      final allowPreview = visible && preview && opts['preview'] == true &&
+          chat['has_protected_content'] != true;
+      showInAppMessage(s,chat,m,visible ? bannerSender : null,
+          allowPreview ? bannerBody : (de ? 'Neue Nachricht' : 'New message'),
+          '${s.slot}:$uid:$id:$mid');
+    }
     await notifications.show(
       id: notificationId(uid, id, mid),
       title: visible
