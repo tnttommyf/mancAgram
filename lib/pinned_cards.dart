@@ -188,8 +188,9 @@ class _Pulse extends State<PinPulse> with SingleTickerProviderStateMixin {
 Widget unreadDirectFrame(Session session, Json chat, Widget card) {
   if ((chat['unread_count'] as int? ?? 0) <= 0) return card;
   final type = chat['type'];
-  if (type?['@type'] != 'chatTypePrivate' && type?['@type'] != 'chatTypeSecret')
+  if (type?['@type'] != 'chatTypePrivate' && type?['@type'] != 'chatTypeSecret') {
     return card;
+  }
   final user = type['user_id'];
   if (user == null ||
       user == session.me?['id'] ||
