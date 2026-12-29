@@ -259,6 +259,7 @@ class MainActivity : AudioServiceFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        PushWakeService.bind(this, flutterEngine)
         shared.bind(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger,"com.mancagram.app/matte37").setMethodCallHandler { call,result ->
             val bytes = call.arguments as? ByteArray

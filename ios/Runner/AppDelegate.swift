@@ -183,7 +183,7 @@ final class GroupCaptureShield {
     registration("unavailable", reason)
   }
   override func application(_ application: UIApplication, didReceiveRemoteNotification payload: [AnyHashable:Any], fetchCompletionHandler completion: @escaping (UIBackgroundFetchResult) -> Void) {
-    clearIconCount()
+    if payload["manc_wake"] == nil { clearIconCount() }
     guard let data = try? JSONSerialization.data(withJSONObject: payload), let json = String(data:data,encoding:.utf8) else { completion(.noData); return }
     let id = UUID()
     var finished = false

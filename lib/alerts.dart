@@ -1,3 +1,4 @@
+import 'push_relay.dart';
 import 'glass_sheet.dart';
 import 'profile_share.dart';
 import 'requests.dart';
@@ -126,6 +127,7 @@ NotificationDetails messageDetails(
   required bool admin,
   required bool silentMessage,
   required Object? soundId,
+  int? badge,
 }) {
   final silent = !admin && (silentMessage || soundId?.toString() == '0');
   final audio =
@@ -151,7 +153,7 @@ NotificationDetails messageDetails(
       // Android keeps channel importance after creation. Leave push channels intact.
       foreground
           ? 'in-app-$category-$audio-$tone-$vibrate-$pattern'
-          : 'msg-$category-$audio-$tone-$vibrate-$pattern-false',
+          : '${badge == null ? 'msg' : 'msg-push'}-$category-$audio-$tone-$vibrate-$pattern-false',
       admin ? 'Admin' : 'Chats',
       importance: foreground ? Importance.defaultImportance : Importance.high,
       priority: foreground ? Priority.defaultPriority : Priority.high,
@@ -163,7 +165,8 @@ NotificationDetails messageDetails(
       vibrationPattern: vibrate && pattern
           ? Int64List.fromList([0, 240, 100, 300])
           : null,
-      channelShowBadge: false,
+      channelShowBadge: badge != null,
+      number: badge,
 
       visibility: NotificationVisibility.private,
     ),
@@ -173,8 +176,8 @@ NotificationDetails messageDetails(
       presentBanner: !foreground,
       presentSound: audio,
       sound: audio && tone != 'default' ? '$tone.wav' : null,
-      presentBadge: false,
-      badgeNumber: 0,
+      presentBadge: badge != null,
+      badgeNumber: badge ?? 0,
       threadIdentifier: '$slot:$id',
     ),
   );
@@ -198,6 +201,7 @@ Future<void> receive(Session s, Json m) async {
     }
     if (seen.length > 1000) seen.remove(seen.first);
     final opts = s.preferences.options;
+    if (!pushEnabled(opts)) return;
     final type = kind(chat);
     final admin = await isAlarm(s, chat, m);
     var mention =
@@ -234,7 +238,8 @@ Future<void> receive(Session s, Json m) async {
     }
     if (settings?['use_default_mute_for'] == true ||
         settings?['use_default_show_preview'] == true ||
-        settings?['use_default_sound'] == true) {
+        settings?['use_default_sound'] == true ||
+        settings?['use_default_disable_mention_notifications'] == true) {
       final category = {
         'groups': 'GroupChats',
         'channels': 'ChannelChats',
@@ -253,7 +258,12 @@ Future<void> receive(Session s, Json m) async {
       mention = false;
       if (opts[type] == false && local != true) return;
     }
-    if (!admin && !mention && (value('mute_for') ?? 0) > 0) return;
+    final remote = (Platform.isIOS || Platform.isAndroid) && !foreground;
+    if (remote && (local == false || (local == null && opts[type] == false) ||
+        settings == null || (settings['use_default_mute_for'] == true && scope == null))) {
+      return;
+    }
+    if ((remote || (!admin && !mention)) && (value('mute_for') ?? 0) > 0) return;
     final preview =
         m['suppress_preview'] != true &&
         opts['preview'] == true &&
@@ -304,9 +314,14 @@ Future<void> receive(Session s, Json m) async {
       return;
     }
     if ((s.chats[id]?['last_read_inbox_message_id'] ?? 0) >= mid) return;
+    if (remote && !await firstDelivery(uid,id,mid)) return;
+    if (!s.initialized || s.me?['id'] != uid || accounts.sessions[s.slot] != s ||
+        !pushEnabled(opts) || (s.chats[id]?['last_read_inbox_message_id'] ?? 0) >= mid) {
+      return;
+    }
     final visible = identity && opts['showNames'] != false;
     await notifications.show(
-      id: 1000 + Object.hash(uid, id, mid).abs() % 2000000000,
+      id: notificationId(uid, id, mid),
       title: visible
           ? '${admin ? '@Admin · ' : ''}${chat['title']}'
           : admin
@@ -330,6 +345,9 @@ Future<void> receive(Session s, Json m) async {
         admin: admin,
         silentMessage: m['disable_notification'] == true,
         soundId: effectiveSound(settings, scope),
+        badge: remote ? accounts.sessions.values.where((v) =>
+            v.initialized && pushEnabled(v.preferences.options))
+            .fold<int>(0, (n, v) => n + v.unread).clamp(1, 99999) : null,
       ),
     );
   } catch (_) {
@@ -519,6 +537,45 @@ Future<void> registerApple(String token) async {
   }
 }
 
+Future<void> _relay(String token, String platform) async {
+  for (final s in accounts.sessions.values.toList()) {
+    if (!s.initialized || !pushEnabled(s.preferences.options)) continue;
+    final uid = s.me?['id'];
+    bool current() => s.initialized && accounts.sessions[s.slot] == s &&
+        s.me?['id'] == uid && pushEnabled(s.preferences.options);
+    try {
+      await registerRelay(s,token,platform,current);
+      if (current() && relayActive(s)) {
+        appleErrors.remove(s);
+        connection.value = 'registered';
+      }
+    } catch (_) {
+      if (current() && Platform.isIOS) {
+        appleErrors.add(s);
+        connection.value = 'error';
+      }
+    }
+  }
+}
+
+Future<void> _firebase() async {
+  try {
+    final token = await androidPushToken();
+    if (token != null && token.isNotEmpty) await _relay(token, 'android');
+  } on Exception {
+    // Preserve local delivery if the push provider isn't configured.
+  }
+}
+
+Future<void> _apple(String token) async {
+  await _relay(token, sandboxPush ? 'development' : 'production');
+  // Keep the existing direct APNs path when Blitz is not configured.
+  if (!accounts.sessions.values.any(relayActive) &&
+      accounts.sessions.values.every((s) => !s.initialized || pushEnabled(s.preferences.options))) {
+    await registerApple(token);
+  }
+}
+
 Future<void> activateAlerts(Session s, {bool retry = false}) async {
   try {
     if (retry) permission = null;
@@ -527,6 +584,9 @@ Future<void> activateAlerts(Session s, {bool retry = false}) async {
     if (!permitted) {
       connection.value = 'denied';
       return;
+    }
+    if (Platform.isAndroid && pushEnabled(s.preferences.options)) {
+      unawaited(_firebase());
     }
     if (Platform.isIOS) {
       try {
@@ -539,7 +599,7 @@ Future<void> activateAlerts(Session s, {bool retry = false}) async {
         /* Token registration is independent of diagnostic support. */
       }
       if (!retry && appleToken != null) {
-        await registerApple(appleToken!);
+        await _apple(appleToken!);
       } else {
         connection.value = 'registering';
         await bridge.invokeMethod('register');
@@ -560,6 +620,16 @@ Future<void> activateAlerts(Session s, {bool retry = false}) async {
 }
 
 Future<void> startAlerts() async {
+  if (Platform.isAndroid) {
+    wakeChannel.setMethodCallHandler((call) async {
+      if (call.method == 'refresh') {
+        await _firebase();
+      } else if (call.method == 'wake' && call.arguments is String) {
+        return handleWake(call.arguments, () => accounts.sessions.values);
+      }
+      return false;
+    });
+  }
   Session.onIncoming = receive;
   Session.onRequest = (s, id, ids) async {
     try {
@@ -637,6 +707,22 @@ Future<void> startAlerts() async {
     } catch (_) {}
   };
   Session.onReady = (s) {
+    if (Platform.isIOS || Platform.isAndroid) {
+      final prefs = s.preferences;
+      var enabled = pushEnabled(prefs.options);
+      prefs.addListener(() {
+        if (accounts.sessions[s.slot] != s || s.preferences != prefs) return;
+        final next = pushEnabled(prefs.options);
+        if (next == enabled) return;
+        enabled = next;
+        if (enabled) {
+          unawaited(activateAlerts(s, retry: true));
+        } else {
+          unawaited(disableRelay(s));
+        }
+      });
+      if (!enabled) unawaited(disableRelay(s));
+    }
     unawaited(activateAlerts(s));
     unawaited(openAlert());
   };
@@ -659,7 +745,7 @@ Future<void> startAlerts() async {
         connection.value = 'error';
         return null;
       }
-      await registerApple(appleToken!);
+      await _apple(appleToken!);
     }
     if (call.method == 'unavailable') {
       _registrationGeneration++;
@@ -673,6 +759,10 @@ Future<void> startAlerts() async {
     if ((call.method == 'push' || tapped) && call.arguments is String) {
       // A cold-start notification can arrive before getMe and registerDevice.
       // Keep it only in memory and respect the system's background deadline.
+      final decoded = jsonDecode(call.arguments);
+      if (!tapped && decoded is Map && decoded['manc_wake'] is String) {
+        return handleWake(decoded['manc_wake'], () => accounts.sessions.values);
+      }
       final data = {'payload': call.arguments};
       final end = DateTime.now().add(const Duration(seconds: 16));
       while (DateTime.now().isBefore(end)) {

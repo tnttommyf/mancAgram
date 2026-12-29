@@ -56,6 +56,7 @@ flutter {
 }
 
 dependencies {
+    implementation("com.google.firebase:firebase-messaging:24.1.2")
     implementation("com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 }

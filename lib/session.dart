@@ -25,6 +25,9 @@ class Session extends ChangeNotifier {
   static void Function(Session)? onSent;
   static void Function(Session, Json)? onStories;
   static void Function(Session, Json)? onIncoming;
+  // A push wake can deliver new messages while getMe and the account's
+  // notification preferences are still loading. Never use default settings.
+  final _pendingAlerts = <Json>[];
   static void Function(Session)? onReady;
   static final engine = Tdlib.start(logVerbosityLevel: 0);
   static const vault = FlutterSecureStorage();
@@ -208,6 +211,12 @@ class Session extends ChangeNotifier {
     identified = true;
     chatFolders.sync();
     onReady?.call(this);
+    if (initialized) {
+      for (final message in _pendingAlerts) {
+        onIncoming?.call(this, message);
+      }
+    }
+    _pendingAlerts.clear();
     activePages();
     History(preferences).observe(account, DateTime.now());
     final log = NameLog(preferences);
@@ -503,6 +512,11 @@ class Session extends ChangeNotifier {
         return;
       case 'updateNewMessage':
         final incoming = u['message'];
+        if (ready && !initialized && onIncoming != null &&
+            incoming is Json && incoming['is_outgoing'] == false) {
+          if (_pendingAlerts.length >= 100) _pendingAlerts.removeAt(0);
+          _pendingAlerts.add(incoming);
+        }
         final author = incoming?['sender_id']?['user_id'];
         if (author is int && incoming?['chat_id'] is int &&
             incoming['scheduling_state'] == null) {
@@ -531,6 +545,7 @@ class Session extends ChangeNotifier {
           'authorizationState',
           '',
         );
+        if (!ready) _pendingAlerts.clear();
         if (!ready && _typing.isNotEmpty) {
           for (final timer in _typing.values) {
             timer.cancel();
