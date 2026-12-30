@@ -28,7 +28,7 @@ void main() {
         for (final scale in [75.0, 135.0]) {
           t.widget<Slider>(slider).onChanged!(scale);
           await t.pumpAndSettle();
-          for (final msg in ['Hello 👋', 'See you!']) {
+          for (final msg in ['Meet at 6 pm?', 'See you!']) {
             final style = DefaultTextStyle.of(t.element(find.text(msg))).style;
             expect(style.fontSize, 16 * scale / 100);
           }

@@ -115,7 +115,7 @@ void main() {
           await t.tap(find.text('Öffentliches Profildesign'));
           await t.pumpAndSettle();
           expect(find.byType(PublicGroups), findsNothing);
-          expect(find.text('Live-Vorschau'), findsOneWidget);
+          expect(find.text('Testkonto'), findsOneWidget);
           expect(find.text('Akzentfarbe'), findsOneWidget);
           final skin = catalog.available.firstWhere((v) => v.art == 'f42');
           final name = catalog.label(skin);
