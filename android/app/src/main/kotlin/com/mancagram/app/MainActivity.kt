@@ -266,8 +266,8 @@ class MainActivity : AudioServiceFragmentActivity() {
                     "androidx.credentials.BUNDLE_VALUE_SUBTYPE_GET_PUBLIC_KEY_CREDENTIAL_OPTION")
                 putString("androidx.credentials.BUNDLE_KEY_REQUEST_JSON", options)
             }
-            val option = android.credentials.CredentialOption(
-                "androidx.credentials.TYPE_PUBLIC_KEY_CREDENTIAL", data, android.os.Bundle(data), false)
+            val option = android.credentials.CredentialOption.Builder(
+                "androidx.credentials.TYPE_PUBLIC_KEY_CREDENTIAL", data, android.os.Bundle(data)).build()
             val request = android.credentials.GetCredentialRequest.Builder(android.os.Bundle())
                 .addCredentialOption(option).build()
             val manager = getSystemService(android.credentials.CredentialManager::class.java)
