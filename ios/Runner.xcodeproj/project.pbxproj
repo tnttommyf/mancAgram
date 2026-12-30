@@ -23,6 +23,26 @@
 		7F9F87DB7D743C5536E1A4F8 /* bell.wav in Resources */ = {isa = PBXBuildFile; fileRef = 60C1A889C71FEC2A17A29B17 /* bell.wav */; };
 		435768F2BDAA4FFFB955C1E5 /* chime.wav in Resources */ = {isa = PBXBuildFile; fileRef = 24A00D72B7F2C5ADBD475DEC /* chime.wav */; };
 		480D27CC260945C0A27BD2E9 /* wood.wav in Resources */ = {isa = PBXBuildFile; fileRef = DA1B89F0FA194120ACD6A73D /* wood.wav */; };
+		E64C8F671362BAB65BDA5C0B /* opal.wav in Resources */ = {isa = PBXBuildFile; fileRef = 607F04D662B59AB36E76E324 /* opal.wav */; };
+		766A7FEEADDB7F3D632BABF6 /* silk.wav in Resources */ = {isa = PBXBuildFile; fileRef = 811A6CF15999FB0D53945B83 /* silk.wav */; };
+		C2443BAF7A7CDC808D6A6D44 /* dew.wav in Resources */ = {isa = PBXBuildFile; fileRef = 52A8343D1933E333A4DB4105 /* dew.wav */; };
+		7EAD10B18A209A396130E0AE /* bamboo.wav in Resources */ = {isa = PBXBuildFile; fileRef = 2C2CF96080646D15EF0A6C9B /* bamboo.wav */; };
+		81807255546D4BE9A827964C /* hush.wav in Resources */ = {isa = PBXBuildFile; fileRef = D4249534A31A778655242E65 /* hush.wav */; };
+		FB192E3BA265EDC7D9AC2AC9 /* sonar.wav in Resources */ = {isa = PBXBuildFile; fileRef = EA34F589E1AFC14FF3397AFB /* sonar.wav */; };
+		A9EA8CB7F3846CD5F0860B4B /* lumen.wav in Resources */ = {isa = PBXBuildFile; fileRef = 829EC2079209BEC5726DD892 /* lumen.wav */; };
+		27EE03F965F2CF0272E0A410 /* ripple.wav in Resources */ = {isa = PBXBuildFile; fileRef = 4A1076AF78A6F43FC2E55BAE /* ripple.wav */; };
+		FD581C999B19E663FE801969 /* halo.wav in Resources */ = {isa = PBXBuildFile; fileRef = AAF2819AC10AFB86E533D085 /* halo.wav */; };
+		922699BBD48917CBA7B815B8 /* bloom.wav in Resources */ = {isa = PBXBuildFile; fileRef = 230842C7046D67FA88F5A503 /* bloom.wav */; };
+		6BFC27466DBF7D9FE149D5E2 /* radar.wav in Resources */ = {isa = PBXBuildFile; fileRef = 53FB761FCE93B143B743B038 /* radar.wav */; };
+		B7F617E62F7A88B4259618BD /* comet.wav in Resources */ = {isa = PBXBuildFile; fileRef = 4388FF5895E65A7EDB51CEE1 /* comet.wav */; };
+		64540516283C5C0F334D929B /* prism.wav in Resources */ = {isa = PBXBuildFile; fileRef = 3ADDD98E0C1B70B23EAB18DD /* prism.wav */; };
+		23D51E724F7D84D4E5CDB858 /* nova.wav in Resources */ = {isa = PBXBuildFile; fileRef = 48580B3285AC1A8D064C4B60 /* nova.wav */; };
+		E64946FD372958DCAE8D21DE /* pixel.wav in Resources */ = {isa = PBXBuildFile; fileRef = 5AF18EE4AAAC2AFFAA70464B /* pixel.wav */; };
+		159FC3D5651E97F2834D0C85 /* spark.wav in Resources */ = {isa = PBXBuildFile; fileRef = 09CDF4B3820B1760898D2DD2 /* spark.wav */; };
+		3C99D5B0F4A81F3D4FEF8C93 /* beacon.wav in Resources */ = {isa = PBXBuildFile; fileRef = 028CA7D66DA54F5276AC0164 /* beacon.wav */; };
+		665C5C5640DB8357AF299522 /* quartz.wav in Resources */ = {isa = PBXBuildFile; fileRef = 712C2AF6937BA664896D35F9 /* quartz.wav */; };
+		CB6CDB6868C9EF1A253B0581 /* vector.wav in Resources */ = {isa = PBXBuildFile; fileRef = 3AD9BEB906943BF0DB66B0ED /* vector.wav */; };
+		1757271EA2ED03117DAA0414 /* flare.wav in Resources */ = {isa = PBXBuildFile; fileRef = 099E60D0DF8EA329C246F149 /* flare.wav */; };
 		1692DBF8BEEF42A5B697634D /* drop.wav in Resources */ = {isa = PBXBuildFile; fileRef = 31D76457B8E4478CA9B59813 /* drop.wav */; };
 		D1C4848923274C329301D838 /* crystal.wav in Resources */ = {isa = PBXBuildFile; fileRef = 991B10858F964B47AD97261F /* crystal.wav */; };
 		6CAC11B46BB052EDA5768BC5 /* echo.wav in Resources */ = {isa = PBXBuildFile; fileRef = D210698BA9244A3A03936897 /* echo.wav */; };
@@ -83,6 +103,26 @@
 		60C1A889C71FEC2A17A29B17 /* bell.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = bell.wav; path = "../assets/tones/bell.wav"; sourceTree = SOURCE_ROOT; };
 		24A00D72B7F2C5ADBD475DEC /* chime.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = chime.wav; path = "../assets/tones/chime.wav"; sourceTree = SOURCE_ROOT; };
 		DA1B89F0FA194120ACD6A73D /* wood.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = wood.wav; path = "../assets/tones/wood.wav"; sourceTree = SOURCE_ROOT; };
+		607F04D662B59AB36E76E324 /* opal.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = opal.wav; path = "../assets/tones/opal.wav"; sourceTree = SOURCE_ROOT; };
+		811A6CF15999FB0D53945B83 /* silk.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = silk.wav; path = "../assets/tones/silk.wav"; sourceTree = SOURCE_ROOT; };
+		52A8343D1933E333A4DB4105 /* dew.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = dew.wav; path = "../assets/tones/dew.wav"; sourceTree = SOURCE_ROOT; };
+		2C2CF96080646D15EF0A6C9B /* bamboo.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = bamboo.wav; path = "../assets/tones/bamboo.wav"; sourceTree = SOURCE_ROOT; };
+		D4249534A31A778655242E65 /* hush.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = hush.wav; path = "../assets/tones/hush.wav"; sourceTree = SOURCE_ROOT; };
+		EA34F589E1AFC14FF3397AFB /* sonar.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = sonar.wav; path = "../assets/tones/sonar.wav"; sourceTree = SOURCE_ROOT; };
+		829EC2079209BEC5726DD892 /* lumen.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = lumen.wav; path = "../assets/tones/lumen.wav"; sourceTree = SOURCE_ROOT; };
+		4A1076AF78A6F43FC2E55BAE /* ripple.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = ripple.wav; path = "../assets/tones/ripple.wav"; sourceTree = SOURCE_ROOT; };
+		AAF2819AC10AFB86E533D085 /* halo.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = halo.wav; path = "../assets/tones/halo.wav"; sourceTree = SOURCE_ROOT; };
+		230842C7046D67FA88F5A503 /* bloom.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = bloom.wav; path = "../assets/tones/bloom.wav"; sourceTree = SOURCE_ROOT; };
+		53FB761FCE93B143B743B038 /* radar.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = radar.wav; path = "../assets/tones/radar.wav"; sourceTree = SOURCE_ROOT; };
+		4388FF5895E65A7EDB51CEE1 /* comet.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = comet.wav; path = "../assets/tones/comet.wav"; sourceTree = SOURCE_ROOT; };
+		3ADDD98E0C1B70B23EAB18DD /* prism.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = prism.wav; path = "../assets/tones/prism.wav"; sourceTree = SOURCE_ROOT; };
+		48580B3285AC1A8D064C4B60 /* nova.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = nova.wav; path = "../assets/tones/nova.wav"; sourceTree = SOURCE_ROOT; };
+		5AF18EE4AAAC2AFFAA70464B /* pixel.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = pixel.wav; path = "../assets/tones/pixel.wav"; sourceTree = SOURCE_ROOT; };
+		09CDF4B3820B1760898D2DD2 /* spark.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = spark.wav; path = "../assets/tones/spark.wav"; sourceTree = SOURCE_ROOT; };
+		028CA7D66DA54F5276AC0164 /* beacon.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = beacon.wav; path = "../assets/tones/beacon.wav"; sourceTree = SOURCE_ROOT; };
+		712C2AF6937BA664896D35F9 /* quartz.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = quartz.wav; path = "../assets/tones/quartz.wav"; sourceTree = SOURCE_ROOT; };
+		3AD9BEB906943BF0DB66B0ED /* vector.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = vector.wav; path = "../assets/tones/vector.wav"; sourceTree = SOURCE_ROOT; };
+		099E60D0DF8EA329C246F149 /* flare.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = flare.wav; path = "../assets/tones/flare.wav"; sourceTree = SOURCE_ROOT; };
 		31D76457B8E4478CA9B59813 /* drop.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = drop.wav; path = "../assets/tones/drop.wav"; sourceTree = SOURCE_ROOT; };
 		991B10858F964B47AD97261F /* crystal.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = crystal.wav; path = "../assets/tones/crystal.wav"; sourceTree = SOURCE_ROOT; };
 		D210698BA9244A3A03936897 /* echo.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = echo.wav; path = "../assets/tones/echo.wav"; sourceTree = SOURCE_ROOT; };
@@ -154,6 +194,26 @@
 				60C1A889C71FEC2A17A29B17 /* bell.wav */,
 				24A00D72B7F2C5ADBD475DEC /* chime.wav */,
 				DA1B89F0FA194120ACD6A73D /* wood.wav */,
+				607F04D662B59AB36E76E324 /* opal.wav */,
+				811A6CF15999FB0D53945B83 /* silk.wav */,
+				52A8343D1933E333A4DB4105 /* dew.wav */,
+				2C2CF96080646D15EF0A6C9B /* bamboo.wav */,
+				D4249534A31A778655242E65 /* hush.wav */,
+				EA34F589E1AFC14FF3397AFB /* sonar.wav */,
+				829EC2079209BEC5726DD892 /* lumen.wav */,
+				4A1076AF78A6F43FC2E55BAE /* ripple.wav */,
+				AAF2819AC10AFB86E533D085 /* halo.wav */,
+				230842C7046D67FA88F5A503 /* bloom.wav */,
+				53FB761FCE93B143B743B038 /* radar.wav */,
+				4388FF5895E65A7EDB51CEE1 /* comet.wav */,
+				3ADDD98E0C1B70B23EAB18DD /* prism.wav */,
+				48580B3285AC1A8D064C4B60 /* nova.wav */,
+				5AF18EE4AAAC2AFFAA70464B /* pixel.wav */,
+				09CDF4B3820B1760898D2DD2 /* spark.wav */,
+				028CA7D66DA54F5276AC0164 /* beacon.wav */,
+				712C2AF6937BA664896D35F9 /* quartz.wav */,
+				3AD9BEB906943BF0DB66B0ED /* vector.wav */,
+				099E60D0DF8EA329C246F149 /* flare.wav */,
 				31D76457B8E4478CA9B59813 /* drop.wav */,
 				991B10858F964B47AD97261F /* crystal.wav */,
 				D210698BA9244A3A03936897 /* echo.wav */,
@@ -282,6 +342,26 @@
 				7F9F87DB7D743C5536E1A4F8 /* bell.wav in Resources */,
 				435768F2BDAA4FFFB955C1E5 /* chime.wav in Resources */,
 				480D27CC260945C0A27BD2E9 /* wood.wav in Resources */,
+				E64C8F671362BAB65BDA5C0B /* opal.wav in Resources */,
+				766A7FEEADDB7F3D632BABF6 /* silk.wav in Resources */,
+				C2443BAF7A7CDC808D6A6D44 /* dew.wav in Resources */,
+				7EAD10B18A209A396130E0AE /* bamboo.wav in Resources */,
+				81807255546D4BE9A827964C /* hush.wav in Resources */,
+				FB192E3BA265EDC7D9AC2AC9 /* sonar.wav in Resources */,
+				A9EA8CB7F3846CD5F0860B4B /* lumen.wav in Resources */,
+				27EE03F965F2CF0272E0A410 /* ripple.wav in Resources */,
+				FD581C999B19E663FE801969 /* halo.wav in Resources */,
+				922699BBD48917CBA7B815B8 /* bloom.wav in Resources */,
+				6BFC27466DBF7D9FE149D5E2 /* radar.wav in Resources */,
+				B7F617E62F7A88B4259618BD /* comet.wav in Resources */,
+				64540516283C5C0F334D929B /* prism.wav in Resources */,
+				23D51E724F7D84D4E5CDB858 /* nova.wav in Resources */,
+				E64946FD372958DCAE8D21DE /* pixel.wav in Resources */,
+				159FC3D5651E97F2834D0C85 /* spark.wav in Resources */,
+				3C99D5B0F4A81F3D4FEF8C93 /* beacon.wav in Resources */,
+				665C5C5640DB8357AF299522 /* quartz.wav in Resources */,
+				CB6CDB6868C9EF1A253B0581 /* vector.wav in Resources */,
+				1757271EA2ED03117DAA0414 /* flare.wav in Resources */,
 				1692DBF8BEEF42A5B697634D /* drop.wav in Resources */,
 				D1C4848923274C329301D838 /* crystal.wav in Resources */,
 				6CAC11B46BB052EDA5768BC5 /* echo.wav in Resources */,

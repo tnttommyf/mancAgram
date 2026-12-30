@@ -1,3 +1,4 @@
+import 'date_settings.dart';
 import 'football_translation.dart';
 import 'world.dart';
 import 'glass_sheet.dart';
@@ -293,18 +294,19 @@ Future<bool> permitAlerts() async {
 List<Json> reminders(Session s) =>
     List<Json>.from(s.preferences.options['fightTimes'] ?? []);
 Future<void> remind(BuildContext c, Session s, Json row) async {
-  final start = DateTime.tryParse(row['start'] ?? '')?.toLocal();
+  final instant = DateTime.tryParse(row['start'] ?? '');
+  final start=instant==null?null:AppTime.local(instant);
   final dt = await showDatePicker(
     initialDate: start != null && start.isAfter(DateTime.now()) ? start : null,
     context: c,
-    firstDate: DateTime.now(),
+    firstDate: AppTime.local(DateTime.now()),
     lastDate: DateTime.now().add(const Duration(days: 3650)),
     helpText: tr(c, 'Kampftag bestätigen', 'Confirm fight date'),
   );
   if (dt == null || !c.mounted) return;
   final time = await showTimePicker(
     context: c,
-    initialTime: TimeOfDay.fromDateTime(start ?? DateTime.now()),
+    initialTime: TimeOfDay.fromDateTime(start ?? AppTime.local(DateTime.now())),
     helpText: tr(c, 'Start in deiner Ortszeit', 'Start in your local time'),
   );
   if (time == null || !c.mounted) return;
@@ -324,8 +326,7 @@ Future<void> remind(BuildContext c, Session s, Json row) async {
     ),
   );
   if (minutes == null || !c.mounted) return;
-  final at = dt
-      .add(Duration(hours: time.hour, minutes: time.minute))
+  final at = AppTime.instant(dt,time)
       .subtract(Duration(minutes: minutes));
   if (!at.isAfter(DateTime.now())) {
     ScaffoldMessenger.of(c).showSnackBar(

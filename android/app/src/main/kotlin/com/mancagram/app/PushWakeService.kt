@@ -62,7 +62,7 @@ class PushWakeService : FirebaseMessagingService() {
                     if (android.os.Build.VERSION.SDK_INT >= 26) {
                         val manager = app.getSystemService(android.app.NotificationManager::class.java)
                         for (id in (call.arguments as? List<*>)?.filterIsInstance<String>().orEmpty()) {
-                            val parts = Regex("manc-noicon-([01])([01])(?:-(bell|chime|crystal|drop|echo|orbit|pearl|pulse|ring|velvet|wood))?(-double)?").matchEntire(id)?.groupValues ?: continue
+                            val parts = Regex("manc-noicon-([01])([01])(?:-(bell|chime|crystal|drop|echo|orbit|pearl|pulse|ring|velvet|wood|opal|silk|dew|bamboo|hush|sonar|lumen|ripple|halo|bloom|radar|comet|prism|nova|pixel|spark|beacon|quartz|vector|flare))?(-double)?").matchEntire(id)?.groupValues ?: continue
                             manager.createNotificationChannel(android.app.NotificationChannel(
                                 id, "Chats", android.app.NotificationManager.IMPORTANCE_HIGH
                             ).apply {

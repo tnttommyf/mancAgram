@@ -167,7 +167,93 @@ class MainActivity : AudioServiceFragmentActivity() {
             }
         }
     }
+    private val earSensor by lazy { getSystemService(android.hardware.SensorManager::class.java) }
+    private var screen: android.os.PowerManager.WakeLock? = null
+    private var audioState: Pair<Int,Boolean>? = null
+    private val earListener = object : android.hardware.SensorEventListener {
+        override fun onAccuracyChanged(sensor: android.hardware.Sensor?, accuracy: Int) {}
+        override fun onSensorChanged(e: android.hardware.SensorEvent) {
+            routeEar(e.values[0] < minOf(5f, e.sensor.maximumRange))
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun routeEar(near: Boolean) {
+        val audio = getSystemService(android.media.AudioManager::class.java) ?: return
+        if (!near) {
+            screen?.let { if (it.isHeld) it.release() }
+            screen = null
+            val previous = audioState ?: return
+            audioState = null
+            if (audio.mode == android.media.AudioManager.MODE_IN_COMMUNICATION) {
+                if (android.os.Build.VERSION.SDK_INT >= 31) audio.clearCommunicationDevice()
+                else audio.isSpeakerphoneOn = previous.second
+                audio.mode = previous.first
+            }
+            return
+        }
+        if (audioState != null || audio.mode != android.media.AudioManager.MODE_NORMAL ||
+            audio.isWiredHeadsetOn || audio.isBluetoothA2dpOn || audio.isBluetoothScoOn) return
+        val power = getSystemService(android.os.PowerManager::class.java) ?: return
+        if (!power.isWakeLockLevelSupported(android.os.PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK)) return
+        try {
+            audioState = Pair(audio.mode, audio.isSpeakerphoneOn)
+            audio.mode = android.media.AudioManager.MODE_IN_COMMUNICATION
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                val receiver = audio.availableCommunicationDevices.firstOrNull {
+                    it.type == android.media.AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
+                }
+                if (receiver == null || !audio.setCommunicationDevice(receiver)) { routeEar(false); return }
+            } else audio.isSpeakerphoneOn = false
+            screen = power.newWakeLock(android.os.PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK, "mancAgram:voice")
+            screen?.acquire(30 * 60 * 1000L)
+        } catch (_: Exception) { routeEar(false) }
+    }
+
+    private fun listenEar(on: Boolean) {
+        val sensors = earSensor ?: return
+        sensors.unregisterListener(earListener)
+        if (!on) { routeEar(false); return }
+        val sensor = sensors.getDefaultSensor(android.hardware.Sensor.TYPE_PROXIMITY) ?: return
+        sensors.registerListener(earListener, sensor, android.hardware.SensorManager.SENSOR_DELAY_NORMAL)
+    }
+
+    private var voiceBluetooth: MethodChannel.Result? = null
+    private val requestVoiceBluetooth = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        voiceBluetooth?.success(granted)
+        voiceBluetooth = null
+    }
+    private var unlockSignal: android.os.CancellationSignal? = null
+
+    @android.annotation.TargetApi(30)
+    private fun strongUnlock(result: MethodChannel.Result) {
+        if (unlockSignal != null) { result.success(false); return }
+        val signal = android.os.CancellationSignal()
+        unlockSignal = signal
+        fun finishUnlock(ok: Boolean) {
+            if (unlockSignal === signal) {
+                unlockSignal = null
+                result.success(ok)
+            }
+        }
+        try {
+            val prompt = android.hardware.biometrics.BiometricPrompt.Builder(this)
+                .setTitle("mancAgram entsperren")
+                .setAllowedAuthenticators(android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG)
+                .setNegativeButton(getString(android.R.string.cancel), mainExecutor) { _,_ -> finishUnlock(false) }
+                .build()
+            prompt.authenticate(signal, mainExecutor, object : android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(auth: android.hardware.biometrics.BiometricPrompt.AuthenticationResult) { finishUnlock(true) }
+                override fun onAuthenticationError(code: Int, message: CharSequence) { finishUnlock(false) }
+            })
+        } catch (_: Exception) { finishUnlock(false) }
+    }
+
     override fun onDestroy() {
+        unlockSignal?.cancel()
+        listenEar(false)
         images.shutdownNow()
         super.onDestroy()
     }
@@ -284,6 +370,32 @@ class MainActivity : AudioServiceFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger,"com.mancagram.app/device68").setMethodCallHandler { call,result ->
+            when (call.method) {
+                "strongBiometrics" -> if (android.os.Build.VERSION.SDK_INT >= 30) strongUnlock(result) else result.success(null)
+                "battery" -> result.success(getSystemService(android.os.BatteryManager::class.java)?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY))
+                "groupBluetooth" -> {
+                    val permission = "android.permission.BLUETOOTH_CONNECT"
+                    if (android.os.Build.VERSION.SDK_INT < 31 || checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED) result.success(true)
+                    else if (voiceBluetooth != null) result.success(false)
+                    else { voiceBluetooth = result; requestVoiceBluetooth.launch(permission) }
+                }
+                "group" -> {
+                    val service = android.content.Intent(this, GroupAudioService::class.java)
+                    try {
+                        if (call.arguments == null) stopService(service)
+                        else {
+                            service.putExtra("mic", call.arguments == true)
+                            if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(service)
+                            else startService(service)
+                        }
+                        result.success(null)
+                    } catch (_: Exception) { result.error("AUDIO_SERVICE", "Sprachchat nicht verfügbar", null) }
+                }
+                "ear" -> { listenEar(call.arguments == true); result.success(null) }
+                else -> result.notImplemented()
+            }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger,"com.mancagram.app/login-passkey").setMethodCallHandler { call,result ->
             val options = call.arguments as? String
             if (call.method == "get" && options != null && android.os.Build.VERSION.SDK_INT >= 34) {
@@ -459,7 +571,7 @@ class MainActivity : AudioServiceFragmentActivity() {
                     stopSample()
                     if (call.method == "tone") {
                         val uri = when (call.arguments) {
-                            "chime","pulse","pearl","velvet","orbit","bell","echo","ring","crystal","drop","wood" -> android.net.Uri.parse("android.resource://$packageName/raw/${call.arguments}")
+                            "chime","pulse","pearl","velvet","orbit","bell","echo","ring","crystal","drop","wood","opal","silk","dew","bamboo","hush","sonar","lumen","ripple","halo","bloom","radar","comet","prism","nova","pixel","spark","beacon","quartz","vector","flare" -> android.net.Uri.parse("android.resource://$packageName/raw/${call.arguments}")
                             else -> android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION)
                         }
                         runCatching {

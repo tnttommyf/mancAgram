@@ -1,3 +1,4 @@
+import 'account_options.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -94,6 +95,10 @@ class DeviceProtection extends ChangeNotifier {
 
   Future<bool> biometric() async {
     try {
+      if (Platform.isAndroid) {
+        final secure=await const MethodChannel('com.mancagram.app/device68').invokeMethod<bool>('strongBiometrics');
+        if(secure!=null)return secure;
+      }
       return await auth.authenticate(
         localizedReason: 'mancAgram entsperren',
         biometricOnly: true,
@@ -524,6 +529,9 @@ class _Data extends State<DataSettings> {
               }),
             ),
           ),
+        const ListTile(title:Text('Sonstiges')),
+        Glass(SwitchListTile(title:const Text('Sprachnachrichten zum Hören ans Ohr'),value:s.preferences.options['ear68']==true,onChanged:(v)=>setState(()=>s.preferences.set('ear68',v)))),
+        SensitiveOption(s,key:ObjectKey(s)),
       ],
     ),
   );

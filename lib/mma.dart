@@ -1,3 +1,4 @@
+import 'news21.dart' show publicFeed;
 import 'hub_magazine.dart';
 import 'hub_topics.dart';
 
@@ -94,7 +95,7 @@ class _Mma extends State<MmaPage> {
           title: 'mancMMA · ${e['source']}',
           body: [
             names(f).join(' vs '),
-            kick(e),
+            eventStamp(e),
             if (f['result'] != '') f['result'],
           ].join(' · '),
           notificationDetails: details,
@@ -169,33 +170,43 @@ class _Mma extends State<MmaPage> {
   }
 
   bool future(Json e) => DateTime.parse(e['start']).isAfter(DateTime.now());
+  final cardLoading=<String>{};
+  Future<void> expandCard(Json e)async{
+    final slug=e['okSlug'];
+    if(slug is! String||bouts(e).isNotEmpty||!cardLoading.add(slug))return;
+    setState((){});
+    try{
+      final url='https://oktagonmma.com/en/events/$slug/';
+      final fights=okFights(await publicFeed(url).timeout(const Duration(seconds:10)),slug,event:e);
+      if(mounted && fights.isNotEmpty){e['fights']=fights;e['url']=url;}
+    }catch(_){/* Existing unavailable notice remains visible. */}
+    finally{cardLoading.remove(slug);if(mounted)setState((){});}
+  }
   Widget card(Json e) {
     final list = bouts(e);
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Glass(
         ExpansionTile(
-          key: PageStorageKey((e['url'], e['start'])),
-          title: Text(
-            e['title'],
-            style: const TextStyle(fontWeight: FontWeight.bold),
-          ),
+          key: PageStorageKey((e['title'], e['start'])),
+          onExpansionChanged:(open){if(open)expandCard(e);},
+          title: FightArtwork(e,'mancMMA'),
           subtitle: Text(
             [
               e['source'],
-              kick(e),
+              eventStamp(e),
+              if(fightCountdown(e,DateTime.now()) case final String left)left,
               if (e['venue'] != null) e['venue'],
             ].join(' · '),
           ),
           children: [
-            SportImage(e),
             Transmission(e,s.preferences.options['tvRegion']??'DE'),
             if (future(e))
               ListTile(
                 title: const Text('Veranstaltung'),
                 trailing: alarm(e, e['title']),
               ),
-            if (list.isEmpty)
+            if(cardLoading.contains(e["okSlug"]))const LinearProgressIndicator() else if (list.isEmpty)
               const ListTile(title: Text('Keine Kampfpaarungen abrufbar')),
             for (final group in list.map((f) => f['section']).toSet())
               Builder(
@@ -228,7 +239,7 @@ class _Mma extends State<MmaPage> {
       for (final f in bouts(e)) {
         for (final n in names(f)) {
           fighters[n] =
-              "${fighters[n]}\n${kick(e)} · ${names(f).where((v) => v != n).join()} · ${f['result']}";
+              "${fighters[n]}\n${eventStamp(e)} · ${names(f).where((v) => v != n).join()} · ${f['result']}";
         }
       }
     }
@@ -290,7 +301,7 @@ class _Mma extends State<MmaPage> {
                   ],
                 ),
                 if (loading) const LinearProgressIndicator(),
-                if(fetchStamp(data.values.expand((x)=>x)) case final stamp?)Text(stamp),
+                if(!['Champions','Ranglisten','Kämpfervergleich'].contains(section))if(fetchStamp(data.values.expand((x)=>x)) case final stamp?)Text(stamp),
                 if (failed.isNotEmpty)
                   Text(
                     "Nicht erreichbar · ${failed.map((k) => promotions[k] ?? mmaTables[k] ?? 'News').join(', ')}",
@@ -315,7 +326,7 @@ class _Mma extends State<MmaPage> {
                             ),
                           ],
                         ),
-                        subtitle: Text("${n['source']} · ${n['date'] ?? ''}"),
+                        subtitle: Text("${n['source']} · ${eventStamp(n)}"),
                         trailing: IconButton(
                           tooltip: 'Quelle öffnen',
                           icon: const Icon(Icons.open_in_new),
@@ -337,7 +348,10 @@ class _Mma extends State<MmaPage> {
                       Glass(
                         SwitchListTile(
                           title: Text(n),
-                          secondary: star(n),
+                          secondary: Row(mainAxisSize:MainAxisSize.min,children:[
+                            SizedBox(width:44,child:SportImage({},person:n,height:44,compact:true)),
+                            star(n),
+                          ]),
                           subtitle: const Text(
                             'Kampfhinweise bei geöffnetem mancMMA',
                           ),
@@ -369,11 +383,8 @@ class _Mma extends State<MmaPage> {
                     if (section == 'Ergebnisse') ...[
                       Glass(
                         ListTile(
-                          title: Text(
-                            e['title'],
-                            style: const TextStyle(fontWeight: FontWeight.bold),
-                          ),
-                          subtitle:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text([kick(e),e['venue'],e['source']].whereType<String>().join(' · ')),Transmission(e,s.preferences.options['tvRegion']??'DE')]),
+                          title: FightArtwork(e,'mancMMA'),
+                          subtitle:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text([eventStamp(e),e['venue'],e['source']].whereType<String>().join(' · ')),Transmission(e,s.preferences.options['tvRegion']??'DE')]),
                         ),
                       ),
                       for (final f in bouts(e))

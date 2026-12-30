@@ -1,3 +1,4 @@
+import 'date_settings.dart';
 import 'hub_magazine.dart';
 import 'hub_topics.dart';
 import 'appearance.dart' show tr;
@@ -995,7 +996,7 @@ class World extends StatelessWidget {
                                       r['time'] ?? 0,
                                     );
                                 final local = MaterialLocalizations.of(c);
-                                final date = local.formatMediumDate(stamp);
+                                final date = AppTime.date(AppTime.local(stamp),fallback:local.formatMediumDate(AppTime.local(stamp)));
                                 return _InlineReading(
                                   key: ValueKey(r['url']),
                                   builder: (expanded, toggle) {
@@ -1135,13 +1136,7 @@ class World extends StatelessWidget {
                                                   trailing: r['time'] == null
                                                       ? null
                                                       : Text(
-                                                          local.formatTimeOfDay(
-                                                            TimeOfDay.fromDateTime(
-                                                              stamp,
-                                                            ),
-                                                            alwaysUse24HourFormat:
-                                                                true,
-                                                          ),
+                                                          AppTime.time(stamp),
                                                         ),
                                                 ),
                                               ],

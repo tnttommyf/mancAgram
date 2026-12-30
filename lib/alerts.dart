@@ -1,3 +1,4 @@
+import 'group_voice.dart';
 import 'security_settings.dart' show deviceProtection;
 import 'push_relay.dart';
 import 'glass_sheet.dart';
@@ -71,8 +72,7 @@ Future<bool> isAlarm(Session s, Json chat, Json message) async {
   final text = data?['text']?['text'] ?? data?['caption']?['text'];
   if (s.preferences.options['adminAlarm'] == false ||
       kind(chat) != 'groups' ||
-      text is! String ||
-      !adminWord.hasMatch(text) ||
+      (data?['@type']!='messageVideoChatStarted' && (text is! String || !adminWord.hasMatch(text))) ||
       s.me == null) {
     return false;
   }
@@ -146,7 +146,7 @@ NotificationDetails messageDetails(
       opts['tone:chat-$id'] ??
       opts['tone:$category'] ??
       (admin ? opts['alarmTone'] ?? 'pulse' : opts['chatTone'] ?? 'default');
-  final tone = toneNames.contains(selected) ? selected as String : 'default';
+  final tone = selectableTones.contains(selected) ? selected as String : 'default';
   final pattern = admin || opts['doubleBuzz'] == true;
 
   return NotificationDetails(
@@ -295,6 +295,8 @@ Future<void> receive(Session s, Json m) async {
     if (!pushEnabled(opts)) return;
     final type = kind(chat);
     final admin = await isAlarm(s, chat, m);
+    final voiceStart=admin && m['content']?['@type']=='messageVideoChatStarted';
+    final tapTarget=voiceStart?-1:mid;
     var mention =
         !admin &&
         type == 'groups' &&
@@ -372,7 +374,7 @@ Future<void> receive(Session s, Json m) async {
     Json? bannerSender = identity && type != 'groups' ? chat : null;
     var bannerBody = body;
     if (identity) {
-      if (preview && chat['has_protected_content'] != true) body = summary(m);
+      if (preview && chat['has_protected_content'] != true) body = voiceStart?'Sprachchat gestartet':summary(m);
       bannerBody = body;
       if (type == 'groups' && m['sender_id'] is Json) {
         final Json who = m['sender_id'];
@@ -394,6 +396,7 @@ Future<void> receive(Session s, Json m) async {
         }
         bannerSender = sender;
         final label = display(sender);
+        if(voiceStart && preview)bannerBody="Sprachchat · ${chat['title']}";
         if (label.isNotEmpty) body = '$label: $body';
       }
     }
@@ -416,7 +419,7 @@ Future<void> receive(Session s, Json m) async {
           chat['has_protected_content'] != true;
       showInAppMessage(s,chat,m,visible ? bannerSender : null,
           allowPreview ? bannerBody : (de ? 'Neue Nachricht' : 'New message'),
-          '${s.slot}:$uid:$id:$mid');
+          '${s.slot}:$uid:$id:$tapTarget');
     }
     await notifications.show(
       id: notificationId(uid, id, mid),
@@ -428,7 +431,7 @@ Future<void> receive(Session s, Json m) async {
       body: visible && (!preview || opts['preview'] == true)
           ? body
           : (de ? 'Neue Nachricht' : 'New message'),
-      payload: '${s.slot}:$uid:$id:$mid',
+      payload: '${s.slot}:$uid:$id:$tapTarget',
       notificationDetails: messageDetails(
         type == 'private'
             ? ({...opts}
@@ -498,13 +501,15 @@ Future<void> openAlert() async {
         }
         final nav = alertNav(s).currentState;
         if (nav != null && nav.mounted) {
-          if (target == 0) {
+          if(target==-1 && voiceId(chat)!=0){
+            unawaited(nav.push(MaterialPageRoute<void>(builder:(_)=>GroupVoice(s,chat,voiceId(chat)))));
+          } else if (target == 0) {
             unawaited(
               nav.push(MaterialPageRoute(builder: (_) => Requests(s, id, ''))),
             );
           } else {
             unawaited(
-              nav.push(roomRoute(s, chat, highlight: target, fromAlert: true)),
+              nav.push(roomRoute(s, chat, highlight: target==-1?null:target, fromAlert: true)),
             );
           }
           if (pendingTap == tap) pendingTap = null;
@@ -1039,7 +1044,7 @@ class AlertSettings extends StatelessWidget {
         trailing: GlassDropdown<String>(
           value: o[key] ?? (admin ? 'pulse' : 'default'),
           items: [
-            for (final v in toneNames)
+            for (final v in selectableTones)
               DropdownMenuItem(value: v, child: Text(toneLabel(v))),
           ],
           onChanged: (v) => p.set(key, v),

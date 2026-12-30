@@ -1,3 +1,7 @@
+import 'group_voice.dart';
+import 'account_options.dart';
+import 'power_mode.dart';
+import 'date_settings.dart';
 import 'share_inbox.dart';
 import 'pinned_cards.dart';
 import 'standard_banner.dart';
@@ -102,6 +106,7 @@ Future<void> main() async {
       builder: (_, child) {
         final s = accounts.current;
         final p = s.preferences;
+        AppTime.configure(p.options);
         final lang = p.options['lang'];
         final themes = appThemes(p);
         return MaterialApp(
@@ -109,7 +114,7 @@ Future<void> main() async {
           navigatorKey: alertNav(s),
           key: ObjectKey(s),
           title: 'mancAgram',
-          builder: (_, child) => DisplayScale(
+          builder: (_, child) => BatteryWatch(p,DisplayScale(
             p,
             Finish.from(
               p,
@@ -118,13 +123,13 @@ Future<void> main() async {
                 DeviceShield(
                   HubOverlay(
                     s,
-                    KeyboardDismiss(child: child!),
+                    VoiceDock(s,KeyboardDismiss(child: child!)),
                     key: ObjectKey(p),
                   ),
                 ),
               ),
             ),
-          ),
+          )),
           debugShowCheckedModeBanner: false,
           locale: lang == null ? null : appLocale(lang),
           supportedLocales: languages.keys.map(appLocale).toList(),
@@ -1022,6 +1027,7 @@ class _Home extends State<Home> {
           Icons.folder_open,
           visibilityMenu,
         ),
+      ('Datum & Zeitzone','Date & time zone',Icons.schedule,()=>route<void>(c, DateSettings(session.preferences))),
       ('Konten', 'Accounts', Icons.manage_accounts, () => accountMenu(c, settings: true)),
       (
         'mancHub',
@@ -1092,6 +1098,8 @@ class _Home extends State<Home> {
         Icons.verified_user,
         () => twoStep(c, session),
       ),
+      ('Passkeys','Passkeys',Icons.key,()=>route<void>(c,TelegramSecurity(session,keys:true))),
+      ('Automatische Nachrichtenlöschung','Auto-delete messages',Icons.timer,()=>route<void>(c,TelegramSecurity(session,keys:false))),
       (
         'App-Berechtigungen',
         'App permissions',
@@ -1104,6 +1112,7 @@ class _Home extends State<Home> {
         Icons.storage,
         () => route<void>(c, DataSettings(session)),
       ),
+      ('Energiesparmodus','Power saving',Icons.battery_saver,()=>route<void>(c,PowerSettings(session.preferences))),
       if (settingsQuery.trim().isNotEmpty)
         for (final rule in rules.entries)
           (
@@ -1131,12 +1140,12 @@ class _Home extends State<Home> {
       'Gruppeneinladungen' ||
       'App-Sperre' ||
       'App-Berechtigungen' ||
-      'Zwei-Stufen-Verifizierung' ||
+      'Passkeys' || 'Automatische Nachrichtenlöschung' || 'Zwei-Stufen-Verifizierung' ||
       'Anrufberechtigungen' => 2,
       'Benachrichtigungen & Töne' ||
       'Schnellreaktion' ||
       'Alles als gelesen markieren' ||
-      'Daten & Speicher' ||
+      'Energiesparmodus' || 'Daten & Speicher' ||
       'Sichtbare Ordner' => 3,
       _ => 0,
     };
@@ -2837,6 +2846,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                 ),
               ),
             ),
+            if (voiceId(chat)!=0) VoiceBanner(s,chat,voiceId(chat),key:ValueKey(voiceId(chat))),
             if (pinned != null)
               Glass(
                 Row(

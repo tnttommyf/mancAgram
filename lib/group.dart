@@ -1,3 +1,4 @@
+import 'group_voice.dart';
 import 'dart:async';
 
 import 'chat_guard.dart';
@@ -1638,6 +1639,7 @@ class _GroupProfile extends State<GroupProfile> {
                   Glass(
                     Column(
                       children: [
+                        if(voiceGroup(chat)) ListTile(leading:const Icon(Icons.graphic_eq),title:Text(voiceLabel(chat)),onTap:()=>openVoice(c,s,chat)),
                         ListTile(
                           title: Text('ID · $id'),
                           subtitle: link.isEmpty ? null : LinkedText(s, link),

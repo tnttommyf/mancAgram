@@ -1,3 +1,4 @@
+import 'date_settings.dart';
 import 'delta.dart';
 
 import 'dart:typed_data';
@@ -22,7 +23,8 @@ const _document = MethodChannel('com.mancagram.app/document');
 String updateSize(int size) => '${(size / 1048576).toStringAsFixed(1)} MB';
 String updateTime(int? seconds) {
   if (seconds == null) return '—';
-  final t = DateTime.fromMillisecondsSinceEpoch(seconds * 1000);
+  final t = AppTime.local(DateTime.fromMillisecondsSinceEpoch(seconds * 1000));
+  if(AppTime.pattern!=null||AppTime.hours!=null)return AppTime.stamp(t);
   String d(int i) => i.toString().padLeft(2, '0');
   return '${d(t.day)}.${d(t.month)}.${t.year} · ${d(t.hour)}:${d(t.minute)}';
 }

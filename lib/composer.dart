@@ -1127,18 +1127,14 @@ class _Picker extends State<Picker> {
               .timeout(const Duration(seconds: 8))
               .catchError((_) => <String, dynamic>{'animations': <Json>[]});
         } else {
-          final option = await api.call('getOption', {
-            'name': 'animation_search_bot_username',
-          });
-          final bot = await api.call('searchPublicChat', {
-            'username': option['value'],
-          });
+          final bot = await animationBot(widget.s);
+          if(!mounted||seq!=request)return;
           final inline = await api.call('getInlineQueryResults', {
             'bot_user_id': bot['type']['user_id'],
             'chat_id': widget.chat,
             'query': q,
             'offset': '',
-          });
+          }).timeout(const Duration(seconds:10));
           result = {
             'animations': [
               for (final r in inline['results'])
@@ -1228,16 +1224,8 @@ class _Picker extends State<Picker> {
         var list = (result[gif ? 'animations' : 'stickers'] as List)
             .cast<Json>();
         if (q.isEmpty && (gif || source == 1)) {
-          list = await library(list, gif, seq);
-          final scores = widget.s.preferences.options['mediaFrequency'] ?? {};
-          final ranked = list.indexed.toList()
-            ..sort((a, b) {
-              final int cmp = (scores[remote(b.$2, gif)] ?? 0).compareTo(
-                scores[remote(a.$2, gif)] ?? 0,
-              );
-              return cmp == 0 ? a.$1.compareTo(b.$1) : cmp;
-            });
-          list = ranked.map((p) => p.$2).toList();
+          list = await library(list, gif, seq).timeout(const Duration(seconds:10),onTimeout:()=>list);
+
         }
         if (mounted && seq == request) items = list;
       }

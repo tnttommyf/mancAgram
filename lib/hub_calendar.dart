@@ -124,7 +124,7 @@ class HubMonth extends StatefulWidget {
 }
 
 class _Month extends State<HubMonth> {
-  DateTime day = DateTime.now();
+  DateTime day = AppTime.local(DateTime.now());
   late int preferredDay = day.day;
   void move(int m) => setState(() {
     final end = DateTime(day.year, day.month + m + 1, 0);
@@ -139,7 +139,8 @@ class _Month extends State<HubMonth> {
     for (final e in widget.events) {
       final d = DateTime.tryParse(kick(e));
       if (d == null) continue;
-      final end = DateTime.tryParse(e['end'] ?? '')?.toLocal() ?? d;
+      final finish = DateTime.tryParse(e['end'] ?? '');
+      final end=finish==null?d:DateTime.parse(AppTime.local(finish).toString().substring(0,16));
       if (!d.isBefore(DateTime(day.year, day.month + 1)) ||
           end.isBefore(date)) {
         continue;
@@ -228,7 +229,7 @@ class _Month extends State<HubMonth> {
                                         ? theme.primary
                                         : Colors.transparent,
                                     border:
-                                        DateUtils.isSameDay(d, DateTime.now())
+                                        DateUtils.isSameDay(d, AppTime.local(DateTime.now()))
                                         ? Border.all(
                                             color: selected
                                                 ? theme.onPrimary
@@ -274,14 +275,14 @@ class _Month extends State<HubMonth> {
             ],
           ),
         ),
-        Text(MaterialLocalizations.of(c).formatFullDate(day)),
+        Text(AppTime.date(day,fallback:MaterialLocalizations.of(c).formatFullDate(day))),
         if (rows.isEmpty) const Text('Keine Termine für diesen Tag'),
         for (final e in rows)
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Glass(
               _EventCard(e, widget.region,
-                DateTime.tryParse(kick(e))?.isAfter(DateTime.now()) == true
+                DateTime.tryParse(e['start'] ?? kick(e))?.isAfter(DateTime.now()) == true
                     ? widget.bell(e['title'], e) : null),
             ),
           ),

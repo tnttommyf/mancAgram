@@ -1,3 +1,4 @@
+import 'date_settings.dart';
 import 'glass_sheet.dart';
 import 'home_button.dart';
 
@@ -282,7 +283,7 @@ class _Privacy extends State<Privacy> {
           );
         },
       ),
-      title: Text(added.toString().split('.').first),
+      title: Text(AppTime.zone!=null||AppTime.pattern!=null||AppTime.hours!=null?AppTime.stamp(added):added.toString().split('.').first),
       subtitle: Text('ID ${photo['id']}'),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,

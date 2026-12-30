@@ -1,3 +1,4 @@
+import 'power_mode.dart';
 import 'preview_identity.dart';
 import 'cover_motion.dart';
 import 'color_mode.dart';
@@ -201,7 +202,7 @@ class BackdropScene extends StatelessWidget {
                           alpha: alpha.clamp(0, 1),
                         ),
                       ),
-                    if (!solid &&
+                    if (!Energy.saving(c) && !solid &&
                         auto &&
                         skin.art != null &&
                         p.options["coverMotion"]?["enabled"] == true)

@@ -8,7 +8,7 @@ import 'package:flutter/services.dart';
 
 import 'profile_share.dart' show endpoint;
 import 'session.dart';
-import 'sounds.dart' show toneNames;
+import 'sounds.dart' show selectableTones;
 import 'telegram.dart';
 
 const wakeChannel = MethodChannel('com.mancagram.app/wake');
@@ -434,23 +434,24 @@ Json webPolicy(Session s, String route, Map<String, Json> scopes) {
           p['tone:$category'] ??
           p['chatTone'] ??
           'default';
-      final toneId = tone is String ? max(0, toneNames.indexOf(tone)) : 0;
+      final toneId = tone is String ? max(0, selectableTones.indexOf(tone)) : 0;
       return 16 |
           (names ? 1 : 0) |
           (preview ? 2 : 0) |
           (audible && on('sound') ? 4 : 0) |
           (audible && on('vibrate') ? 8 : 0) |
-          (toneId << 5) |
+          ((toneId & 15) << 5) |
+          ((toneId >> 4) << 10) |
           (p['doubleBuzz'] == true ? 512 : 0);
     }
 
     final normal = flags(category);
-    return normal |
-        ((category == 'groups' &&
-                    effective('disable_mention_notifications') != true
-                ? flags('mentions')
-                : normal) <<
-            10);
+    final mention = category == 'groups' &&
+        effective('disable_mention_notifications') != true
+        ? flags('mentions') : normal;
+    // Keep both legacy ten-bit fields, including double vibration, intact.
+    return (normal & 1023) | ((mention & 1023) << 10) |
+        ((normal & 1024) << 10) | ((mention & 1024) << 11);
   }
 
   for (final category in ['private', 'groups', 'channels']) {
@@ -525,8 +526,9 @@ class _Web {
           ...(policy['defaults'] as Map<String, int>).values,
           ...(policy['chats'] as Map<String, int>).values,
         }) {
-          for (final rule in [flags & 1023, flags >> 10]) {
-            final tone = toneNames[(rule >> 5) & 15];
+          for (final part in [0,1]) {
+            final rule = (flags >> (10 * part)) & 1023;
+            final tone = selectableTones[((rule >> 5) & 15) | (((flags >> (20 + part)) & 1) << 4)];
             final sound = (rule & 4) != 0;
             final buzz = (rule & 8) != 0;
             final custom = sound && tone != 'default' ? '-$tone' : '';

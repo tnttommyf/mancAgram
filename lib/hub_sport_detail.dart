@@ -8,7 +8,7 @@ String? fetchStamp(Iterable<Json> rows) {
           .toList()
         ..sort();
   if (stamps.isEmpty) return null;
-  String fmt(DateTime v) => v.toString().substring(0, 16);
+  String fmt(DateTime v) => AppTime.stamp(v);
   return 'Datenabruf · ${fmt(stamps.first)}${fmt(stamps.last) == fmt(stamps.first) ? '' : ' – ${fmt(stamps.last)}'}';
 }
 
@@ -108,6 +108,7 @@ List<Json> championRows(List<Json> tables) {
           cols.contains('Titelzeit') &&
           values.length > 2 && values[2].toString().toLowerCase().contains('present');
       if (!lineage && (ci < 0 || di < 0)) continue;
+      final rawTitle=(lineage ? values[1]:values[ci]).toString();
       final name = (lineage ? values[1] : values[ci])
           .toString()
           .split(RegExp(r'\s+\(|\s+–'))
@@ -129,6 +130,7 @@ List<Json> championRows(List<Json> tables) {
           ?.group(0);
       result.add({
         'holder': name,
+        if(interimTitle(rawTitle)) 'interim':true,
         'division': division,
         'group': row['group'] ?? (lineage && tables.any((t)=>t['group']=='Women')
             ? 'Men'
@@ -173,7 +175,7 @@ Widget champions(List<Json> rows) {
                   const SizedBox(width:10),
                   Expanded(child:Column(mainAxisAlignment:MainAxisAlignment.center,crossAxisAlignment:CrossAxisAlignment.start,children:[
                     Flexible(child:FittedBox(fit:BoxFit.scaleDown,child:Text(r['holder'],style:const TextStyle(fontWeight:FontWeight.bold,fontSize:17)))),
-                    Flexible(child:FittedBox(fit:BoxFit.scaleDown, child:Text([r['division'],r['season']].where((v)=>v!=null).join(' · ')))),
+                    Flexible(child:FittedBox(fit:BoxFit.scaleDown, child:Text([if(r['interim']==true||interimTitle(r['holder']))'Interim-Weltmeister',r['division'],r['season']].where((v)=>v!=null).join(' · ')))),
                   ])),
                   const SizedBox(width:8),
                 ]),

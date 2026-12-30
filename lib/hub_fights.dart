@@ -140,7 +140,7 @@ class _Chooser extends State<FighterChooser> {
       }
       return Column(
         children: [
-          if(fetchStamp(s.data??[]) case final stamp?)Text(stamp),
+          if(widget.label!="Boxer")if(fetchStamp(s.data??[]) case final stamp?)Text(stamp),
           for (int i = 0; i < 2; i++) ...[
             TextField(
               controller: fields[i],

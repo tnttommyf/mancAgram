@@ -451,6 +451,8 @@ class Session extends ChangeNotifier {
       reactionRevision[id] = (reactionRevision[id] ?? 0) + 1;
     }
     switch (u.type) {
+      case 'updateChatVideoChat':
+        if(c!=null)c['video_chat']=u['video_chat'];
       case 'updateChatFolders':
         if (u['chat_folders'] is List) {
           chatFolders.update(List<Json>.from(u['chat_folders']));

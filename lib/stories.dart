@@ -865,13 +865,7 @@ class _Stories extends State<Stories> {
                                 own ? s.me : (s.users[id] ?? s.chats[id]),
                               ),
                               title: Text(
-                                MaterialLocalizations.of(c).formatTimeOfDay(
-                                  TimeOfDay.fromDateTime(
-                                    DateTime.fromMillisecondsSinceEpoch(
-                                      item['date'] * 1000,
-                                    ),
-                                  ),
-                                ),
+                                clock(c,item['date']),
                               ),
                               trailing: const Icon(Icons.chevron_right),
                               onTap: () => run(
@@ -962,16 +956,10 @@ class _EarlierStories extends State<EarlierStories> {
                   own ? widget.session.me : widget.session.users[widget.poster],
                 ),
                 title: Text(
-                  MaterialLocalizations.of(context).formatMediumDate(
-                    DateTime.fromMillisecondsSinceEpoch(story['date'] * 1000),
-                  ),
+                  day(context,story['date']),
                 ),
                 subtitle: Text(
-                  MaterialLocalizations.of(context).formatTimeOfDay(
-                    TimeOfDay.fromDateTime(
-                      DateTime.fromMillisecondsSinceEpoch(story['date'] * 1000),
-                    ),
-                  ),
+                  clock(context,story['date']),
                 ),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => widget.open(story['id']),

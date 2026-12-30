@@ -24,6 +24,30 @@ const toneNames = [
   'drop',
   'wood',
 ];
+// Keep the deployed push tone indices and vibration flags unchanged.
+const selectableTones = [
+  ...toneNames,
+  'opal',
+  'silk',
+  'dew',
+  'bamboo',
+  'hush',
+  'sonar',
+  'lumen',
+  'ripple',
+  'halo',
+  'bloom',
+  'radar',
+  'comet',
+  'prism',
+  'nova',
+  'pixel',
+  'spark',
+  'beacon',
+  'quartz',
+  'vector',
+  'flare',
+];
 String toneLabel(String name) =>
     name == 'default' ? 'System' : name[0].toUpperCase() + name.substring(1);
 final playingTone = ValueNotifier<String?>(null);
@@ -125,7 +149,7 @@ class SoundOptions extends StatelessWidget {
                   value: o['$key:$category'] ?? (alarm || o[key] != false),
                   onChanged: (v) => p.set('$key:$category', v),
                 ),
-              for (final name in toneNames)
+              for (final name in selectableTones)
                 ListTile(
                   dense: true,
                   leading: IconButton(

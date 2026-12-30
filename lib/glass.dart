@@ -1,3 +1,5 @@
+import 'power_mode.dart';
+import 'date_settings.dart';
 import 'message_contour.dart';
 import 'motif.dart';
 import 'color_mode.dart';
@@ -86,6 +88,9 @@ class Glass extends StatelessWidget {
 
   @override
   Widget build(BuildContext c) {
+    if(Energy.saving(c)&& !bubble && chatCard==null && headerAlpha==null){
+      return DecoratedBox(decoration:BoxDecoration(color:(this.color??Theme.of(c).colorScheme.surface).withValues(alpha:.96),borderRadius:BorderRadius.circular(radius)),child:this.child);
+    }
     if (ClassicScope.of(c)) {
       return DecoratedBox(
         decoration: BoxDecoration(
@@ -515,14 +520,11 @@ String display(Json? u) {
   return name.isEmpty && u != null && u['id'] != null ? 'Telegram' : name;
 }
 
-String clock(BuildContext c, int? seconds) => seconds == null
-    ? ''
-    : TimeOfDay.fromDateTime(
-        DateTime.fromMillisecondsSinceEpoch(seconds * 1000),
-      ).format(c);
-String day(BuildContext c, int seconds) =>
-    MaterialLocalizations.of(c)
-        .formatMediumDate(DateTime.fromMillisecondsSinceEpoch(seconds * 1000));
+String clock(BuildContext c,int? seconds)=>seconds==null?'':AppTime.time(DateTime.fromMillisecondsSinceEpoch(seconds*1000),context:c);
+String day(BuildContext c,int seconds){
+  final t=AppTime.local(DateTime.fromMillisecondsSinceEpoch(seconds*1000));
+  return AppTime.date(t,fallback:MaterialLocalizations.of(c).formatMediumDate(t));
+}
 String presence(BuildContext c, Json? u) {
   final s = u?['status'];
   final t = s?['was_online'];

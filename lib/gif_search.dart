@@ -8,6 +8,17 @@ import 'session.dart';
 import 'telegram.dart';
 import 'gif_preview.dart';
 
+final _gifBots = Expando<Json>();
+Future<Json> animationBot(Session s)async{
+ final cached=_gifBots[s];
+ if(cached!=null)return cached;
+ final option=await s.api.call('getOption',{'name':'animation_search_bot_username'}).timeout(const Duration(seconds:5));
+ if(option["value"] is! String || option["value"].isEmpty)throw StateError("bot");
+ final bot=await s.api.call('searchPublicChat',{'username':option['value']}).timeout(const Duration(seconds:5));
+ if(bot['type']?['user_id'] is int)_gifBots[s]=bot;
+ return bot;
+}
+
 // Scope the flat controls to the media selector, never the input bar.
 class MediaPanel extends StatelessWidget {
   final Widget child;
@@ -110,7 +121,7 @@ class _Search extends State<GifSearch> {
       failed = false;
       busy = text.trim().isNotEmpty;
     });
-    if (busy) delay = Timer(const Duration(milliseconds: 330), load);
+    if (busy) delay = Timer(const Duration(milliseconds: 200), load);
   }
 
   void more() {
@@ -131,16 +142,10 @@ class _Search extends State<GifSearch> {
       busy = true;
     });
     Future<Json> call(String name, Json fields) =>
-        widget.s.api.call(name, fields).timeout(const Duration(seconds: 12));
+        widget.s.api.call(name, fields).timeout(const Duration(seconds: 8));
     try {
       if (bot == null) {
-        final option = await call('getOption', {
-          'name': 'animation_search_bot_username',
-        });
-        if (seq != sequence) return;
-        final handle = option['value'];
-        if (handle is! String || handle.isEmpty) throw StateError('bot');
-        final chat = await call('searchPublicChat', {'username': handle});
+        final chat = await animationBot(widget.s);
         if (seq != sequence) return;
         bot = chat['type']['user_id'] as int;
       }
@@ -170,6 +175,7 @@ class _Search extends State<GifSearch> {
     } catch (_) {
       if (seq == sequence) {
         failed = true;
+        _gifBots[widget.s] = null;
         bot = null;
       }
     } finally {

@@ -1,3 +1,4 @@
+import 'power_mode.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -293,9 +294,27 @@ class _VoiceNote extends State<VoiceNote> with AutomaticKeepAliveClientMixin {
   }
 
   final identity = Object();
+  StreamSubscription<PlayerState>? earEvents;
+  bool ear=false;
+  void near(bool value){
+    if(value==ear)return;
+    ear=value;
+    device68.invokeMethod<void>('ear',value).ignore();
+  }
+  void refreshEar(){
+    if(AudioBus.active.value!=identity){near(false);return;}
+    track(AudioBus.player.playerState);
+  }
+  void track(PlayerState state)=>near(AudioBus.active.value==identity&&state.playing&&state.processingState==ProcessingState.ready&&!widget.music&&widget.s.preferences.options['ear68']==true);
   double? scrub;
   @override
   void dispose() {
+    if(earEvents!=null){
+      widget.s.preferences.removeListener(refreshEar);
+      AudioBus.active.removeListener(refreshEar);
+      earEvents?.cancel();
+    }
+    near(false);
     AudioBus.active.removeListener(updateKeepAlive);
     if (AudioBus.active.value == identity) {
       scheduleMicrotask(() => AudioBus.stop(identity));
@@ -305,6 +324,11 @@ class _VoiceNote extends State<VoiceNote> with AutomaticKeepAliveClientMixin {
 
   Future<void> toggle() async {
     try {
+      if(!widget.music && earEvents==null){
+        widget.s.preferences.addListener(refreshEar);
+        AudioBus.active.addListener(refreshEar);
+        earEvents=AudioBus.player.playerStateStream.listen(track);
+      }
       await AudioBus.play(
         identity,
         () => widget.s

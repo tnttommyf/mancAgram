@@ -171,7 +171,7 @@ class _EventCard extends StatelessWidget {
                       Icons.schedule,
                       start == null
                           ? 'Uhrzeit nicht bestätigt'
-                          : TimeOfDay.fromDateTime(start).format(context),
+                          : AppTime.time(start,context:context),
                     ),
                     if (e['venue'] is String && e['venue'].trim().isNotEmpty)
                       line(Icons.place_outlined, e['venue']),

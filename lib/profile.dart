@@ -1,3 +1,4 @@
+import 'date_settings.dart';
 import 'dart:async';
 
 import 'glass_sheet.dart';
@@ -1355,7 +1356,7 @@ class _Profile extends State<Profile> {
                                               return Glass(
                                                 ListTile(
                                                   title: Text(
-                                                    '${num2(d.day)}.${num2(d.month)}.${d.year} · ${num2(d.hour)}:${num2(d.minute)}:${num2(d.second)}',
+                                                    AppTime.zone!=null||AppTime.pattern!=null||AppTime.hours!=null?AppTime.stamp(d):'${num2(d.day)}.${num2(d.month)}.${d.year} · ${num2(d.hour)}:${num2(d.minute)}:${num2(d.second)}',
                                                   ),
                                                   subtitle: Text(
                                                     [
@@ -1538,12 +1539,14 @@ class _SecurityList extends State<SecurityList> {
                       ),
               );
             }
-            final u = widget.session.users[item['user_id']];
+            return ListenableBuilder(listenable:widget.session,builder:(c,_) {
+            final u = widget.session.sender(item);
             return ListTile(
+              leading: Avatar(widget.session,u),
               title: Text(
                 u == null
                     ? '${item['user_id'] ?? item['chat_id']}'
-                    : '${u['first_name']} ${u['last_name']}',
+                    : u['title'] ?? '${u['first_name']??''} ${u['last_name']??''}',
               ),
               trailing: TextButton(
                 onPressed: () async {
@@ -1557,6 +1560,7 @@ class _SecurityList extends State<SecurityList> {
                 child: Text(tr(c, 'Freigeben', 'Unblock')),
               ),
             );
+            });
           },
         );
       },

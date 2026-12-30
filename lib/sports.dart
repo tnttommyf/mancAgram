@@ -1,4 +1,6 @@
+import 'date_settings.dart';
 import 'hub_magazine.dart';
+import 'hub_covers.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'hub_topics.dart';
@@ -17,6 +19,7 @@ import 'news21.dart' show publicFeed;
 import 'profile_share.dart' show endpoint;
 import 'world.dart' show World;
 
+part 'combat_sources.dart';
 part 'hub_calendar.dart';
 part 'calendar_cards.dart';
 part 'hub_sport_detail.dart';
@@ -51,9 +54,11 @@ const competitions = {
 };
 Future<List<Json>> fixtures(String code,{bool refresh=false}) async {
   try {
-    return List<Json>.from(
+    final rows=List<Json>.from(
       jsonDecode(await publicFeed('$endpoint/v1/sports/$code${refresh?'?refresh=true':''}')),
     );
+    if(code=='ufc'||code=='oktagon')await combatExtras(code,rows);
+    return rows;
   } catch (_) {
     if (!['bl1', 'bl2', 'dfb', 'ucl', 'ffb1'].contains(code)) rethrow;
     final now = DateTime.now().toUtc(),
@@ -87,9 +92,15 @@ Future<List<Json>> fixtures(String code,{bool refresh=false}) async {
   }
 }
 
+String eventStamp(Json row) {
+  final start=DateTime.tryParse(row['start']??'');
+  if(start!=null)return AppTime.stamp(start);
+  final date=DateTime.tryParse(row['date']??'');
+  return date==null?row['date']??'':AppTime.date(date,fallback:row['date']);
+}
 String kick(Json x) {
   final dt = DateTime.tryParse(x['start'] ?? '')?.toLocal();
-  return dt == null ? x['date'] : dt.toString().substring(0, 16);
+  return dt == null ? x['date'] : AppTime.local(dt).toString().substring(0, 16);
 }
 
 String score(Json x) =>
@@ -355,7 +366,7 @@ class _SportsPage extends State<SportsPage> {
   }
 
   bool showFuture(Json r) =>
-      kick(r).compareTo(DateTime.now().toString().substring(0, 10)) >= 0;
+      kick(r).compareTo(AppTime.local(DateTime.now()).toString().substring(0, 10)) >= 0;
 
   String record(Json b) {
     final stats = [
@@ -374,7 +385,7 @@ class _SportsPage extends State<SportsPage> {
     final fights = List<Json>.from(r['fights'] ?? []);
     return ExpansionTile(
       key: PageStorageKey((r['title'], r['date'])),
-      title: r['teams'] == null
+      title: box ? FightArtwork(r,'mancBox') : r['teams'] == null
           ? Text(
               r['title'],
               style: const TextStyle(fontWeight: FontWeight.bold),
@@ -387,7 +398,7 @@ class _SportsPage extends State<SportsPage> {
             ),
       subtitle: Text(
         [
-          kick(r),
+          eventStamp(r),
           if (box) if (fightCountdown(r, DateTime.now()) case final String left) left,
           if (score(r) != '') score(r),
           if (r['venue'] != null) r['venue'],
@@ -395,7 +406,7 @@ class _SportsPage extends State<SportsPage> {
         ].join(' · '),
       ),
       children: [
-        if (!calendar) SportImage(r),
+        if(!box && !calendar) SportImage(r),
         Transmission(r,s.preferences.options['tvRegion']??'DE'),
         if (showFuture(r))
           ListTile(
@@ -448,7 +459,7 @@ class _SportsPage extends State<SportsPage> {
                           .take(5))
                     ListTile(
                       title: Text(prior['title']),
-                      subtitle: Text('${kick(prior)} · ${score(prior)}'),
+                      subtitle: Text('${eventStamp(prior)} · ${score(prior)}'),
                     ),
                 ],
               ),
@@ -469,7 +480,7 @@ class _SportsPage extends State<SportsPage> {
 
   bool show(Json x) {
     final start = DateTime.tryParse(x['start'] ?? '');
-    final now = DateTime.now();
+    final now = AppTime.local(DateTime.now());
     if (tab == 'Favoriten') {
       return fav.any(
         (v) =>
@@ -541,11 +552,11 @@ class _SportsPage extends State<SportsPage> {
     if (filter != null) rows.removeWhere((r) => !fightWeights(r).contains(filter));
     final view = tab == 'Aktuelles'
         ? (rows..sort(
-                (a, b) => DateTime.parse(kick(a))
+                (a, b) => DateTime.parse(a["start"] ?? kick(a))
                     .difference(DateTime.now())
                     .abs()
                     .compareTo(
-                      DateTime.parse(kick(b)).difference(DateTime.now()).abs(),
+                      DateTime.parse(b["start"] ?? kick(b)).difference(DateTime.now()).abs(),
                     ),
               ))
               .take(10)
@@ -564,7 +575,7 @@ class _SportsPage extends State<SportsPage> {
         for(final report in data['reports-$area']??<Json>[])
           Padding(padding:const EdgeInsets.only(top:8),child:Glass(ListTile(
             title:Text(report['title'],style:const TextStyle(fontWeight:FontWeight.bold)),
-            subtitle:_credit("BBC Sport · ${report['start'].substring(0,10)}",report['url']),
+            subtitle:_credit("BBC Sport · ${eventStamp(report)}",report['url']),
           ))),
       if (rows.isEmpty && !busy)
         Text(
@@ -581,7 +592,7 @@ class _SportsPage extends State<SportsPage> {
                 if (!extra && (!results || r['teams'] != null)) return event(r);
                 return Column(
                   children: [
-                    SportImage(r),
+                    if(box)FightArtwork(r,'mancBox',showTitle:false) else SportImage(r),
                     ListTile(
                       title: Text(
                         r['title'],
@@ -589,7 +600,7 @@ class _SportsPage extends State<SportsPage> {
                       ),
                       subtitle: Text(
                         [
-                          kick(r),
+                          eventStamp(r),
                           r['venue'],
                           r['source'],
                         ].whereType<String>().join(' · '),
@@ -767,7 +778,7 @@ class _SportsPage extends State<SportsPage> {
                     child: const Text('Unterkategorien auswählen'),
                   ),
                 if (busy) const LinearProgressIndicator(),
-                if(fetchStamp(data.values.expand((x)=>x)) case final stamp?) Text(stamp),
+                if(!box || !['Aktuelle Weltmeister','Boxervergleich'].contains(tab))if(fetchStamp(data.values.expand((x)=>x)) case final stamp?) Text(stamp),
                 if (calendar || tab != '')
                   for (final k in [...keys,if(calendar && keys.contains('boxresults'))'mvp',if(area=='f1')'f1grid',if(!calendar && !box && area!='f1') titleKey].where(errors.contains))
                     Text(

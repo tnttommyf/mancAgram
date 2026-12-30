@@ -1,3 +1,4 @@
+import 'group_voice.dart';
 import 'layers.dart';
 import 'glass_sheet.dart';
 
@@ -43,6 +44,7 @@ Future<void> chatDropdown(
       'search': (Icons.search, t('Chat durchsuchen', 'Search chat')),
     if (translation != null)
       'translate': (Icons.translate, t('Übersetzung', 'Translation')),
+    if(voiceGroup(chat))'voice':(Icons.graphic_eq,voiceLabel(chat)),
     'paper': (Icons.wallpaper, 'Design'),
     if (personal || channel || admin)
       'theme': (Icons.palette, t('Chatdesign ändern', 'Change chat design')),
@@ -149,6 +151,7 @@ Future<void> chatDropdown(
   );
   if (!c.mounted || chosen == null) return;
 
+  if(chosen=='voice'){await openVoice(c,s,chat);return;}
   final layer = chosen == 'theme' ? 'special' : chosen;
   if (locked(p, id, layer)) {
     await protectedNotice(c, 1);

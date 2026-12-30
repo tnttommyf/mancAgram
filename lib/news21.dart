@@ -1,3 +1,4 @@
+import 'date_settings.dart';
 import 'world.dart';
 import 'lang21.dart';
 import 'football_translation.dart';
@@ -577,7 +578,7 @@ class _News extends State<NewsCentre> {
                   ListTile(
                     title: Text(title),
                     subtitle: Text(
-                      'OpenLigaDB · ${dt.toString().substring(0, 16)}',
+                      'OpenLigaDB · ${AppTime.stamp(dt)}',
                     ),
                     trailing: tab == 2
                         ? IconButton(
@@ -684,7 +685,7 @@ class _Article extends State<Article> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    '${widget.category} · ${r["source"]} · ${DateTime.fromMillisecondsSinceEpoch(r["time"]).toString().substring(0, 16)}',
+                    '${widget.category} · ${r["source"]} · ${AppTime.stamp(DateTime.fromMillisecondsSinceEpoch(r["time"]))}',
                     style: TextStyle(
                       fontSize: 12,
                       color: Theme.of(c).colorScheme.primary,

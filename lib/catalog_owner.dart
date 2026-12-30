@@ -1,3 +1,4 @@
+import 'date_settings.dart';
 import 'message_contour.dart';
 import 'dart:typed_data';
 
@@ -308,9 +309,9 @@ class _Admin extends State<CatalogAdmin> {
     };
     final date = x['published'] == null
         ? ''
-        : MaterialLocalizations.of(context).formatShortDate(
-            DateTime.fromMillisecondsSinceEpoch(x['published'] * 1000),
-          );
+        : AppTime.date(AppTime.local(DateTime.fromMillisecondsSinceEpoch(x['published'] * 1000)),fallback:MaterialLocalizations.of(context).formatShortDate(
+            AppTime.local(DateTime.fromMillisecondsSinceEpoch(x['published'] * 1000)),
+          ));
     return Glass(
       Column(
         children: [

@@ -1,3 +1,5 @@
+import 'glass.dart';
+import 'power_mode.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -20,6 +22,7 @@ class GifPreview extends StatefulWidget {
 class _Preview extends State<GifPreview> {
   static final waiting = <_Preview>{};
   static int running = 0;
+  static final cache=Expando<Map<int,String>>();
   static void drain() {
     while (running < 3 && waiting.isNotEmpty) {
       final tile = waiting.first;
@@ -39,9 +42,16 @@ class _Preview extends State<GifPreview> {
   bool ready = false, failed = false;
   int? downloading;
   @override
-  void initState() {
-    super.initState();
-    delay = Timer(const Duration(milliseconds: 110), () {
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if(Energy.saving(context)){
+      delay?.cancel(); delay=null;
+      waiting.remove(this);
+      player?.pause();
+      return;
+    }
+    if(ready){player?.play();return;}
+    delay ??= Timer(const Duration(milliseconds: 50), () {
       waiting.add(this);
       drain();
     });
@@ -51,7 +61,10 @@ class _Preview extends State<GifPreview> {
     final s = widget.session, a = widget.animation;
     try {
       final Json file = a['animation'];
-      String? local = a['_path'];
+      final files=cache[s]??=<int,String>{};
+      final key=file['id'];
+      String? local = a['_path']??files[key];
+      if(local!=null&&!File(local).existsSync()){files.remove(key);local=null;}
       if (local == null && file['local']?['is_downloading_completed'] == true) {
         local = file['local']['path'];
       }
@@ -65,6 +78,7 @@ class _Preview extends State<GifPreview> {
         downloading = null;
       }
       if (!mounted) return;
+      if(key is int){files[key]=local;if(files.length>100)files.remove(files.keys.first);}
       if (a['mime_type'] == 'image/gif' ||
           local.toLowerCase().endsWith('.gif')) {
         path = local;
@@ -72,11 +86,11 @@ class _Preview extends State<GifPreview> {
         final v = player = VideoPlayerController.file(File(local));
         await v.initialize().timeout(const Duration(seconds: 6));
         if (!mounted) return;
-        await v.setVolume(0);
+        await v.setVolume(0).timeout(const Duration(seconds: 3));
         if (!mounted) return;
-        await v.setLooping(true);
+        await v.setLooping(true).timeout(const Duration(seconds: 3));
         if (!mounted) return;
-        await v.play();
+        if(!Energy.saving(context))await v.play().timeout(const Duration(seconds:4));
       }
       if (mounted) setState(() => ready = true);
     } catch (_) {
@@ -108,8 +122,12 @@ class _Preview extends State<GifPreview> {
   @override
   Widget build(BuildContext context) {
     const failure = Center(child: Icon(Icons.broken_image_outlined, size: 16));
-    if (failed) return failure;
-    if (!ready) return const SizedBox.expand();
+    if(!ready||Energy.saving(context)){
+      final thumb=widget.animation['thumbnail']?['file'];
+      if(thumb is Json)return RemoteImage(widget.session,thumb,size:144,fit:BoxFit.cover);
+      if(failed)return failure;
+      return const Center(child:Icon(Icons.gif_outlined));
+    }
     if (path != null) {
       return Image.file(
         File(path!),

@@ -1,3 +1,4 @@
+import 'date_settings.dart';
 import 'group.dart' show owner, choose;
 import 'admins.dart' show AdminService;
 import 'glass_sheet.dart';
@@ -371,7 +372,7 @@ class _Manager extends State<InviteManager> {
       partial = true;
     }
     if (!mounted) return;
-    String date(int time) =>
+    String date(int time) => AppTime.zone!=null||AppTime.pattern!=null||AppTime.hours!=null?AppTime.stamp(DateTime.fromMillisecondsSinceEpoch(time*1000)):
         DateTime.fromMillisecondsSinceEpoch(time * 1000)
             .toLocal()
             .toString()

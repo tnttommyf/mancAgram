@@ -260,6 +260,22 @@ final class GroupCaptureShield {
         login.handle(call,result:result)
       }
     }
+    let receiver = VoiceReceiver()
+    FlutterMethodChannel(name:"com.mancagram.app/device68",binaryMessenger:registrar.messenger()).setMethodCallHandler { call,result in
+      switch call.method {
+      case "battery":
+        let device = UIDevice.current
+        let enabled = device.isBatteryMonitoringEnabled
+        device.isBatteryMonitoringEnabled = true
+        let value = device.batteryLevel
+        device.isBatteryMonitoringEnabled = enabled
+        result(Int((value * 100).rounded()))
+      case "ear":
+        receiver.listen(call.arguments as? Bool == true)
+        result(nil)
+      default: result(FlutterMethodNotImplemented)
+      }
+    }
     let avatarQueue = DispatchQueue(label:"com.mancagram.app.share.avatars",qos:.utility)
     var directoryRevision = 0
     FlutterMethodChannel(name:"com.mancagram.app/incoming",binaryMessenger:registrar.messenger()).setMethodCallHandler { call,result in
@@ -542,7 +558,7 @@ final class GroupCaptureShield {
         self.tonePlayer?.stop()
         self.tonePlayer = nil
         if call.method == "stopTone" { result(nil); return }
-        if let name = call.arguments as? String, ["chime","pulse","pearl","velvet","orbit","bell","echo","ring","crystal","drop","wood"].contains(name),
+        if let name = call.arguments as? String, ["chime","pulse","pearl","velvet","orbit","bell","echo","ring","crystal","drop","wood","opal","silk","dew","bamboo","hush","sonar","lumen","ripple","halo","bloom","radar","comet","prism","nova","pixel","spark","beacon","quartz","vector","flare"].contains(name),
            let url = Bundle.main.url(forResource: name, withExtension: "wav") {
           self.tonePlayer = try? AVAudioPlayer(contentsOf: url)
           self.tonePlayer?.numberOfLoops = 0
@@ -967,5 +983,47 @@ private final class LoginAssertion: NSObject, ASAuthorizationControllerDelegate,
       "signature":key.signature.base64EncodedString(),"userHandle":key.userID.base64EncodedString()]]
     let encoded = try? JSONSerialization.data(withJSONObject:proof)
     finish(encoded.flatMap {String(data:$0,encoding:.utf8)})
+  }
+}
+
+private final class VoiceReceiver {
+  private var observer: NSObjectProtocol?
+  private var previous: (AVAudioSession.Category, AVAudioSession.Mode, AVAudioSession.CategoryOptions)?
+  private var wasEnabled = false
+
+  func listen(_ enabled: Bool) {
+    if !enabled {
+      guard let observer = observer else { return }
+      NotificationCenter.default.removeObserver(observer)
+      self.observer = nil
+      UIDevice.current.isProximityMonitoringEnabled = wasEnabled
+      restore()
+    } else if observer == nil {
+      let device = UIDevice.current
+      wasEnabled = device.isProximityMonitoringEnabled
+      observer = NotificationCenter.default.addObserver(forName: UIDevice.proximityStateDidChangeNotification, object: device, queue: .main) { [weak self] _ in self?.changed() }
+      device.isProximityMonitoringEnabled = true
+      changed()
+    }
+  }
+
+  private func changed() {
+    guard observer != nil, UIDevice.current.proximityState else { restore(); return }
+    let audio = AVAudioSession.sharedInstance()
+    guard previous == nil, audio.currentRoute.outputs.contains(where: { $0.portType == .builtInSpeaker }) else { return }
+    previous = (audio.category, audio.mode, audio.categoryOptions)
+    do {
+      try audio.setCategory(.playAndRecord, mode: .default, options: [])
+      try audio.overrideOutputAudioPort(.none)
+      try audio.setActive(true)
+    } catch { restore() }
+  }
+
+  private func restore() {
+    guard let old = previous else { return }
+    previous = nil
+    let audio = AVAudioSession.sharedInstance()
+    guard audio.category == .playAndRecord && audio.mode == .default else { return }
+    try? audio.setCategory(old.0, mode: old.1, options: old.2)
   }
 }

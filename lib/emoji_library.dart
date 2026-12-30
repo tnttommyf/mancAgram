@@ -75,7 +75,7 @@ class _EmojiLibrary extends State<EmojiLibrary> {
                     e.keywords.any((k) => k.toLowerCase().contains(q)))
                   e.emoji,
           }.toList()
-        : tab < 0
+        : tab == -2 ? List<String>.from(widget.p.options["emojiFavorites68"]??[]) : tab < 0
         ? frequent(widget.p)
         : [for (final e in groups[tab].emoji) e.emoji];
     return Column(
@@ -112,6 +112,7 @@ class _EmojiLibrary extends State<EmojiLibrary> {
                         label: Text(tr(c, 'Suchen', 'Search')),
                         onPressed: () => setState(() => search = true),
                       ),
+                    if(widget.backspace!=null)IconButton(tooltip:tr(c,'Favoriten','Favorites'),icon:const Icon(Icons.star_outline),onPressed:()=>setState(()=>tab=-2)),
                     IconButton(
                       icon: const Icon(Icons.history),
                       onPressed: () => setState(() => tab = -1),
@@ -154,6 +155,14 @@ class _EmojiLibrary extends State<EmojiLibrary> {
                           ),
                       itemCount: entries.length,
                       itemBuilder: (_, i) => InkWell(
+                        onLongPress:widget.backspace==null?null:(){
+                          final favorites=List<String>.from(widget.p.options['emojiFavorites68']??[]);
+                          if(!favorites.remove(entries[i])){
+                            if(favorites.length>=20){ScaffoldMessenger.of(c).showSnackBar(const SnackBar(content:Text('20 Favoriten erreicht.')));return;}
+                            favorites.insert(0,entries[i]);
+                          }
+                          setState(()=>widget.p.set('emojiFavorites68',favorites));
+                        },
                         onTap: () => widget.pick(entries[i]),
                         child: Center(
                           child: FittedBox(

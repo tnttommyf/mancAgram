@@ -1,3 +1,5 @@
+import 'power_mode.dart';
+import 'date_settings.dart';
 import 'finish.dart';
 import 'creative_library.dart';
 import 'votes.dart';
@@ -539,11 +541,18 @@ class _Playback extends State<Playback> {
   String? webm;
   Uint8List? tgs;
   bool failed = false, loading = false;
+  bool manual=false;
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
     if (['gif', 'tgs', 'webm'].contains(widget.kind)) {
-      load();
+      if(Energy.saving(context)){
+        video?.pause();
+      }else if(widget.kind=="gif" && video?.value.isInitialized==true){
+        video?.play();
+      }else if(video==null&&webm==null&&tgs==null&&!loading&&!failed){
+        load();
+      }
     }
   }
 
@@ -567,7 +576,7 @@ class _Playback extends State<Playback> {
           if (widget.kind != 'video') {
             await v.setVolume(0);
           }
-          await v.play();
+          if(mounted && (widget.kind=="video" || manual || !Energy.saving(context)))await v.play();
       }
     } catch (_) {
       failed = true;
@@ -589,12 +598,22 @@ class _Playback extends State<Playback> {
     if (failed) {
       return widget.emojiFallback ?? const Icon(Icons.broken_image_outlined);
     }
+    if(!manual && const ["gif","tgs","webm","imageGif"].contains(widget.kind) && Energy.saving(context)){
+      return Center(child:IconButton(icon:const Icon(Icons.play_circle_outline),onPressed:(){
+        setState(()=>manual=true);
+        if(widget.kind=="imageGif")return;
+        if(video!=null){video!.play();}else if(webm==null&&tgs==null){load();}
+      }));
+    }
     if (loading) {
       return widget.emojiFallback ??
           const SizedBox.square(
             dimension: 22,
             child: CircularProgressIndicator(strokeWidth: 2),
           );
+    }
+    if(widget.kind=="imageGif"){
+      return RemoteImage(widget.session,widget.file,size:236,fit:BoxFit.contain);
     }
     if (tgs != null) {
       return Lottie.memory(
@@ -869,12 +888,7 @@ class MediaPart extends StatelessWidget {
           child: AspectRatio(
             aspectRatio: ratio,
             child: a['mime_type'] == 'image/gif'
-                ? RemoteImage(
-                    session,
-                    a['animation'],
-                    size: 236,
-                    fit: BoxFit.contain,
-                  )
+                ? Playback(session, a['animation'], 'imageGif',key: ValueKey(a['animation']['id']))
                 : Playback(session, a['animation'], 'gif'),
           ),
         );
@@ -1613,7 +1627,7 @@ class MessageRow extends StatelessWidget {
                                     size.width.clamp(160.0, double.infinity),
                                   ),
                           ),
-                          child: caption
+                          child: caption && !gif
                               ? CaptionSurface(
                                   session.preferences.forChat(m['chat_id']),
                                   own,
@@ -1656,6 +1670,8 @@ class MessageRow extends StatelessWidget {
                     m['content']['@type'] == 'messagePhoto' ||
                     const {
                       'messageSticker',
+                      'messageDice',
+                      'messageAnimatedEmoji',
                       'messageAnimation',
                     }.contains(m['content']['@type']),
                 selected: selected,
@@ -1670,9 +1686,9 @@ class MessageRow extends StatelessWidget {
 
 String lastStamp(BuildContext c, int? seconds, {DateTime? now}) {
   if (seconds == null || seconds <= 0) return '';
-  final d = DateTime.fromMillisecondsSinceEpoch(seconds * 1000);
+  final d = AppTime.local(DateTime.fromMillisecondsSinceEpoch(seconds * 1000));
   DateTime calendar(DateTime t) => DateTime.utc(t.year, t.month, t.day);
-  final days = calendar(now ?? DateTime.now()).difference(calendar(d)).inDays;
+  final days = calendar(AppTime.local(now ?? DateTime.now())).difference(calendar(d)).inDays;
   if (days == 0) return clock(c, seconds);
   if (days > 0 && days < 7) {
     return tr(
@@ -1681,7 +1697,7 @@ String lastStamp(BuildContext c, int? seconds, {DateTime? now}) {
       'Mon Tue Wed Thu Fri Sat Sun',
     ).split(' ')[d.weekday - 1];
   }
-  return MaterialLocalizations.of(c).formatShortDate(d);
+  return AppTime.date(d,fallback:MaterialLocalizations.of(c).formatShortDate(d));
 }
 
 class Delivery extends StatelessWidget {

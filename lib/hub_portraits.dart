@@ -193,7 +193,7 @@ class SportImage extends StatelessWidget {
     final image = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if(!remote && file==null && item==null)placeholder
+        if(!remote && file==null && item==null) person!=null && person!.trim().isNotEmpty ? portraitFallback(person!,height,placeholder):placeholder
         else ConstrainedBox(
          constraints: BoxConstraints(maxHeight:height),
          child: remote ? source(0) : local()
