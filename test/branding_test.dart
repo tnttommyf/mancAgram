@@ -37,13 +37,12 @@ void main() {
         home: Scaffold(body: Login(s, key: ValueKey(s.state))),
       );
       await tester.pumpWidget(screen());
-      await tester.enterText(find.byType(TextField), '+49 (000) 12-34');
+      await tester.enterText(find.byType(TextField), '+49 (0) 151-1234567');
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
-      expect(requests.single, {
-        '@type': 'setAuthenticationPhoneNumber',
-        'phone_number': '+490001234',
-      });
+      expect(requests.first['@type'], 'setAuthenticationPhoneNumber');
+      expect(requests.first['phone_number'], '+491511234567');
+      expect(requests.last['@type'], 'getAuthorizationState');
       s.state = 'WaitCode';
       s.authorization = {
         'code_info': {

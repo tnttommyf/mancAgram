@@ -1,3 +1,4 @@
+import AuthenticationServices
 import ImageIO
 import Vision
 import Photos
@@ -253,6 +254,12 @@ final class GroupCaptureShield {
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     guard let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "LocalArtwork") else { return }
+    if #available(iOS 15.0, *) {
+      let login = LoginAssertion()
+      FlutterMethodChannel(name:"com.mancagram.app/login-passkey",binaryMessenger:registrar.messenger()).setMethodCallHandler { call,result in
+        login.handle(call,result:result)
+      }
+    }
     let avatarQueue = DispatchQueue(label:"com.mancagram.app.share.avatars",qos:.utility)
     var directoryRevision = 0
     FlutterMethodChannel(name:"com.mancagram.app/incoming",binaryMessenger:registrar.messenger()).setMethodCallHandler { call,result in
@@ -909,5 +916,56 @@ private final class StorySurface: NSObject, FlutterPlatformView {
   deinit {
     stop()
     channel.setMethodCallHandler(nil)
+  }
+}
+
+@available(iOS 15.0, *)
+private final class LoginAssertion: NSObject, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
+  private var callback: FlutterResult?
+  private var anchor: UIWindow?
+  private var controller: ASAuthorizationController?
+
+  func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    guard call.method == "get", callback == nil, let raw = call.arguments as? String,
+          let options = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String:Any],
+          let rp = options["rpId"] as? String, rp == "telegram.org",
+          let encoded = options["challenge"] as? String,
+          let window = UIApplication.shared.connectedScenes.compactMap({$0 as? UIWindowScene})
+            .flatMap({$0.windows}).first(where: {$0.isKeyWindow}) else { result(nil); return }
+    let base = encoded.replacingOccurrences(of:"-",with:"+").replacingOccurrences(of:"_",with:"/")
+    guard let challenge = Data(base64Encoded:base + String(repeating:"=",count:(4-base.count%4)%4)) else { result(nil); return }
+    let request = ASAuthorizationPlatformPublicKeyCredentialProvider(relyingPartyIdentifier:rp)
+      .createCredentialAssertionRequest(challenge:challenge)
+    if options["userVerification"] as? String == "required" { request.userVerificationPreference = .required }
+    callback = result
+    anchor = window
+    let auth = ASAuthorizationController(authorizationRequests:[request])
+    controller = auth
+    auth.delegate = self
+    auth.presentationContextProvider = self
+    auth.performRequests()
+  }
+
+  func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor { anchor! }
+
+  private func finish(_ value: String?) {
+    let result = callback
+    callback = nil
+    controller = nil
+    anchor = nil
+    result?(value)
+  }
+
+  func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) { finish(nil) }
+  func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
+    guard let key = authorization.credential as? ASAuthorizationPlatformPublicKeyCredentialAssertion else { finish(nil); return }
+    let id = key.credentialID.base64EncodedString().replacingOccurrences(of:"+",with:"-")
+      .replacingOccurrences(of:"/",with:"_").replacingOccurrences(of:"=",with:"")
+    let proof: [String:Any] = ["id":id,"type":"public-key","response":[
+      "clientDataJSON":key.rawClientDataJSON.base64EncodedString(),
+      "authenticatorData":key.rawAuthenticatorData.base64EncodedString(),
+      "signature":key.signature.base64EncodedString(),"userHandle":key.userID.base64EncodedString()]]
+    let encoded = try? JSONSerialization.data(withJSONObject:proof)
+    finish(encoded.flatMap {String(data:$0,encoding:.utf8)})
   }
 }

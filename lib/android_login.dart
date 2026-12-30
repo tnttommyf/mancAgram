@@ -42,7 +42,7 @@ class AndroidLogin {
   static String delivery(String? type, bool de) => switch (type) {
     'authenticationCodeTypeTelegramMessage' =>
       de
-          ? 'Telegram auf einem bereits angemeldeten Gerät · Chat „Telegram“'
+          ? 'Öffne in der angemeldeten Telegram-App den Chat „Telegram“. Das geht auch auf diesem Gerät.'
           : 'Telegram on a signed-in device · Telegram chat',
     'authenticationCodeTypeSms' => 'SMS',
     'authenticationCodeTypeSmsWord' => de ? 'Wort per SMS' : 'SMS word',
@@ -52,6 +52,7 @@ class AndroidLogin {
     'authenticationCodeTypeCall' => de ? 'Anruf' : 'Call',
     'authenticationCodeTypeFlashCall' => 'Flash call',
     'authenticationCodeTypeFragment' => 'Fragment',
+    'authenticationCodeTypeFirebaseIos' ||
     'authenticationCodeTypeFirebaseAndroid' =>
       de
           ? 'Geräteprüfung nur in der offiziellen Telegram-App möglich'
@@ -67,8 +68,11 @@ class AndroidLogin {
     Json args,
     bool de, {
     bool resend = false,
+    bool email = false,
   }) async {
-    if (pending || limit > 0 || (resend && (!alternative || wait > 0))) {
+    if (pending ||
+        limit > 0 ||
+        (resend && ((!email && !alternative) || wait > 0))) {
       return null;
     }
     pending = true;
@@ -88,6 +92,7 @@ class AndroidLogin {
       final message = result['message']?.toString() ?? '';
       if (result['code'] == 429 ||
           message.contains('FLOOD_WAIT') ||
+          message.contains('PHONE_PASSWORD_FLOOD') ||
           message.contains('PHONE_NUMBER_FLOOD')) {
         final seconds = RegExp(
           r'(?:FLOOD_WAIT_?|retry after\s+)(\d+)',
@@ -107,11 +112,13 @@ class AndroidLogin {
           de
               ? 'Diese Nummer ist bei Telegram gesperrt.'
               : 'Telegram banned this number.',
-        'PHONE_CODE_INVALID' =>
+        'EMAIL_ADDRESS_INVALID' =>
+          de ? 'E-Mail-Adresse prüfen.' : 'Check the email address.',
+        'EMAIL_CODE_INVALID' || 'CODE_INVALID' || 'PHONE_CODE_INVALID' =>
           de
               ? 'Code ungültig. Bitte den neuesten Code prüfen.'
               : 'Invalid code. Check the latest code.',
-        'PHONE_CODE_EXPIRED' =>
+        'EMAIL_CODE_EXPIRED' || 'CODE_EXPIRED' || 'PHONE_CODE_EXPIRED' =>
           de
               ? 'Code abgelaufen. Fordere einen neuen an.'
               : 'Code expired. Request another code.',

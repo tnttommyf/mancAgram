@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -27,23 +28,52 @@ class Accounts extends ChangeNotifier {
     s.start();
   }
 
-  // QR confirmation is a distinct TDLib state. Close only this unconfirmed
-  // client and reopen the same encrypted database. Never log out or destroy.
+  // Closing alone restores the pending QR token from TDLib's database.
+  // Only reset a pending, never-authorized client after a fresh state check.
+  final _cancelling = <Session>{};
   Future<void> cancelQr(Session s) async {
-    if (sessions[s.slot] != s || s.state != 'WaitOtherDeviceConfirmation') {
-      return;
+    bool pending() =>
+        sessions[s.slot] == s &&
+        !s.identified &&
+        s.me == null &&
+        s.state == 'WaitOtherDeviceConfirmation';
+    if (!pending() || !_cancelling.add(s)) return;
+    try {
+      const bound = Duration(seconds: 8);
+      final state = await s.api.call('getAuthorizationState').timeout(bound);
+      if (!pending()) return;
+      if (state['@type'] != 'authorizationStateWaitOtherDeviceConfirmation') {
+        throw StateError('QR state changed');
+      }
+      final closed = Completer<void>();
+      void observe() {
+        if (s.state != 'Closed' && sessions[s.slot] == s && !s.ready) return;
+        s.removeListener(observe);
+        if (sessions[s.slot] == s &&
+            s.state == 'Closed' &&
+            !s.identified &&
+            s.me == null) {
+          s.removeListener(notifyListeners);
+          open(s.slot);
+          notifyListeners();
+        }
+        closed.complete();
+      }
+
+      s.addListener(observe);
+      try {
+        await s.api.call('logOut').timeout(bound);
+        await closed.future.timeout(bound);
+      } on TimeoutException {
+        // Keep listening for late completion of this client's shutdown.
+        rethrow;
+      } catch (_) {
+        s.removeListener(observe);
+        rethrow;
+      }
+    } finally {
+      _cancelling.remove(s);
     }
-    final closed = s.updates.firstWhere(
-      (u) =>
-          u['@type'] == 'updateAuthorizationState' &&
-          u['authorization_state']['@type'] == 'authorizationStateClosed',
-    );
-    await s.api.call('close');
-    await closed;
-    if (sessions[s.slot] != s) return;
-    s.removeListener(notifyListeners);
-    open(s.slot);
-    notifyListeners();
   }
 
   Future<void> select(int slot) async {

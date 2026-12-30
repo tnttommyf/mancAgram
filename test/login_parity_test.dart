@@ -72,7 +72,7 @@ void main() {
         await tester.tap(find.textContaining('Request another'));
         expect(calls, isEmpty);
         await tester.pump(const Duration(seconds: 2));
-        if (platform == TargetPlatform.android) {
+        {
           // New TDLib state after the server timeout. The native stopwatch
           // is independent of the test scheduler's simulated time.
           s.authorization = {
@@ -98,14 +98,14 @@ void main() {
           )['phone_number'],
           '+491234567',
         );
-        final android = platform == TargetPlatform.android;
+
         expect(calls.map((r) => r['@type']), [
           'resendAuthenticationCode',
-          if (android) 'getAuthorizationState',
+          'getAuthorizationState',
           'setAuthenticationPhoneNumber',
-          if (android) 'getAuthorizationState',
+          'getAuthorizationState',
         ]);
-        if (android) {
+        {
           expect(
             calls[calls.length - 2]['settings']['allow_flash_call'],
             false,
@@ -118,7 +118,7 @@ void main() {
         await tester.ensureVisible(find.text('Sign in with another device'));
         await tester.tap(find.text('Sign in with another device'));
         await tester.pumpAndSettle();
-        expect(calls.last['@type'], 'requestQrCodeAuthentication');
+        expect(calls[calls.length - 2]['@type'], 'requestQrCodeAuthentication');
         s.state = 'WaitOtherDeviceConfirmation';
         for (final token in ['first', 'second']) {
           s.authorization = {'link': 'tg://login?token=$token'};

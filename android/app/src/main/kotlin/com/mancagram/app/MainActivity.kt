@@ -258,8 +258,38 @@ class MainActivity : AudioServiceFragmentActivity() {
         shared.accept(intent)
     }
 
+    @android.annotation.TargetApi(34)
+    private fun loginAssertion(options: String, result: MethodChannel.Result) {
+        try {
+            val data = android.os.Bundle().apply {
+                putString("androidx.credentials.BUNDLE_KEY_SUBTYPE",
+                    "androidx.credentials.BUNDLE_VALUE_SUBTYPE_GET_PUBLIC_KEY_CREDENTIAL_OPTION")
+                putString("androidx.credentials.BUNDLE_KEY_REQUEST_JSON", options)
+            }
+            val option = android.credentials.CredentialOption(
+                "androidx.credentials.TYPE_PUBLIC_KEY_CREDENTIAL", data, android.os.Bundle(data), false)
+            val request = android.credentials.GetCredentialRequest.Builder(android.os.Bundle())
+                .addCredentialOption(option).build()
+            val manager = getSystemService(android.credentials.CredentialManager::class.java)
+            if (manager == null) { result.success(null); return }
+            manager.getCredential(this, request, null, mainExecutor,
+                object : android.os.OutcomeReceiver<android.credentials.GetCredentialResponse, android.credentials.GetCredentialException> {
+                    override fun onResult(response: android.credentials.GetCredentialResponse) {
+                        result.success(response.credential.data.getString("androidx.credentials.BUNDLE_KEY_AUTHENTICATION_RESPONSE_JSON"))
+                    }
+                    override fun onError(error: android.credentials.GetCredentialException) { result.success(null) }
+                })
+        } catch (_: Exception) { result.success(null) }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger,"com.mancagram.app/login-passkey").setMethodCallHandler { call,result ->
+            val options = call.arguments as? String
+            if (call.method == "get" && options != null && android.os.Build.VERSION.SDK_INT >= 34) {
+                loginAssertion(options, result)
+            } else result.success(null)
+        }
         PushWakeService.bind(this, flutterEngine)
         PushWakeService.open(intent, flutterEngine)
         shared.bind(flutterEngine)
