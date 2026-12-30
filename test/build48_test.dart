@@ -245,7 +245,7 @@ void main() {
       expect(find.byType(SportImage), findsNWidgets(2));
       expect(find.byType(Image), findsOneWidget);
       expect(find.byIcon(Icons.person_outline), findsOneWidget);
-      expect(find.text('Quelle'), findsOneWidget);
+      expect(find.text('Source'), findsOneWidget);
       expect(find.textContaining('https://'), findsNothing);
       expect(find.text('–'), findsNWidgets(3));
       expect(t.getCenter(find.text('12')).dy, t.getCenter(find.text('7')).dy);

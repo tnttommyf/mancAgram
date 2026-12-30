@@ -157,7 +157,7 @@ class _Month extends State<HubMonth> {
       }
     }
     final rows = items[day.day] ?? [];
-    rows.sort((a, b) => kick(a).compareTo(kick(b)));
+    rows.sort(sportOrder);
     final theme = Theme.of(c).colorScheme;
     return Column(
       children: [

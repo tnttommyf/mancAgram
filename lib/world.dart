@@ -1,5 +1,6 @@
 import 'designs.dart' show SceneBackground;
 import 'date_settings.dart';
+import 'sports.dart' show sportNews, HubPicture, SportImage, sportArticleSubject;
 import 'hub_magazine.dart';
 import 'hub_topics.dart';
 import 'appearance.dart' show tr;
@@ -760,7 +761,7 @@ class World extends StatelessWidget {
                 ? savedWorld(p)
                 : k == null
                 ? <Json>[]
-                : editions(p, k));
+                : const {'mancBox','mancBall'}.contains(magazine)?sportNews(editions(p,k)):editions(p, k));
         final keys = topics.keys
             .where((v) => !p.hiddenTabs.contains(v))
             .toList();
@@ -920,7 +921,7 @@ class World extends StatelessWidget {
                         ),
                       ),
                     ] else ...[
-                      if (magazine != null) HubLead(magazine, magazine),
+                      if (magazine != null && !const {'mancBall','mancBox'}.contains(magazine)) HubLead(magazine, magazine),
                       ?controls,
                       if (rows.isEmpty && controls == null ||
                           rows.isEmpty &&
@@ -972,7 +973,7 @@ class World extends StatelessWidget {
                             padding: const EdgeInsets.only(bottom: 9),
                             child: FutureBuilder<String>(
                               key: ValueKey((r['url'], r['title'], original)),
-                              future: r['en'] == true || r['lang'] == 'en'
+                              future: (r['en'] == true || r['lang'] == 'en')&&(!const {'mancBox','mancBall'}.contains(magazine)||tr(c,'de','en')=='de')
                                   ? worldGerman(s.api, r)
                                   : null,
                               builder: (c, snap) {
@@ -1482,12 +1483,17 @@ Widget articlePreview(Json row, {double? magazineHeight, IconData? fallback}) {
   }).toSet().toList();
   Widget render(int i) {
     if (i >= urls.length) {
+      final subject=magazineHeight==null?null:sportArticleSubject(row);
+      if(magazineHeight!=null&&subject!=null){
+        return SportImage({},person:subject,compact:true,height:magazineHeight);
+      }
       if (fallback != null) {
         return Padding(padding: const EdgeInsets.all(8), child: Icon(fallback, size: 32));
       }
       return const Padding(padding: EdgeInsets.all(10),
           child: Icon(Icons.image_outlined, size: 36));
     }
+    if(magazineHeight!=null&&const {'boxing','football','mma','mmanews'}.contains(row['topic']))return HubPicture(Uri.parse(urls[i]),()=>render(i+1),height:magazineHeight,fit:BoxFit.cover);
     return Image.network(urls[i], fit: magazineHeight == null || row['topic'] == 'cinema'
         ? BoxFit.contain : BoxFit.cover, cacheWidth: 740,
       width: magazineHeight == null ? null : double.infinity, height: magazineHeight,

@@ -163,7 +163,7 @@ void main() {
         ),
       );
       expect(find.byType(ExpansionTile), findsNothing);
-      expect(find.text('Frauen'), findsOneWidget);
+      expect(find.text('Women'), findsOneWidget);
       expect(t.takeException(), isNull);
     });
   }

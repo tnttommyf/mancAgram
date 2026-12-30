@@ -1,4 +1,3 @@
-import 'hub_magazine.dart';
 import 'hub_topics.dart';
 import 'appearance.dart' show tr;
 import 'mma.dart';
@@ -129,7 +128,10 @@ class HubSettings extends StatelessWidget {
                   onReorderItem: (a, b) {
                     final order = _settingsOrder(p);
                     order.insert(b, order.removeAt(a));
-                    p.set('hubOrder46', [...order,...hubOrder(p).where((k)=>!activeSports.contains(k))]);
+                    p.set('hubOrder46', [
+                      ...order,
+                      ...hubOrder(p).where((k) => !activeSports.contains(k)),
+                    ]);
                   },
                   itemBuilder: (ctx, i) {
                     final k = _settingsOrder(p)[i];
@@ -158,7 +160,7 @@ class HubSettings extends StatelessWidget {
                               trailing: Switch(
                                 value: p.options['hub/$k'] == true,
                                 onChanged: (v) {
-                                  setHubArea(p,k,v);
+                                  setHubArea(p, k, v);
                                   if (feed != null) visibleTopic(p, feed, v);
                                 },
                               ),
@@ -174,7 +176,13 @@ class HubSettings extends StatelessWidget {
                               ),
                               ListTile(
                                 leading: const Icon(Icons.tune),
-                                dense: true, title: Text('$label konfigurieren', style: const TextStyle(fontWeight: FontWeight.bold)),
+                                dense: true,
+                                title: Text(
+                                  '$label konfigurieren',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
                                 trailing: Icon(
                                   Icons.chevron_right,
                                   size: 28,
@@ -205,48 +213,34 @@ class Hub extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = s.preferences;
-    final enabled = [for(final k in activeSports)if(p.options['hub/$k']==true)MapEntry(k,hubAreas[k]!)];
-    void month()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>SportsPage(s,'mancCalendar')));
-    Widget audio(bool podcasts)=>Glass(ListTile(
-      leading: Icon(podcasts?Icons.podcasts:Icons.radio),
-      title: Text(podcasts?'Podcasts':'Radio'),trailing:const Icon(Icons.chevron_right),
-      onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>Scaffold(
-        appBar: AppBar(title: Text(podcasts?'Podcasts':'Radio')),
-        body:Stack(fit:StackFit.expand,children:[SceneBackground(p),ListView(padding:const EdgeInsets.all(10),children:[HubPlayer(s,podcasts:podcasts)])]),
-      ))),
-    ));
-    Widget tile(MapEntry<String, IconData> e) => HubCover(
-      e.key, switch(e.key){'mancBox'=>'mancBox · ${tr(context,"Boxen","Boxing")}','mancMMA'=>'mancMMA · MMA','mancBall'=>tr(context,'Fußball','Football'),_=>areaName(e.key)},
-      unread: areaUnread(p, e.key),
-      open: e.key == 'mancSpace'
-                        ? saved
-                        : () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) =>
-                                  feedFor(e.key) != null &&
-                                      !sportTabs.containsKey(e.key)
-                                  ? HubFeed(s, feedFor(e.key)!)
-                                  : e.key == 'mancMMA'
-                                  ? MmaPage(s)
-                                  : SportsPage(s, e.key),
-                            ),
-                          ),
-                    hold: feedFor(e.key) == null
-                        ? null
-                        : () => showModalBottomSheet<void>(
-                            context: context,
-                            builder: (c) => SafeArea(
-                              child: ListTile(
-                                title: const Text('Alle als gelesen markieren'),
-                                onTap: () {
-                                  Navigator.pop(c);
-                                  markWorldRead(p, feedFor(e.key));
-                                },
-                              ),
-                            ),
-                          ),
-
+    void month() => Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => SportsPage(s, 'mancCalendar')),
+    );
+    Widget audio(bool podcasts) => Glass(
+      ListTile(
+        leading: Icon(podcasts ? Icons.podcasts : Icons.radio),
+        title: Text(podcasts ? 'Podcasts' : 'Radio'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => Scaffold(
+              appBar: AppBar(title: Text(podcasts ? 'Podcasts' : 'Radio')),
+              body: Stack(
+                fit: StackFit.expand,
+                children: [
+                  SceneBackground(p),
+                  ListView(
+                    padding: const EdgeInsets.all(10),
+                    children: [HubPlayer(s, podcasts: podcasts)],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
     return Stack(
       fit: StackFit.expand,
@@ -256,40 +250,155 @@ class Hub extends StatelessWidget {
           key: const PageStorageKey('hub'),
           padding: const EdgeInsets.all(10),
           children: [
-            if (p.options['hub/audio'] == true) audio(false),
-            if (p.options['hub/audio'] != true &&
-                !activeSports.any((key) => p.options['hub/$key'] == true))
-              Glass(
-                const ListTile(
-                  title: Text(
-                    'Bereiche unter Einstellungen → mancHub auswählen',
+            audio(false),
+            const SizedBox(height: 10),
+            audio(true),
+            const SizedBox(height: 10),
+            TodaySport(s, month),
+            for (final area in activeSports)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: SportBanner(
+                  area,
+                  unread: areaUnread(p, area),
+                  open: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => SportMenu(s, area)),
                   ),
+                  hold: feedFor(area) == null
+                      ? null
+                      : () => showModalBottomSheet<void>(
+                          context: context,
+                          builder: (c) => SafeArea(
+                            child: ListTile(
+                              title: Text(
+                                tr(
+                                  c,
+                                  'Alle als gelesen markieren',
+                                  'Mark all as read',
+                                ),
+                              ),
+                              onTap: () {
+                                Navigator.pop(c);
+                                markWorldRead(p, feedFor(area));
+                              },
+                            ),
+                          ),
+                        ),
                 ),
               ),
-              if(enabled.isNotEmpty)...[
-                Padding(
-                  padding: const EdgeInsets.only(top: 10),
-                  child: SizedBox(height:132,child:HubCover('mancCalendar',tr(context,'Kalender','Calendar'),open:month)),
-                ),
-                TodaySport(s,month),
-              ],
-              GridView.count(
-                crossAxisCount: 2,
-                crossAxisSpacing: 10,
-                mainAxisSpacing: 10,
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                shrinkWrap: true,
-                primary: false,
-                physics: const NeverScrollableScrollPhysics(),
-                children: [
-                  for (final e in enabled.where((e) => e.key != 'mancCalendar'))
-                    tile(e),
-                ],
-              ),
-            if(p.options['hub/audio']==true)audio(true),
-                      ],
+          ],
         ),
       ],
+    );
+  }
+}
+
+class SportMenu extends StatelessWidget {
+  final Session s;
+  final String area;
+  const SportMenu(this.s, this.area, {super.key});
+  @override
+  Widget build(BuildContext context) {
+    final ball = area == 'mancBall', mma = area == 'mancMMA';
+    final choices = <(String, IconData)>[
+      ('News', Icons.newspaper),
+      (ball ? 'Spielplan' : 'Fightcards', Icons.event),
+      (ball ? 'Spielergebnisse' : 'Ergebnisse', Icons.emoji_events_outlined),
+      (
+        ball
+            ? 'Tabellen'
+            : mma
+            ? 'Champions'
+            : 'Aktuelle Weltmeister',
+        ball ? Icons.leaderboard : Icons.workspace_premium,
+      ),
+      (
+        ball ? 'Mannschaftsvergleich' : 'Ranglisten',
+        ball ? Icons.groups : Icons.format_list_numbered,
+      ),
+      (
+        ball
+            ? 'Spielervergleich'
+            : mma
+            ? 'Kämpfervergleich'
+            : 'Boxervergleich',
+        Icons.compare_arrows,
+      ),
+    ];
+    void open(String key) => Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => mma
+            ? MmaPage(s, page: key)
+            : key == 'News'
+            ? World(s, topic: ball ? 'football' : 'boxing', magazineArea: area)
+            : SportsPage(s, area, page: key),
+      ),
+    );
+    final extra = sectionSelection(s.preferences, area)
+        .where((t) => !t.endsWith('News') && !choices.any((e) => e.$1 == t))
+        .toList();
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(ball ? hubLabel(context, 'Fußball') : area),
+        actions: [
+          if (extra.isNotEmpty)
+            PopupMenuButton<String>(
+              onSelected: open,
+              itemBuilder: (c) => [
+                for (final t in extra)
+                  PopupMenuItem(value: t, child: Text(hubLabel(c, t))),
+              ],
+            ),
+        ],
+      ),
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          SceneBackground(s.preferences),
+          GridView.count(
+            padding: const EdgeInsets.all(12),
+            crossAxisCount: 2,
+            mainAxisSpacing: 12,
+            crossAxisSpacing: 12,
+            childAspectRatio: 1.42,
+            children: [
+              for (final e in choices)
+                Glass(
+                  InkWell(
+                    onTap: () => open(e.$1),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            e.$2,
+                            size: 32,
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
+                          const SizedBox(height: 9),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              sportTitle(context, e.$1),
+                              maxLines: 1,
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

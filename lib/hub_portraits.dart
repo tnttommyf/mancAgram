@@ -90,18 +90,18 @@ Widget _credit(String label, String url) {
       uri.userInfo.isNotEmpty) {
     return Text(label);
   }
-  return TextButton(
+  return Builder(builder:(c)=>TextButton(
     style: TextButton.styleFrom(
       visualDensity: VisualDensity.compact,
       padding: const EdgeInsets.symmetric(horizontal: 5),
     ),
     onPressed: () => launchUrl(uri),
     child: Text(
-      label,
+      tr(c,label,const {'Quelle':'Source','Lizenz':'License'}[label]??label.replaceFirst('Foto ·','Photo ·')),
       textAlign: TextAlign.center,
       style: const TextStyle(fontSize: 12),
     ),
-  );
+  ));
 }
 
 Widget _references(String text) => Wrap(
@@ -138,8 +138,10 @@ class SportImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final name = person ?? row['name'] ?? row['result'];
+    final key=name is String?_badgeNames[clubKey(name)]??name:name;
+    final asset=_sportAssets[key];
     final item = _portraits[name];
-    final file = _hubMedia[name]??(name is String?_clubLogos[clubKey(name)]:null);
+    final file = _hubMedia[key]??(name is String?_clubLogos[clubKey(name)]:null);
 
     final links = [row['image'], row['portrait'], row['logo']]
         .whereType<String>().map((v) => Uri.tryParse(v.trim())).whereType<Uri>()
@@ -159,13 +161,14 @@ class SportImage extends StatelessWidget {
     );
     final credits = <Widget>[
         if(file!=null && item==null) Wrap(alignment:WrapAlignment.center,children:[
-        _credit(file[2].isEmpty?'Logo · ${file[1]} · Public Domain':'Foto · ${file[1]}',file[3]),if(file[2].isNotEmpty)_credit('Lizenz',file[2])]),
+        _credit(file[2].isEmpty?'PD · ${file[1]} · Public Domain':'Foto · ${file[1]}',file[3]),if(file[2].isNotEmpty)_credit(tr(context,'Lizenz','License'),file[2])]),
         if (remote)
           _references(
             [
               row['imageCredit'],
               row['imageLicense'],
               row['imageSource'],
+              row['licenseUrl'],
             ].whereType<String>().join('\n'),
           ),
         if (item != null)
@@ -185,28 +188,27 @@ class SportImage extends StatelessWidget {
           ),
     ];
     Widget missing()=>person!=null&&person!.trim().isNotEmpty?portraitFallback(person!,height,placeholder):placeholder;
-    Widget local() => item != null
+    Widget local() => key=='Agit Kabayel'?FittedBox(child:ClipRect(child:Align(widthFactor:.16,heightFactor:.25,alignment:const Alignment(0,-.74),child:Image.asset('assets/portraits/$asset',semanticLabel:person,width:500,height:333)))):asset!=null ? Image.asset('assets/portraits/$asset',fit:BoxFit.contain,cacheWidth:400,semanticLabel:person,errorBuilder:(_,a,b)=>missing()):item != null
         ? Image.asset('assets/portraits/${item[0]}',fit:BoxFit.contain,cacheWidth:400,semanticLabel:person,errorBuilder:(_,a,b)=>missing())
-        : file != null ? Image.network(file[0].split('?').first.replaceFirst('thumb.wikimedia.org','upload.wikimedia.org'),fit:BoxFit.contain,cacheWidth:520,errorBuilder:(_,a,b)=>Image.network(file[0],fit:BoxFit.contain,cacheWidth:520,errorBuilder:(_,a,b)=>missing()))
+        : file != null ? HubPicture(Uri.parse(file[0].split('?').first.replaceFirst('thumb.wikimedia.org','upload.wikimedia.org')),()=>HubPicture(Uri.parse(file[0]),missing))
         : missing();
     Widget source(int index) => index >= links.length ? local()
-        : Image.network(links[index].toString(), fit: BoxFit.contain, cacheWidth: 520,
-            errorBuilder: (_, _, _) => source(index + 1));
+        : HubPicture(links[index],()=>source(index+1));
     final image = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         if(!remote && file==null && item==null) person!=null && person!.trim().isNotEmpty ? portraitFallback(person!,height,placeholder):placeholder
         else ConstrainedBox(
          constraints: BoxConstraints(maxHeight:height),
-         child: remote ? source(0) : local()
+         child: remote && asset==null && item==null ? source(0) : local()
         ),
         if (!compact) ...credits,
       ],
     );
     if (!compact || credits.isEmpty) return image;
     return Stack(alignment:Alignment.center,children:[image, Positioned(right:0,bottom:0,
-      child:IconButton.filledTonal(tooltip:'Bildnachweis',iconSize:16,
-        onPressed:()=>showDialog<void>(context:context,builder:(_)=>SimpleDialog(title:const Text('Bildnachweis'),children:credits)),
+      child:IconButton.filledTonal(tooltip:tr(context,'Bildnachweis','Image credit'),iconSize:14,padding:EdgeInsets.zero,constraints:const BoxConstraints.tightFor(width:23,height:23),style:IconButton.styleFrom(tapTargetSize:MaterialTapTargetSize.shrinkWrap),
+        onPressed:()=>showDialog<void>(context:context,builder:(_)=>SimpleDialog(title:Text(tr(context,'Bildnachweis','Image credit')),children:credits)),
         icon:const Icon(Icons.info_outline)))]);
 
   }

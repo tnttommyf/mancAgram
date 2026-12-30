@@ -99,7 +99,7 @@ void main() {
           home: Scaffold(body: Hub(s, () {})),
         ),
       );
-      expect(find.text('Radio'), findsNothing);
+      expect(find.text('Radio'), findsOneWidget);
       expect(find.text('mancWorld'), findsNothing);
       p.set('hub/audio', true);
       await t.pumpWidget(

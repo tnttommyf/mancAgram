@@ -15,11 +15,7 @@ List<Json> mvpCalendar(String html) {
         .replaceAll('&#8217;', '’');
     if (url == null ||
         title == null ||
-        title.isEmpty ||
-        RegExp(
-          'cancelled|canceled|postponed',
-          caseSensitive: false,
-        ).hasMatch(title)) {
+        title.isEmpty) {
       continue;
     }
     final seconds = int.tryParse(read(r'data-et-time="(\d{10})"') ?? '');
@@ -41,6 +37,7 @@ List<Json> mvpCalendar(String html) {
     result.add({
       'title': title,
       'source': 'Most Valuable Promotions',
+      'status':?eventStatus(title),
       'url': url,
       'date': date.toString().substring(0, 10),
       'start': ?start?.toIso8601String(),
@@ -77,7 +74,7 @@ List<Json> calendarRows(
       }
       events[key] = {
         ...e,
-        'calendarArea': area,
+        'calendarArea': area,'feedCode':code,'competition':?competitions[code],
         'organizer':
             e['organizer'] ??
             (code == 'mvp'
@@ -141,7 +138,7 @@ List<Json> calendarRows(
       if (inactiveEvent(other)) 'status': other['status'] ?? 'cancelled',
     };
   }
-  return unique.values.toList();
+  return unique.values.where((e)=>!activeSports.contains(e['calendarArea'])||sportRelevant(e)).toList();
 }
 
 class _EventCard extends StatelessWidget {
@@ -204,7 +201,7 @@ class _EventCard extends StatelessWidget {
                       if (score(e).isNotEmpty) Text(score(e)),
                       for (final f in _rows(e['fights']))
                         if (_rows(f['pair']).length == 2)
-                          duel(f, (_) => const SizedBox.shrink(), null),
+                          duel(f, (_) => const SizedBox.shrink(), null,boxing:area=='mancBox'),
                       if (e['source'] != null)
                         _references(
                           [

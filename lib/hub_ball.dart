@@ -12,6 +12,7 @@ List<Json> leagueTable(Json doc, int year) {
         'name': team['displayName'],
         'id': team['id'],
         'season': table['seasonDisplayName'],
+        'pool': group['name'],
         for (final s in _rows(item['stats']))
           s['name']: s['displayValue'] ?? s['value'],
       };
@@ -47,7 +48,13 @@ List<Json> playerRows(Json doc, int year, String id) {
 class BallCompare extends StatefulWidget {
   final List<String> leagues;
   final bool players;
-  const BallCompare(this.leagues, this.players, {super.key});
+  final bool standingsOnly;
+  const BallCompare(
+    this.leagues,
+    this.players, {
+    this.standingsOnly = false,
+    super.key,
+  });
   @override
   State<BallCompare> createState() => _CompareBall();
 }
@@ -223,84 +230,88 @@ class _CompareBall extends State<BallCompare> {
               future: table,
               builder: (c, s) => list(
                 s,
-                (teams) => Column(
-                  children: [
-                    if (teams.first['season'] != null)
-                      Text(teams.first['season']),
-                    for (int i = 0; i < 2; i++) ...[
-                      menu<Json>(
-                        teams,
-                        clubs[i],
-                        (v) => v['name'],
-                        (v) => choose(i, v),
-                        '${t("Verein", "Club")} ${i + 1}',
-                      ),
-                      if (widget.players && clubs[i] != null)
-                        FutureBuilder<List<Json>>(
-                          future: rosters[i],
-                          builder: (_, snap) => list(
-                            snap,
-                            (rows) => menu<Json>(
-                              rows,
-                              players[i],
-                              (v) => v['name'],
-                              (v) => setState(() => players[i] = v),
-                              '${t("Spieler", "Player")} ${i + 1}',
-                            ),
-                          ),
-                        ),
-                    ],
-                    if (selected.every((e) => e != null)) ...[
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                (teams) => widget.standingsOnly
+                    ? leagueStandings(c, teams)
+                    : Column(
                         children: [
-                          for (final item in selected)
-                            Expanded(
-                              child: Column(
-                                children: [
-                                  SportImage(
-                                    item!,
-                                    person: item['name'],
-                                    height: 90,
-                                  ),
-                                  Text(
-                                    item['name'],
-                                    textAlign: TextAlign.center,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ],
-                              ),
+                          if (teams.first['season'] != null)
+                            Text(teams.first['season']),
+                          for (int i = 0; i < 2; i++) ...[
+                            menu<Json>(
+                              teams,
+                              clubs[i],
+                              (v) => v['name'],
+                              (v) => choose(i, v),
+                              '${t("Verein", "Club")} ${i + 1}',
                             ),
-                        ],
-                      ),
-                      for (final e in metrics.entries)
-                        if (selected.any((x) => x?[e.key] != null))
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 6),
-                            child: Row(
+                            if (widget.players && clubs[i] != null)
+                              FutureBuilder<List<Json>>(
+                                future: rosters[i],
+                                builder: (_, snap) => list(
+                                  snap,
+                                  (rows) => menu<Json>(
+                                    rows,
+                                    players[i],
+                                    (v) => v['name'],
+                                    (v) => setState(() => players[i] = v),
+                                    '${t("Spieler", "Player")} ${i + 1}',
+                                  ),
+                                ),
+                              ),
+                          ],
+                          if (selected.every((e) => e != null)) ...[
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                for (final value in [
-                                  selected.first?[e.key],
-                                  e.value,
-                                  selected.last?[e.key],
-                                ])
+                                for (final item in selected)
                                   Expanded(
-                                    child: Text(
-                                      '${value ?? "–"}',
-                                      textAlign: TextAlign.center,
+                                    child: Column(
+                                      children: [
+                                        SportImage(
+                                          item!,
+                                          person: item['name'],
+                                          height: 130,
+                                        ),
+                                        Text(
+                                          item['name'],
+                                          textAlign: TextAlign.center,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
                               ],
                             ),
-                          ),
-                      if (selected.any((e) => e?['cached'] == true))
-                        Text(t('Zwischengespeichert', 'Cached')),
-                    ],
-                    const Text('ESPN'),
-                  ],
-                ),
+                            for (final e in metrics.entries)
+                              if (selected.any((x) => x?[e.key] != null))
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 6,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      for (final value in [
+                                        selected.first?[e.key],
+                                        e.value,
+                                        selected.last?[e.key],
+                                      ])
+                                        Expanded(
+                                          child: Text(
+                                            '${value ?? "–"}',
+                                            textAlign: TextAlign.center,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                            if (selected.any((e) => e?['cached'] == true))
+                              Text(t('Zwischengespeichert', 'Cached')),
+                          ],
+                          const Text('ESPN'),
+                        ],
+                      ),
               ),
             ),
           ],
@@ -308,4 +319,74 @@ class _CompareBall extends State<BallCompare> {
       ),
     );
   }
+}
+
+Widget leagueStandings(BuildContext c, List<Json> teams) {
+  final ranks = teams
+      .where((r) => r['rank'] != null && r['points'] != null)
+      .toList();
+  if (ranks.isEmpty) {
+    return Text(
+      tr(
+        c,
+        'Für diesen Wettbewerb liegt keine bestätigte Tabelle vor.',
+        'No confirmed standings for this competition.',
+      ),
+    );
+  }
+  return Column(
+    children: [
+      Text('${ranks.first['season'] ?? ''} · ESPN'),
+      if (ranks.any((v) => v['cached'] == true))
+        Text(tr(c, 'Gespeicherter Stand', 'Cached standings')),
+      for (final group in ranks.map((r) => r['pool']).toSet()) ...[
+        if (group != null)
+          Text(group, style: const TextStyle(fontWeight: FontWeight.bold)),
+        for (final r in ranks.where((r) => r['pool'] == group))
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Row(
+              children: [
+                SizedBox(width: 28, child: Text('${r['rank']}')),
+                SizedBox(
+                  width: 48,
+                  child: SportImage(
+                    {},
+                    person: r['name'],
+                    compact: true,
+                    fallback: Icons.shield_outlined,
+                    height: 44,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        r['name'],
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      Text(
+                        [
+                          if (r['gamesPlayed'] != null)
+                            "${r['gamesPlayed']} ${tr(c, 'Spiele', 'games')}",
+                          if (r['pointsFor'] != null &&
+                              r['pointsAgainst'] != null)
+                            "${r['pointsFor']} : ${r['pointsAgainst']}",
+                        ].join(' · '),
+                      ),
+                    ],
+                  ),
+                ),
+                Text(
+                  "${r['points']} ${tr(c, 'Pkt.', 'pts')}",
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+              ],
+            ),
+          ),
+      ],
+    ],
+  );
 }

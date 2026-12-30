@@ -59,8 +59,8 @@ class Transmission extends StatelessWidget {
             children: [
               Text(
                 info['series'] == true
-                    ? 'Serienpartner · $region'
-                    : 'Übertragung · $region',
+                    ? tr(context,'Serienpartner · $region','Series partner · $region')
+                    : tr(context,'Übertragung · $region','Broadcast · $region'),
               ),
               for (final provider in links)
                 if (provider['url'] is String && provider['name'] is String)
@@ -132,6 +132,7 @@ List<Json> championRows(List<Json> tables) {
           ?.group(0);
       result.add({
         'holder': name,
+        'country':?row['country']??_sportNations[name],
         if(interimTitle(rawTitle)) 'interim':true,
         'division': division,
         'group': row['group'] ?? (lineage && tables.any((t)=>t['group']=='Women')
@@ -165,23 +166,24 @@ Widget champions(List<Json> rows) {
   return Column(
     children: [
       for (final e in sections.entries) ...[
-        if (e.key.isNotEmpty) HubHeading(e.key),
+        if (e.key.isNotEmpty) Builder(builder:(c)=>HubHeading(tr(c,e.key,e.key=='Männer'?'Men':'Women'))),
         for (final r in e.value)
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Glass(
-              Builder(builder:(context)=>SizedBox(
+              Builder(builder:(context)=>InkWell(onTap:()=>sportProfile(context,r['holder'],rows.any((v)=>v['columns']?.contains('Titelzeit')==true),country:r['country']??_sportNations[r['holder']]),child:SizedBox(
                 height: 96 * MediaQuery.textScalerOf(context).scale(14)/14,
                 child: Row(children:[
                   SizedBox(width:88, child:Center(child:SportImage(r, person:r['holder'],height:76,compact:true))),
                   const SizedBox(width:10),
                   Expanded(child:Column(mainAxisAlignment:MainAxisAlignment.center,crossAxisAlignment:CrossAxisAlignment.start,children:[
                     Flexible(child:FittedBox(fit:BoxFit.scaleDown,child:Text(r['holder'],style:const TextStyle(fontWeight:FontWeight.bold,fontSize:17)))),
-                    Flexible(child:FittedBox(fit:BoxFit.scaleDown, child:Text([if(r['interim']==true||interimTitle(r['holder']))'Interim-Weltmeister',r['division'],r['season']].where((v)=>v!=null).join(' · ')))),
+                    if((r['country']??_sportNations[r['holder']]) case final String nation)Flexible(child:Text(nation)),
+                    Flexible(child:FittedBox(fit:BoxFit.scaleDown, child:Text([if(r['interim']==true||interimTitle(r['holder']))tr(context,'Interim-Weltmeister','Interim champion'),r['division'],r['season']].where((v)=>v!=null).join(' · ')))),
                   ])),
                   const SizedBox(width:8),
                 ]),
-              )),
+              ))),
             ),
           ),
       ],

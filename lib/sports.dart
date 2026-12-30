@@ -5,7 +5,9 @@ import 'package:path_provider/path_provider.dart';
 import 'appearance.dart' show tr;
 import 'date_settings.dart';
 import 'hub_magazine.dart';
-import 'hub_covers.dart';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:url_launcher/url_launcher.dart';
 
 import 'hub_topics.dart';
@@ -33,6 +35,9 @@ part 'hub_portraits.dart';
 part 'hub_fights.dart';
 part 'hub_sources.dart';
 part 'hub_ball.dart';
+part 'hub_portal.dart';
+part 'hub_images.dart';
+part 'hub_nations.dart';
 
 const promotions = {
   'ufc': 'UFC',
@@ -84,6 +89,7 @@ Future<List<Json>> _fixtures(String code,{bool refresh=false}) async {
         <String, dynamic>{
           'title': "${x['team1']['teamName']} – ${x['team2']['teamName']}",
           'start': x['matchDateTimeUTC'],
+          'matchday':?x['group']?['groupName'],
           'date': x['matchDateTime'].substring(0, 10),
           'teams': [x['team1']['teamName'], x['team2']['teamName']],
           'source': 'OpenLigaDB · ODbL 1.0',
@@ -147,7 +153,8 @@ List<String> standings(List<Json> rows) {
 class SportsPage extends StatefulWidget {
   final Session s;
   final String area;
-  const SportsPage(this.s, this.area, {super.key});
+  final String? page;
+  const SportsPage(this.s, this.area, {this.page,super.key});
   @override
   State<SportsPage> createState() => _SportsPage();
 }
@@ -268,11 +275,11 @@ class _SportsPage extends State<SportsPage> {
   }
 
   Future<void> load({bool live = false,bool refresh=false}) async {
-    if (busy) return;
+    if (busy || const {'Aktuelle Weltmeister','Ranglisten','Tabellen','Mannschaftsvergleich','Spielervergleich'}.contains(widget.page)) return;
     setState(() => busy = true);
     final todo = [...keys,
 
-      if(!calendar && const {'tennis','darts','snooker','rugby','nfl','basket','hockey','motogp','f1'}.contains(area) && sectionSelection(s.preferences,area).contains('Aktuelles'))'reports-$area',if(area=='f1')'f1grid', if(!calendar && !box && area!='f1' && sectionSelection(s.preferences,area).contains('Weltmeister')) titleKey]
+      if(!calendar && const {'tennis','darts','snooker','rugby','nfl','basket','hockey','motogp','f1'}.contains(area) && sectionSelection(s.preferences,area).contains('Aktuelles'))'reports-$area',if(area=='f1')'f1grid', if(!calendar && !box && area!='f1' && (widget.page==null||widget.page=='Weltmeister') && sectionSelection(s.preferences,area).contains('Weltmeister')) titleKey]
         .where((k) => !live || ['bl1', 'bl2', 'dfb', 'ucl', 'ffb1'].contains(k) || DateTime.now().minute%5==0)
         .toList();
     Future<void> worker() async {
@@ -370,7 +377,7 @@ class _SportsPage extends State<SportsPage> {
       f,
       star,
       showFuture(row)&&row['start']!=null ? bell(title, row) : null,
-      details: [for (final b in f['pair']) record(b)],
+      boxing:true,details: [for (final b in f['pair']) record(b)],
     );
   }
 
@@ -539,12 +546,6 @@ class _SportsPage extends State<SportsPage> {
     star,reload:reload,
   );
 
-  String? teamWinner(Json r) {
-    final a = r['scores']?['2'];
-    if (r['finished'] != true || a == null || a[0] == a[1]) return null;
-    return r['teams'][a[0] > a[1] ? 0 : 1];
-  }
-
   List<Widget> direct() {
     final results = tab.endsWith('rgebnisse');
     final rows = <Json>[
@@ -555,10 +556,11 @@ class _SportsPage extends State<SportsPage> {
                     (r['result'] ?? '') != '' ||
                     (r['fights'] ?? []).any((f) => (f['result'] ?? '') != ''))
               : tab == 'Aktuelles' || show(r))
-            r,
+            {...r,'feedCode':k,'competition':?competitions[k]},
     ];
     if(box){final merged=calendarRows({'boxing':rows},includeChanges:true);rows..clear()..addAll(merged);}
-    rows.sort((a, b) => kick(a).compareTo(kick(b)) * (results ? -1 : 1));
+    if(widget.page!=null)rows.removeWhere((e)=>!sportRelevant(e));
+    rows.sort((a,b)=>sportOrder(a,b,results:results));
     final divisions = {if (box) for (final r in rows) ...fightWeights(r)};
     final filter = divisions.contains(division) ? division : null;
     if (filter != null) rows.removeWhere((r) => !fightWeights(r).contains(filter));
@@ -575,11 +577,11 @@ class _SportsPage extends State<SportsPage> {
         : rows;
     return [
       if (box) ...[
-        Text(hubLabel(context,results ? 'Ergebnisse' : 'Kommende Kämpfe'), style: Theme.of(context).textTheme.titleLarge),
+        if(widget.page==null)Text(hubLabel(context,results ? 'Ergebnisse' : 'Kommende Kämpfe'), style: Theme.of(context).textTheme.titleLarge),
         if (divisions.isNotEmpty)
           SingleChildScrollView(scrollDirection: Axis.horizontal, child: Wrap(spacing: 5, children: [
             for (final weight in <String?>[null, ...divisions])
-              ChoiceChip(label: Text(weight ?? 'Alle Gewichtsklassen'),
+              ChoiceChip(label: Text(weight ?? tr(context,'Alle Gewichtsklassen','All divisions')),
                 selected: filter == weight, onSelected: (_) => setState(() => division = weight)),
           ])),
       ],
@@ -596,7 +598,8 @@ class _SportsPage extends State<SportsPage> {
               : 'Keine bestätigten Termine verfügbar',
         ),
       for (final r in view)
-        Padding(
+        if(widget.page!=null&&!extra)SportFixture(r,s.preferences.options['tvRegion']??'DE',star,(f)=>fight(f,r),bell:!results&&showFuture(r)&&r['start']!=null?bell(r['title'],r):null)
+        else Padding(
           padding: const EdgeInsets.only(top: 8),
           child: Glass(
             Builder(
@@ -719,14 +722,14 @@ class _SportsPage extends State<SportsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final tabs = sectionSelection(s.preferences, area);
+    final tabs = widget.page==null?sectionSelection(s.preferences, area):[widget.page!];
     final content = tabs.where((t) => !t.endsWith('News')).toList();
     if (!content.contains(tab)) tab = content.firstOrNull ?? '';
     return Scaffold(
       appBar: AppBar(
         leading: const BackButton(),
         title: Text(
-          calendar?hubLabel(context,'Kalender'):area=='mancBall'?hubLabel(context,'Fußball'):sportTabs.containsKey(area) ? area : sportNames[area] ?? area,
+          widget.page!=null?sportTitle(context,tab):calendar?hubLabel(context,'Kalender'):area=='mancBall'?hubLabel(context,'Fußball'):sportTabs.containsKey(area) ? area : sportNames[area] ?? area,
         ),
         actions: [
           if (!calendar)
@@ -744,7 +747,7 @@ class _SportsPage extends State<SportsPage> {
             IconButton(icon: const Icon(Icons.settings), onPressed: settings),
           IconButton(
             icon: const Icon(Icons.refresh),
-            onPressed: busy ? null : () {reload++;load(refresh:true);},
+            onPressed: busy ? null : () {setState(()=>reload++);load(refresh:true);},
           ),
         ],
       ),
@@ -756,8 +759,8 @@ class _SportsPage extends State<SportsPage> {
             child: ListView(
               padding: const EdgeInsets.all(10),
               children: [
-                if (!calendar) HubLead(area, sportNames[area] ?? area),
-                if (!calendar)
+                if (!calendar && widget.page==null) HubLead(area, sportNames[area] ?? area),
+                if (!calendar && widget.page==null)
                   Wrap(
                     spacing: 4,
                     children: [
@@ -789,19 +792,17 @@ class _SportsPage extends State<SportsPage> {
                     onPressed: () => sectionSettings(context, s, area),
                     child: Text(tr(context,'Unterkategorien auswählen','Choose sections')),
                   ),
-                if (busy&&!['Ranglisten','Aktuelle Weltmeister','Boxervergleich','Mannschaftsvergleich','Spielervergleich'].contains(tab)) const LinearProgressIndicator(),
-                if(!box || !['Aktuelle Weltmeister','Boxervergleich','Ranglisten'].contains(tab))if(fetchStamp(data.values.expand((x)=>x)) case final stamp?) Text(stamp),
+                if (busy&&!['Tabellen','Ranglisten','Aktuelle Weltmeister','Boxervergleich','Mannschaftsvergleich','Spielervergleich'].contains(tab)) const LinearProgressIndicator(),
+                if(!box || !['Aktuelle Weltmeister','Boxervergleich','Ranglisten'].contains(tab))if(fetchStamp(data.values.expand((x)=>x)) case final stamp?) Text(stamp.replaceFirst('Datenabruf',tr(context,'Datenabruf','Fetched')),style:Theme.of(context).textTheme.bodySmall),
                 if(data.values.any((rows)=>rows.any((e)=>e['cached']==true)))Text(tr(context,'Zwischengespeicherte Daten','Cached data')),
                 if (calendar || tab != '')
                   for (final k in [...keys,if(area=='f1')'f1grid',if(!calendar && !box && area!='f1') titleKey].where(errors.contains))
                     Text(
-                      '${promotions[k] ?? competitions[k] ?? boxSources[k] ?? sportNames[k] ?? (k=='mvp'?'Most Valuable Promotions':k=='f1grid'?'Formel 1':k==titleKey?'Weltmeister':k)} · Abruf fehlgeschlagen',
+                      '${promotions[k] ?? competitions[k] ?? boxSources[k] ?? sportNames[k] ?? (k=='mvp'?'Most Valuable Promotions':k=='f1grid'?'Formel 1':k==titleKey?'Weltmeister':k)} · ${tr(context,"Abruf fehlgeschlagen","Unable to refresh")}',
                     ),
                 if (calendar) ...[
                   if (keys.isEmpty)
-                    const Text(
-                      'Wettbewerbe unter Einstellungen → mancHub auswählen.',
-                    ),
+                    Text(tr(context,'Sport auf der Startseite des Sportkalenders auswählen.','Select sports on the sports calendar home page.')),
                   HubMonth(
                     calendarRows({
                       for (final k in keys) k: data[k] ?? [],
@@ -817,12 +818,13 @@ class _SportsPage extends State<SportsPage> {
                   BoxTables(false,refresh:reload)
                 else if (['Fahrer','Teams','Fahrerwertung','Konstrukteurswertung','Weltmeister'].contains(tab))
                   ...raceViews(data[area=='f1'?'f1grid':titleKey]??[],tab)
-                else if (tab.endsWith('rgebnisse') ||
+                else if (tab.endsWith('rgebnisse') || widget.page=='Spielplan'||
                     extra ||
                     box && tab == 'Fightcards')
                   ...direct()
                 else if(tab=='Ranglisten')BoxTables(true,refresh:reload)
                 else if(tab=='Boxervergleich')Glass(comparison())
+                else if(widget.page=='Tabellen')BallCompare(leagues,false,standingsOnly:true,key:ValueKey((tab,reload,leagues.join(','))))
                 else if(tab=='Spielervergleich'||tab=='Mannschaftsvergleich')
                   BallCompare(leagues,tab=='Spielervergleich',key:ValueKey((tab,reload,leagues.join(',')))) else ...[
                   if (box && tab == 'Favoriten') ...[
@@ -867,6 +869,11 @@ class _BoxTables extends State<BoxTables> {
     if(!widget.ranks && code!='pfltitles'&&code!='kswtitles'){
       try{return await fixtures('holders-$code',refresh:refresh);}catch(_){}
     }
+    if(widget.ranks&&_officialRanks.containsKey(code)){
+      final selected=code;
+      try{return await _cached('official-$selected',()async=>officialRanking(selected,await publicFeed(_officialRanks[selected]!).timeout(const Duration(seconds:9))),refresh);}
+      catch(_){if(selected.startsWith('wba-'))rethrow;}
+    }
     return fixtures(code,refresh:refresh);
   }
   late Future<List<Json>> results = request(refresh:widget.refresh>0);
@@ -878,7 +885,7 @@ class _BoxTables extends State<BoxTables> {
   @override
   Widget build(BuildContext context) => Column(
     children: [
-      Wrap(
+      Row(
         children: [
           for (final k
               in widget.mma
@@ -886,16 +893,22 @@ class _BoxTables extends State<BoxTables> {
                         ? ['ufcranks','kswranks']
                         : ['ufctitles', 'pfltitles', 'oktitles', 'onetitles','kswtitles'])
                   : widget.ranks ? ['rank', 'pound'] : ['WBC', 'WBA', 'IBF', 'WBO'])
-            ChoiceChip(
-              label: Text(widget.mma ? mmaTables[k]! : k == 'rank' ? 'Gewichtsklassen' : k == 'pound' ? 'Pound for Pound' : k),
-              selected: k == code,
+            Expanded(child:ChoiceChip(showCheckmark:false,padding:EdgeInsets.zero,labelPadding:const EdgeInsets.symmetric(horizontal:5),
+              label: FittedBox(child:Text(widget.mma ? k=='onetitles'?'ONE':mmaTables[k]! : k == 'rank' ? tr(context,'Gewichtsklassen','Divisions') : k == 'pound' ? 'Pound for Pound' : k=='wba-direct'?'WBA':k)),
+              selected: k == code || (k=='rank'&&code.startsWith('wba-')),
               onSelected: (_) => setState(() {
                 code = k;
                 results = request();
               }),
-            ),
+            )),
         ],
       ),
+      if(widget.ranks && !widget.mma && code!='pound')
+        DropdownButton<String>(isExpanded:true,value:code,items:[
+          DropdownMenuItem(value:'rank',child:Text(tr(context,'Verbandsvergleich','Ranking sources'))),
+          DropdownMenuItem(value:'wba-direct',child:Text(tr(context,'WBA · Männer','WBA · Men'))),
+          DropdownMenuItem(value:'wba-women',child:Text(tr(context,'WBA · Frauen','WBA · Women'))),
+        ],onChanged:(v)=>setState((){code=v!;results=request();})),
       FutureBuilder<List<Json>>(
         future: results,
         builder: (c, snap) {
@@ -913,102 +926,21 @@ class _BoxTables extends State<BoxTables> {
           if (rows.isEmpty) return Text(tr(context,'Keine bestätigten Daten','No verified data'));
           final source = rows.first;
           if(!widget.ranks){return Column(children:[
+            if(rows.any((e)=>e['cached']==true))Text(tr(context,'Letzter gespeicherter Stand','Last saved data')),
             if(fetchStamp(rows) case final stamp?)Text(stamp),
             champions(rows),
             _references(source['source']!=null?"${source['source']}\n${source['url']}":"Wikipedia · CC BY-SA 4.0\n${source['url']}\nhttps://creativecommons.org/licenses/by-sa/4.0/"),
             if(rows.any((r)=>r['group']=='Women'))_references("Wikipedia · CC BY-SA 4.0\n${rows.last['url']}\nhttps://creativecommons.org/licenses/by-sa/4.0/"),
           ]);}
-          return Column(
-            children: [
-              if(fetchStamp(rows) case final stamp?)Text(stamp),
-              Glass(
-                Padding(
-                  padding: const EdgeInsets.all(10),
-                  child: _references(
-                    "Wikipedia · ${source['updated'] ?? 'Stand unbekannt'}\n${source['url']}\nTabellenauszug, neu angeordnet · CC BY-SA 4.0\nhttps://creativecommons.org/licenses/by-sa/4.0/",
-                  ),
-                ),
-              ),
-              for (final row in rows)
-                Glass(
-                  ExpansionTile(
-                    key: PageStorageKey((code, row['name'], rows.indexOf(row))),
-                    title: Text(
-                      row['name'],
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                    subtitle: widget.mma || widget.ranks
-                        ? null
-                        : Text(
-                            row['rows'][0][2].toString().contains('present')
-                                ? row['rows'][0][1]
-                                : 'Kein aktueller Titelträger ausgewiesen',
-                            style: const TextStyle(fontWeight: FontWeight.bold),
-                          ),
-                    children: [
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Table(
-                          defaultColumnWidth: const IntrinsicColumnWidth(),
-                          children: [
-                            for (final r in [row['columns'], ...row['rows']])
-                              if (r.length == row['columns'].length)
-                                TableRow(
-                                  children: [
-                                    for (final value in r)
-                                      Padding(
-                                        padding: const EdgeInsets.all(7),
-                                        child: ConstrainedBox(
-                                          constraints: const BoxConstraints(
-                                            maxWidth: 175,
-                                          ),
-                                          child:
-                                              r!=row['columns']&&value is String&&value.trim().isNotEmpty&&
-                                                  (_portraits.containsKey(value)||_hubMedia.containsKey(value)||widget.ranks&&widget.mma&&r.indexOf(value)==1)
-                                              ? Column(
-                                                  children: [
-                                                    SportImage(
-                                                      const {},
-                                                      person: value,
-                                                      height: 72,
-                                                    ),
-                                                    Text(
-                                                      value,
-                                                      style: const TextStyle(
-                                                        fontWeight:
-                                                            FontWeight.bold,
-                                                      ),
-                                                    ),
-                                                  ],
-                                                )
-                                              : Text(
-                                                  value,
-                                                  style: TextStyle(
-                                                    fontWeight:
-                                                        identical(
-                                                              r,
-                                                              row['columns'],
-                                                            ) ||
-                                                            r.length > 1 &&
-                                                                value == r[1]
-                                                        ? FontWeight.bold
-                                                        : null,
-                                                  ),
-                                                ),
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
-          );
+          return RankList(rows,code,key:ValueKey(code));
         },
       ),
     ],
   );
 }
+
+  String? teamWinner(Json r) {
+    final a = r['scores']?['2'];
+    if (r['finished'] != true || a == null || a[0] == a[1]) return null;
+    return r['teams'][a[0] > a[1] ? 0 : 1];
+  }

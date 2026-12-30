@@ -5,7 +5,7 @@ import 'hub_topics.dart';
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'world.dart' show hubArticle;
+import 'world.dart' show hubArticle,articlePreview;
 import 'appearance.dart' show tr;
 
 import 'boxing.dart' show notifications, details, permitAlerts, remind;
@@ -44,7 +44,8 @@ Map<String, String> fighterData(List<Json> events, List<Json> rankings) {
 class MmaPage extends StatefulWidget {
   final Session s;
   final Future<List<Json>> Function(String) request;
-  const MmaPage(this.s, {this.request = fixtures, super.key});
+  final String? page;
+  const MmaPage(this.s, {this.page,this.request = fixtures, super.key});
   @override
   State<MmaPage> createState() => _Mma();
 }
@@ -64,7 +65,7 @@ class _Mma extends State<MmaPage> {
       List<String>.from(s.preferences.options['mmaAlerts'] ?? []);
   List<Json> get events =>
       [for (final k in promotions.keys) ...?data[k]]
-        ..sort((x, y) => kick(x).compareTo(kick(y)));
+        ..sort(sportOrder);
   @override
   void initState() {
     super.initState();
@@ -111,11 +112,12 @@ class _Mma extends State<MmaPage> {
   }
 
   Future<void> load({bool automatic = false}) async {
-    if (loading) return;
+    if (loading || const {'Ranglisten','Champions'}.contains(widget.page)) return;
     setState(() => loading = true);
     final todo = [
-      ...promotions.keys,
-      if (!automatic) ...['ufcranks', 'mmanews'],
+      if(widget.page!='News')...promotions.keys,
+      if(!automatic&&(widget.page==null||widget.page=='Kämpfervergleich'))'ufcranks',
+      if(widget.page=='News'||widget.page==null&&!automatic)'mmanews',
     ];
     Future<void> worker() async {
       while (mounted && todo.isNotEmpty) {
@@ -135,7 +137,7 @@ class _Mma extends State<MmaPage> {
     await Future.wait([worker(), worker()]);
     if (!mounted) return;
     setState(() => loading = false);
-    if (alerts.isNotEmpty) await s.guard(check);
+    if (alerts.isNotEmpty && widget.page!='News') await s.guard(check);
   }
 
   void change(String key, List<String> items, String name) {
@@ -258,9 +260,9 @@ class _Mma extends State<MmaPage> {
 
   @override
   Widget build(BuildContext context) {
-    final tabs = sectionSelection(s.preferences, 'mancMMA');
+    final tabs = widget.page==null?sectionSelection(s.preferences, 'mancMMA'):[widget.page!];
     if (!tabs.contains(section)) section = tabs.firstOrNull ?? '';
-    final rows = events
+    final rows = events.where(sportRelevant)
         .where(
           (e) => section == 'Ergebnisse'
               ? !future(e) && bouts(e).any((f) => f['result'] != '')
@@ -270,12 +272,12 @@ class _Mma extends State<MmaPage> {
         )
         .toList();
     if (section == 'Ergebnisse') {
-      rows.sort((x, y) => kick(y).compareTo(kick(x)));
+      rows.sort((x,y)=>sportOrder(x,y,results:true));
     }
     return Scaffold(
       appBar: AppBar(
         leading: const BackButton(),
-        title: const Text('mancMMA'),
+        title: Text(widget.page==null?'mancMMA':sportTitle(context,section)),
         actions: [
           IconButton(
             icon: const Icon(Icons.tune),
@@ -285,7 +287,7 @@ class _Mma extends State<MmaPage> {
             },
           ),
           IconButton(
-            onPressed: loading ? null : () {reload++;load();},
+            onPressed: loading ? null : () {setState(()=>reload++);load();},
             icon: const Icon(Icons.refresh),
           ),
         ],
@@ -298,8 +300,8 @@ class _Mma extends State<MmaPage> {
             child: ListView(
               padding: const EdgeInsets.all(10),
               children: [
-                const HubLead('mancMMA', 'mancMMA'),
-                Wrap(
+                if(widget.page==null)const HubLead('mancMMA', 'mancMMA'),
+                if(widget.page==null)Wrap(
                   spacing: 4,
                   children: [
                     for (final t in tabs)
@@ -311,7 +313,7 @@ class _Mma extends State<MmaPage> {
                   ],
                 ),
                 if (loading&&!['Champions','Ranglisten','Kämpfervergleich'].contains(section)) const LinearProgressIndicator(),
-                if(!['Champions','Ranglisten','Kämpfervergleich'].contains(section))if(fetchStamp(data.values.expand((x)=>x)) case final stamp?)Text(stamp),
+                if(!['Champions','Ranglisten','Kämpfervergleich'].contains(section))if(fetchStamp(data.values.expand((x)=>x)) case final stamp?)Text(stamp.replaceFirst('Datenabruf',tr(context,'Datenabruf','Fetched')),style:Theme.of(context).textTheme.bodySmall),
                 if (failed.isNotEmpty)
                   Text(
                     "Nicht erreichbar · ${failed.map((k) => promotions[k] ?? mmaTables[k] ?? 'News').join(', ')}",
@@ -322,12 +324,12 @@ class _Mma extends State<MmaPage> {
                     child: Text(tr(context,'Unterkategorien auswählen','Choose sections')),
                   )
                 else if (section == 'News') ...[
-                  for (final n in data['mmanews'] ?? [])
+                  for (final n in sportNews(data['mmanews'] ?? []))
                     Glass(
                       ListTile(
                         title: Column(
                           children: [
-                            SportImage(n),
+                            articlePreview({...n,'topic':'mma'},magazineHeight:144),
                             Text(
                               n['title'],
                               style: const TextStyle(
@@ -337,7 +339,7 @@ class _Mma extends State<MmaPage> {
                           ],
                         ),
                         subtitle: Text("${n['source']} · ${eventStamp(n)}"),
-                        onTap:()=>hubArticle(context,s,n,n['title'],n['summary']??'',eventStamp(n)),
+                        onTap:()=>hubArticle(context,s,{...n,'topic':'mma'},n['title'],n['summary']??'',eventStamp(n)),
                         trailing: const Icon(Icons.chevron_right),
                       ),
                     ),
@@ -387,7 +389,8 @@ class _Mma extends State<MmaPage> {
                   if (rows.isEmpty && !loading)
                     Text(tr(context,'Keine passenden Veranstaltungen verfügbar','No matching events available')),
                   for (final e in rows)
-                    if (section == 'Ergebnisse') ...[
+                    if(widget.page!=null)SportFixture(e,s.preferences.options['tvRegion']??'DE',star,(f)=>fight(e,f),expand:()=>expandCard(e),bell:future(e)&&e['start']!=null&&!inactiveEvent(e)?alarm(e,e['title']):null)
+                    else if (section == 'Ergebnisse') ...[
                       Glass(
                         ListTile(
                           title: FightArtwork(e,'mancMMA'),

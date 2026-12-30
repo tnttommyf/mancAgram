@@ -76,7 +76,8 @@ void main() {
           home: Scaffold(body: Hub(s, () {})),
         ),
       );
-      expect(find.text('mancMMA'), findsNothing);
+      expect(find.text('mancMMA'), findsOneWidget);
+      expect(p.options['hub/mancMMA'], isFalse);
       expect(p.options['mmaFav'], ['Fighter A']);
       expect(t.takeException(), isNull);
     });

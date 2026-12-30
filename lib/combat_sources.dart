@@ -211,11 +211,11 @@ class FightArtwork extends StatelessWidget {
   const FightArtwork(this.event, this.area, {this.showTitle = true, super.key});
   @override
   Widget build(BuildContext context) {
-    final first = _rows(event['fights']).firstOrNull;
+    final first = orderedBouts(event).firstOrNull;
     final pair = _rows(first?['pair'])
         .where((v) => v['name'] is String && v['name'].isNotEmpty)
         .toList();
-    final artwork = hubCovers[area];
+
     final verified =
         event['image'] is String &&
         (event['imageAllowed'] == true ||
@@ -226,40 +226,8 @@ class FightArtwork extends StatelessWidget {
       children: [
         if (verified)
           SportImage(event, compact: true, height: 108)
-        else if (artwork != null)
-          SizedBox(
-            height: 92,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: Image.asset(
-                    'assets/hub66/${artwork[0]}',
-                    fit: BoxFit.cover,
-                    cacheWidth: 460,
-                    semanticLabel: 'Symbolbild · $area',
-                  ),
-                ),
-                if (pair.length == 2)
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      for (final v in pair)
-                        Flexible(child:SizedBox(
-                          width: 72,
-                          child: SportImage(
-                            v,
-                            person: v['name'],
-                            height: 80,
-                            compact: true,
-                          ),
-                        )),
-                    ],
-                  ),
-              ],
-            ),
-          ),
+        else if(pair.length==2)Row(children:[for(final v in pair)Expanded(child:SportImage(v,person:v['name'],height:80,compact:true))])
+        else const Icon(Icons.sports_mma),
         if (showTitle)
           Text(
             event['title'],
@@ -271,9 +239,20 @@ class FightArtwork extends StatelessWidget {
 }
 
 final _photos = <String, Future<Json?>>{};
+final _retry=<String,DateTime>{};
 Future<Json?> fighterImage(String name) async {
+ if(name.trim().length<3||name.contains('|'))return null;
+ for(final lang in ['en','de','fr']){
+ final result=await _findImage(name,lang);
+ if(result!=null)return result;
+ }
+ if(_retry.length>=160)_retry.remove(_retry.keys.first);
+ _retry[name]=DateTime.now().add(const Duration(minutes:2));
+ return null;
+}
+Future<Json?> _findImage(String name,String lang) async {
   try {
-    final page = Uri.https('en.wikipedia.org', '/w/api.php', {
+    final page = Uri.https('$lang.wikipedia.org', '/w/api.php', {
       'action': 'query',
       'format': 'json',
       'formatversion': '2',
@@ -283,18 +262,23 @@ Future<Json?> fighterImage(String name) async {
       'titles': name,
     });
     final item = _rows(
-      jsonDecode(await publicFeed(page.toString()))['query']?['pages'],
+      (await _wiki(page))['query']?['pages'],
     ).firstOrNull;
     if (item == null ||
         item['title'] != name ||
         !RegExp(
-          'boxer|mixed martial artist|kickboxer|footballer|soccer player|football club|soccer club',
+          'boxer|mixed martial artist|kickboxer|footballer|soccer player|football club|soccer club|boxeur|boxeuse|football(eur|euse)|fußball|kampfsportler|pratiquant.*arts martiaux',
           caseSensitive: false,
         ).hasMatch('${item['terms']?['description']}')) {
       return null;
     }
+    final club=RegExp('football club|soccer club|fußballverein|club de football',caseSensitive:false).hasMatch('${item['terms']?['description']}');
     final file = item['pageimage'];
     if (file is! String ||
+        RegExp('painting|gemälde|pictogram|flag of| vs[. ]',caseSensitive:false).hasMatch(file) ||
+        !club&&RegExp('logo|crest|badge',caseSensitive:false).hasMatch(file) ||
+        club&&!RegExp(r'logo|crest|badge|wappen|svg$',caseSensitive:false).hasMatch(file) ||
+        !(club&&file.toLowerCase().endsWith('.svg'))&&
         !RegExp(r'\.(jpg|jpeg|png)$', caseSensitive: false).hasMatch(file)) {
       return null;
     }
@@ -308,7 +292,7 @@ Future<Json?> fighterImage(String name) async {
       'titles': 'File:$file',
     });
     final data = _rows(
-      jsonDecode(await publicFeed(commons.toString()))['query']?['pages'],
+      (await _wiki(commons))['query']?['pages'],
     ).firstOrNull;
     final photo = _rows(data?['imageinfo']).firstOrNull;
     final meta = photo?['extmetadata'];
@@ -331,6 +315,7 @@ Future<Json?> fighterImage(String name) async {
       'imageLicense': license,
       'imageSource': photo?['descriptionurl'],
       'imageCredit': credit,
+      if(meta?['LicenseUrl']?['value'] is String)'licenseUrl':meta['LicenseUrl']['value'],
     };
   } catch (_) {
     return null;
@@ -338,6 +323,7 @@ Future<Json?> fighterImage(String name) async {
 }
 
 Widget portraitFallback(String name, double height, Widget placeholder) {
+  if(_retry[name]?.isBefore(DateTime.now())==true){_photos.remove(name);_retry.remove(name);}
   if (_photos.length > 160) _photos.remove(_photos.keys.first);
   return FutureBuilder<Json?>(
     future: _photos.putIfAbsent(name, () => fighterImage(name)),

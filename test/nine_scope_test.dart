@@ -120,8 +120,8 @@ void main() {
         ),
       );
       expect(find.byType(ExpansionTile), findsNothing);
-      expect(find.text('Frauen'), findsOneWidget);
-      expect(find.text('Männer'), findsOneWidget);
+      expect(find.text('Women'), findsOneWidget);
+      expect(find.text('Men'), findsOneWidget);
       expect(find.text('C'), findsOneWidget);
       expect(find.text('Lightweight · 2021'), findsOneWidget);
     });

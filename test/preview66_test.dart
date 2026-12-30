@@ -1,3 +1,4 @@
+import 'package:mancagram/hub_magazine.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'dart:io';
@@ -6,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mancagram/main.dart' show accounts;
 import 'package:mancagram/hub.dart';
-import 'package:mancagram/hub_magazine.dart';
+
 import 'package:mancagram/hub_covers.dart';
 import 'package:mancagram/sports.dart';
 import 'package:mancagram/preview_identity.dart';
@@ -72,7 +73,9 @@ void main() {
       expect(a.dispatched, isEmpty);
       expect(b.dispatched, isEmpty);
     });
-    testWidgets('Full width calendar above two columns $platform', (t) async {
+    testWidgets('Full width calendar and sport banners $platform', (t) async {
+      await t.binding.setSurfaceSize(const Size(400, 1350));
+      addTearDown(() => t.binding.setSurfaceSize(null));
       final s = TestSession();
       s.preferences.options.addAll({
         'hub/mancBox': true,
@@ -86,14 +89,19 @@ void main() {
           home: Scaffold(body: Hub(s, () {})),
         ),
       );
-      final tiles = find.byType(HubCover);
-      expect(t.widgetList<HubCover>(tiles).map((w) => w.area), [
-        'mancCalendar',
-        'mancBox',
-      ]);
+      final tiles = find.byType(SportBanner);
+      expect(find.byType(TodaySport), findsOneWidget);
+      expect(
+        t.getTopLeft(find.text('Radio')).dy,
+        lessThan(t.getTopLeft(find.text('Podcasts')).dy),
+      );
+      expect(t.widgetList<SportBanner>(tiles).map((w) => w.area), activeSports);
+      for (final tile in tiles.evaluate()) {
+        expect(t.getSize(find.byWidget(tile.widget)), t.getSize(tiles.first));
+      }
       expect(
         t.getSize(tiles.first).width,
-        greaterThan(t.getSize(tiles.at(1)).width * 2),
+        t.getSize(find.byType(TodaySport)).width,
       );
       expect(find.text('mancCrime'), findsNothing);
       expect(t.takeException(), isNull);

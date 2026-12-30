@@ -7,13 +7,15 @@ class Versus extends StatelessWidget {
   final List<String> details;
   final List participants;
   final bool fighters;
+  final bool boxing;
+  final String scoreline;
   const Versus(
     this.names,
     this.star, {
     this.winner,
     this.details = const [],
     this.participants = const [],
-    this.fighters = false,
+    this.fighters = false,this.boxing=false,this.scoreline='',
     super.key,
   });
   @override
@@ -21,11 +23,11 @@ class Versus extends StatelessWidget {
     children: [
       for (int i = 0; i < names.length; i++) ...[
         if (i > 0)
-          const Text(' VS ', style: TextStyle(fontWeight: FontWeight.bold)),
+          Text(scoreline.isEmpty?' VS ':scoreline, style: TextStyle(fontSize:scoreline.isEmpty?14:22,fontWeight: FontWeight.bold)),
         Expanded(
           child: Column(
             children: [
-              SportImage(
+              InkWell(onTap:fighters?()=>sportProfile(context,names[i],boxing):null,child:SportImage(
                 i < participants.length &&
                         participants[i] is Json &&
                         participants[i]['name'] == names[i]
@@ -33,8 +35,8 @@ class Versus extends StatelessWidget {
                     : {},
                 person: names[i],
                 fallback: Icons.shield_outlined,
-                height: 58,
-              ),
+                height: 86,compact:true,
+              )),
               if (winner == names[i])
                 Icon(
                   Icons.emoji_events,
@@ -43,7 +45,7 @@ class Versus extends StatelessWidget {
               Text(
                 names[i],
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontWeight: FontWeight.bold),
+                style: TextStyle(fontWeight: FontWeight.bold,color:winner!=null&&names.contains(winner)?winner==names[i]?Colors.green:Colors.red:null),
               ),
               if (i < details.length)
                 Text(details[i], textAlign: TextAlign.center),
@@ -60,10 +62,11 @@ Widget duel(
   Json f,
   Widget Function(String) star,
   Widget? reminder, {
-  List<String> details = const [],
+  List<String> details = const [],bool boxing=false,
 }) {
   final names = [for (final b in f['pair']) b['name'] as String];
   final result = f['result'] as String? ?? '';
+  final draw=RegExp(r'\bdraw\b|unentschieden|no contest',caseSensitive:false).hasMatch(result);
   final winner = names
       .where(
         (n) =>
@@ -82,12 +85,13 @@ Widget duel(
             Versus(
               names,
               star,
-              winner: f['winner'] ?? winner,
+              winner: draw?null:f['winner'] ?? winner,
               details: details,
               participants: f["pair"],
-              fighters: true,
+              fighters: true,boxing:boxing,
             ),
             if ((f['info'] ?? '') != '') Text(f['info']),
+            if(f['round']!=null||f['time']!=null)Builder(builder:(c)=>Text([if(f['round']!=null)"${tr(c,'Runde','Round')} ${f['round']}",f['time']].whereType<String>().join(' · '))),
             if (result.isNotEmpty)
               Text(result, style: const TextStyle(fontWeight: FontWeight.bold)),
             ?reminder,

@@ -218,6 +218,8 @@ List<Json> leagueSchedule(Json body) {
     ].whereType<int>().toList();
     events.add({
       'eventId': e['id'],
+      if(e['week']?['number']!=null)'matchday':'${e['week']['number']}',
+      'competition':?_rows(body['leagues']).firstOrNull?['name'],
       'date': dt.toIso8601String().substring(0, 10),
       if (c['timeValid'] != false) 'start': dt.toIso8601String(),
       'title': names.join(' – '),
@@ -436,7 +438,7 @@ List<Json> mergeGames(Iterable<Json> rows) {
 
 const activeSports = ['mancBox', 'mancMMA', 'mancBall'];
 List<String> activeKeys(Map options) =>
-    calendarKeys(options)
+    calendarKeys({...options,for(final area in activeSports) 'hub/$area':true})
         .where((k) => extraSources.values.any((m) => m.containsKey(k)))
         .toList();
 String hubLabel(BuildContext c, String text) => tr(
@@ -577,14 +579,16 @@ class _DayOverview extends State<TodaySport> {
             }, includeChanges: true)
             .where((e) => kick(e).startsWith(now.toString().substring(0, 10)))
             .toList()
-          ..sort((a, b) => kick(a).compareTo(kick(b)));
+          ..sort(sportOrder);
     final picks = List<String>.from(p.options['sports'] ?? []);
     return Glass(
       Column(
         children: [
           ListTile(
             onTap: widget.open,
-            title: Text(
+            leading:const Icon(Icons.calendar_month),
+            title: Text(tr(context,'Sportkalender','Sports calendar'),style:const TextStyle(fontWeight:FontWeight.bold)),
+            subtitle: Text(
               '${tr(context, "Heute", "Today")} · ${AppTime.date(now, fallback: MaterialLocalizations.of(context).formatMediumDate(now))}',
             ),
             trailing: const Icon(Icons.chevron_right),
@@ -593,7 +597,6 @@ class _DayOverview extends State<TodaySport> {
             spacing: 4,
             children: [
               for (final k in activeSports)
-                if (p.options['hub/$k'] == true)
                   Builder(
                     builder: (c) {
                       final name = legacySports[k] ?? sportNames[k]!;
