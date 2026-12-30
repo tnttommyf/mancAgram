@@ -1356,6 +1356,8 @@ class MessageRow extends StatelessWidget {
     }
 
     final stamp = Row(
+      textDirection: TextDirection.ltr,
+      mainAxisAlignment: MainAxisAlignment.end,
       mainAxisSize: MainAxisSize.min,
       children: [
         Flexible(
@@ -1364,6 +1366,7 @@ class MessageRow extends StatelessWidget {
                     ? tr(c, 'Bearbeitet · ', 'Edited · ')
                     : '') +
                 clock(c, m['date']),
+            textAlign: TextAlign.right,
             style: const TextStyle(fontSize: 10),
           ),
         ),
@@ -1374,14 +1377,13 @@ class MessageRow extends StatelessWidget {
     // metadata the same width without stretching short texts to the screen.
     final fitText =
         !inline &&
-        reactions != null &&
         m['content']['@type'] == 'messageText' &&
         m['content']['link_preview'] == null;
     Widget fitMessage(Widget child) =>
         fitText ? IntrinsicWidth(child: child) : child;
+    final time = Align(alignment: Alignment.bottomRight, child: stamp);
     final Widget footer;
     if (compact) {
-      final time = Align(alignment: Alignment.centerRight, child: stamp);
       final meta = LayoutBuilder(
         builder: (c, b) {
           if (b.maxWidth < 145) {
@@ -1409,11 +1411,11 @@ class MessageRow extends StatelessWidget {
         children: [if (caption) body, if (reactions == null) time else meta],
       );
     } else if (reactions == null) {
-      footer = Wrap(
-        alignment: WrapAlignment.start,
-        crossAxisAlignment: WrapCrossAlignment.end,
-        spacing: 6,
-        children: [body, stamp],
+      final bounded = fitText || hasCaption || inline;
+      footer = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: bounded ? CrossAxisAlignment.start : CrossAxisAlignment.end,
+        children: [body, bounded ? time : stamp],
       );
     } else {
       footer = IntrinsicWidth(
