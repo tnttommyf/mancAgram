@@ -266,23 +266,14 @@ class DesignMenu extends StatelessWidget {
                       ),
                     )),
                     for (final i in [4, 5, 3, 12, 7, 8, 9]) row(entries[i]),
-                    SwitchListTile(
-                      title: const Text('Animierte Designs'),
-                      value: !p.classic && motionEnabled(p.options),
-                      onChanged: p.classic
-                          ? null
-                          : (v) => p.set('coverMotion', <String, dynamic>{
-                              ...?p.options['coverMotion']
-                                  as Map<String, dynamic>?,
-                              'enabled': v,
-                            }),
-                    ),
                     PublicLookLink(session),
+                  ]),
+                if (sectionId == 2)
+                  section([
+                    for (final e in effectLinks(c, session)) row(e),
                     row(entries[10]),
                     row(entries[11]),
                   ]),
-                if (sectionId == 2)
-                  section([for (final e in effectLinks(c, session)) row(e)]),
                 if (sectionId == 1)
                   section([
                     for (final i in [0, 1, 2, 6]) row(entries[i]),

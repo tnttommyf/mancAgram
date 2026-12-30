@@ -37,6 +37,9 @@ void main() {
           ),
         );
         await t.pumpAndSettle();
+        expect(find.text('DM-Banner'), findsNothing);
+        await t.tap(find.text('Appearance & effects'));
+        await t.pumpAndSettle();
         final entry = find.text('DM-Banner');
         await t.ensureVisible(entry);
         await t.pumpAndSettle();

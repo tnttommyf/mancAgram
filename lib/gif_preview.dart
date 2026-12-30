@@ -132,13 +132,17 @@ class _Preview extends State<GifPreview> {
       return Image.file(
         File(path!),
         cacheWidth: 220,
-        fit: BoxFit.contain,
+        fit: BoxFit.cover,
         errorBuilder: (_, a, b) => failure,
       );
     }
-    return Center(
-      child: AspectRatio(
-        aspectRatio: player!.value.aspectRatio,
+    final size = player!.value.size;
+    return FittedBox(
+      fit: BoxFit.cover,
+      clipBehavior: Clip.hardEdge,
+      child: SizedBox(
+        width: size.width,
+        height: size.height,
         child: VideoPlayer(player!),
       ),
     );

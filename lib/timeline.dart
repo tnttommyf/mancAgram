@@ -11,7 +11,7 @@ import 'documents.dart';
 import 'preferences.dart';
 import 'profile_parts.dart' show followLink;
 
-import 'gallery.dart' show SenderPhoto, best;
+import 'gallery.dart' show SenderPhoto, Portraits, best;
 import 'timed_media.dart';
 
 import 'dart:io';
@@ -543,12 +543,12 @@ class _Playback extends State<Playback> {
   String? webm;
   Uint8List? tgs;
   bool failed = false, loading = false;
-  bool manual=false;
+  late bool manual = widget.details?['loopGif'] == true;
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (['gif', 'tgs', 'webm'].contains(widget.kind)) {
-      if(Energy.saving(context)){
+      if(!manual && Energy.saving(context)){
         video?.pause();
       }else if(widget.kind=="gif" && video?.value.isInitialized==true){
         video?.play();
@@ -885,13 +885,28 @@ class MediaPart extends StatelessWidget {
         final double ratio = (a['width'] ?? 0) > 0 && (a['height'] ?? 0) > 0
             ? a['width'] / a['height']
             : 1.0;
-        return ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 236, maxHeight: 210),
-          child: AspectRatio(
-            aspectRatio: ratio,
-            child: a['mime_type'] == 'image/gif'
-                ? Playback(session, a['animation'], 'imageGif',key: ValueKey(a['animation']['id']))
-                : Playback(session, a['animation'], 'gif'),
+        final gif = a['mime_type'] == 'image/gif';
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            final Json file = {
+              if (gif) ...a['animation'] as Json
+              else 'chatVideo': {...a as Json, 'video': a['animation'], 'loopGif': true},
+              'sourceChat': message?['chat_id'],
+            };
+            Navigator.push(c, MaterialPageRoute(
+              builder: (_) => Portraits(session, [file], 0, false, null),
+            ));
+          },
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 236, maxHeight: 210),
+            child: AspectRatio(
+              aspectRatio: ratio,
+              child: IgnorePointer(
+                child: Playback(session, a['animation'], gif ? 'imageGif' : 'gif',
+                    key: ValueKey(a['animation']['id'])),
+              ),
+            ),
           ),
         );
       default:

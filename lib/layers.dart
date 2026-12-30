@@ -1,3 +1,4 @@
+import 'standard_banner.dart';
 import 'rotation.dart' show leaveStandardDesign;
 import 'cover_motion.dart';
 import 'design_draft.dart'
@@ -811,6 +812,17 @@ class _SchemeEditor extends State<SchemeEditor> {
                 }
               },
             ),
+          if (widget.appSession != null) ...[
+            SwitchListTile(
+              title: Text(tr(c, 'mancAgram-Schriftzug anzeigen', 'Show mancAgram wordmark')),
+              value: widget.p.options['standardWordmark'] != false,
+              onChanged: (v) {
+                if (!identical(widget.p, widget.appSession?.preferences)) return;
+                widget.p.set('standardWordmark', v);
+                setState(() {});
+              },
+            ),
+          ],
           ColoredBox(
             color: Color(colors['background']),
             child: Padding(
@@ -828,10 +840,29 @@ class _SchemeEditor extends State<SchemeEditor> {
                       Icons.palette,
                       color: Color(colors['accent']),
                     ),
-                    title: Text(
-                      'mancAgram',
-                      style: TextStyle(color: Color(colors['accent'])),
-                    ),
+                    title: widget.appSession != null &&
+                            widget.p.options['standardWordmark'] != false
+                        ? Align(
+                            alignment: Alignment.centerLeft,
+                            child: SizedBox(
+                              width: 162,
+                              child: FittedBox(
+                                child: SizedBox(
+                                  width: 390,
+                                  child: StandardBanner(Preferences((_) async {}, {
+                                    'options': <String, dynamic>{
+                                      'skin': standardSkins.where((v) => fieldsMatch(colors, v)).firstOrNull?.key ?? 'Graphite',
+                                      'scheme': colors,
+                                    },
+                                  })),
+                                ),
+                              ),
+                            ),
+                          )
+                        : Text(
+                            widget.appSession == null ? 'mancAgram' : tr(c, 'Vorschau', 'Preview'),
+                            style: TextStyle(color: Color(colors['accent'])),
+                          ),
                     subtitle: Text(
                       'Your Chats. Your Style.',
                       style: TextStyle(color: Color(colors['muted'])),

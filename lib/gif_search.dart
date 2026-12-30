@@ -286,13 +286,12 @@ class _Search extends State<GifSearch> {
             Text(tr(c, 'Keine Treffer', 'No matches')),
           Expanded(
             child: GridView.builder(
+              padding: EdgeInsets.zero,
               controller: scroll,
               scrollCacheExtent: const ScrollCacheExtent.pixels(0),
               addAutomaticKeepAlives: false,
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 3,
-                crossAxisSpacing: 1,
-                mainAxisSpacing: 1,
                 childAspectRatio: 1.24,
               ),
               itemCount: results.length,

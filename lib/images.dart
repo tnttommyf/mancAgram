@@ -1,3 +1,4 @@
+import 'concealed_photo.dart';
 import 'glass_sheet.dart';
 import 'chat_guard.dart';
 import 'protected_story_ios.dart';
@@ -261,6 +262,15 @@ class ChatPhotoView extends StatefulWidget {
 class _ChatPhotoView extends State<ChatPhotoView> {
   Future<Json>? loading;
   @override
+  void didUpdateWidget(ChatPhotoView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if ((oldWidget.content['has_spoiler'] == true || widget.content['has_spoiler'] == true) &&
+        (widget.api != oldWidget.api || widget.content['has_spoiler'] != oldWidget.content['has_spoiler'] ||
+         (widget.content['photo']?['sizes'] as List?)?.lastOrNull?['photo']?['id'] != (oldWidget.content['photo']?['sizes'] as List?)?.lastOrNull?['photo']?['id'])) {
+      loading = null;
+    }
+  }
+  @override
   Widget build(BuildContext c) {
     final data = widget.content;
     if (data['is_secret'] == true) return const Icon(Icons.timer);
@@ -295,15 +305,11 @@ class _ChatPhotoView extends State<ChatPhotoView> {
       loading = fetch();
     }
     if (loading == null) {
-      return TextButton.icon(
-        icon: const Icon(Icons.photo),
-        label: const Text('Spoiler'),
-        onPressed: () {
-          setState(() {
-            loading = fetch();
-          });
-        },
-      );
+      return ConcealedPhoto(data, card: widget.card, matchColumn: widget.matchColumn,
+        reveal: () {
+          final next = fetch();
+          setState(() { loading = next; });
+        });
     }
     return FutureBuilder<Json>(
       future: loading,

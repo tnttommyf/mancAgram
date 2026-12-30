@@ -373,7 +373,9 @@ void main() {
         await tap('Ja');
         expect(p.classic, true);
         await tap(special ? 'Special Designs' : 'Set standard designs');
-        final tile = find.byType(GalleryTile).first;
+        final tile = find.byWidgetPredicate(
+          (w) => w is GalleryTile && w.name == standardSkins.first.name,
+        );
         if (!special) {
           await t.scrollUntilVisible(
             tile,

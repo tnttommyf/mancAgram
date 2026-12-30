@@ -59,7 +59,9 @@ void main() {
       );
       await t.tap(find.text('Set standard designs'));
       await t.pumpAndSettle();
-      final tile = find.byType(GalleryTile).first;
+      final tile = find.byWidgetPredicate(
+        (w) => w is GalleryTile && w.name == standardSkins.first.name,
+      );
       await t.scrollUntilVisible(
         tile,
         220,

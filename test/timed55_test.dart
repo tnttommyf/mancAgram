@@ -153,7 +153,7 @@ void main() {
         expect(opens, 1);
       });
     }
-    for (final ttl in [-1, 3, 5, 15, 30, 60]) {
+    for (final ttl in [-1, 3, 5, 10, 15, 30, 60]) {
       testWidgets(
         'Tap timer photo in conversation, failed download does not consume $platform $ttl',
         (t) async {
@@ -229,6 +229,38 @@ void main() {
           }
           expect(attempts, 2);
           expect(opens, 1);
+          expect(find.byType(InteractiveViewer), findsOneWidget);
+          if (ttl == 10) {
+            await t.pump(const Duration(seconds: 2));
+            expect(find.text('8 s'), findsOneWidget);
+            final center = t.getCenter(find.byType(InteractiveViewer));
+            final a = await t.startGesture(center - const Offset(20,0), pointer: 21);
+            final b = await t.startGesture(center + const Offset(20,0), pointer: 22);
+            for (var i = 0; i < 8; i++) {
+              await a.moveBy(const Offset(-8,0));
+              await b.moveBy(const Offset(8,0));
+              await t.pump(const Duration(milliseconds: 10));
+            }
+            await a.up();
+            await b.up();
+            expect(opens, 1);
+            expect(find.text('8 s'), findsOneWidget);
+            await t.tap(find.byIcon(Icons.close));
+            await t.pumpAndSettle();
+            m['self_destruct_in'] = 2.0;
+            await t.tap(find.text(label));
+            await t.pump(const Duration(milliseconds: 400));
+            for (int i = 0; i < 50 && opens == 1; i++) {
+              await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+              await t.pump(const Duration(milliseconds: 10));
+            }
+            expect(opens, 2);
+            expect(find.text('10 s'), findsNothing);
+            await t.pump(const Duration(seconds: 3));
+            await t.pumpAndSettle();
+            expect(find.text('Expired'), findsOneWidget);
+            return;
+          }
           if (ttl > 0) {
             await t.pump(Duration(seconds: ttl + 1));
           } else {

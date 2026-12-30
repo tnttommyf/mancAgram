@@ -1070,6 +1070,12 @@ class _Picker extends State<Picker> {
   @override
   void initState() {
     super.initState();
+    final last = widget.s.preferences.options['lastMediaTab'];
+    if (widget.stickers && (last == 0 || last == 1)) {
+      index = last;
+      source = 1;
+      load();
+    }
     changes = widget.s.updates.listen((event) {
       if (!mounted) {
         return;
@@ -1505,8 +1511,6 @@ class _Picker extends State<Picker> {
                           const SliverGridDelegateWithFixedCrossAxisCount(
                             crossAxisCount: 3,
                             mainAxisExtent: 96,
-                            mainAxisSpacing: 1,
-                            crossAxisSpacing: 1,
                           ),
                       addAutomaticKeepAlives: false,
                       itemCount: count,
@@ -1917,8 +1921,8 @@ class _Picker extends State<Picker> {
                   gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: index == 0 ? 3 : 4,
                     mainAxisExtent: index == 0 ? 96 : 78,
-                    mainAxisSpacing: 1,
-                    crossAxisSpacing: 1,
+                    mainAxisSpacing: index == 0 ? 0 : 1,
+                    crossAxisSpacing: index == 0 ? 0 : 1,
                   ),
                   itemCount: items.length,
                   itemBuilder: (c, i) {
@@ -1957,6 +1961,7 @@ class _Picker extends State<Picker> {
                       filterDelay?.cancel();
                       searching = false;
                       index = i;
+                      widget.s.preferences.set('lastMediaTab', i);
                       source = 1;
                       query.clear();
                     });

@@ -1,4 +1,3 @@
-import 'cover_motion.dart';
 
 import 'dart:async';
 import 'dart:math';
@@ -76,7 +75,6 @@ void activateScheduled(Preferences p, DateTime now, {bool force = false}) {
   o['specialHeader'] = true;
   o['rotationApplied'] = key;
   o['skin'] = key;
-  matchMotion(o, motionEnabled(o) && availableSkins()[key]?.art != null);
   takeCoverColors(o, completeCover);
   p.changed();
 }

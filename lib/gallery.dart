@@ -223,7 +223,7 @@ class _Portraits extends State<Portraits> {
                           : Playback(
                               widget.s,
                               video['video'],
-                              'video',
+                              video['loopGif'] == true ? 'gif' : 'video',
                               details: video,
                               key: ValueKey(i),
                             ),
@@ -375,6 +375,23 @@ class _ProtectedClip extends StatefulWidget {
 
 class _ProtectedClipState extends State<_ProtectedClip> {
   Future<String>? path;
+  ValueNotifier<bool>? loop;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.video['loopGif'] == true) {
+      loop = ValueNotifier(true);
+      path = widget.session.download(widget.video['video']);
+    }
+  }
+
+  @override
+  void dispose() {
+    loop?.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final width = widget.video['width'] ?? 0,
@@ -387,7 +404,14 @@ class _ProtectedClipState extends State<_ProtectedClip> {
         builder: (c, result) {
           if (result.hasData) {
             return ProtectedStoryMedia(
-              gallery: true,
+              gallery: loop == null,
+              playing: loop,
+              progress: loop == null ? null : (fraction) {
+                if (mounted && fraction >= 1) {
+                  loop!.value = false;
+                  loop!.value = true;
+                }
+              },
               video: true,
               path: result.data,
               onReady: () {},
@@ -541,15 +565,13 @@ class SenderPhoto extends StatelessWidget {
   final Json message;
   const SenderPhoto(this.s, this.message, {super.key});
   @override
-  Widget build(BuildContext context) => Glass(
-    TextButton.icon(
-      icon: const SizedBox.shrink(),
-      label: timedLabel(context, s, message),
-      onPressed: () => Navigator.push(
-        context,
-        MaterialPageRoute(builder: (_) => _PrivatePhoto(s, message)),
-      ),
+  Widget build(BuildContext context) => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    onTap: () => Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => _PrivatePhoto(s, message)),
     ),
+    child: timedLabel(context, s, message),
   );
 }
 

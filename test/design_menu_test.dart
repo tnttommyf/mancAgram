@@ -147,10 +147,17 @@ void main() {
         'Individual assignments',
         'Background & adjustments',
         'Appearance & effects',
-        'Profile banner',
       ]) {
         expect(find.text(title), findsOneWidget);
       }
+      expect(find.text('Profile banner'), findsNothing);
+      expect(find.text('Animated effects'), findsOneWidget);
+      await t.tap(find.text('Appearance & effects'));
+      await t.pumpAndSettle();
+      expect(find.text('Profile banner'), findsOneWidget);
+      expect(find.text('DM-Banner'), findsOneWidget);
+      await t.pageBack();
+      await t.pumpAndSettle();
       await t.tap(find.text('Background & adjustments'));
       await t.pumpAndSettle();
       expect(

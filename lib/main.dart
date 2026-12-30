@@ -1329,6 +1329,8 @@ class _Home extends State<Home> {
         skin.art != null &&
         prefs.options['specialHeader'] != false;
     final waves = StandardBanner.applies(prefs);
+    final hideWordmark = prefs.options['standardWordmark'] == false &&
+        (prefs.classic || standardSkins.any((v) => v.key == prefs.rawSkin.key));
     final image = prefs.classic ? null : prefs.image(prefs.banner);
     final bg = prefs.color('list') ?? Theme.of(c).colorScheme.surface;
     final fg = prefs.classic
@@ -1457,6 +1459,8 @@ class _Home extends State<Home> {
                               child: SceneArt(skin, prefs, top: true),
                             ),
                     )
+                  else if (hideWordmark)
+                    const SizedBox(height: 52, width: double.infinity)
                   else if (waves)
                     StandardBanner(prefs)
                   else if (image != null)
@@ -1464,7 +1468,7 @@ class _Home extends State<Home> {
                       aspectRatio: 1280 / 426,
                       child: Image(image: image, fit: BoxFit.contain),
                     ),
-                  if (!artwork && !waves &&
+                  if (!hideWordmark && !artwork && !waves &&
                       (image == null ||
                           ![
                             'Metallic Blue',

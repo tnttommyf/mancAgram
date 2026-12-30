@@ -1,3 +1,4 @@
+import 'power_mode.dart';
 import 'preview_identity.dart';
 import 'dart:math';
 import 'dart:ui' as ui;
@@ -749,6 +750,14 @@ class _MotionSettings extends State<MotionSettings> {
       body: SafeArea(
         child: Column(
           children: [
+            SwitchListTile(
+              title: const Text('Animationen aktivieren'),
+              value: enabled,
+              onChanged: (v) {
+                setState(() => cfg = {...cfg, 'enabled': v});
+                p.set('coverMotion', cfg);
+              },
+            ),
             Expanded(
               flex: 2,
               child: Stack(
@@ -758,7 +767,7 @@ class _MotionSettings extends State<MotionSettings> {
                   const Center(child: IgnorePointer(child: Glass(Padding(
                     padding: EdgeInsets.all(10), child: PreviewPerson(),
                   )))),
-                  if (enabled && !p.classic) CoverMotion(cfg, p.skin),
+                  if (enabled && !Energy.saving(c)) CoverMotion(cfg, p.skin),
                 ],
               ),
             ),
@@ -770,12 +779,6 @@ class _MotionSettings extends State<MotionSettings> {
                   Glass(
                     Column(
                       children: [
-                        SwitchListTile(
-                          title: const Text('Animationen aktivieren'),
-                          value: enabled,
-                          onChanged: (v) =>
-                              setState(() => cfg = {...cfg, 'enabled': v}),
-                        ),
                         SwitchListTile(
                           title: const Text('Dem aktuellen Design anpassen'),
                           value: auto,

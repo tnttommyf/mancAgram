@@ -383,14 +383,14 @@ class _Requests extends State<Requests> {
           automaticallyImplyLeading: false,
           backgroundColor: Colors.transparent,
           leading: IconButton(
-            onPressed: busy ? null : () => load(),
-            icon: const Icon(Icons.refresh),
+            onPressed: () => Navigator.maybePop(c),
+            icon: const Icon(Icons.close),
           ),
           title: Text('${t("Beitrittsanfragen", "Join requests")} · $count'),
           actions: [
             IconButton(
-              onPressed: () => Navigator.maybePop(c),
-              icon: const Icon(Icons.close),
+              onPressed: busy ? null : () => load(),
+              icon: const Icon(Icons.refresh),
             ),
           ],
         ),

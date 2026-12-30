@@ -1,3 +1,4 @@
+import 'concealed_photo.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -41,9 +42,20 @@ Json? timedFile(Json content) => switch (content['@type']) {
 
 typedef _Key = (int, int);
 final _spent = Expando<Set<_Key>>();
+// Keep the earliest photo deadline across closing and reopening the viewer.
+// Telegram remains authoritative for expiry on other devices and after restart.
+final _deadlines = Expando<Map<_Key, DateTime>>();
 final _viewing = Expando<Set<_Key>>();
 _Key _key(Json m) => (m['chat_id'], m['id']);
-bool _used(Session s, Json m) => _spent[s]?.contains(_key(m)) == true;
+bool _used(Session s, Json m) {
+  final key = _key(m);
+  final deadline = _deadlines[s]?[key];
+  if (deadline != null && !DateTime.now().isBefore(deadline)) {
+    (_spent[s] ??= <_Key>{}).add(key);
+    _deadlines[s]?.remove(key);
+  }
+  return _spent[s]?.contains(key) == true;
+}
 int _seconds(Json m) => m['self_destruct_type']?['self_destruct_time'] ?? 0;
 bool _once(Json m) =>
     m['self_destruct_type']?['@type'] == 'messageSelfDestructTypeImmediately';
@@ -60,6 +72,18 @@ Widget timedLabel(BuildContext c, Session s, Json m) {
     ),
     _ => tr(c, 'Video öffnen', 'Open video'),
   };
+  if (m['content']['@type'] == 'messagePhoto') {
+    return ConcealedPhoto(m['content'], label: FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(n > 0 ? Icons.timer_outlined : Icons.looks_one_outlined, size: 20, color: Colors.white),
+        const SizedBox(width: 6),
+        Text(n > 0 ? tr(c, 'Timer – $n Sekunden', 'Timer – $n seconds')
+            : tr(c, 'Einmalansicht – $what', 'View once – $what'),
+            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+      ]),
+    ));
+  }
   return Padding(
     padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
     child: Row(
@@ -157,7 +181,10 @@ class _TimedState extends State<_TimedViewer> with WidgetsBindingObserver {
 
   void close({bool expired = false}) {
     if (!active) return;
-    if (expired) (_spent[s] ??= <_Key>{}).add(_key(m));
+    if (expired) {
+      (_spent[s] ??= <_Key>{}).add(_key(m));
+      _deadlines[s]?.remove(_key(m));
+    }
     timer?.cancel();
     playing.value = false;
     setState(() => hidden = true);
@@ -193,8 +220,19 @@ class _TimedState extends State<_TimedViewer> with WidgetsBindingObserver {
 
   void countdown(num seconds) {
     if (!active || seconds <= 0) return;
-    final duration = (seconds * 1000).ceil();
-    left = seconds.ceil();
+    var duration = (seconds * 1000).ceil();
+    if (photo && incoming) {
+      final deadlines = _deadlines[s] ??= <_Key, DateTime>{};
+      final now = DateTime.now();
+      final next = now.add(Duration(milliseconds: duration));
+      final old = deadlines[_key(m)];
+      if (old == null || next.isBefore(old)) {
+        deadlines[_key(m)] = next;
+      } else {
+        duration = old.difference(now).inMilliseconds;
+      }
+    }
+    left = (duration / 1000).ceil();
     timer?.cancel();
     timer = Timer.periodic(const Duration(milliseconds: 100), (t) {
       if (!active) {
@@ -271,7 +309,15 @@ class _TimedState extends State<_TimedViewer> with WidgetsBindingObserver {
         throw StateError('File changed');
       }
       final num remaining = now['self_destruct_in'] ?? 0;
-      if (remaining > 0) countdown(remaining);
+      if (_used(s, m)) {
+        close(expired: true);
+        return;
+      }
+      if (remaining > 0) {
+        countdown(remaining);
+      } else if (photo && incoming && _deadlines[s]?[_key(m)] != null) {
+        countdown(_seconds(m));
+      }
       setState(() => path = location);
       if (!photo && !native) {
         WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -395,7 +441,7 @@ class _TimedState extends State<_TimedViewer> with WidgetsBindingObserver {
         : Stack(
             fit: StackFit.expand,
             children: [
-              viewer(),
+              if (photo && path != null && !failed) InteractiveViewer(maxScale: 6, child: viewer()) else viewer(),
               SafeArea(
                 child: Align(
                   alignment: Alignment.topCenter,
