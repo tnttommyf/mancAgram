@@ -146,6 +146,20 @@ class Skin {
   }
 }
 
+class _LightStandard extends Skin {
+  const _LightStandard(
+    super.name,
+    super.background,
+    super.surface,
+    super.accent,
+    super.border,
+    super.muted,
+  );
+
+  @override
+  bool get pale => true;
+}
+
 const standardSkins = [
   Skin(
     'Royal Glass',
@@ -219,6 +233,102 @@ const standardSkins = [
     0xffe2e8f4,
     0xff424b5a,
     0xff929cae,
+  ),
+  _LightStandard(
+    'Pastel Rose',
+    0xfffff0f4,
+    0xfffff9fb,
+    0xff97355e,
+    0xffc7bdc8,
+    0xff705464,
+  ),
+  _LightStandard(
+    'Vanilla Champagne',
+    0xfffff3d9,
+    0xfffffbf2,
+    0xff805315,
+    0xffc6c2b9,
+    0xff6e604a,
+  ),
+  _LightStandard(
+    'Lavender Silk',
+    0xffefeaff,
+    0xfffbf9ff,
+    0xff6c40a1,
+    0xffbfbfd2,
+    0xff635578,
+  ),
+  _LightStandard(
+    'Ice Mint',
+    0xffdff8ef,
+    0xfff5fffb,
+    0xff116856,
+    0xffb6c9c7,
+    0xff47675f,
+  ),
+  _LightStandard(
+    'Peach Pearl',
+    0xffffe6d9,
+    0xfffff8f3,
+    0xff994428,
+    0xffcbbfb9,
+    0xff775448,
+  ),
+  _LightStandard(
+    'Powder Blue',
+    0xffe1efff,
+    0xfff6faff,
+    0xff285c94,
+    0xffb8c6da,
+    0xff4e617b,
+  ),
+  Skin(
+    'Dusty Mauve',
+    0xff20161e,
+    0xff392735,
+    0xffe8a9cd,
+    0xffa9a1ae,
+    0xffccb1c2,
+  ),
+  Skin(
+    'Amethyst Night',
+    0xff130f23,
+    0xff29203f,
+    0xffc099ff,
+    0xffa4a2bb,
+    0xffbcb1d5,
+  ),
+  Skin(
+    'Midnight Petrol',
+    0xff05191e,
+    0xff10353d,
+    0xff60dece,
+    0xff96b1ba,
+    0xffa3c8ca,
+  ),
+  Skin(
+    'Copper Ember',
+    0xff1e100e,
+    0xff3d211b,
+    0xffff9d66,
+    0xffb2a8a6,
+    0xffd8b5a3,
+  ),
+  Skin(
+    'Olive Noir',
+    0xff10140c,
+    0xff262e1b,
+    0xffc1dd7a,
+    0xffa5aba0,
+    0xffbac6a8,
+  ),
+  Skin(
+    'Black Fuchsia',
+    0xff0b080f,
+    0xff270f22,
+    0xffff64bd,
+    0xffb0a5b4,
+    0xffd8adc9,
   ),
 ];
 const specialSkins = [

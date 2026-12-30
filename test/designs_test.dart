@@ -59,7 +59,7 @@ void main() {
       saved = json;
     }, {});
     expect(p.skin.name, 'Royal Glass');
-    expect(standardSkins.length, 10);
+    expect(standardSkins.length, 22);
     expect(specialSkins.length, 94);
     p.add('Custom')
       ..toggleMember(8)
