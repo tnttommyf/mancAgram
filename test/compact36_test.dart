@@ -34,7 +34,7 @@ void main() {
                 if (caption) 'caption': {'text': 'Real caption'},
               };
               final m = <String, dynamic>{
-                'chat_id': 2,
+                'chat_id': kind == 'Animation' && caption ? -2 : 2,
                 'id': 7,
                 'content': data,
                 'date': 1700000000,
@@ -58,6 +58,11 @@ void main() {
               await t.pump();
               final media = find.byKey(const ValueKey('compact-preview'));
               final size = t.getSize(media);
+              if (kind == 'Animation') {
+                expect(size.width, closeTo((own ? 105 : 236) * 1.2, .01));
+                expect(size.height, closeTo((own ? 210 : 118) * 1.2, .01));
+                expect(t.getSize(find.byType(MediaPart)), size);
+              }
               expect(size.aspectRatio, closeTo(own ? .5 : 2, .01));
               expect(t.widget<Bubble>(find.byType(Bubble)).bare, isTrue);
               expect(

@@ -762,6 +762,9 @@ class StickerTile extends StatelessWidget {
   }
 }
 
+const _chatGifWidth = 236.0 * 1.2;
+const _chatGifHeight = 210.0 * 1.2;
+
 class MediaPart extends StatelessWidget {
   final Session session;
   final Json data;
@@ -1337,12 +1340,12 @@ class MessageRow extends StatelessWidget {
     final maxHeight = sticker
         ? 140.0
         : gif
-        ? 210.0
+        ? _chatGifHeight
         : (mediaHeight ?? size.height * .35).clamp(48.0, double.infinity);
     final maxWidth = sticker
         ? 140.0
         : gif
-        ? 236.0
+        ? _chatGifWidth
         : size.width * .75;
     final previewWidth = (maxHeight * aspect).clamp(0.0, maxWidth).toDouble();
     Widget displayMedia(Widget child) {
@@ -1510,6 +1513,8 @@ class MessageRow extends StatelessWidget {
                     ? previewWidth
                     : m['content']['@type'] == 'messagePhoto'
                     ? photoWidth
+                    : gif && compact
+                    ? _chatGifWidth
                     : size.width * .76,
               ),
               child: Bubble(
@@ -1602,11 +1607,12 @@ class MessageRow extends StatelessWidget {
                       displayMedia(
                         ConstrainedBox(
                           constraints: BoxConstraints(
-                            maxWidth:
-                                MediaQuery.sizeOf(c).width *
-                                (m['content']['@type'] == 'messagePhoto'
-                                    ? .88
-                                    : .75),
+                            maxWidth: gif && compact
+                                ? _chatGifWidth
+                                : MediaQuery.sizeOf(c).width *
+                                    (m['content']['@type'] == 'messagePhoto'
+                                        ? .88
+                                        : .75),
                             maxHeight: m['content']['@type'] == 'messagePhoto'
                                 ? MediaQuery.sizeOf(c).height * .83
                                 : const {
