@@ -1,3 +1,4 @@
+import 'preview_identity.dart';
 import 'message_contour.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -26,11 +27,14 @@ class EffectSample extends StatelessWidget {
     width: double.infinity,
     height: 170,
     child: kind == 'animation'
-        ? CoverMotion(
-            uploadedMotion({}, 'preview'),
-            preferences.skin,
-            preview: image,
-          )
+        ? Stack(fit: StackFit.expand, children: [
+            const Center(child: PreviewPerson()),
+            CoverMotion(
+              uploadedMotion({}, 'preview'),
+              preferences.skin,
+              preview: image,
+            ),
+          ])
         : Center(
             child: SizedBox.square(
               dimension: 120,
@@ -38,7 +42,7 @@ class EffectSample extends StatelessWidget {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    const CircleAvatar(child: Icon(Icons.person, size: 60)),
+                    const PreviewAvatar(size: 120),
                     Image(image: image, fit: BoxFit.contain),
                   ],
                 ),

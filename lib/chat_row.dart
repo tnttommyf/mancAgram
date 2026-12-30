@@ -1,3 +1,4 @@
+import 'preview_identity.dart';
 import 'preferences.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -158,7 +159,9 @@ class ChatRow extends StatelessWidget {
                     height: 46,
                     child: Stack(
                       children: [
-                        Center(child: DualAvatar(session, chat)),
+                        Center(child: draft == null
+                            ? DualAvatar(session, chat)
+                            : PreviewAvatar(session: session, size: 46)),
                         if (chat['id'] != session.me?['id'] &&
                             type?['@type'] == 'chatTypePrivate' &&
                             session.users[type?['user_id']]?['type']?['@type'] !=

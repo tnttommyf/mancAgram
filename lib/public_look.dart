@@ -1,3 +1,4 @@
+import 'preview_identity.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 
@@ -252,12 +253,12 @@ class _LookState extends State<_Look> {
                   false,
                   styledProfile(
                     value,
-                    const ProfileBackdrop(
+                    ProfileBackdrop(
                       Center(
                         child: Glass(
                           Padding(
                             padding: EdgeInsets.all(14),
-                            child: Text('Live-Vorschau'),
+                            child: PreviewPerson(session: widget.s),
                           ),
                         ),
                       ),

@@ -1,3 +1,4 @@
+import 'preview_identity.dart';
 import 'design_draft.dart';
 import 'catalog.dart';
 import 'effect_library.dart';
@@ -96,7 +97,7 @@ class OrbSettings extends StatelessWidget {
                         area: PaperArea.list,
                         preview: true,
                       ),
-                      Center(child: Avatar(s, s.me, size: 110)),
+                      Center(child: FittedBox(fit: BoxFit.scaleDown, child: SizedBox(width: 290, child: PreviewPerson(session: s, size: 110)))),
                     ],
                   ),
                 ),

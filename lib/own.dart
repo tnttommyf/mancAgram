@@ -1,3 +1,4 @@
+import 'preview_identity.dart';
 import 'effects.dart';
 import 'profile_style.dart';
 import 'preferences.dart';
@@ -79,11 +80,11 @@ Future<void> pickPalette(BuildContext c, Session s) async {
                           ),
                           child: Column(
                             children: [
-                              Avatar(s, s.me, size: 74),
+                              PreviewAvatar(session: s, size: 74),
                               Glass(
                                 Padding(
                                   padding: const EdgeInsets.all(6),
-                                  child: Text(display(s.me)),
+                                  child: PreviewLabel(session: s),
                                 ),
                               ),
                               Icon(

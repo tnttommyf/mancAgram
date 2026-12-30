@@ -1,3 +1,4 @@
+import 'hub_magazine.dart';
 import 'hub_topics.dart';
 import 'effect_library.dart';
 import 'mma.dart';
@@ -204,6 +205,40 @@ class Hub extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = s.preferences;
+    final enabled = visibleHub(p).toList();
+    Widget tile(MapEntry<String, IconData> e) => HubCover(
+      e.key, areaName(e.key),
+      unread: areaUnread(p, e.key),
+      open: e.key == 'mancSpace'
+                        ? saved
+                        : () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  feedFor(e.key) != null &&
+                                      !sportTabs.containsKey(e.key)
+                                  ? HubFeed(s, feedFor(e.key)!)
+                                  : e.key == 'mancMMA'
+                                  ? MmaPage(s)
+                                  : SportsPage(s, e.key),
+                            ),
+                          ),
+                    hold: feedFor(e.key) == null
+                        ? null
+                        : () => showModalBottomSheet<void>(
+                            context: context,
+                            builder: (c) => SafeArea(
+                              child: ListTile(
+                                title: const Text('Alle als gelesen markieren'),
+                                onTap: () {
+                                  Navigator.pop(c);
+                                  markWorldRead(p, feedFor(e.key));
+                                },
+                              ),
+                            ),
+                          ),
+
+    );
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -222,55 +257,26 @@ class Hub extends StatelessWidget {
                   ),
                 ),
               ),
-            LibraryEffects(p),
-            for (final e in visibleHub(p))
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Glass(
-                  ListTile(
-                    leading: Icon(e.value),
-                    title: Text(
-                      areaName(e.key),
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                    trailing: Badge.count(
-                      isLabelVisible: areaUnread(p, e.key) > 0,
-                      count: areaUnread(p, e.key),
-                      child: const Icon(Icons.chevron_right),
-                    ),
-                    onTap: e.key == 'mancSpace'
-                        ? saved
-                        : () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) =>
-                                  feedFor(e.key) != null &&
-                                      !sportTabs.containsKey(e.key)
-                                  ? HubFeed(s, feedFor(e.key)!)
-                                  : e.key == 'mancMMA'
-                                  ? MmaPage(s)
-                                  : SportsPage(s, e.key),
-                            ),
-                          ),
-                    onLongPress: feedFor(e.key) == null
-                        ? null
-                        : () => showModalBottomSheet<void>(
-                            context: context,
-                            builder: (c) => SafeArea(
-                              child: ListTile(
-                                title: const Text('Alle als gelesen markieren'),
-                                onTap: () {
-                                  Navigator.pop(c);
-                                  markWorldRead(p, feedFor(e.key));
-                                },
-                              ),
-                            ),
-                          ),
-                  ),
-                  metal: true,
+              for (final e in enabled.where((e) => e.key == 'mancCalendar'))
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: SizedBox(height: 132, child: tile(e)),
                 ),
+              GridView.count(
+                crossAxisCount: 2,
+                crossAxisSpacing: 10,
+                mainAxisSpacing: 10,
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                shrinkWrap: true,
+                primary: false,
+                physics: const NeverScrollableScrollPhysics(),
+                children: [
+                  for (final e in enabled.where((e) => e.key != 'mancCalendar'))
+                    tile(e),
+                ],
               ),
-          ],
+            LibraryEffects(p),
+                      ],
         ),
       ],
     );

@@ -147,7 +147,7 @@ void main() {
                     expect(sample.trim.light, high ? 1 : 0);
                   case 'Schriftgröße':
                     expect(
-                      t.widget<Text>(find.text('Lisa')).style!.fontSize,
+                      t.widget<Text>(find.text('My profile')).style!.fontSize,
                       closeTo(17 * (high ? 1.35 : .75), .001),
                     );
                 }

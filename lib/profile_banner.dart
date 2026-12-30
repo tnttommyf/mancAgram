@@ -1,3 +1,4 @@
+import 'preview_identity.dart';
 import 'glass_sheet.dart';
 
 import 'dart:convert';
@@ -607,7 +608,7 @@ class _Editor extends State<BannerEditor> {
               Center(
                 child: Padding(
                   padding: const EdgeInsets.all(8),
-                  child: Avatar(widget.session, widget.session.me, size: 110),
+                  child: PreviewPerson(session: widget.session, size: 110),
                 ),
               ),
             if (share.allowed)

@@ -140,15 +140,12 @@ class SportImage extends StatelessWidget {
     final name = person ?? row['name'] ?? row['result'];
     final item = _portraits[name];
     final file = _hubMedia[name];
-    final link = [row['image'], row['portrait'], row['logo']]
+    final links = [row['image'], row['portrait'], row['logo']]
         .whereType<String>().map((v) => Uri.tryParse(v.trim())).whereType<Uri>()
         .where((v) => v.scheme == 'https' && v.host.isNotEmpty && v.userInfo.isEmpty)
-        .firstOrNull;
+        .toSet().toList();
     final remote =
-        link != null &&
-        link.scheme == 'https' &&
-        link.host.isNotEmpty &&
-        link.userInfo.isEmpty &&
+        links.isNotEmpty &&
         (row['imageAllowed'] == true ||
             (row['imageLicense'] is String &&
                 row['imageLicense'].trim().isNotEmpty));
@@ -190,14 +187,16 @@ class SportImage extends StatelessWidget {
         ? Image.asset('assets/portraits/${item[0]}',fit:BoxFit.contain,cacheWidth:400,semanticLabel:person,errorBuilder:(_,a,b)=>placeholder)
         : file != null ? Image.network(file[0],fit:BoxFit.contain,cacheWidth:520,errorBuilder:(_,a,b)=>placeholder)
         : placeholder;
+    Widget source(int index) => index >= links.length ? local()
+        : Image.network(links[index].toString(), fit: BoxFit.contain, cacheWidth: 520,
+            errorBuilder: (_, _, _) => source(index + 1));
     final image = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         if(!remote && file==null && item==null)placeholder
         else ConstrainedBox(
          constraints: BoxConstraints(maxHeight:height),
-         child: remote ? Image.network(link.toString(),fit:BoxFit.contain,cacheWidth:520,
-              errorBuilder:(_,a,b)=>local()) : local()
+         child: remote ? source(0) : local()
         ),
         if (!compact) ...credits,
       ],

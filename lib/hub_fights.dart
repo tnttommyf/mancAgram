@@ -31,7 +31,7 @@ class Versus extends StatelessWidget {
                         participants[i]['name'] == names[i]
                     ? participants[i]
                     : {},
-                person: fighters ? names[i] : null,
+                person: fighters || _hubMedia.containsKey(names[i]) ? names[i] : null,
                 fallback: Icons.shield_outlined,
                 height: 58,
               ),
@@ -197,4 +197,34 @@ class _Chooser extends State<FighterChooser> {
       );
     },
   );
+}
+
+Set<String> fightWeights(Json event) {
+  final values = <String>{};
+  for (final item in [event, ...?event['fights'] as List?]) {
+    final division = item['division'] ?? item['weightClass'];
+    if (division is String && division.trim().isNotEmpty) values.add(division.trim());
+    for (final match in RegExp(
+      r'\b(?:(?:super|light|junior|jr\.?)\s*-?\s*)?(?:heavy|cruiser|bridger|middle|welter|light|feather|bantam|fly|straw|minimum)\s*weight\b|\b[a-zäöüß]+gewicht\b',
+      caseSensitive: false,
+    ).allMatches("${item['title']} ${item['info']} ${item['result']}")) {
+      values.add(match[0]!.toLowerCase());
+    }
+  }
+  return values;
+}
+
+String? fightCountdown(Json event, DateTime now) {
+  if (event['finished'] == true) return null;
+  final instant = DateTime.tryParse(event['start'] ?? '')?.toLocal();
+  if (instant == null) {
+    final date = DateTime.tryParse(event['date'] ?? '');
+    if (date == null) return null;
+    final days = DateTime.utc(date.year,date.month,date.day)
+        .difference(DateTime.utc(now.year,now.month,now.day)).inDays;
+    return days < 0 ? null : days == 0 ? 'Heute' : days == 1 ? 'Morgen' : 'Noch $days Tage';
+  }
+  final remaining = instant.difference(now);
+  if (remaining <= Duration.zero) return null;
+  return 'Noch ${remaining.inDays} T ${remaining.inHours % 24} Std. ${remaining.inMinutes % 60} Min.';
 }

@@ -855,7 +855,7 @@ class DesignBody extends StatelessWidget {
             if (area != null || editor.page is DensitySettings)
               const Text('Live-Vorschau'),
             SizedBox(
-              height: (MediaQuery.sizeOf(c).height * .175).clamp(65, 150),
+              height: (MediaQuery.sizeOf(c).height * .255).clamp(94, 210),
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: SizedBox(
@@ -863,10 +863,7 @@ class DesignBody extends StatelessWidget {
                   child: MaterialSample(
                     preview,
                     skin: skin,
-                    session:
-                        editor.page is DensitySettings || area == PaperArea.chat
-                        ? null
-                        : s,
+                    session: s,
                     area:
                         area ??
                         (editor.widget.list ? PaperArea.list : PaperArea.chat),

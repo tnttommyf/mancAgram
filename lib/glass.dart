@@ -1033,7 +1033,7 @@ class _BubbleSettingsState extends State<BubbleSettings> {
                     child: Text('Live-Vorschau'),
                   ),
                   SizedBox(
-                    height: (MediaQuery.sizeOf(c).height * .175).clamp(80, 148),
+                    height: (MediaQuery.sizeOf(c).height * .27).clamp(135, 213),
                     child: MaterialSample(p, skin: widget.skin),
                   ),
                   sample37(v, rim),

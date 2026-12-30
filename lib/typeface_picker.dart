@@ -1,3 +1,4 @@
+import 'preview_identity.dart';
 import 'hsv.dart';
 import 'finish.dart';
 
@@ -195,7 +196,7 @@ class _TypefacePicker extends State<TypefacePicker> {
                             'id': group ? -1 : 0,
                             'title': group
                                 ? tr(c, 'Freunde', 'Friends')
-                                : 'Alex',
+                                : previewName(c, widget.session),
                             'type': group
                                 ? {
                                     '@type': 'chatTypeSupergroup',
@@ -225,7 +226,7 @@ class _TypefacePicker extends State<TypefacePicker> {
                           () {},
                           () {},
                           draft: p,
-                          previewSender: group ? "Sam" : null,
+                          previewSender: group ? previewName(c, widget.session) : null,
                         ),
                         chatCard: p,
                       ),

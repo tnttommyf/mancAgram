@@ -1,3 +1,4 @@
+import 'preview_identity.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'appearance.dart';
@@ -63,14 +64,10 @@ class DmBannerSettings extends StatelessWidget {
                   prefs,
                   Glass(
                     ListTile(
-                      leading: const Icon(Icons.mark_chat_unread_outlined),
-                      title: Text(
-                        tr(c, 'Privatnachricht', 'Private message'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                      leading: const PreviewAvatar(size: 44),
+                      title: const PreviewLabel(),
                       subtitle: Text(
-                        tr(c, 'Live-Vorschau', 'Live preview'),
+                        tr(c, 'Ich bin gleich da!', 'I’ll be there soon!'),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),

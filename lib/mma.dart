@@ -1,3 +1,4 @@
+import 'hub_magazine.dart';
 import 'hub_topics.dart';
 
 import 'dart:async';
@@ -252,6 +253,7 @@ class _Mma extends State<MmaPage> {
     }
     return Scaffold(
       appBar: AppBar(
+        leading: const BackButton(),
         title: const Text('mancMMA'),
         actions: [
           IconButton(
@@ -275,6 +277,7 @@ class _Mma extends State<MmaPage> {
             child: ListView(
               padding: const EdgeInsets.all(10),
               children: [
+                const HubLead('mancMMA', 'mancMMA'),
                 Wrap(
                   spacing: 4,
                   children: [

@@ -1,3 +1,4 @@
+import 'preview_identity.dart';
 import 'rotation.dart' show leaveStandardDesign;
 import 'layers.dart' show SchemeEditor;
 import 'glass_sheet.dart';
@@ -766,7 +767,9 @@ class CoverSample extends StatelessWidget {
                           ),
                           child: Row(
                             children: [
-                              Lens(
+                              if (row.$1 == Icons.forum_rounded)
+                                const PreviewAvatar(size: 30)
+                              else Lens(
                                 CircleAvatar(
                                   radius: 15,
                                   backgroundColor: theme.colorScheme.primary,
@@ -779,7 +782,9 @@ class CoverSample extends StatelessWidget {
                               ),
                               const SizedBox(width: 9),
                               Expanded(
-                                child: Text(
+                                child: row.$1 == Icons.forum_rounded
+                                    ? const PreviewLabel()
+                                    : Text(
                                   row.$2,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,

@@ -1,3 +1,4 @@
+import 'preview_identity.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'hsv.dart';
@@ -111,8 +112,7 @@ class MaterialSample extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: 6,
                   children: [
-                    if (s != null)
-                      Glass(
+                    Glass(
                         Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 10,
@@ -120,20 +120,13 @@ class MaterialSample extends StatelessWidget {
                           ),
                           child: Row(
                             children: [
-                              Avatar(s, s.me, size: 36),
+                              PreviewAvatar(session: s),
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text(
-                                      display(s.me),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
+                                    PreviewLabel(session: s),
                                     Text(
                                       tr(c, 'Vorschau', 'Preview'),
                                       style: const TextStyle(fontSize: 12),
@@ -157,7 +150,7 @@ class MaterialSample extends StatelessWidget {
                         child: Bubble(
                           p,
                           false,
-                          Text(tr(c, 'Hallo 👋', 'Hello 👋')),
+                          Text(tr(c, 'Treffen wir uns um 18 Uhr?', 'Meet at 6 pm?')),
                           message: true,
                         ),
                       ),

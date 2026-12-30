@@ -17,7 +17,7 @@ void main() {
         t.view.physicalSize = const Size(375, 812);
         t.view.devicePixelRatio = 1;
         addTearDown(t.view.reset);
-        final s = TestSession()..me = {'id': 1};
+        final s = TestSession()..me = {'id': 1, 'first_name': 'Alex'};
         addTearDown(s.events.close);
         final p = s.preferences;
         p.options.addAll({

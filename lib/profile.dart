@@ -1069,19 +1069,6 @@ class _Profile extends State<Profile> {
                             );
                           },
                         ),
-                      if (dashboardAllowed(widget.session))
-                        ProfileSetting(
-                          'Owner Dashboard',
-                          Icons.insights,
-                          () => Navigator.push(
-                            c,
-                            MaterialPageRoute(
-                              builder: (_) => OwnerPanel(widget.session),
-                            ),
-                          ),
-                        ),
-                      if (dashboardAllowed(widget.session))
-                        OwnerCatalogLinks(widget.session),
                       IntrinsicHeight(
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1139,6 +1126,19 @@ class _Profile extends State<Profile> {
                       ),
                       const SizedBox(height: 6),
                       ManagedGroups(widget.session),
+                      if (dashboardAllowed(widget.session))
+                        ProfileSetting(
+                          'Owner Dashboard',
+                          Icons.insights,
+                          () => Navigator.push(
+                            c,
+                            MaterialPageRoute(
+                              builder: (_) => OwnerPanel(widget.session),
+                            ),
+                          ),
+                        ),
+                      if (dashboardAllowed(widget.session))
+                        OwnerCatalogLinks(widget.session),
                     ] else ...[
                       ListenableBuilder(
                         listenable: widget.session,

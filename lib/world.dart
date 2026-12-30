@@ -1,3 +1,4 @@
+import 'hub_magazine.dart';
 import 'hub_topics.dart';
 import 'appearance.dart' show tr;
 import 'finish.dart';
@@ -729,13 +730,14 @@ class World extends StatelessWidget {
   final bool settings, saved;
   final List<Json>? filtered;
   final Widget? controls;
-  final String? hubLabel;
+  final String? hubLabel, magazineArea;
   const World(
     this.s, {
     this.topic,
     this.filtered,
     this.controls,
     this.hubLabel,
+    this.magazineArea,
     this.settings = false,
     this.saved = false,
     super.key,
@@ -749,6 +751,7 @@ class World extends StatelessWidget {
       listenable: p,
       builder: (c, _) {
         final k = topic;
+        final magazine = hubLabel ?? magazineArea;
         final rows =
             filtered ??
             (saved
@@ -915,6 +918,7 @@ class World extends StatelessWidget {
                         ),
                       ),
                     ] else ...[
+                      if (magazine != null) HubLead(magazine, magazine),
                       ?controls,
                       if (rows.isEmpty && controls == null ||
                           rows.isEmpty &&
@@ -957,6 +961,10 @@ class World extends StatelessWidget {
                         itemBuilder: (c, i) {
                           final r = rows[i];
                           final key = r['topic'] as String;
+                          final lead = i == 0 || r['important'] == true;
+                          final poster = key == 'cinema';
+                          final side = magazine != null && (!lead || poster) &&
+                              !const {'food', 'fun', 'lifestyle', 'gaming'}.contains(key);
                           final original = worldText(r);
                           return Padding(
                             padding: const EdgeInsets.only(bottom: 9),
@@ -1073,7 +1081,26 @@ class World extends StatelessWidget {
                                           ),
                                           Builder(
                                             builder: (_) {
-                                              return articlePreview(r);
+                                              if (magazine == null) return articlePreview(r);
+                                              final picture = ClipRRect(
+                                                borderRadius: BorderRadius.circular(14),
+                                                child: articlePreview(r,
+                                                  magazineHeight: poster ? 164 : lead ? 196 : 104,
+                                                  fallback: topics[key]!.$2),
+                                              );
+                                              return Column(children: [
+                                                if (magazine == 'mancBox')
+                                                  Align(alignment: Alignment.centerLeft,
+                                                    child: Text(boxingDesk(r), style: TextStyle(
+                                                      color: Theme.of(c).colorScheme.primary,
+                                                      fontWeight: FontWeight.w800))),
+                                                if (side) Row(children: [
+                                                  Flexible(flex: poster ? 4 : 3, child: picture),
+                                                  const SizedBox(width: 10),
+                                                  Expanded(flex: 6, child: Text(lines.first,
+                                                    style: const TextStyle(fontWeight: FontWeight.w800))),
+                                                ]) else picture,
+                                              ]);
                                             },
                                           ),
                                           if (r['media']=='video') const Row(children:[Icon(Icons.play_circle_outline,size:18), Text(' Video')]),
@@ -1094,7 +1121,7 @@ class World extends StatelessWidget {
                                                   CrossAxisAlignment.start,
                                               mainAxisSize: MainAxisSize.min,
                                               children: [
-                                                Text(
+                                                if (!side) Text(
                                                   lines.first,
                                                   style: const TextStyle(
                                                     fontWeight: FontWeight.bold,
@@ -1434,7 +1461,15 @@ class ArticleReader extends StatelessWidget {
   }
 }
 
-Widget articlePreview(Json row) {
+String boxingDesk(Json r) {
+  final text = "${r['title']} ${r['tag']}";
+  if (RegExp(r'interview|gespräch', caseSensitive: false).hasMatch(text)) return 'Interviews';
+  if (RegExp(r'rumou?r|gerücht|spekulation', caseSensitive: false).hasMatch(text)) return 'Gerüchte';
+  if (RegExp(r'ankündig|bestätigt|announc|confirmed', caseSensitive: false).hasMatch(text)) return 'Kampfankündigungen';
+  return 'Boxing News';
+}
+
+Widget articlePreview(Json row, {double? magazineHeight, IconData? fallback}) {
   final urls = [
     row['image'],
     if (row['fullTextAllowed'] == true && row['articleImages'] is List)
@@ -1445,11 +1480,17 @@ Widget articlePreview(Json row) {
   }).toSet().toList();
   Widget render(int i) {
     if (i >= urls.length) {
+      if (fallback != null) {
+        return Padding(padding: const EdgeInsets.all(8), child: Icon(fallback, size: 32));
+      }
       return const Padding(padding: EdgeInsets.all(10),
           child: Icon(Icons.image_outlined, size: 36));
     }
-    return Image.network(urls[i], fit: BoxFit.contain, cacheWidth: 740,
+    return Image.network(urls[i], fit: magazineHeight == null || row['topic'] == 'cinema'
+        ? BoxFit.contain : BoxFit.cover, cacheWidth: 740,
+      width: magazineHeight == null ? null : double.infinity, height: magazineHeight,
         errorBuilder: (_, _, _) => render(i+1));
   }
+  if (magazineHeight != null) return render(0);
   return ConstrainedBox(constraints: const BoxConstraints(maxHeight: 175), child: render(0));
 }

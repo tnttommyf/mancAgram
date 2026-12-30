@@ -1,3 +1,4 @@
+import 'preview_identity.dart';
 import 'cover_motion.dart';
 import 'rotation.dart';
 import 'typeface_picker.dart';
@@ -115,6 +116,12 @@ List<DesignLink> designLinks(BuildContext c, Session s) {
       'DM-Banner',
       Icons.mark_chat_unread_outlined,
       () => show(DmBannerSettings(p)),
+    ),
+    (
+      'Chat-Darstellung',
+      'Chat appearance',
+      Icons.chat_bubble_outline,
+      () => show(DensitySettings(p)),
     ),
     (
       'Auf Standarddesign zurücksetzen',
@@ -258,7 +265,7 @@ class DesignMenu extends StatelessWidget {
                         ),
                       ),
                     )),
-                    for (final i in [4, 5, 3, 7, 8, 9]) row(entries[i]),
+                    for (final i in [4, 5, 3, 12, 7, 8, 9]) row(entries[i]),
                     SwitchListTile(
                       title: const Text('Animierte Designs'),
                       value: !p.classic && motionEnabled(p.options),
@@ -313,12 +320,8 @@ class DisplayOptions extends StatelessWidget {
             children: [
               Glass(
                 ListTile(
-                  leading: Avatar(session, session.me),
-                  title: Text(
-                    display(session.me),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                  leading: PreviewAvatar(session: session),
+                  title: PreviewLabel(session: session),
                   subtitle: Text('$v%'),
                   trailing: const Icon(Icons.chat_bubble_outline),
                 ),

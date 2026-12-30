@@ -937,10 +937,6 @@ class _Home extends State<Home> {
     );
     final entries = <(String, String, IconData, VoidCallback)>[
       ('Designs', 'Designs', Icons.auto_awesome, openDesigns),
-      ('Chat-Darstellung', 'Chat appearance', Icons.chat_bubble_outline,
-        () => Navigator.push(c, MaterialPageRoute(
-          builder: (_) => DensitySettings(session.preferences),
-        ))),
       (
         'Benachrichtigungen & Töne',
         'Notifications & Sounds',

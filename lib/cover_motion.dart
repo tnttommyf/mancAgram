@@ -1,3 +1,4 @@
+import 'preview_identity.dart';
 import 'dart:math';
 import 'dart:ui' as ui;
 
@@ -754,6 +755,9 @@ class _MotionSettings extends State<MotionSettings> {
                 fit: StackFit.expand,
                 children: [
                   background,
+                  const Center(child: IgnorePointer(child: Glass(Padding(
+                    padding: EdgeInsets.all(10), child: PreviewPerson(),
+                  )))),
                   if (enabled && !p.classic) CoverMotion(cfg, p.skin),
                 ],
               ),

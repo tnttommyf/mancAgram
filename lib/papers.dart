@@ -1,3 +1,4 @@
+import 'preview_identity.dart';
 import 'cover_motion.dart';
 import 'color_mode.dart';
 import 'chat_dimensions.dart';
@@ -587,9 +588,8 @@ class HeadPicker extends StatelessWidget {
                                     ),
                                     child: Row(
                                       children: [
-                                        Avatar(
-                                          s,
-                                          s.me,
+                                        PreviewAvatar(
+                                          session: s,
                                           size: p.options['header'] == 'Compact'
                                               ? 30
                                               : 36,
@@ -601,12 +601,10 @@ class HeadPicker extends StatelessWidget {
                                             crossAxisAlignment:
                                                 CrossAxisAlignment.start,
                                             children: [
-                                              Text(
-                                                display(s.me),
+                                              PreviewLabel(
+                                                session: s,
                                                 style: TextStyle(fontSize: dimensionValue(p, 'headerNameSize'),
                                                     fontWeight: FontWeight.w700),
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
                                               ),
                                               Text(
                                                 'Online',

@@ -1,3 +1,4 @@
+import 'hub_magazine.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'hub_topics.dart';
@@ -133,6 +134,7 @@ class SportsPage extends StatefulWidget {
 class _SportsPage extends State<SportsPage> {
   Session get s => widget.s;
   String get area => widget.area;
+  String? division;
   bool get box => area == 'mancBox';
   bool get calendar => area == 'mancCalendar';
   final data = <String, List<Json>>{};
@@ -173,6 +175,9 @@ class _SportsPage extends State<SportsPage> {
     super.initState();
     load();
     timer = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (mounted && box && tab == 'Fightcards' && ModalRoute.of(context)?.isCurrent == true) {
+        setState(() {});
+      }
       if (mounted && !box && ModalRoute.of(context)?.isCurrent == true) {
         load(live: true);
       }
@@ -383,6 +388,7 @@ class _SportsPage extends State<SportsPage> {
       subtitle: Text(
         [
           kick(r),
+          if (box) if (fightCountdown(r, DateTime.now()) case final String left) left,
           if (score(r) != '') score(r),
           if (r['venue'] != null) r['venue'],
           r['source'],
@@ -491,6 +497,15 @@ class _SportsPage extends State<SportsPage> {
             0;
   }
 
+  late final boxerProfiles = fixtures('boxers');
+  Set<String> get boxers => {
+    ..._portraits.keys.where((name) => data.values.expand((rows) => rows).any((r) => r['title'].toString().contains(name))),
+    for (final rows in data.values)
+      for (final event in rows)
+        for (final f in event['fights'] ?? [])
+          for (final b in f['pair']) b['name'] as String,
+  };
+
   Widget comparison() => FighterChooser(
     {
       for (final rows in data.values.toList().reversed)
@@ -521,6 +536,9 @@ class _SportsPage extends State<SportsPage> {
             r,
     ];
     rows.sort((a, b) => kick(a).compareTo(kick(b)) * (results ? -1 : 1));
+    final divisions = {if (box) for (final r in rows) ...fightWeights(r)};
+    final filter = divisions.contains(division) ? division : null;
+    if (filter != null) rows.removeWhere((r) => !fightWeights(r).contains(filter));
     final view = tab == 'Aktuelles'
         ? (rows..sort(
                 (a, b) => DateTime.parse(kick(a))
@@ -533,6 +551,15 @@ class _SportsPage extends State<SportsPage> {
               .take(10)
         : rows;
     return [
+      if (box) ...[
+        Text(results ? 'Ergebnisse' : 'Kommende Kämpfe', style: Theme.of(context).textTheme.titleLarge),
+        if (divisions.isNotEmpty)
+          SingleChildScrollView(scrollDirection: Axis.horizontal, child: Wrap(spacing: 5, children: [
+            for (final weight in <String?>[null, ...divisions])
+              ChoiceChip(label: Text(weight ?? 'Alle Gewichtsklassen'),
+                selected: filter == weight, onSelected: (_) => setState(() => division = weight)),
+          ])),
+      ],
       if(tab=='Aktuelles')
         for(final report in data['reports-$area']??<Json>[])
           Padding(padding:const EdgeInsets.only(top:8),child:Glass(ListTile(
@@ -674,6 +701,7 @@ class _SportsPage extends State<SportsPage> {
     if (!content.contains(tab)) tab = content.firstOrNull ?? '';
     return Scaffold(
       appBar: AppBar(
+        leading: const BackButton(),
         title: Text(
           sportTabs.containsKey(area) ? area : sportNames[area] ?? area,
         ),
@@ -705,6 +733,7 @@ class _SportsPage extends State<SportsPage> {
             child: ListView(
               padding: const EdgeInsets.all(10),
               children: [
+                if (!calendar) HubLead(area, sportNames[area] ?? area),
                 if (!calendar)
                   Wrap(
                     spacing: 4,
@@ -721,6 +750,7 @@ class _SportsPage extends State<SportsPage> {
                                   builder: (_) => World(
                                     s,
                                     topic: box ? 'boxing' : 'football',
+                                    magazineArea: area,
                                   ),
                                 ),
                               );
@@ -766,10 +796,28 @@ class _SportsPage extends State<SportsPage> {
                     extra ||
                     box && tab == 'Fightcards')
                   ...direct()
-                else if (tab == 'Boxervergleich')
-                  Glass(comparison())
-                else
+                else if (tab == 'Boxervergleich') ...[
+                  Glass(comparison()),
+                  const SizedBox(height: 12),
+                  Text('Boxer & Rankings', style: Theme.of(context).textTheme.titleLarge),
+                  BoxTables(true, refresh: reload),
+                ] else ...[
+                  if (box && tab == 'Favoriten') ...[
+                    Text('Meine Boxer', style: Theme.of(context).textTheme.titleLarge),
+                    FutureBuilder<List<Json>>(future: boxerProfiles, builder: (_, snapshot) {
+                      final profiles = {for (final row in snapshot.data ?? <Json>[]) row['name']: row};
+                      final known = boxers..addAll(profiles.keys.whereType<String>());
+                      return Column(children: [
+                        for (final name in fav.where(known.contains))
+                          Glass(ListTile(
+                            leading: SizedBox(width: 56, child: SportImage(profiles[name] ?? {}, person: name, height: 54, compact: true)),
+                            title: Text(name), trailing: star(name),
+                          )),
+                      ]);
+                    }),
+                  ],
                   for (final k in keys) group(k),
+                ],
               ],
             ),
           ),
@@ -791,7 +839,7 @@ class BoxTables extends StatefulWidget {
 class _BoxTables extends State<BoxTables> {
   late String code = widget.mma
       ? (widget.ranks ? 'ufcranks' : 'ufctitles')
-      : 'WBC';
+      : widget.ranks ? 'rank' : 'WBC';
   Future<List<Json>> request({bool refresh=false}) async{
     if(!widget.ranks && code!='pfltitles'){
       try{return await fixtures('holders-$code',refresh:refresh);}catch(_){}
@@ -814,9 +862,9 @@ class _BoxTables extends State<BoxTables> {
                   ? (widget.ranks
                         ? ['ufcranks']
                         : ['ufctitles', 'pfltitles', 'oktitles', 'onetitles'])
-                  : ['WBC', 'WBA', 'IBF', 'WBO'])
+                  : widget.ranks ? ['rank', 'pound'] : ['WBC', 'WBA', 'IBF', 'WBO'])
             ChoiceChip(
-              label: Text(widget.mma ? mmaTables[k]! : k),
+              label: Text(widget.mma ? mmaTables[k]! : k == 'rank' ? 'Gewichtsklassen' : k == 'pound' ? 'Pound for Pound' : k),
               selected: k == code,
               onSelected: (_) => setState(() {
                 code = k;

@@ -131,13 +131,14 @@ void main() {
       expect(find.text('Designs'), findsOneWidget);
       expect(find.text('Notifications & Sounds'), findsOneWidget);
       expect(find.text('Group designs'), findsNothing);
+      expect(find.text('Chat appearance'), findsNothing);
+      await t.tap(find.text('Designs'));
+      await t.pumpAndSettle();
       expect(find.text('Chat appearance'), findsOneWidget);
       await t.tap(find.text('Chat appearance'));
       await t.pumpAndSettle();
       expect(find.text('Show voice message button'), findsOneWidget);
       await t.pageBack();
-      await t.pumpAndSettle();
-      await t.tap(find.text('Designs'));
       await t.pumpAndSettle();
       expect(find.byType(DesignMenu), findsOneWidget);
       final links = designLinks(t.element(find.byType(DesignMenu)), s);

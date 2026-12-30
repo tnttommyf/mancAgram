@@ -1,3 +1,4 @@
+import 'preview_identity.dart';
 import 'skins.dart' show SkinPrefs;
 import 'chat_row.dart';
 import 'papers.dart' show paper;
@@ -238,14 +239,19 @@ class _EffectsState extends State<Effects> {
                                 child: Column(
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
+                                    if (part != EffectPart.cards && part != EffectPart.waves)
+                                      Glass(Padding(
+                                        padding: const EdgeInsets.all(8),
+                                        child: PreviewPerson(session: previewSession),
+                                      )),
                                     if (part == EffectPart.cards) ...[
                                       Theme(
                                         data: theme,
                                         child: Column(
                                           children: [
                                             for (final sample in [
-                                              ('Lisa', 'Bis gleich!'),
-                                              ('mancSpace', 'Notiz'),
+                                              (previewName(context, previewSession), 'Ich bin gleich da!', true),
+                                              ('mancSpace', 'Notiz', false),
                                             ])
                                               ChatDimensions(
                                                 p,
@@ -255,7 +261,7 @@ class _EffectsState extends State<Effects> {
                                                       previewSession,
                                                       {
                                                         'id':
-                                                            sample.$1 == 'Lisa'
+                                                            sample.$3
                                                             ? -101
                                                             : -102,
                                                         'title': sample.$1,
@@ -265,7 +271,7 @@ class _EffectsState extends State<Effects> {
                                                           'user_id': -101,
                                                         },
                                                         'unread_count':
-                                                            sample.$1 == 'Lisa'
+                                                            sample.$3
                                                             ? 3
                                                             : 0,
                                                         'last_message': {
@@ -287,7 +293,7 @@ class _EffectsState extends State<Effects> {
                                                                 .surface,
                                                         p.color('font'),
                                                       ),
-                                                      sample.$1 == 'Lisa',
+                                                      sample.$3,
                                                       () {},
                                                       () {},
                                                       draft: p,
@@ -321,9 +327,10 @@ class _EffectsState extends State<Effects> {
                                               Positioned.fill(
                                                 child: ProfileWave(o),
                                               ),
-                                              if (widget.session
-                                                  case final user?)
-                                                Avatar(user, user.me, size: 64),
+                                              Column(mainAxisSize: MainAxisSize.min, children: [
+                                                  PreviewAvatar(session: previewSession, size: 64),
+                                                  PreviewLabel(session: previewSession),
+                                                ]),
                                             ],
                                           ),
                                         ),
