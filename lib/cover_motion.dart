@@ -798,46 +798,41 @@ class _MotionSettings extends State<MotionSettings> {
                               dropdown.collapse();
                             }),
                             for (final group in motionGroups)
-                              ExpansionTile(
-                                title: Text(group.name),
-                                children: [
-                                  for (final i in [
-                                    for (var n = 0; n < group.names.length; n++)
-                                      group.first + n,
-                                    ...group.legacy,
-                                  ])
-                                    ListTile(
-                                      key: ValueKey('motion-effect-$i'),
-                                      title: Text(
-                                        i == 43
-                                            ? 'Royal Crowns · Classic'
-                                            : motionNames[i],
-                                      ),
-                                      selected: enabled && i == id,
-                                      onTap: () {
-                                        select(
-                                          [i],
-                                          i,
-                                        );
-                                        dropdown.collapse();
-                                      },
-                                      trailing: Checkbox(
-                                        value: enabled && ids.contains(i),
-                                        onChanged: (v) {
-                                          final next = v == true
-                                              ? [i]
-                                              : ids.where((n) => n != i).toList();
-                                          select(
-                                            next,
-                                            v == true
-                                                ? i
-                                                : next.firstOrNull ?? i,
-                                          );
-                                        },
-                                      ),
-                                    ),
-                                ],
-                              ),
+                              for (final i in [
+                                for (var n = 0; n < group.names.length; n++)
+                                  group.first + n,
+                                ...group.legacy,
+                              ])
+                                ListTile(
+                                  key: ValueKey('motion-effect-$i'),
+                                  title: Text(
+                                    i == 43
+                                        ? 'Royal Crowns · Classic'
+                                        : motionLabel(i),
+                                  ),
+                                  selected: enabled && i == id,
+                                  onTap: () {
+                                    select(
+                                      [i],
+                                      i,
+                                    );
+                                    dropdown.collapse();
+                                  },
+                                  trailing: Checkbox(
+                                    value: enabled && ids.contains(i),
+                                    onChanged: (v) {
+                                      final next = v == true
+                                          ? [i]
+                                          : ids.where((n) => n != i).toList();
+                                      select(
+                                        next,
+                                        v == true
+                                            ? i
+                                            : next.firstOrNull ?? i,
+                                      );
+                                    },
+                                  ),
+                                ),
                           ],
                         ),
                         slider('size', 'Größe', params.scale * 100, 25, 300),

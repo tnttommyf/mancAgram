@@ -23,6 +23,7 @@ import 'preferences.dart';
 import 'telegram.dart';
 import 'session.dart';
 
+const uploadKinds = ['special', 'paper', 'animation'];
 const adminPath = '/v1/owner/designs';
 const uploadTitle = 'Designs hochladen',
     manageTitle = 'Veröffentlichte Designs verwalten';
@@ -108,7 +109,7 @@ void failure(BuildContext c, Object e) {
 }
 
 Future<List<dynamic>> stage(ProfileShare s, XFile file, String kind) async {
-  if (!access(s) || await file.length() > 16777216) {
+  if (const {'orb', 'contour'}.contains(kind) || !access(s) || await file.length() > 16777216) {
     throw const FormatException();
   }
   final req = Uri(
@@ -157,7 +158,7 @@ class _Admin extends State<CatalogAdmin> {
   ProfileShare get s => widget.share;
   bool loading = true;
   int? space;
-  late String? kind = widget.category;
+  late String? kind = const {'orb', 'contour'}.contains(widget.category) ? null : widget.category;
   List<Json> rows = [];
   Set<dynamic>? batch;
   @override
@@ -273,13 +274,12 @@ class _Admin extends State<CatalogAdmin> {
               XTypeGroup(
                 label: 'Designs',
                 extensions: [
-                  if (kind == 'contour') 'svg' else if (kind == 'animation') ...['gif','webp','png']
-                  else if (kind == 'orb') ...['png','webp']
+                  if (kind == 'animation') ...['gif','webp','png']
                   else if (images) ...['jpg', 'jpeg', 'png', 'webp'] else 'json',
                   'zip',
                 ],
                 uniformTypeIdentifiers: [
-                  if (kind=='contour') 'public.svg-image' else if (images) 'public.image' else 'public.json',
+                  if (images) 'public.image' else 'public.json',
                   'public.zip-archive',
                 ],
               ),
@@ -390,10 +390,10 @@ class _Admin extends State<CatalogAdmin> {
                   ),
                   if (widget.upload) ...[
                     if (widget.category == null)
-                      for (final k in ['special', 'paper', 'contour', ...effectKinds.keys])
+                      for (final k in uploadKinds)
                         Glass(
                           ListTile(
-                            title: Text(k=='contour'?'Sprechblasenformen':effectKinds[k] ?? categories[k]!),
+                            title: Text(effectKinds[k] ?? categories[k]!),
                             trailing: Icon(
                               kind == k
                                   ? Icons.check_circle
@@ -407,10 +407,7 @@ class _Admin extends State<CatalogAdmin> {
                           ),
                         ),
                     if (kind != null) ...[
-                      if (kind == 'contour') const Text('Eine SVG-Form oder ZIP mit bis zu 48 Formen.')
-                      else if (kind == 'orb')
-                        const Text('PNG oder WebP mit transparenter Mitte für das Profilbild.')
-                      else if (kind == 'animation')
+                      if (kind == 'animation')
                         const Text('GIF, WebP oder PNG. Einzelmotive werden schwebend animiert. Bis zu 120 Bilder und 16 Millionen Pixel insgesamt.'),
                       if (images)
                         FilledButton.icon(
@@ -418,7 +415,7 @@ class _Admin extends State<CatalogAdmin> {
                           icon: const Icon(Icons.photo_library),
                           label: const Text('Galerie'),
                         )
-                      else if(kind!='contour')
+                      else
                         FilledButton.icon(
                           onPressed: () => edit({
                             'id': 'new',
@@ -434,11 +431,10 @@ class _Admin extends State<CatalogAdmin> {
                         onPressed: () => select(false),
                         icon: const Icon(Icons.folder),
                         label: Text(
-                          kind=='contour'?'SVG oder ZIP': images ? 'Bilder oder ZIP' : 'JSON oder ZIP',
+                          images ? 'Bilder oder ZIP' : 'JSON oder ZIP',
                         ),
                       ),
-                      if(kind=='contour' && batch!=null) batchActions,
-                      if(kind!='contour') const Text(
+                      const Text(
                         'Bis 16 MiB je Datei. ZIP bis 48 MiB entpackt. Alle Einträge werden als Entwürfe gespeichert. Kategorie vor dem Veröffentlichen einzeln anpassbar.',
                       ),
                       for (final x in rows)
@@ -911,7 +907,7 @@ class _EffectEditorState extends State<_EffectEditor> {
           if(!snapshot.hasData) return const LinearProgressIndicator();
           return EffectSample(widget.service.prefs,kind,MemoryImage(snapshot.requireData));
         }),
-        TextButton.icon(
+        if (kind == 'animation') TextButton.icon(
           onPressed: busy ? null : replaceFile,
           icon: const Icon(Icons.upload_file),
           label: const Text('Datei ersetzen'),

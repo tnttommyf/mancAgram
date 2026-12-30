@@ -125,9 +125,25 @@ class LibraryEffects extends StatelessWidget {
       if (rows.isEmpty && shapes.isEmpty) return const SizedBox.shrink();
       final groups = <String, List<Json>>{};
       for (final row in rows) {
-        final title = "${effectKinds[row['kind']]} · ${row['category']}";
+        final title = row['kind'] == 'animation' ? 'animation'
+            : "${effectKinds[row['kind']]} · ${row['category']}";
         (groups[title] ??= []).add(row);
       }
+      Widget entry(Json row) => ListTile(
+        title: Text(row['name']),
+        leading: SizedBox.square(
+          dimension: 44,
+          child: Builder(
+            builder: (_) => FutureBuilder(
+              future: catalog.image(row, thumb: true),
+              builder: (_, snap) => snap.hasData
+                  ? Image.file(snap.requireData, fit: BoxFit.contain)
+                  : const Icon(Icons.image_outlined),
+            ),
+          ),
+        ),
+        onTap: () => choose(context, row),
+      );
       final sections = [
         if(shapes.isNotEmpty)
           ExpansionTile(title:const Text('Sprechblasenformen'),children:[
@@ -140,27 +156,13 @@ class LibraryEffects extends StatelessWidget {
                 }),
           ]),
         for (final group in groups.entries)
-          ExpansionTile(
-            title: Text(group.key),
-            children: [
-              for (final row in group.value)
-                ListTile(
-                  title: Text(row['name']),
-                  leading: SizedBox.square(
-                    dimension: 44,
-                    child: Builder(
-                      builder: (_) => FutureBuilder(
-                        future: catalog.image(row, thumb: true),
-                        builder: (_, snap) => snap.hasData
-                            ? Image.file(snap.requireData, fit: BoxFit.contain)
-                            : const Icon(Icons.image_outlined),
-                      ),
-                    ),
-                  ),
-                  onTap: () => choose(context, row),
-                ),
-            ],
-          ),
+          if (group.key == 'animation')
+            ...group.value.map(entry)
+          else
+            ExpansionTile(
+              title: Text(group.key),
+              children: group.value.map(entry).toList(),
+            ),
       ];
       return kind == null
           ? ExpansionTile(

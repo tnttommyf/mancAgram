@@ -115,7 +115,8 @@ void main() {
       await t.pump();
       await t.pump(const Duration(milliseconds: 500));
       expect(find.text('3D-Seifenblasen · Frost'), findsOneWidget);
-      expect(find.text('Animationen · Frost'), findsOneWidget);
+      expect(find.text('Animationen · Frost'), findsNothing);
+      expect(find.text('Ice'), findsOneWidget);
       expect(find.textContaining('Draft'), findsNothing);
       expect(t.takeException(), isNull);
     });
@@ -219,11 +220,10 @@ void main() {
           home: MotionSettings(p),
         ),
       );
-      for (int i = 0; i < 2; i++) {
-        await t.tap(find.byType(ExpansionTile).at(i));
-        await t.pump();
-        await t.pump(const Duration(milliseconds: 400));
-      }
+      await t.tap(find.byType(ExpansionTile));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 400));
+      expect(find.byType(ExpansionTile), findsOneWidget);
       final first = find.byType(Checkbox).first;
       final checkbox = t.widget<Checkbox>(first);
       checkbox.onChanged!(true);

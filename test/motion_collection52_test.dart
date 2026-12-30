@@ -195,7 +195,9 @@ void main() {
         }
 
         await tap(find.text('Boxing Gloves'));
-        await tap(find.text('Boxing World'));
+        expect(find.text('Boxing World'), findsNothing);
+        expect(find.text('Ocean Dolphins · Rainbow'), findsOneWidget);
+        expect(find.text('Ocean Dolphins · White'), findsOneWidget);
         expect(find.byKey(const ValueKey('motion-effect-45')), findsOneWidget);
         await tap(find.byKey(const ValueKey('motion-effect-161')));
         expect(find.byType(CoverMotion), findsOneWidget);

@@ -43,6 +43,7 @@ void main() {
         'style': style,
       };
       expect(categories.length, 4);
+      expect(uploadKinds, ['special', 'paper', 'animation']);
       expect(validItem(item), true);
       expect(validItem({...item, 'kind': 'paper'}), false);
       expect(validItem({...item, 'id': '../'}), false);
