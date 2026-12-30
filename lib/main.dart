@@ -77,6 +77,7 @@ import 'search.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'accounts.dart';
+import 'change_phone.dart';
 import 'appearance.dart';
 import 'preferences.dart';
 import 'session.dart';
@@ -246,7 +247,7 @@ Future<bool> confirm(BuildContext c, String text) async =>
       ),
     ) ??
     false;
-void accountMenu(BuildContext c) => glassSheet(
+void accountMenu(BuildContext c, {bool settings = false}) => glassSheet(
   context: c,
 
   builder: (ctx) => SafeArea(
@@ -289,6 +290,17 @@ void accountMenu(BuildContext c) => glassSheet(
                     if (ctx.mounted) Navigator.pop(ctx);
                     await accounts.current.guard(() => accounts.remove(s.slot));
                   },
+                ),
+              ),
+            ),
+          if (settings && accounts.current.initialized)
+            sheetOption(
+              ListTile(
+                leading: const Icon(Icons.phone_outlined),
+                title: Text(tr(c, 'Telefonnummer ändern', 'Change phone number')),
+                onTap: () => showDialog<void>(
+                  context: ctx,
+                  builder: (_) => ChangePhone(accounts),
                 ),
               ),
             ),
@@ -1010,7 +1022,7 @@ class _Home extends State<Home> {
           Icons.folder_open,
           visibilityMenu,
         ),
-      ('Konten', 'Accounts', Icons.manage_accounts, () => accountMenu(c)),
+      ('Konten', 'Accounts', Icons.manage_accounts, () => accountMenu(c, settings: true)),
       (
         'mancHub',
         'mancHub',
