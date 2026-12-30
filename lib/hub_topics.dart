@@ -37,6 +37,7 @@ const sportTabs = {
     'Fightcards',
     'Ergebnisse',
     'Aktuelle Weltmeister',
+    'Ranglisten',
     'Boxervergleich',
     'Favoriten',
   ],
@@ -46,6 +47,8 @@ const sportTabs = {
     'Spielplan',
     'Spielergebnisse',
     'Tabellen',
+    'Mannschaftsvergleich',
+    'Spielervergleich',
     'Weltmeister',
     'Torschützen',
     'Vereine',
@@ -87,7 +90,12 @@ void setHubArea(Preferences p,String area,bool enable) {
 
 List<String> sectionSelection(Preferences p, String area) {
   final allowed = sectionsFor(area);
-  return List<String>.from(p.options['hubParts/$area'] ?? [])
+  final stored=List<String>.from(p.options['hubParts/$area'] ?? <String>[]);
+  if(!p.options.containsKey('hubNewParts/$area')){
+    if(area=='mancBall'&&stored.isNotEmpty)stored.addAll(['Spielervergleich','Mannschaftsvergleich']);
+    if(area=='mancBox'&&stored.contains('Boxervergleich'))stored.add('Ranglisten');
+  }
+  return stored
       .where(allowed.contains)
       .toSet()
       .toList();
@@ -276,6 +284,7 @@ class HubSections extends StatelessWidget {
                             onChanged: (v) {
                               final next = sectionSelection(p, area);
                               if (!next.remove(label)) next.add(label);
+                              if(area=='mancBall'||area=='mancBox')p.options['hubNewParts/$area']=true;
                               p.set('hubParts/$area', next);
                             },
                           ),

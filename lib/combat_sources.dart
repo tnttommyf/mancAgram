@@ -246,7 +246,7 @@ class FightArtwork extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       for (final v in pair)
-                        SizedBox(
+                        Flexible(child:SizedBox(
                           width: 72,
                           child: SportImage(
                             v,
@@ -254,7 +254,7 @@ class FightArtwork extends StatelessWidget {
                             height: 80,
                             compact: true,
                           ),
-                        ),
+                        )),
                     ],
                   ),
               ],
@@ -288,7 +288,7 @@ Future<Json?> fighterImage(String name) async {
     if (item == null ||
         item['title'] != name ||
         !RegExp(
-          'boxer|mixed martial artist|kickboxer',
+          'boxer|mixed martial artist|kickboxer|footballer|soccer player|football club|soccer club',
           caseSensitive: false,
         ).hasMatch('${item['terms']?['description']}')) {
       return null;

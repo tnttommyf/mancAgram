@@ -373,7 +373,8 @@ class Playback extends ChangeNotifier {
 
 class HubPlayer extends StatefulWidget {
   final Session s;
-  const HubPlayer(this.s, {super.key});
+  final bool? podcasts;
+  const HubPlayer(this.s, {this.podcasts, super.key});
   @override
   State<HubPlayer> createState() => _Controls();
 }
@@ -442,7 +443,7 @@ class _Controls extends State<HubPlayer> {
   Preferences get p => widget.s.preferences;
   Playback get audio => playback(widget.s);
   bool expanded = false, loading = false;
-  late bool pod = p.options['listenMode'] == true;
+  late bool pod = widget.podcasts ?? (p.options['listenMode'] == true);
   late String filter = p.options['stationView'] ?? 'Favoriten';
   String search = '', error = '', category = 'Entdecken';
   int request = 0;

@@ -113,7 +113,7 @@ void main() {
       expect(find.text('RTL+'), findsOneWidget);
       await t.pumpWidget(frame(Transmission(e, 'GB')));
       expect(find.text('RTL+'), findsNothing);
-      expect(find.textContaining('Keine bestätigten'), findsOneWidget);
+      expect(find.textContaining('No confirmed details'), findsOneWidget);
     });
     testWidgets('No unlicensed full text or misleading duplicate $platform', (
       t,

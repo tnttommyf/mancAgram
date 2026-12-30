@@ -23,6 +23,7 @@ const legacySports = {
   'wwe': 'Wrestling & WWE',
 };
 const boxSources = {
+  'queen':'Queensberry', 'guide':'ESPN', 'mvp':'Most Valuable Promotions',
   'boxing': 'Matchroom',
   'misfits': 'Misfits Boxing',
   'boxresults': 'Weitere Boxveranstaltungen',
@@ -82,10 +83,10 @@ class CalendarChoices extends StatelessWidget {
         final name = legacySports[area] ?? sportNames[area]!;
         return Column(
           children: [
-            toggle('sports', 'Im Kalender anzeigen', name, []),
+            toggle('sports', hubLabel(c,'Im Kalender anzeigen'), name, []),
             if ((p.options['sports'] ?? []).contains(name)) ...[
               ListTile(
-                dense:true, title: const Text('Übertragungsland'), subtitle:const Text('Gemeinsamer Kalender'),
+                dense:true, title: Text(tr(context,'Übertragungsland','Broadcast country')), subtitle:Text(tr(context,'Gemeinsamer Kalender','Shared calendar')),
                 trailing: DropdownButton<String>(
                   value: p.options['tvRegion'] ?? 'DE',
                   items: [
@@ -118,7 +119,8 @@ class HubMonth extends StatefulWidget {
   final List<Json> events;
   final Widget Function(String, Json) bell;
   final String region;
-  const HubMonth(this.events, this.bell, this.region, {super.key});
+  final ValueChanged<DateTime>? onMonth;
+  const HubMonth(this.events, this.bell, this.region, {this.onMonth,super.key});
   @override
   State<HubMonth> createState() => _Month();
 }
@@ -129,6 +131,7 @@ class _Month extends State<HubMonth> {
   void move(int m) => setState(() {
     final end = DateTime(day.year, day.month + m + 1, 0);
     day = DateTime(end.year, end.month, preferredDay.clamp(1, end.day));
+    widget.onMonth?.call(day);
   });
   @override
   Widget build(BuildContext c) {
@@ -164,12 +167,12 @@ class _Month extends State<HubMonth> {
               Row(
                 children: [
                   IconButton(
-                    tooltip: 'Vorjahr',
+                    tooltip: hubLabel(c,'Vorjahr'),
                     icon: const Icon(Icons.keyboard_double_arrow_left),
                     onPressed: () => move(-12),
                   ),
                   IconButton(
-                    tooltip: 'Vormonat',
+                    tooltip: hubLabel(c,'Vormonat'),
                     icon: const Icon(Icons.chevron_left),
                     onPressed: () => move(-1),
                   ),
@@ -181,12 +184,12 @@ class _Month extends State<HubMonth> {
                     ),
                   ),
                   IconButton(
-                    tooltip: 'Folgemonat',
+                    tooltip: hubLabel(c,'Folgemonat'),
                     icon: const Icon(Icons.chevron_right),
                     onPressed: () => move(1),
                   ),
                   IconButton(
-                    tooltip: 'Folgejahr',
+                    tooltip: hubLabel(c,'Folgejahr'),
                     icon: const Icon(Icons.keyboard_double_arrow_right),
                     onPressed: () => move(12),
                   ),
@@ -194,7 +197,7 @@ class _Month extends State<HubMonth> {
               ),
               Row(
                 children: [
-                  for (final w in ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'])
+                  for (final w in tr(c,'Mo Di Mi Do Fr Sa So','Mo Tu We Th Fr Sa Su').split(' '))
                     Expanded(child: Center(child: Text(w))),
                 ],
               ),
@@ -276,13 +279,13 @@ class _Month extends State<HubMonth> {
           ),
         ),
         Text(AppTime.date(day,fallback:MaterialLocalizations.of(c).formatFullDate(day))),
-        if (rows.isEmpty) const Text('Keine Termine für diesen Tag'),
+        if (rows.isEmpty) Text(hubLabel(c,'Keine Termine für diesen Tag')),
         for (final e in rows)
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Glass(
               _EventCard(e, widget.region,
-                DateTime.tryParse(e['start'] ?? kick(e))?.isAfter(DateTime.now()) == true
+                !inactiveEvent(e)&&DateTime.tryParse(e['start'] ?? '')?.isAfter(DateTime.now()) == true
                     ? widget.bell(e['title'], e) : null),
             ),
           ),

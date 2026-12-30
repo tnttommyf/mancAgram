@@ -139,7 +139,8 @@ class SportImage extends StatelessWidget {
   Widget build(BuildContext context) {
     final name = person ?? row['name'] ?? row['result'];
     final item = _portraits[name];
-    final file = _hubMedia[name];
+    final file = _hubMedia[name]??(name is String?_clubLogos[clubKey(name)]:null);
+
     final links = [row['image'], row['portrait'], row['logo']]
         .whereType<String>().map((v) => Uri.tryParse(v.trim())).whereType<Uri>()
         .where((v) => v.scheme == 'https' && v.host.isNotEmpty && v.userInfo.isEmpty)
@@ -183,10 +184,11 @@ class SportImage extends StatelessWidget {
             ],
           ),
     ];
+    Widget missing()=>person!=null&&person!.trim().isNotEmpty?portraitFallback(person!,height,placeholder):placeholder;
     Widget local() => item != null
-        ? Image.asset('assets/portraits/${item[0]}',fit:BoxFit.contain,cacheWidth:400,semanticLabel:person,errorBuilder:(_,a,b)=>placeholder)
-        : file != null ? Image.network(file[0],fit:BoxFit.contain,cacheWidth:520,errorBuilder:(_,a,b)=>placeholder)
-        : placeholder;
+        ? Image.asset('assets/portraits/${item[0]}',fit:BoxFit.contain,cacheWidth:400,semanticLabel:person,errorBuilder:(_,a,b)=>missing())
+        : file != null ? Image.network(file[0].split('?').first.replaceFirst('thumb.wikimedia.org','upload.wikimedia.org'),fit:BoxFit.contain,cacheWidth:520,errorBuilder:(_,a,b)=>Image.network(file[0],fit:BoxFit.contain,cacheWidth:520,errorBuilder:(_,a,b)=>missing()))
+        : missing();
     Widget source(int index) => index >= links.length ? local()
         : Image.network(links[index].toString(), fit: BoxFit.contain, cacheWidth: 520,
             errorBuilder: (_, _, _) => source(index + 1));
@@ -220,6 +222,7 @@ const _metrics = [
   'Niederlagen',
   'Unentschieden',
   'KO-Siege',
+  'Kampfstil','Submission','Titel','Letzte Kämpfe',
 ];
 
 class _Profile {
@@ -325,7 +328,7 @@ class FighterComparison extends StatelessWidget {
                 TableRow(
                   children: [
                     cell(profiles.first.values[label] ?? '–'),
-                    cell(label, bold: true),
+                    cell(hubLabel(context,label), bold: true),
                     cell(profiles.last.values[label] ?? '–'),
                   ],
                 ),

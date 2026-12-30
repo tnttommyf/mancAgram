@@ -46,10 +46,12 @@ class Transmission extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if(row['exhibition']==true)Text(tr(context,'Schaukampf · Durchführung offen','Exhibition · subject to confirmation')),
+        if(row['listedNetwork']!=null)Text('${row["listedNetwork"]} · ESPN · ${tr(context,"Region offen","Region unspecified")}'),
         if (details.isNotEmpty) Text(details.join(' · ')),
         if (!available || info['series'] == true)
           Text(
-            'Übertragung · $region · Keine bestätigten Angaben für diesen Termin',
+            tr(context,'Übertragung · $region · Keine bestätigten Angaben für diesen Termin','Broadcast · $region · No confirmed details for this event'),
           ),
         if (links.isNotEmpty)
           Wrap(

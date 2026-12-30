@@ -249,7 +249,7 @@ void main() {
       expect(find.textContaining('https://'), findsNothing);
       expect(find.text('–'), findsNWidgets(3));
       expect(t.getCenter(find.text('12')).dy, t.getCenter(find.text('7')).dy);
-      expect(t.getCenter(find.text('Siege')).dx, 160);
+      expect(t.getCenter(find.text('Wins')).dx, 160);
       expect(t.takeException(), isNull);
     });
     testWidgets('Group protection refresh and media route $platform', (
@@ -476,9 +476,9 @@ void main() {
       await t.tap(find.text('mancBox konfigurieren'));
       await t.pumpAndSettle();
       expect(find.text('Kalender'), findsOneWidget);
-      await t.ensureVisible(find.text('Im Kalender anzeigen'));
+      await t.ensureVisible(find.text('Show in calendar'));
       await t.pumpAndSettle();
-      await t.tap(find.text('Im Kalender anzeigen'));
+      await t.tap(find.text('Show in calendar'));
       await t.pumpAndSettle();
       expect(p.options['sports'], ['MMA & UFC', 'Boxen']);
       expect(visibleHub(p).map((e) => e.key), [
@@ -488,7 +488,7 @@ void main() {
       ]);
       expect(find.text('Matchroom'), findsOneWidget);
       await t.scrollUntilVisible(
-        find.text('Fightcards'),
+        find.text('Fightcards').hitTestable(),
         200,
         scrollable: find.byType(Scrollable).first,
       );

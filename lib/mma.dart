@@ -5,7 +5,8 @@ import 'hub_topics.dart';
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'world.dart' show hubArticle;
+import 'appearance.dart' show tr;
 
 import 'boxing.dart' show notifications, details, permitAlerts, remind;
 import 'designs.dart';
@@ -154,7 +155,7 @@ class _Mma extends State<MmaPage> {
     },
   );
   Widget alarm(Json e, String title) => IconButton(
-    tooltip: 'Erinnerung',
+    tooltip: hubLabel(context,'Erinnerung'),
     icon: const Icon(Icons.alarm_add),
     onPressed: () => s.guard(
       () => remind(context, s, {
@@ -166,12 +167,20 @@ class _Mma extends State<MmaPage> {
   );
   Widget fight(Json e, Json f) {
     final pair = names(f);
-    return duel(f, star, future(e) ? alarm(e, pair.join(' vs ')) : null);
+    return duel(f, star, future(e)&&e['start']!=null&&!inactiveEvent(e) ? alarm(e, pair.join(' vs ')) : null);
   }
 
-  bool future(Json e) => DateTime.parse(e['start']).isAfter(DateTime.now());
+  bool future(Json e) => DateTime.tryParse(e['start']??'')?.isAfter(DateTime.now())??kick(e).compareTo(DateTime.now().toString().substring(0,10))>=0;
   final cardLoading=<String>{};
   Future<void> expandCard(Json e)async{
+    if(e['source']=='RIZIN'){
+      final url=e['url'];
+      if(bouts(e).isNotEmpty||!cardLoading.add(url))return;
+      setState((){});
+      try{final list=await rizinDetails(e);if(mounted)e['fights']=list;}catch(_){}
+      finally{cardLoading.remove(url);if(mounted)setState((){});}
+      return;
+    }
     final slug=e['okSlug'];
     if(slug is! String||bouts(e).isNotEmpty||!cardLoading.add(slug))return;
     setState((){});
@@ -201,13 +210,14 @@ class _Mma extends State<MmaPage> {
           ),
           children: [
             Transmission(e,s.preferences.options['tvRegion']??'DE'),
-            if (future(e))
+            if(inactiveEvent(e))Text(fixtureStatus(context,e)),
+            if (future(e)&&e['start']!=null&&!inactiveEvent(e))
               ListTile(
-                title: const Text('Veranstaltung'),
+                title: Text(tr(context,'Veranstaltung','Event')),
                 trailing: alarm(e, e['title']),
               ),
-            if(cardLoading.contains(e["okSlug"]))const LinearProgressIndicator() else if (list.isEmpty)
-              const ListTile(title: Text('Keine Kampfpaarungen abrufbar')),
+            if(cardLoading.contains(e["okSlug"]??e["url"]))const LinearProgressIndicator() else if (list.isEmpty)
+              ListTile(title: Text(tr(context,'Keine Kampfpaarungen abrufbar','No confirmed bouts available'))),
             for (final group in list.map((f) => f['section']).toSet())
               Builder(
                 builder: (_) {
@@ -294,13 +304,13 @@ class _Mma extends State<MmaPage> {
                   children: [
                     for (final t in tabs)
                       ChoiceChip(
-                        label: Text(t),
+                        label: Text(hubLabel(context,t)),
                         selected: t == section,
                         onSelected: (_) => setState(() => section = t),
                       ),
                   ],
                 ),
-                if (loading) const LinearProgressIndicator(),
+                if (loading&&!['Champions','Ranglisten','Kämpfervergleich'].contains(section)) const LinearProgressIndicator(),
                 if(!['Champions','Ranglisten','Kämpfervergleich'].contains(section))if(fetchStamp(data.values.expand((x)=>x)) case final stamp?)Text(stamp),
                 if (failed.isNotEmpty)
                   Text(
@@ -309,7 +319,7 @@ class _Mma extends State<MmaPage> {
                 if (tabs.isEmpty)
                   TextButton(
                     onPressed: () => sectionSettings(context, s, 'mancMMA'),
-                    child: const Text('Unterkategorien auswählen'),
+                    child: Text(tr(context,'Unterkategorien auswählen','Choose sections')),
                   )
                 else if (section == 'News') ...[
                   for (final n in data['mmanews'] ?? [])
@@ -327,11 +337,8 @@ class _Mma extends State<MmaPage> {
                           ],
                         ),
                         subtitle: Text("${n['source']} · ${eventStamp(n)}"),
-                        trailing: IconButton(
-                          tooltip: 'Quelle öffnen',
-                          icon: const Icon(Icons.open_in_new),
-                          onPressed: () => launchUrl(Uri.parse(n['url'])),
-                        ),
+                        onTap:()=>hubArticle(context,s,n,n['title'],n['summary']??'',eventStamp(n)),
+                        trailing: const Icon(Icons.chevron_right),
                       ),
                     ),
                 ] else if (section == 'Kämpfervergleich')
@@ -378,7 +385,7 @@ class _Mma extends State<MmaPage> {
                         ),
                       ),
                   if (rows.isEmpty && !loading)
-                    const Text('Keine passenden Veranstaltungen verfügbar'),
+                    Text(tr(context,'Keine passenden Veranstaltungen verfügbar','No matching events available')),
                   for (final e in rows)
                     if (section == 'Ergebnisse') ...[
                       Glass(

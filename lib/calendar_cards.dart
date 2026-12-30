@@ -51,7 +51,10 @@ List<Json> mvpCalendar(String html) {
   return result;
 }
 
-List<Json> calendarRows(Map<String, List<Json>> feeds) {
+List<Json> calendarRows(
+  Map<String, List<Json>> feeds, {
+  bool includeChanges = false,
+}) {
   final events = <Object, Json>{};
   for (final entry in feeds.entries) {
     final code = entry.key;
@@ -63,7 +66,7 @@ List<Json> calendarRows(Map<String, List<Json>> feeds) {
           );
     for (final e in entry.value) {
       final id = e['eventId'] ?? e['id'] ?? (code == 'mvp' ? e['url'] : null);
-      final key = id == null ? (area, e['date'], e['title']) : (code, id);
+      final key = id == null ? (code, e['source'], e['date'], e['title']) : (code, id);
       final old = events[key];
       if (old != null &&
           (e['updatedAt'] ?? e['fetchedAt'] ?? '').toString().compareTo(
@@ -87,26 +90,56 @@ List<Json> calendarRows(Map<String, List<Json>> feeds) {
   }
   final unique = <Object, Json>{};
   for (final e in events.values) {
-    if (e['cancelled'] == true ||
-        e['canceled'] == true ||
-        const {
-          'cancelled',
-          'canceled',
-          'postponed',
-          'abgesagt',
-          'verschoben',
-        }.contains(e['status'].toString().toLowerCase())) {
+    if (!includeChanges &&
+        (e['cancelled'] == true ||
+            e['canceled'] == true ||
+            const {
+              'cancelled',
+              'canceled',
+              'postponed',
+              'abgesagt',
+              'verschoben',
+            }.contains(e['status'].toString().toLowerCase()))) {
       continue;
     }
     final title = e['title'].toString().toLowerCase().replaceAll(
       RegExp(r'\s+|\.'),
       '',
     );
-    final key = (e['calendarArea'], e['date'], title);
+    final pair = _rows(e['fights']).firstOrNull;
+    final id = pair == null ? '' : _pairKey(pair);
+    final key = (e['calendarArea'], e['date'], id.contains('|') ? id : title);
     final old = unique[key];
-    if (old == null || old['start'] == null || e['start'] != null) {
+    if (old == null) {
       unique[key] = e;
+      continue;
     }
+    final primary =
+        old['source'] == 'Queensberry' ||
+            (old['start'] != null && e['source'] != 'Queensberry')
+        ? old
+        : e;
+    final other = identical(primary, e) ? old : e;
+    final fights = <String, Json>{};
+    for (final f in [..._rows(primary['fights']), ..._rows(other['fights'])]) {
+      final k = _pairKey(f);
+      if (k.isEmpty) {
+        fights['unknown-${fights.length}'] = f;
+        continue;
+      }
+      final prev = fights[k];
+      fights[k] = {
+        ...f,
+        ...?prev,
+        if ((f['result'] ?? '') != '') 'result': f['result'],
+      };
+    }
+    unique[key] = {
+      ...other,
+      ...primary,
+      if (fights.isNotEmpty) 'fights': fights.values.toList(),
+      if (inactiveEvent(other)) 'status': other['status'] ?? 'cancelled',
+    };
   }
   return unique.values.toList();
 }
@@ -141,69 +174,141 @@ class _EventCard extends StatelessWidget {
         Expanded(child: Text(text)),
       ],
     );
-    return Padding(
-      padding: const EdgeInsets.all(10),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              SizedBox(
-                width: 82,
-                child: SportImage(e, compact: true, height: 90, fallback: icon),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      [
-                        sportNames[area],
-                        e['organizer'],
-                      ].whereType<String>().join(' · '),
-                      style: Theme.of(context).textTheme.labelMedium,
-                    ),
-                    Text(
-                      e['title'],
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                    line(
-                      Icons.schedule,
-                      start == null
-                          ? 'Uhrzeit nicht bestätigt'
-                          : AppTime.time(start,context:context),
-                    ),
-                    if (e['venue'] is String && e['venue'].trim().isNotEmpty)
-                      line(Icons.place_outlined, e['venue']),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const Divider(),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Transmission(e, region),
-                    if (e['source'] != null)
-                      _references(
-                        [
-                          e['source'],
-                          e['url'],
-                          e['license'],
-                        ].whereType<String>().join('\n'),
+    return InkWell(
+      onTap: bell == null && e['today'] == true
+          ? null
+          : () => showModalBottomSheet<void>(
+              context: context,
+              isScrollControlled: true,
+              builder: (c) => SafeArea(
+                child: FractionallySizedBox(
+                  heightFactor: .82,
+                  child: ListView(
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      ListTile(
+                        leading: const BackButton(),
+                        title: Text(e['title']),
+                        subtitle: Text(eventStamp(e)),
                       ),
-                  ],
+                      if (area == 'mancBox' || area == 'mancMMA')
+                        FightArtwork(e, area, showTitle: false),
+                      if (e['venue'] != null) Text(e['venue']),
+                      if (inactiveEvent(e)) Text(fixtureStatus(c, e)),
+                      Transmission(e, region),
+                      if (e['teams'] is List)
+                        Versus(
+                          List<String>.from(e['teams']),
+                          (_) => const SizedBox.shrink(),
+                        ),
+                      if (score(e).isNotEmpty) Text(score(e)),
+                      for (final f in _rows(e['fights']))
+                        if (_rows(f['pair']).length == 2)
+                          duel(f, (_) => const SizedBox.shrink(), null),
+                      if (e['source'] != null)
+                        _references(
+                          [
+                            e['source'],
+                            e['url'],
+                          ].whereType<String>().join('\n'),
+                        ),
+                    ],
+                  ),
                 ),
               ),
-              ?bell,
-            ],
-          ),
-        ],
+            ),
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                SizedBox(
+                  width: 82,
+                  child: area == 'mancBox' || area == 'mancMMA'
+                      ? FightArtwork(e, area, showTitle: false)
+                      : e['teams'] is List
+                      ? Row(
+                          children: [
+                            for (final name in e['teams'])
+                              Expanded(
+                                child: SportImage(
+                                  {},
+                                  person: name,
+                                  compact: true,
+                                  height: 44,
+                                  fallback: icon,
+                                ),
+                              ),
+                          ],
+                        )
+                      : SportImage(
+                          e,
+                          compact: true,
+                          height: 90,
+                          fallback: icon,
+                        ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        [
+                          hubLabel(context, sportNames[area] ?? ''),
+                          e['organizer'],
+                        ].whereType<String>().join(' · '),
+                        style: Theme.of(context).textTheme.labelMedium,
+                      ),
+                      Text(
+                        e['title'],
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      if (inactiveEvent(e))
+                        Text(
+                          fixtureStatus(context, e),
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      if (score(e).isNotEmpty) Text(score(e)),
+                      line(
+                        Icons.schedule,
+                        start == null
+                            ? hubLabel(context, 'Uhrzeit nicht bestätigt')
+                            : AppTime.time(start, context: context),
+                      ),
+                      if (e['venue'] is String && e['venue'].trim().isNotEmpty)
+                        line(Icons.place_outlined, e['venue']),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const Divider(),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Transmission(e, region),
+                      if (e['source'] != null)
+                        _references(
+                          [
+                            e['source'],
+                            e['url'],
+                            e['license'],
+                          ].whereType<String>().join('\n'),
+                        ),
+                    ],
+                  ),
+                ),
+                ?bell,
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

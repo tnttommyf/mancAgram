@@ -89,14 +89,13 @@ void main() {
       final tiles = find.byType(HubCover);
       expect(t.widgetList<HubCover>(tiles).map((w) => w.area), [
         'mancCalendar',
-        'mancCrime',
         'mancBox',
       ]);
       expect(
         t.getSize(tiles.first).width,
         greaterThan(t.getSize(tiles.at(1)).width * 2),
       );
-      expect(t.getTopLeft(tiles.at(1)).dy, t.getTopLeft(tiles.at(2)).dy);
+      expect(find.text('mancCrime'), findsNothing);
       expect(t.takeException(), isNull);
     });
   }

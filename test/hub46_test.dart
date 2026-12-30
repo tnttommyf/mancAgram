@@ -61,12 +61,12 @@ void main() {
       );
       expect(find.text('Termin'), findsOneWidget);
       expect(find.textContaining('hidden'), findsNothing);
-      for (final key in ['Folgemonat', 'Vormonat', 'Folgejahr', 'Vorjahr']) {
+      for (final key in ['Next month', 'Previous month', 'Next year', 'Previous year']) {
         await t.tap(find.byTooltip(key));
         await t.pumpAndSettle();
         expect(
           find.text('Termin'),
-          key.startsWith('Vor') ? findsOneWidget : findsNothing,
+          key.startsWith('Previous') ? findsOneWidget : findsNothing,
         );
       }
     });

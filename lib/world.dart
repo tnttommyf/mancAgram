@@ -1,3 +1,4 @@
+import 'designs.dart' show SceneBackground;
 import 'date_settings.dart';
 import 'hub_magazine.dart';
 import 'hub_topics.dart';
@@ -1005,6 +1006,10 @@ class World extends StatelessWidget {
                                           !seen(p, key).contains(r['url'])) {
                                         markArticleRead(s, key, r['url']);
                                       }
+                                      if(magazine=='mancBox'||magazine=='mancBall'){
+                                        hubArticle(c,s,r,lines.first,lines.skip(1).join('\n'),r['time']==null?'':date);
+                                        return;
+                                      }
                                       toggle();
                                     }
 
@@ -1338,12 +1343,14 @@ class ArticleReader extends StatelessWidget {
   final bool expanded;
   final VoidCallback toggle;
   final Widget? trailing;
+  final bool detail;
   const ArticleReader(
     this.row,
     this.text,
     this.expanded,
     this.toggle, {
     this.trailing,
+    this.detail=false,
     super.key,
   });
   @override
@@ -1370,11 +1377,11 @@ class ArticleReader extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (expanded && !full) ...[
-                Text('Kein freigegebener Volltext verfügbar.', style:caption),
+                Text(detail?tr(c,'Kein freigegebener Volltext verfügbar.','Full text is not available for republication.'):'Kein freigegebener Volltext verfügbar.', style:caption),
                 Text(
                   content.isEmpty
-                      ? 'Die Quelle stellt nur die Überschrift bereit.'
-                      : 'Zusammenfassung',
+                      ? (detail?tr(c,'Die Quelle stellt nur die Überschrift bereit.','The source provides only a headline.'):'Die Quelle stellt nur die Überschrift bereit.')
+                      : detail?tr(c,'Zusammenfassung','Summary'):'Zusammenfassung',
                   style: caption,
                 ),
               ],
@@ -1440,7 +1447,7 @@ class ArticleReader extends StatelessWidget {
             ],
           ),
         ),
-        Row(
+        if(!detail)Row(
           children: [
             Flexible(
               child: TextButton(
@@ -1488,4 +1495,23 @@ Widget articlePreview(Json row, {double? magazineHeight, IconData? fallback}) {
   }
   if (magazineHeight != null) return render(0);
   return ConstrainedBox(constraints: const BoxConstraints(maxHeight: 175), child: render(0));
+}
+
+void hubArticle(BuildContext c,Session s,Json row,String title,String body,String stamp){
+  Navigator.push(c,MaterialPageRoute(builder:(context)=>Scaffold(
+    appBar:AppBar(title:Text(row['source']??'mancHub')),
+    body:Stack(fit:StackFit.expand,children:[
+      SceneBackground(s.preferences),
+      ListView(padding:const EdgeInsets.all(12),children:[
+        Glass(Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          articlePreview(row,magazineHeight:215),
+          const SizedBox(height:12),
+          Text(title,style:Theme.of(context).textTheme.titleLarge),
+          Text(stamp),
+          const Divider(),
+          ArticleReader(row,body,true,(){},detail:true),
+        ]))),
+      ]),
+    ]),
+  )));
 }

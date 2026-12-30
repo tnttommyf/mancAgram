@@ -31,7 +31,7 @@ class Versus extends StatelessWidget {
                         participants[i]['name'] == names[i]
                     ? participants[i]
                     : {},
-                person: fighters || _hubMedia.containsKey(names[i]) ? names[i] : null,
+                person: names[i],
                 fallback: Icons.shield_outlined,
                 height: 58,
               ),
@@ -109,6 +109,7 @@ class FighterChooser extends StatefulWidget {
 }
 
 class _Chooser extends State<FighterChooser> {
+  final facts=<String,String>{};
   final picks = <String?>[null, null];
   final terms = ['', ''];
   final fields = [TextEditingController(), TextEditingController()];
@@ -137,6 +138,9 @@ class _Chooser extends State<FighterChooser> {
       for (final e in s.data ?? <Json>[]) {
         final n = e['name'];
         all[n] = [e['details'], all[n]].whereType<String>().join('\n');
+      }
+      for(final entry in facts.entries){
+        all[entry.key]=[all[entry.key],entry.value].whereType<String>().join('\n');
       }
       return Column(
         children: [
@@ -177,11 +181,14 @@ class _Chooser extends State<FighterChooser> {
                     FocusScope.of(context).unfocus();
                     fields[i].text = n;
                     picks[i] = n;
+                    loadFighterFacts(n,widget.label=='Boxer').then((text){
+                      if(mounted&&text.isNotEmpty)setState(()=>facts[n]=text);
+                    });
                     terms[i] = '';
                   }),
                 ),
           ],
-          if (s.hasError) const Text('Weitere Profile gerade nicht erreichbar'),
+          if (s.hasError) Text(tr(context,'Weitere Profile gerade nicht erreichbar','Additional profiles unavailable')),
           if (s.connectionState == ConnectionState.waiting)
             const LinearProgressIndicator(),
           if (picks.any((n) => n != null))
@@ -227,4 +234,59 @@ String? fightCountdown(Json event, DateTime now) {
   final remaining = instant.difference(now);
   if (remaining <= Duration.zero) return null;
   return 'Noch ${remaining.inDays} T ${remaining.inHours % 24} Std. ${remaining.inMinutes % 60} Min.';
+}
+
+// A comparison only requests a profile once a published fighter is selected.
+// A slug alone is insufficient proof of identity.
+String profileFacts(String page,String name,bool boxing){
+ final doc=html.parse(page);
+ final heading=_fixtureText(doc.querySelector(boxing?'h1':'.hero-profile__name')?.text).replaceFirst(RegExp(r' Record$'),'');
+ if(heading.toLowerCase()!=name.toLowerCase())return '';
+ final facts=<String,String>{};
+ final raw=<String,String>{};
+ for(final tag in doc.querySelectorAll(boxing?'dt':'.c-bio__label')){
+ final value=_fixtureText(tag.nextElementSibling?.text);
+ if(value.isNotEmpty&&value.length<72)raw[_fixtureText(tag.text)]=value;
+ }
+ for(final e in const {'Age':'Alter','Alter':'Alter','Height':'Größe','Höhe':'Größe','Reach':'Reichweite','Erreichen':'Reichweite','Division':'Gewichtsklasse','Wins by KO':'KO-Siege','Nationality':'Nationalität','Bouts':'Kämpfe','Fighting style':'Kampfstil','Kampfstil':'Kampfstil'}.entries){
+ final value=raw[e.key];
+ if(value==null)continue;
+ final inches=double.tryParse(value);
+ facts[e.value]=!boxing&&inches!=null&&['Größe','Reichweite'].contains(e.value)?'${(inches*2.54).round()} cm':value;
+ }
+ final record=RegExp(r'(\d+)\s*-\s*(\d+)\s*-\s*(\d+)\s*\(?W-L-D').firstMatch(_fixtureText(boxing?doc.body?.text:doc.querySelector('.hero-profile__division-body')?.text));
+ if(record!=null){
+ facts['Siege']=record[1]!;facts['Niederlagen']=record[2]!;facts['Unentschieden']=record[3]!;
+ }
+ final belts=['WBC','WBA','IBF','WBO'].where((v)=>raw[v]?.toLowerCase().contains('champion')==true).map((v)=>'$v ${raw[v]}');
+ if(belts.isNotEmpty)facts['Titel']=belts.join(', ');
+ if(!boxing){
+ final division=_fixtureText(doc.querySelector('.hero-profile__division-title')?.text);
+ if(division.isNotEmpty)facts['Gewichtsklasse']=division;
+ for(final stat in doc.querySelectorAll('.hero-profile__stat')){
+ final label=_fixtureText(stat.querySelector('.hero-profile__stat-text')?.text);
+ final count=_fixtureText(stat.querySelector('.hero-profile__stat-numb')?.text);
+ if(int.tryParse(count)==null)continue;
+ if(label.contains('Knockout'))facts['KO-Siege']=count;
+ if(label.contains('Submission'))facts['Submission']=count;
+ }
+ final past=doc.querySelectorAll('.c-card-event--past .c-card-event--athlete-fight__headline').map((a)=>_fixtureText(a.text)).where((v)=>v.contains(' vs ')).toSet();
+ if(past.isNotEmpty)facts['Letzte Kämpfe']=past.take(3).join(', ');
+ }
+ return facts.entries.map((e)=>'${e.key} · ${e.value}').join('\n');
+}
+Future<String> loadFighterFacts(String name,bool boxing)async{
+ final slug=name.toLowerCase().replaceAll(RegExp('[^a-z0-9]+'),'-');
+ if(!RegExp('^[a-z0-9]+(-[a-z0-9]+)+\$').hasMatch(slug))return '';
+ final base=boxing?'https://www.boxingscene.com/fighters':'https://www.ufc.com/athlete';
+ final url='$base/$slug';
+ try{
+ final data=await _cached('profile-$boxing-$slug',()async{
+ final text=profileFacts(await publicFeed(url),name,boxing);
+ if(text.isEmpty)throw const FormatException();
+ return [{'name':name,'details':text}];
+ },false);
+ if(data.single['name']==name)return '${data.single["details"]}\n$url';
+ }catch(_){}
+ return '';
 }

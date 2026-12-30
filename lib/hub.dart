@@ -1,6 +1,6 @@
 import 'hub_magazine.dart';
 import 'hub_topics.dart';
-import 'effect_library.dart';
+import 'appearance.dart' show tr;
 import 'mma.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -56,7 +56,7 @@ List<int> navigationOrder(Preferences p) {
 
 // The player itself stays pinned. Its settings card can be sorted independently.
 List<String> _settingsOrder(Preferences p) {
-  final order = hubOrder(p);
+  final order = hubOrder(p).where(activeSports.contains).toList();
   final saved = List<String>.from(p.options['hubOrder46'] ?? []);
   order.insert(saved.indexOf('audio').clamp(0, order.length), 'audio');
   return order;
@@ -125,11 +125,11 @@ class HubSettings extends StatelessWidget {
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
                   buildDefaultDragHandles: false,
-                  itemCount: hubAreas.length + 1,
+                  itemCount: _settingsOrder(p).length,
                   onReorderItem: (a, b) {
                     final order = _settingsOrder(p);
                     order.insert(b, order.removeAt(a));
-                    p.set('hubOrder46', order);
+                    p.set('hubOrder46', [...order,...hubOrder(p).where((k)=>!activeSports.contains(k))]);
                   },
                   itemBuilder: (ctx, i) {
                     final k = _settingsOrder(p)[i];
@@ -205,9 +205,18 @@ class Hub extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = s.preferences;
-    final enabled = visibleHub(p).toList();
+    final enabled = [for(final k in activeSports)if(p.options['hub/$k']==true)MapEntry(k,hubAreas[k]!)];
+    void month()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>SportsPage(s,'mancCalendar')));
+    Widget audio(bool podcasts)=>Glass(ListTile(
+      leading: Icon(podcasts?Icons.podcasts:Icons.radio),
+      title: Text(podcasts?'Podcasts':'Radio'),trailing:const Icon(Icons.chevron_right),
+      onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>Scaffold(
+        appBar: AppBar(title: Text(podcasts?'Podcasts':'Radio')),
+        body:Stack(fit:StackFit.expand,children:[SceneBackground(p),ListView(padding:const EdgeInsets.all(10),children:[HubPlayer(s,podcasts:podcasts)])]),
+      ))),
+    ));
     Widget tile(MapEntry<String, IconData> e) => HubCover(
-      e.key, areaName(e.key),
+      e.key, switch(e.key){'mancBox'=>'mancBox · ${tr(context,"Boxen","Boxing")}','mancMMA'=>'mancMMA · MMA','mancBall'=>tr(context,'Fußball','Football'),_=>areaName(e.key)},
       unread: areaUnread(p, e.key),
       open: e.key == 'mancSpace'
                         ? saved
@@ -247,9 +256,9 @@ class Hub extends StatelessWidget {
           key: const PageStorageKey('hub'),
           padding: const EdgeInsets.all(10),
           children: [
-            if (p.options['hub/audio'] == true) HubPlayer(s),
+            if (p.options['hub/audio'] == true) audio(false),
             if (p.options['hub/audio'] != true &&
-                !hubAreas.keys.any((key) => p.options['hub/$key'] == true))
+                !activeSports.any((key) => p.options['hub/$key'] == true))
               Glass(
                 const ListTile(
                   title: Text(
@@ -257,11 +266,13 @@ class Hub extends StatelessWidget {
                   ),
                 ),
               ),
-              for (final e in enabled.where((e) => e.key == 'mancCalendar'))
+              if(enabled.isNotEmpty)...[
                 Padding(
                   padding: const EdgeInsets.only(top: 10),
-                  child: SizedBox(height: 132, child: tile(e)),
+                  child: SizedBox(height:132,child:HubCover('mancCalendar',tr(context,'Kalender','Calendar'),open:month)),
                 ),
+                TodaySport(s,month),
+              ],
               GridView.count(
                 crossAxisCount: 2,
                 crossAxisSpacing: 10,
@@ -275,7 +286,7 @@ class Hub extends StatelessWidget {
                     tile(e),
                 ],
               ),
-            LibraryEffects(p),
+            if(p.options['hub/audio']==true)audio(true),
                       ],
         ),
       ],

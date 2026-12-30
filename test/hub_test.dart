@@ -115,6 +115,8 @@ void main() {
       await t.tap(find.byTooltip('Auswahl öffnen'));
       await t.pumpAndSettle();
       expect(find.text('Abos'), findsOneWidget);
+      await t.pageBack();
+      await t.pumpAndSettle();
       expect(t.takeException(), isNull);
       await t.pumpWidget(
         MaterialApp(

@@ -1,3 +1,8 @@
+import 'dart:io';
+import 'package:timezone/timezone.dart' as tz;
+import 'package:html/parser.dart' as html;
+import 'package:path_provider/path_provider.dart';
+import 'appearance.dart' show tr;
 import 'date_settings.dart';
 import 'hub_magazine.dart';
 import 'hub_covers.dart';
@@ -15,7 +20,7 @@ import 'telegram.dart';
 import 'glass.dart';
 import 'designs.dart';
 import 'boxing.dart' show remind, permitAlerts, notifications, details;
-import 'news21.dart' show publicFeed;
+import 'news21.dart' show publicFeed, press;
 import 'profile_share.dart' show endpoint;
 import 'world.dart' show World;
 
@@ -26,15 +31,19 @@ part 'hub_sport_detail.dart';
 part 'hub_media.dart';
 part 'hub_portraits.dart';
 part 'hub_fights.dart';
+part 'hub_sources.dart';
+part 'hub_ball.dart';
 
 const promotions = {
   'ufc': 'UFC',
   'one': 'ONE Championship',
   'pfl': 'PFL',
   'oktagon': 'OKTAGON',
+  'ksw':'KSW', 'rizin':'RIZIN',
 };
 const mmaTables = {
   'ufcranks': 'UFC',
+  'kswranks':'KSW', 'kswtitles':'KSW',
   'ufctitles': 'UFC',
   'pfltitles': 'PFL',
   'oktitles': 'OKTAGON',
@@ -51,8 +60,9 @@ const competitions = {
   'it.1': 'Serie A',
   'fr.1': 'Ligue 1',
   'ffb1': 'Frauen-Bundesliga',
+  'uel':'Europa League','uecl':'Conference League','fa':'FA Cup','copa':'Copa del Rey','wc':'FIFA World Cup','euro':'UEFA EURO','friendly':'International Friendlies',
 };
-Future<List<Json>> fixtures(String code,{bool refresh=false}) async {
+Future<List<Json>> _fixtures(String code,{bool refresh=false}) async {
   try {
     final rows=List<Json>.from(
       jsonDecode(await publicFeed('$endpoint/v1/sports/$code${refresh?'?refresh=true':''}')),
@@ -152,6 +162,7 @@ class _SportsPage extends State<SportsPage> {
   final errors = <String>{};
   Timer? timer;
   int reload=0;
+  DateTime? selectedMonth;
   bool busy = false, pending = false;
   bool get extra => !box && !calendar && area != "mancBall";
   late String tab = calendar
@@ -164,7 +175,7 @@ class _SportsPage extends State<SportsPage> {
   List<String> get leagues => list('leagues', competitions.keys.toList());
   String get titleKey =>area=='motogp'?'mototitles':'holders-$area';
   List<String> get keys => calendar
-      ? calendarKeys(s.preferences.options)
+      ? activeKeys(s.preferences.options)
       : box
       ? boxSources.keys.toList()
       : extra
@@ -189,7 +200,7 @@ class _SportsPage extends State<SportsPage> {
       if (mounted && box && tab == 'Fightcards' && ModalRoute.of(context)?.isCurrent == true) {
         setState(() {});
       }
-      if (mounted && !box && ModalRoute.of(context)?.isCurrent == true) {
+      if (mounted && (!box||DateTime.now().minute%5==0) && ModalRoute.of(context)?.isCurrent == true) {
         load(live: true);
       }
     });
@@ -260,17 +271,15 @@ class _SportsPage extends State<SportsPage> {
     if (busy) return;
     setState(() => busy = true);
     final todo = [...keys,
-      if (calendar && keys.contains('boxresults')) 'mvp',
+
       if(!calendar && const {'tennis','darts','snooker','rugby','nfl','basket','hockey','motogp','f1'}.contains(area) && sectionSelection(s.preferences,area).contains('Aktuelles'))'reports-$area',if(area=='f1')'f1grid', if(!calendar && !box && area!='f1' && sectionSelection(s.preferences,area).contains('Weltmeister')) titleKey]
-        .where((k) => !live || ['bl1', 'bl2', 'dfb', 'ucl', 'ffb1'].contains(k))
+        .where((k) => !live || ['bl1', 'bl2', 'dfb', 'ucl', 'ffb1'].contains(k) || DateTime.now().minute%5==0)
         .toList();
     Future<void> worker() async {
       while (todo.isNotEmpty && mounted) {
         final k = todo.removeAt(0);
         try {
-          final rows = calendar && k=='mvp'
-              ? mvpCalendar(await publicFeed('https://www.mostvaluablepromotions.com/events/'))
-              : await fixtures(k,refresh:refresh);
+          final rows = await fixtures(k,refresh:refresh,month:selectedMonth);
           if(!k.startsWith('reports-')&&k!='f1grid'&& k!=titleKey)rows.sort((a,b)=>kick(a).compareTo(kick(b)));
           if (!mounted) return;
           if (live && !calendar) await alerts(k, rows);
@@ -298,7 +307,7 @@ class _SportsPage extends State<SportsPage> {
     onPressed: () => toggle('sportsFav', fav, name),
   );
   Widget bell(String title, Json row) => IconButton(
-    tooltip: 'Erinnerung',
+    tooltip: hubLabel(context,'Erinnerung'),
     icon: const Icon(Icons.alarm_add),
     onPressed: () => s.guard(
       () => remind(context, s, {
@@ -332,7 +341,7 @@ class _SportsPage extends State<SportsPage> {
                 ])
                   SwitchListTile(
                     title: Text(n),
-                    subtitle: const Text('Favoriten bei geöffnetem mancBall'),
+                    subtitle: Text(tr(context,'Favoriten bei geöffnetem mancBall','Favourites while football is open')),
                     value: s.preferences.options['ball$n'] == true,
                     onChanged: (v) async {
                       if (!v || await permitAlerts()) {
@@ -360,12 +369,12 @@ class _SportsPage extends State<SportsPage> {
     return duel(
       f,
       star,
-      showFuture(row) ? bell(title, row) : null,
+      showFuture(row)&&row['start']!=null ? bell(title, row) : null,
       details: [for (final b in f['pair']) record(b)],
     );
   }
 
-  bool showFuture(Json r) =>
+  bool showFuture(Json r) => !inactiveEvent(r)&&
       kick(r).compareTo(AppTime.local(DateTime.now()).toString().substring(0, 10)) >= 0;
 
   String record(Json b) {
@@ -406,9 +415,11 @@ class _SportsPage extends State<SportsPage> {
         ].join(' · '),
       ),
       children: [
+        if(inactiveEvent(r))Text(fixtureStatus(context,r)),
         if(!box && !calendar) SportImage(r),
         Transmission(r,s.preferences.options['tvRegion']??'DE'),
-        if (showFuture(r))
+        if(box&&r['start']==null)Text(hubLabel(context,'Uhrzeit nicht bestätigt')),
+        if (showFuture(r)&&r['start']!=null)
           ListTile(
             title: Text(
               calendar
@@ -546,6 +557,7 @@ class _SportsPage extends State<SportsPage> {
               : tab == 'Aktuelles' || show(r))
             r,
     ];
+    if(box){final merged=calendarRows({'boxing':rows},includeChanges:true);rows..clear()..addAll(merged);}
     rows.sort((a, b) => kick(a).compareTo(kick(b)) * (results ? -1 : 1));
     final divisions = {if (box) for (final r in rows) ...fightWeights(r)};
     final filter = divisions.contains(division) ? division : null;
@@ -563,7 +575,7 @@ class _SportsPage extends State<SportsPage> {
         : rows;
     return [
       if (box) ...[
-        Text(results ? 'Ergebnisse' : 'Kommende Kämpfe', style: Theme.of(context).textTheme.titleLarge),
+        Text(hubLabel(context,results ? 'Ergebnisse' : 'Kommende Kämpfe'), style: Theme.of(context).textTheme.titleLarge),
         if (divisions.isNotEmpty)
           SingleChildScrollView(scrollDirection: Axis.horizontal, child: Wrap(spacing: 5, children: [
             for (final weight in <String?>[null, ...divisions])
@@ -645,7 +657,7 @@ class _SportsPage extends State<SportsPage> {
     final label =
         promotions[k] ??
         competitions[k] ??
-        (k == 'boxing' ? 'Boxen' : 'Formel 1');
+        boxSources[k]??sportNames[area]??k;
     final shown = rows.where(show).toList();
     if (tab.contains('rgebnisse')) {
       shown.sort((a, b) => kick(b).compareTo(kick(a)));
@@ -684,7 +696,7 @@ class _SportsPage extends State<SportsPage> {
         key: PageStorageKey((k, tab)),
         title: Text('$label (${items?.length ?? shown.length})'),
         subtitle: errors.contains(k)
-            ? const Text('Abruf fehlgeschlagen')
+            ? Text(tr(context,'Abruf fehlgeschlagen','Unable to refresh'))
             : null,
         children: [
           if (items != null) ...[
@@ -714,7 +726,7 @@ class _SportsPage extends State<SportsPage> {
       appBar: AppBar(
         leading: const BackButton(),
         title: Text(
-          sportTabs.containsKey(area) ? area : sportNames[area] ?? area,
+          calendar?hubLabel(context,'Kalender'):area=='mancBall'?hubLabel(context,'Fußball'):sportTabs.containsKey(area) ? area : sportNames[area] ?? area,
         ),
         actions: [
           if (!calendar)
@@ -751,7 +763,7 @@ class _SportsPage extends State<SportsPage> {
                     children: [
                       for (final t in tabs)
                         ChoiceChip(
-                          label: Text(t),
+                          label: Text(hubLabel(context,t)),
                           selected: t == tab,
                           onSelected: (_) {
                             if (t.endsWith('News')) {
@@ -775,12 +787,13 @@ class _SportsPage extends State<SportsPage> {
                 if (!calendar && tabs.isEmpty)
                   TextButton(
                     onPressed: () => sectionSettings(context, s, area),
-                    child: const Text('Unterkategorien auswählen'),
+                    child: Text(tr(context,'Unterkategorien auswählen','Choose sections')),
                   ),
-                if (busy) const LinearProgressIndicator(),
-                if(!box || !['Aktuelle Weltmeister','Boxervergleich'].contains(tab))if(fetchStamp(data.values.expand((x)=>x)) case final stamp?) Text(stamp),
+                if (busy&&!['Ranglisten','Aktuelle Weltmeister','Boxervergleich','Mannschaftsvergleich','Spielervergleich'].contains(tab)) const LinearProgressIndicator(),
+                if(!box || !['Aktuelle Weltmeister','Boxervergleich','Ranglisten'].contains(tab))if(fetchStamp(data.values.expand((x)=>x)) case final stamp?) Text(stamp),
+                if(data.values.any((rows)=>rows.any((e)=>e['cached']==true)))Text(tr(context,'Zwischengespeicherte Daten','Cached data')),
                 if (calendar || tab != '')
-                  for (final k in [...keys,if(calendar && keys.contains('boxresults'))'mvp',if(area=='f1')'f1grid',if(!calendar && !box && area!='f1') titleKey].where(errors.contains))
+                  for (final k in [...keys,if(area=='f1')'f1grid',if(!calendar && !box && area!='f1') titleKey].where(errors.contains))
                     Text(
                       '${promotions[k] ?? competitions[k] ?? boxSources[k] ?? sportNames[k] ?? (k=='mvp'?'Most Valuable Promotions':k=='f1grid'?'Formel 1':k==titleKey?'Weltmeister':k)} · Abruf fehlgeschlagen',
                     ),
@@ -792,10 +805,11 @@ class _SportsPage extends State<SportsPage> {
                   HubMonth(
                     calendarRows({
                       for (final k in keys) k: data[k] ?? [],
-                      if (keys.contains('boxresults')) 'mvp': data['mvp'] ?? [],
-                    }),
+
+                    },includeChanges:true),
                     bell,
                     s.preferences.options['tvRegion'] ?? 'DE',
+                    onMonth:(m){selectedMonth=m;if(busy){pending=true;}else{load();}},
                   ),
                 ] else if (tab == '')
                   const SizedBox.shrink()
@@ -807,14 +821,12 @@ class _SportsPage extends State<SportsPage> {
                     extra ||
                     box && tab == 'Fightcards')
                   ...direct()
-                else if (tab == 'Boxervergleich') ...[
-                  Glass(comparison()),
-                  const SizedBox(height: 12),
-                  Text('Boxer & Rankings', style: Theme.of(context).textTheme.titleLarge),
-                  BoxTables(true, refresh: reload),
-                ] else ...[
+                else if(tab=='Ranglisten')BoxTables(true,refresh:reload)
+                else if(tab=='Boxervergleich')Glass(comparison())
+                else if(tab=='Spielervergleich'||tab=='Mannschaftsvergleich')
+                  BallCompare(leagues,tab=='Spielervergleich',key:ValueKey((tab,reload,leagues.join(',')))) else ...[
                   if (box && tab == 'Favoriten') ...[
-                    Text('Meine Boxer', style: Theme.of(context).textTheme.titleLarge),
+                    Text(tr(context,'Meine Boxer','My boxers'), style: Theme.of(context).textTheme.titleLarge),
                     FutureBuilder<List<Json>>(future: boxerProfiles, builder: (_, snapshot) {
                       final profiles = {for (final row in snapshot.data ?? <Json>[]) row['name']: row};
                       final known = boxers..addAll(profiles.keys.whereType<String>());
@@ -852,7 +864,7 @@ class _BoxTables extends State<BoxTables> {
       ? (widget.ranks ? 'ufcranks' : 'ufctitles')
       : widget.ranks ? 'rank' : 'WBC';
   Future<List<Json>> request({bool refresh=false}) async{
-    if(!widget.ranks && code!='pfltitles'){
+    if(!widget.ranks && code!='pfltitles'&&code!='kswtitles'){
       try{return await fixtures('holders-$code',refresh:refresh);}catch(_){}
     }
     return fixtures(code,refresh:refresh);
@@ -871,8 +883,8 @@ class _BoxTables extends State<BoxTables> {
           for (final k
               in widget.mma
                   ? (widget.ranks
-                        ? ['ufcranks']
-                        : ['ufctitles', 'pfltitles', 'oktitles', 'onetitles'])
+                        ? ['ufcranks','kswranks']
+                        : ['ufctitles', 'pfltitles', 'oktitles', 'onetitles','kswtitles'])
                   : widget.ranks ? ['rank', 'pound'] : ['WBC', 'WBA', 'IBF', 'WBO'])
             ChoiceChip(
               label: Text(widget.mma ? mmaTables[k]! : k == 'rank' ? 'Gewichtsklassen' : k == 'pound' ? 'Pound for Pound' : k),
@@ -890,7 +902,7 @@ class _BoxTables extends State<BoxTables> {
           if (snap.hasError) {
             return TextButton(
               onPressed: () => setState(() => results = request(refresh:true)),
-              child: const Text('Abruf fehlgeschlagen · Erneut versuchen'),
+              child: Text(tr(context,'Abruf fehlgeschlagen · Erneut versuchen','Failed to load · Retry')),
             );
           }
           if (!snap.hasData ||
@@ -898,7 +910,7 @@ class _BoxTables extends State<BoxTables> {
             return const LinearProgressIndicator();
           }
           final rows = snap.requireData;
-          if (rows.isEmpty) return const Text('Keine bestätigten Daten');
+          if (rows.isEmpty) return Text(tr(context,'Keine bestätigten Daten','No verified data'));
           final source = rows.first;
           if(!widget.ranks){return Column(children:[
             if(fetchStamp(rows) case final stamp?)Text(stamp),
@@ -951,8 +963,8 @@ class _BoxTables extends State<BoxTables> {
                                             maxWidth: 175,
                                           ),
                                           child:
-                                              _portraits.containsKey(value) &&
-                                                  !widget.ranks
+                                              r!=row['columns']&&value is String&&value.trim().isNotEmpty&&
+                                                  (_portraits.containsKey(value)||_hubMedia.containsKey(value)||widget.ranks&&widget.mma&&r.indexOf(value)==1)
                                               ? Column(
                                                   children: [
                                                     SportImage(
