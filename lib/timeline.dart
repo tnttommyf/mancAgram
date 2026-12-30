@@ -105,12 +105,13 @@ class CaptionSurface extends StatelessWidget {
   final Preferences preferences;
   final bool own;
   final Widget child;
-  final bool expand;
+  final bool expand, bare;
   const CaptionSurface(
     this.preferences,
     this.own,
     this.child, {
     this.expand = true,
+    this.bare = false,
     super.key,
   });
   static Color ground(BuildContext c, Preferences prefs, bool own) =>
@@ -120,6 +121,7 @@ class CaptionSurface extends StatelessWidget {
       );
   @override
   Widget build(BuildContext context) {
+    if (bare) return child;
     final bg = ground(context, preferences, own);
     return Container(
       width: expand ? double.infinity : null,
@@ -1627,12 +1629,13 @@ class MessageRow extends StatelessWidget {
                                     size.width.clamp(160.0, double.infinity),
                                   ),
                           ),
-                          child: caption && !gif
+                          child: caption
                               ? CaptionSurface(
                                   session.preferences.forChat(m['chat_id']),
                                   own,
                                   footer,
                                   expand: inline,
+                                  bare: gif,
                                 )
                               : footer,
                         )
