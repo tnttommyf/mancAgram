@@ -32,6 +32,9 @@ void main() {
       s.api = Telegram((r) async {
         calls.add(r['@type']);
         return switch (r['@type']) {
+          'getChatMessageCounts' => {
+            'counts': [1, 2, 3, 4, 5, 6],
+          },
           'getChatInviteLinkCounts' => {'invite_link_counts': []},
           'getSupergroup' => {
             'status': {'@type': 'chatMemberStatus$role'},
@@ -74,6 +77,7 @@ void main() {
         await t.pumpAndSettle();
       }
       expect(calls, [
+        'getChatMessageCounts',
         'getSupergroup',
         'getSupergroupFullInfo',
         'searchChatMembers',

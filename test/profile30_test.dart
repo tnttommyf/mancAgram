@@ -85,13 +85,13 @@ void main() {
 
       s.preferences.options['rimWidth'] = 4.0;
       final mine = await show(1);
-      expect(find.byType(ProfileSetting), findsNWidgets(9));
+      expect(find.byType(ProfileSetting), findsNWidgets(7));
       expect(
         find.descendant(
           of: find.byType(ProfileSetting),
           matching: find.byType(ProfileSurface),
         ),
-        findsNWidgets(9),
+        findsNWidgets(7),
       );
       final local = t
           .element(find.byType(ProfilePortrait))

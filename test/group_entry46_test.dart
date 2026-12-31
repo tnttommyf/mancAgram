@@ -38,6 +38,12 @@ void main() {
         bool unbanned = false;
         s.api = Telegram((r) async {
           switch (r['@type']) {
+            case 'getChat':
+              return chat;
+            case 'getChatMessageCounts':
+              return {
+                'counts': [0, 0, 0, 0, 0, 0],
+              };
             case 'getSupergroup':
               return {'status': status, 'member_count': 50};
             case 'getSupergroupFullInfo':
@@ -117,7 +123,7 @@ void main() {
         await t.pumpAndSettle();
         await t.tap(find.text('Members').first);
         await t.pumpAndSettle();
-        expect(find.text('Add members'), findsOneWidget);
+        expect(find.text('Add members'), findsNWidgets(2));
         if (scenario == 'denied') {
           expect(find.text('Ban from joining'), findsNothing);
           expect(find.text('Permissions'), findsNothing);

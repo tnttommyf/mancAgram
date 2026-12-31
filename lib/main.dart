@@ -1,3 +1,4 @@
+import 'people.dart';
 import 'group_voice.dart';
 import 'account_options.dart';
 import 'power_mode.dart';
@@ -4800,7 +4801,30 @@ class _MemberSearch extends State<MemberSearch> {
   @override
   void initState() {
     super.initState();
-    if (widget.initial != null) fetch(widget.initial.toString(), 0);
+    if (widget.initial != null) {
+      fetch(widget.initial.toString(), 0);
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) pick();
+      });
+    }
+  }
+
+  Future<void> pick() async {
+    final result = await people(
+      context,
+      widget.session,
+      tr(context, 'Benutzernachrichten', 'View User Messages'),
+      group: widget.group,
+      members: true,
+      single: true,
+    );
+    if (!mounted) return;
+    if (result != null) {
+      await fetch(result.first.toString(), 0);
+    } else if (query.isEmpty) {
+      Navigator.maybePop(context);
+    }
   }
 
   final items = <Json>[];
@@ -4849,16 +4873,13 @@ class _MemberSearch extends State<MemberSearch> {
     body: SafeArea(
       child: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: TextField(
-              enabled: !loading,
-              textInputAction: TextInputAction.search,
-              onSubmitted: (v) => fetch(v, 0),
-              decoration: const InputDecoration(
-                prefixIcon: Icon(Icons.search),
-                labelText: '@username / Telegram ID',
-              ),
+          TextButton.icon(
+            onPressed: loading ? null : pick,
+            icon: const Icon(Icons.person_search),
+            label: Text(
+              query.isEmpty
+                  ? tr(c, 'Mitglieder suchen', 'Search members')
+                  : display(widget.session.users[int.tryParse(query)]),
             ),
           ),
           if (loading) const LinearProgressIndicator(),

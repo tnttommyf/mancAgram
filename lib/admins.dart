@@ -1,3 +1,4 @@
+import 'people.dart';
 import 'glass_sheet.dart';
 
 import 'dart:async';
@@ -310,7 +311,22 @@ class _Admins extends State<Admins> {
                 ),
               if (adding || allowed(actor, 'can_promote_members'))
                 TextButton.icon(
-                  onPressed: () => mode(!adding),
+                  onPressed: () async {
+                    if (adding) {
+                      mode(false);
+                      return;
+                    }
+                    final ids = await people(
+                      context,
+                      s,
+                      t('Admin hinzufügen', 'Add admin'),
+                      group: widget.chat,
+                      members: true,
+                      promote: true,
+                      single: true,
+                    );
+                    if (mounted && ids != null) await edit(ids.first);
+                  },
                   icon: Icon(adding ? Icons.close : Icons.person_add_alt_1),
                   label: Text(
                     adding

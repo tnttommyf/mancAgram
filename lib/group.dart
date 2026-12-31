@@ -1,3 +1,7 @@
+import 'portrait_swipe.dart';
+import 'media_selection.dart';
+import 'people.dart';
+import 'media_lock.dart';
 import 'group_voice.dart';
 import 'dart:async';
 
@@ -133,6 +137,7 @@ class _GroupProfile extends State<GroupProfile> {
   @override
   void initState() {
     super.initState();
+    selection.attach(id);
     refresh();
   }
 
@@ -426,16 +431,16 @@ class _GroupProfile extends State<GroupProfile> {
                 if (!ctx.mounted) return;
                 int? uid = row?['member_id']?['user_id'];
                 if (row == null) {
-                  final raw = (await ask(
+                  final selected = await people(
                     ctx,
-                    'Telegram-ID / @Username',
-                  ))?.trim();
-                  if (raw == null || raw.isEmpty) return;
-                  uid =
-                      int.tryParse(raw) ??
-                      (await api.call('searchPublicChat', {
-                        'username': raw.replaceFirst('@', ''),
-                      }))['type']?['user_id'];
+                    s,
+                    t('Mitglieder suchen', 'Search members'),
+                    group: id,
+                    members: true,
+                    single: true,
+                  );
+                  if (selected == null) return;
+                  uid = selected.first;
                 }
                 if (uid == null || uid <= 0 || uid == service.me) {
                   throw StateError('user');
@@ -631,6 +636,23 @@ class _GroupProfile extends State<GroupProfile> {
     bool groupDefaults = false,
   }) async {
     final data = Json.from(original);
+    final lockable =
+        groupDefaults &&
+        !channel &&
+        can('can_restrict_members') &&
+        lockedRights.every((k) => data[k] is bool);
+    final prior = lockable && mediaClosed(original)
+        ? await previousMedia(s, id)
+        : savedMedia(original);
+    if (!mounted) return null;
+    var locked = lockable && mediaClosed(data);
+    final stream = lockable && s.identified
+        ? s.updates.where(
+            (event) =>
+                event['@type'] == 'updateChatPermissions' &&
+                event['chat_id'] == id,
+          )
+        : null;
     final labels = {
       'can_edit_tag': t('Eigene Tags bearbeiten', 'Edit own tags'),
       'can_create_topics': t('Themen erstellen', 'Create topics'),
@@ -674,7 +696,7 @@ class _GroupProfile extends State<GroupProfile> {
       thumbIcon: WidgetStatePropertyAll(
         Icon(data[key] == true ? Icons.check : Icons.close),
       ),
-      onChanged: (v) => update(() {
+      onChanged: locked&&lockedRights.contains(key)&&prior!=null?null:(v) => update(() {
         data[key] = v;
         if (key == 'can_add_link_previews' && v) {
           data['can_send_basic_messages'] = true;
@@ -705,6 +727,55 @@ class _GroupProfile extends State<GroupProfile> {
                   ),
                 ],
               ),
+              if (lockable)
+                StreamBuilder<Json>(
+                  stream: stream,
+                  builder: (_, snap) {
+                    final Json? remote = snap.data?['permissions'];
+                    if (remote != null &&
+                        lockedRights.any((k) => remote[k] != original[k])) {
+                      return SwitchListTile(
+                        title: Text(
+                          t('Temporäre Mediensperre', 'Temporary media lock'),
+                        ),
+                        subtitle: Text(
+                          t(
+                            'Berechtigungen geändert. Bitte neu öffnen.',
+                            'Permissions changed. Please reopen.',
+                          ),
+                        ),
+                        value: mediaClosed(remote),
+                        onChanged: null,
+                      );
+                    }
+                    return SwitchListTile(
+                      title: Text(
+                        t('Temporäre Mediensperre', 'Temporary media lock'),
+                      ),
+                      subtitle: Text(
+                        t(
+                              'Fotos, GIFs und Sticker. Telegram koppelt auch Spiele, Würfel, Widgets und Inline-Bots.',
+                              'Photos, GIFs and stickers. Telegram also links games, dice, widgets and inline bots.',
+                            ) +
+                            (locked && prior == null
+                                ? t(
+                                    ' Vorherige Rechte unbekannt. Bitte einzeln festlegen.',
+                                    ' Previous rights unavailable. Set manually.',
+                                  )
+                                : ''),
+                      ),
+                      value: locked,
+                      onChanged: locked && prior == null
+                          ? null
+                          : (v) => update(() {
+                              locked = v;
+                              for (final k in lockedRights) {
+                                data[k] = v ? false : prior![k];
+                              }
+                            }),
+                    );
+                  },
+                ),
               if (!admin && media.isNotEmpty)
                 ExpansionTile(
                   title: Text(
@@ -875,31 +946,64 @@ class _GroupProfile extends State<GroupProfile> {
         await _preventEntry(origin, s, id, chat['title']);
         if (mounted) await refresh();
       case 'permissions':
-        final data = await rights(chat['permissions'], groupDefaults: true);
-        if (data != null && mounted) {
-          await change('can_restrict_members', 'setChatPermissions', {
-            'permissions': data,
-          });
-        }
+        await editPermissions();
+    }
+  }
+
+  Future<void> editPermissions() async {
+    if (channel || !can('can_restrict_members')) return;
+    Future<Json> currentPermissions() async =>
+        (await api.call('getChat', {'chat_id': id}))['permissions'];
+    final original = await currentPermissions();
+    if (!mounted) return;
+    final data = await rights(original, groupDefaults: true);
+    if (data == null || !mounted) return;
+    final current = await currentPermissions();
+    if (!mounted) return;
+    if (original.keys.any((k) => current[k] != original[k])) {
+      throw StateError(
+        t(
+          'Berechtigungen geändert. Bitte neu öffnen.',
+          'Permissions changed. Please reopen.',
+        ),
+      );
+    }
+    await change('can_restrict_members', 'setChatPermissions', {
+      'permissions': {...current, ...data},
+    });
+    if (mediaClosed(original) != mediaClosed(data)) {
+      s.preferences.set(
+        'mediaLock-$id',
+        mediaClosed(data) ? savedMedia(original) : null,
+      );
     }
   }
 
   Future<void> add() async {
-    final text = await ask(context, '@Username / ID');
-    if (text == null || text.isEmpty) return;
-    final uid =
-        int.tryParse(text) ??
-        (await api.call('searchPublicChat', {
-          'username': text.replaceFirst('@', ''),
-        }))['type']['user_id'];
-    if (uid == null) return;
-    final person = await api.call('getUser', {'user_id': uid});
-    if (mounted &&
-        await confirm(context, '${display(person)} + ${chat["title"]}?')) {
-      await change('can_invite_users', 'addChatMember', {
-        'user_id': uid,
-        'forward_limit': 0,
-      });
+    final selected = await people(
+      context,
+      s,
+      t('Mitglieder hinzufügen', 'Add members'),
+      group: id,
+      invite: () => Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => InviteManager(s, id)),
+      ),
+    );
+    if (!mounted || selected == null || selected.isEmpty) return;
+    if (gid != null) {
+      for (final batch in invitationBatches(selected, channel: channel)) {
+        if (!mounted) return;
+        await change('can_invite_users', 'addChatMembers', {'user_ids': batch});
+      }
+    } else {
+      for (final uid in selected) {
+        if (!mounted) return;
+        await change('can_invite_users', 'addChatMember', {
+          'user_id': uid,
+          'forward_limit': 0,
+        });
+      }
     }
   }
 
@@ -1280,7 +1384,7 @@ class _GroupProfile extends State<GroupProfile> {
                       ),
                       (
                         t('Mitglieder & Rechte', 'Members & rights'),
-                        ['members', 'admins', 'log'],
+                        ['members', 'permissions', 'admins', 'log'],
                       ),
                     ])
                       Builder(
@@ -1336,6 +1440,11 @@ class _GroupProfile extends State<GroupProfile> {
                                 t('Themen', 'Topics'),
                                 group['is_forum'] == true ? '✓' : '–',
                               ),
+                            if (!channel && can('can_restrict_members'))
+                              'permissions': (
+                                t('Berechtigungen', 'Permissions'),
+                                '',
+                              ),
                             'members': (
                               t('Mitglieder', 'Members'),
                               group['member_count'] ?? '',
@@ -1374,6 +1483,8 @@ class _GroupProfile extends State<GroupProfile> {
                                           'design' => Icons.palette,
                                           'topics' => Icons.forum,
                                           'members' => Icons.group,
+                                          'permissions' =>
+                                            Icons.shield_outlined,
                                           'admins' =>
                                             Icons.admin_panel_settings,
 
@@ -1413,6 +1524,10 @@ class _GroupProfile extends State<GroupProfile> {
                                           ],
                                         ),
                                         onTap: () async {
+                                          if (e.key == 'permissions') {
+                                            await run(editPermissions);
+                                            return;
+                                          }
                                           if (e.key == 'members') {
                                             await run(() => membersMenu(c));
                                             return;
@@ -1445,8 +1560,25 @@ class _GroupProfile extends State<GroupProfile> {
     pending?.cancel();
   }
 
+  late final selection = MediaSelection(
+    s,
+    groupFilters,
+    () {
+      if (mounted) setState(() {});
+    },
+    () {
+      if (mounted && tab != 0) load();
+    },
+  );
+  @override
+  void dispose() {
+    selection.dispose();
+    super.dispose();
+  }
+
   final tabs = GlobalKey();
   void section(int i, [bool admin = false]) {
+    selection.reset();
     tab = i;
     admins = admin;
     query = '';
@@ -1562,7 +1694,7 @@ class _GroupProfile extends State<GroupProfile> {
                         ),
                     ],
                   ),
-                  Center(
+                  PortraitSwipe(s,chat,username,Center(
                     child: GestureDetector(
                       onTap: chat['photo'] == null
                           ? null
@@ -1571,7 +1703,7 @@ class _GroupProfile extends State<GroupProfile> {
                             ], group: id),
                       child: MetalRing(Avatar(s, chat, size: 136)),
                     ),
-                  ),
+                  ),group:id,fallback:info['photo']??chat['photo'],key:ValueKey(('swipe',id))),
                   Text(
                     chat['title'],
                     textAlign: TextAlign.center,
@@ -1843,10 +1975,19 @@ class _GroupProfile extends State<GroupProfile> {
                       children: [
                         for (int i = 1; i < labels.length; i++)
                           ChoiceChip(
-                            label: Text(labels[i]),
+                            label: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(labels[i]),
+                                Text(
+                                  ' ${selection.counts[groupFilters[i]] ?? "–"}',
+                                ),
+                              ],
+                            ),
                             selected: tab == i,
                             showCheckmark: false,
                             onSelected: (_) {
+                              selection.reset();
                               tab = i;
                               admins = false;
                               query = '';
@@ -1864,6 +2005,7 @@ class _GroupProfile extends State<GroupProfile> {
                         key: ValueKey('$tab-$admins'),
                         hintText: admins ? 'Admins' : t('Suche', 'Search'),
                         onSubmitted: (value) {
+                          selection.reset();
                           query = value;
                           load();
                         },
@@ -1871,6 +2013,14 @@ class _GroupProfile extends State<GroupProfile> {
                     ),
                   ],
                 ),
+                if (tab != 0 && !channel)
+                  selection.bar(c, groupFilters[tab], query: query),
+                if (tab == 0 && !admins && can('can_invite_users'))
+                  FilledButton.icon(
+                    icon: const Icon(Icons.person_add),
+                    label: Text(t('Mitglieder hinzufügen', 'Add members')),
+                    onPressed: () => run(add),
+                  ),
                 if (busy) const LinearProgressIndicator(),
                 if (error != null)
                   TextButton.icon(
@@ -1889,12 +2039,13 @@ class _GroupProfile extends State<GroupProfile> {
                   if (tab == 0)
                     memberTile(row)
                   else
-                    ListTile(
+                    Builder(builder:(_){
+                      final tile=ListTile(
                       title: Text(summary(row)),
                       subtitle: Text(day(c, row['date'])),
                       leading: thumb(row),
                       onTap: () => showContext(c, s, row),
-                    ),
+                    );return channel?tile:selection.item(row,tile);}),
                 if (hasMore && !busy)
                   TextButton(
                     onPressed: () => load(append: true),

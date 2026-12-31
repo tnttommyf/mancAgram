@@ -85,6 +85,11 @@ void main() {
       ]) {
         expect(find.text(str), findsNothing);
       }
+      await Scrollable.ensureVisible(
+        t.element(find.text('Privacy')),
+        alignment: .5,
+      );
+      await t.pumpAndSettle();
       await t.tap(find.text('Privacy'));
       await t.pumpAndSettle();
       for (final label in [
@@ -97,12 +102,21 @@ void main() {
       await t.pageBack();
       await t.pumpAndSettle();
       for (final tab in ['Media', 'Files']) {
-        await Scrollable.ensureVisible(
-          t.element(find.text(tab)),
-          alignment: .5,
+        expect(find.text(tab), findsNothing);
+        // Saved content stays available independently of the removed shortcuts.
+        Navigator.push(
+          t.element(find.byType(Profile)),
+          MaterialPageRoute(
+            builder: (_) => Scaffold(
+              appBar: AppBar(),
+              body: CustomScrollView(
+                slivers: [
+                  ProfileContent.saved(s, 1234567890, files: tab == 'Files'),
+                ],
+              ),
+            ),
+          ),
         );
-        await t.pumpAndSettle();
-        await t.tap(find.text(tab));
         await t.pumpAndSettle();
         expect(find.byType(ProfileContent), findsOneWidget);
         expect(calls.last['chat_id'], 1234567890);

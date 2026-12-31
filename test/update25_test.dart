@@ -212,12 +212,14 @@ void main() {
         await t.tap(find.text('My Profile').first);
         await t.pumpAndSettle();
         expect(find.byType(Profile), findsOneWidget);
+        expect(find.text('Media'), findsNothing);
+        expect(find.text('Files'), findsNothing);
+        expect(t.getTopLeft(find.text('Privacy')).dy,
+            lessThan(t.getTopLeft(find.text('My Groups')).dy));
         for (final label in [
           'Bio',
           'Profile pictures',
           'Privacy',
-          'Media',
-          'Files',
           'Add Story',
           'My Groups',
           'My Admin Groups',

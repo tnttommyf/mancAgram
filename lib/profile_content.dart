@@ -1,3 +1,4 @@
+import 'media_selection.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'appearance.dart';
@@ -20,7 +21,29 @@ class ProfileContent extends StatefulWidget {
 }
 
 class _Content extends State<ProfileContent> {
-  static const filters = ['PhotoAndVideo', 'Document', 'Url', 'Audio'];
+  static const filters = privateFilters;
+  late final media = MediaSelection(
+    s,
+    filters,
+    () {
+      if (mounted) setState(() {});
+    },
+    () {
+      if (!mounted || page == 4) return;
+      generation++;
+      rows.clear();
+      cursor = 0;
+      more = true;
+      busy = false;
+      load();
+    },
+  );
+  @override
+  void dispose() {
+    media.dispose();
+    super.dispose();
+  }
+
   final rows = <Json>[];
   int page = 0, generation = 0, cursor = 0;
   bool busy = false, failed = false, more = true;
@@ -35,6 +58,7 @@ class _Content extends State<ProfileContent> {
 
   void change(int i) {
     if (page == i) return;
+    media.reset();
     setState(() {
       generation++;
       page = i;
@@ -81,6 +105,7 @@ class _Content extends State<ProfileContent> {
             }))['id'];
         if (!mounted || token != generation) return;
         if (chatId == null) throw StateError('Chat unavailable');
+        if (widget._savedPage == null) media.attach(chatId!);
         final r = await s.api.call('searchChatMessages', {
           'chat_id': chatId,
           'query': '',
@@ -160,6 +185,8 @@ class _Content extends State<ProfileContent> {
       tr(c, 'Links', 'Links'),
       tr(c, 'Musik', 'Music'),
       tr(c, 'Gemeinsame Gruppen', 'Groups in common'),
+      tr(c, 'Sprachnachrichten', 'Voice notes'),
+      'GIFs',
     ];
     final margin = (MediaQuery.sizeOf(c).width * .024).clamp(8.0, 46.0);
     return SliverMainAxisGroup(
@@ -182,6 +209,8 @@ class _Content extends State<ProfileContent> {
                         Icons.link_rounded,
                         Icons.music_note,
                         Icons.groups,
+                        Icons.mic,
+                        Icons.gif_box,
                       ];
                       final style = TextStyle(
                         fontSize: (MediaQuery.sizeOf(c).width * .022).clamp(
@@ -209,7 +238,7 @@ class _Content extends State<ProfileContent> {
                       final spare =
                           (box.maxWidth - widths.reduce((a, b) => a + b) - 36)
                               .clamp(0.0, double.infinity) /
-                          5;
+                          labels.length;
                       return SingleChildScrollView(
                         scrollDirection: Axis.horizontal,
                         child: IntrinsicHeight(
@@ -248,13 +277,13 @@ class _Content extends State<ProfileContent> {
                                                   MainAxisAlignment.center,
                                               mainAxisSize: MainAxisSize.min,
                                               children: [
-                                                Icon(
+                                                Row(mainAxisSize:MainAxisSize.min,children:[Icon(
                                                   icons[i],
                                                   color: page == i
                                                       ? scheme.onPrimary
                                                       : scheme.primary,
                                                   size: 15,
-                                                ),
+                                                ),Text(' ${media.counts[filters[i]]??"–"}',style:style.copyWith(color:page==i?scheme.onPrimary:scheme.onSurface))]),
                                                 const SizedBox(height: 2),
                                                 Text(
                                                   labels[i],
@@ -289,6 +318,8 @@ class _Content extends State<ProfileContent> {
               );
             },
           ),
+        if (page != 4 && widget._savedPage == null)
+          SliverToBoxAdapter(child: media.bar(c, filters[page])),
         SliverPadding(
           padding: EdgeInsets.fromLTRB(margin, 3, margin, 7),
           sliver: page == 0
@@ -299,15 +330,19 @@ class _Content extends State<ProfileContent> {
                     crossAxisSpacing: 3,
                   ),
                   itemCount: rows.length,
-                  itemBuilder: (c, i) => mediaGridItem(
+                  itemBuilder: (c, i) => media.item(rows[i],mediaGridItem(
                     c,
                     s,
                     rows,
                     i,
                     () => showContext(c, s, rows[i]),
-                  ),
+                  )),
                 )
-              : SliverList.builder(itemCount: rows.length, itemBuilder: row),
+              : SliverList.builder(
+                  itemCount: rows.length,
+                  itemBuilder: (c, i) =>
+                      page == 4 ? row(c, i) : media.item(rows[i], row(c, i)),
+                ),
         ),
         SliverList.builder(
           itemCount: 1,

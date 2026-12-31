@@ -1,5 +1,6 @@
 import 'date_settings.dart';
 import 'glass_sheet.dart';
+import 'people.dart';
 import 'home_button.dart';
 
 import 'dart:io';
@@ -195,36 +196,13 @@ class _Privacy extends State<Privacy> {
   }
 
   Future<void> choose() async {
-    final id = await glassSheet<int>(
-      context: context,
-      builder: (ctx) {
-        final people = widget.session.users.values
-            .where(
-              (u) =>
-                  u['id'] != widget.session.me!['id'] &&
-                  u['type']?['@type'] == 'userTypeRegular' &&
-                  !ids.contains(u['id']),
-            )
-            .toList();
-        return SafeArea(
-          child: ListView.builder(
-            itemCount: people.length,
-            itemBuilder: (_, i) {
-              final u = people[i];
-              return sheetOption(
-                ListTile(
-                  leading: Icon(Icons.person_outline),
-                  title: Text('${u['first_name']} ${u['last_name']}'),
-                  subtitle: Text('${u['id']}'),
-                  onTap: () => Navigator.pop(ctx, u['id']),
-                ),
-              );
-            },
-          ),
-        );
-      },
+    final chosen = await people(
+      context,
+      widget.session,
+      tr(context, 'Person hinzufügen', 'Add Person'),
+      initial: ids.toSet(),
     );
-    if (id != null && mounted) await apply('RestrictAll', {...ids, id});
+    if (chosen != null && mounted) await apply('RestrictAll', chosen);
   }
 
   Future<void> upload(bool public) async {

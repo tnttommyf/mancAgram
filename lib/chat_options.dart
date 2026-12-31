@@ -1,3 +1,5 @@
+import 'people.dart';
+import 'profile.dart' show Profile;
 import 'group_voice.dart';
 import 'layers.dart';
 import 'glass_sheet.dart';
@@ -42,6 +44,11 @@ Future<void> chatDropdown(
   final options = <String, (IconData, String)>{
     if (searchChat != null)
       'search': (Icons.search, t('Chat durchsuchen', 'Search chat')),
+    if (voiceGroup(chat))
+      'members': (
+        Icons.person_search,
+        t('Mitglieder suchen', 'Search members'),
+      ),
     if (translation != null)
       'translate': (Icons.translate, t('Übersetzung', 'Translation')),
     if(voiceGroup(chat))'voice':(Icons.graphic_eq,voiceLabel(chat)),
@@ -70,6 +77,12 @@ Future<void> chatDropdown(
   if (personal || chat['type']['@type'] == 'chatTypeSecret') {
     options.removeWhere(
       (k, _) => !{'translate', 'paper', 'bubble'}.contains(k),
+    );
+  }
+  if (voiceGroup(chat)) {
+    options.removeWhere(
+      (k, _) =>
+          !{'search', 'members', 'translate', 'voice', 'mute'}.contains(k),
     );
   }
   final chosen = await showDialog<String>(
@@ -151,6 +164,23 @@ Future<void> chatDropdown(
   );
   if (!c.mounted || chosen == null) return;
 
+  if (chosen == 'members') {
+    final ids = await people(
+      c,
+      s,
+      t('Mitglieder suchen', 'Search members'),
+      group: id,
+      members: true,
+      single: true,
+    );
+    if (c.mounted && ids != null) {
+      Navigator.push(
+        c,
+        MaterialPageRoute(builder: (_) => Profile(s, ids.first)),
+      );
+    }
+    return;
+  }
   if(chosen=='voice'){await openVoice(c,s,chat);return;}
   final layer = chosen == 'theme' ? 'special' : chosen;
   if (locked(p, id, layer)) {

@@ -95,6 +95,9 @@ void main() {
         {'@type': 'userPrivacySettingRuleAllowAll'},
       ];
       s.api = Telegram((r) async {
+        if (r['@type'] == 'getContacts') {
+          return {'user_ids': [2]};
+        }
         expect(r['setting']['@type'], setting);
         if (r['@type'] == 'setUserPrivacySettingRules') {
           rules = r['rules']['rules'];
@@ -103,10 +106,14 @@ void main() {
       });
       await t.pumpWidget(MaterialApp(home: Privacy(s, setting, 'Privacy')));
       await t.pumpAndSettle();
-      for (final label in ['Selected users only', 'Contact ', 'OK']) {
+      for (final label in ['Selected users only', 'Contact']) {
         await t.tap(find.text(label));
         await t.pumpAndSettle();
       }
+      await t.tap(find.byIcon(Icons.check));
+      await t.pumpAndSettle();
+      await t.tap(find.text('OK'));
+      await t.pumpAndSettle();
       expect(rules.first['user_ids'], [2]);
       await t.tap(find.text('Nobody'));
       await t.pumpAndSettle();

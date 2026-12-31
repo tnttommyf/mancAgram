@@ -1,3 +1,4 @@
+import 'people.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'appearance.dart';
@@ -36,6 +37,28 @@ Future<Json?> createMenu(BuildContext c, Session s) async {
       'for_import': false,
     });
   });
+  if (result != null && c.mounted) {
+    final selected = await people(
+      c,
+      s,
+      t('Mitglieder hinzufügen', 'Add members'),
+      group: result!['id'],
+    );
+    if (selected != null && selected.isNotEmpty) {
+      await s.guard(() async {
+        for (final batch in invitationBatches(selected, channel: k == 'c')) {
+          if (!c.mounted) return;
+          final r = await s.api.call('addChatMembers', {
+            'chat_id': result!['id'],
+            'user_ids': batch,
+          });
+          if ((r['failed_to_add_members'] as List?)?.isNotEmpty == true) {
+            throw StateError('Telegram · invite failed');
+          }
+        }
+      });
+    }
+  }
   return result;
 }
 

@@ -1,3 +1,5 @@
+import 'portrait_swipe.dart';
+import 'profile_rules.dart';
 import 'date_settings.dart';
 import 'dart:async';
 
@@ -795,7 +797,7 @@ class _Profile extends State<Profile> {
               child: SizedBox(height: MediaQuery.viewPaddingOf(context).top),
             ),
             SliverToBoxAdapter(
-              child: ProfileCrest(
+              child: PortraitSwipe(widget.session,u,handle??'',ProfileCrest(
                 ProfileBanner(
                   uid,
                   own,
@@ -893,7 +895,7 @@ class _Profile extends State<Profile> {
                     (own &&
                         (prefs.options['hasLocalBanner'] ?? existingBanner) ==
                             true),
-              ),
+              ),photos:photos,fallback:info['photo']??u['profile_photo'],publicPhoto:info['public_photo'],key:ValueKey(('swipe',uid))),
             ),
             SliverToBoxAdapter(
               child: Padding(
@@ -972,104 +974,6 @@ class _Profile extends State<Profile> {
                             : botActions(c, info),
                       ),
                     if (own) ...[
-                      ProfileSetting(
-                        tr(c, 'Privatsphäre', 'Privacy'),
-                        Icons.shield_outlined,
-                        () => Navigator.push(
-                          c,
-                          MaterialPageRoute(
-                            builder: (ctx) => Scaffold(
-                              appBar: AppBar(
-                                title: Text(tr(ctx, 'Privatsphäre', 'Privacy')),
-                              ),
-                              body: SafeArea(
-                                child: ListView(
-                                  padding: const EdgeInsets.all(14),
-                                  children: [
-                                    for (final item in [
-                                      (
-                                        'Online-Status',
-                                        'Last seen',
-                                        'userPrivacySettingShowStatus',
-                                        Icons.schedule,
-                                      ),
-                                      (
-                                        'Profilverlinkung',
-                                        'Forwarded messages',
-                                        'userPrivacySettingShowLinkInForwardedMessages',
-                                        Icons.link,
-                                      ),
-                                      (
-                                        'Gruppeneinladungen',
-                                        'Group invites',
-                                        'userPrivacySettingAllowChatInvites',
-                                        Icons.group_add_outlined,
-                                      ),
-                                    ])
-                                      ProfileSetting(
-                                        tr(c, item.$1, item.$2),
-                                        item.$4,
-                                        () async {
-                                          await Navigator.push(
-                                            ctx,
-                                            MaterialPageRoute(
-                                              builder: (_) => Privacy(
-                                                widget.session,
-                                                item.$3,
-                                                tr(c, item.$1, item.$2),
-                                              ),
-                                            ),
-                                          );
-                                          if (mounted &&
-                                              item.$3 == statusPrivacy) {
-                                            setState(() => statusRevision++);
-                                          }
-                                        },
-                                      ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      for (final files in [false, true])
-                        ProfileSetting(
-                          files
-                              ? tr(c, 'Dateien', 'Files')
-                              : tr(c, 'Medien', 'Media'),
-                          files
-                              ? Icons.folder_outlined
-                              : Icons.photo_library_outlined,
-                          () {
-                            if (widget.session.me?['id'] != uid) return;
-                            Navigator.push(
-                              c,
-                              MaterialPageRoute(
-                                builder: (ctx) => Scaffold(
-                                  appBar: AppBar(
-                                    title: Text(
-                                      files
-                                          ? tr(ctx, 'Dateien', 'Files')
-                                          : tr(ctx, 'Medien', 'Media'),
-                                    ),
-                                  ),
-                                  body: SafeArea(
-                                    child: CustomScrollView(
-                                      slivers: [
-                                        ProfileContent.saved(
-                                          widget.session,
-                                          uid,
-                                          files: files,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            );
-                          },
-                        ),
                       IntrinsicHeight(
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1126,6 +1030,83 @@ class _Profile extends State<Profile> {
                         ),
                       ),
                       const SizedBox(height: 6),
+                      ProfileSetting(
+                        tr(c, 'Privatsphäre', 'Privacy'),
+                        Icons.shield_outlined,
+                        () => Navigator.push(
+                          c,
+                          MaterialPageRoute(
+                            builder: (ctx) => Scaffold(
+                              appBar: AppBar(
+                                title: Text(tr(ctx, 'Privatsphäre', 'Privacy')),
+                              ),
+                              body: SafeArea(
+                                child: ListView(
+                                  padding: const EdgeInsets.all(14),
+                                  children: [
+                                    for (final bio in [true, false])
+                                      ProfileSetting(
+                                        bio
+                                            ? 'Bio'
+                                            : tr(ctx, 'Geburtstag', 'Birthday'),
+                                        bio
+                                            ? Icons.info_outline
+                                            : Icons.cake_outlined,
+                                        () => widget.session.guard(
+                                          () => profileRules(
+                                            ctx,
+                                            widget.session,
+                                            bio,
+                                          ),
+                                        ),
+                                      ),
+                                    for (final item in [
+                                      (
+                                        'Online-Status',
+                                        'Last seen',
+                                        'userPrivacySettingShowStatus',
+                                        Icons.schedule,
+                                      ),
+                                      (
+                                        'Profilverlinkung',
+                                        'Forwarded messages',
+                                        'userPrivacySettingShowLinkInForwardedMessages',
+                                        Icons.link,
+                                      ),
+                                      (
+                                        'Gruppeneinladungen',
+                                        'Group invites',
+                                        'userPrivacySettingAllowChatInvites',
+                                        Icons.group_add_outlined,
+                                      ),
+                                    ])
+                                      ProfileSetting(
+                                        tr(c, item.$1, item.$2),
+                                        item.$4,
+                                        () async {
+                                          await Navigator.push(
+                                            ctx,
+                                            MaterialPageRoute(
+                                              builder: (_) => Privacy(
+                                                widget.session,
+                                                item.$3,
+                                                tr(c, item.$1, item.$2),
+                                              ),
+                                            ),
+                                          );
+                                          if (mounted &&
+                                              item.$3 == statusPrivacy) {
+                                            setState(() => statusRevision++);
+                                          }
+                                        },
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                       ManagedGroups(widget.session),
                       if (dashboardAllowed(widget.session))
                         ProfileSetting(

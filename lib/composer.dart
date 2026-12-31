@@ -1289,7 +1289,10 @@ class _Picker extends State<Picker> {
             ? GifPreview(widget.s, d, key: ValueKey(file['id']))
             : d['_path'] != null
             ? Image.file(File(d['_path']), fit: BoxFit.contain)
-            : Center(child: StickerTile(widget.s, d, size: 76)),
+            : LayoutBuilder(
+                builder: (_, b) =>
+                    StickerTile(widget.s, d, size: b.biggest.shortestSide),
+              ),
       ),
     );
   }
@@ -1594,7 +1597,7 @@ class _Picker extends State<Picker> {
                 ? all.skip(20).toList()
                 : all;
             if (list.isEmpty && n != 0) return const SizedBox.shrink();
-            final cols = gif ? 3 : 4;
+            final cols = gif ? 3 : 5;
             final cells = list.length + (n == 0 ? 1 : 0);
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1626,8 +1629,8 @@ class _Picker extends State<Picker> {
                     children: [
                       for (int k = j; k < j + cols; k++)
                         Expanded(
-                          child: SizedBox(
-                            height: gif ? 94 : 78,
+                          child: AspectRatio(
+                            aspectRatio: 1,
                             child: Builder(
                               builder: (c) {
                                 if (k >= cells) return const SizedBox.shrink();
@@ -1919,10 +1922,10 @@ class _Picker extends State<Picker> {
               : GridView.builder(
                   scrollCacheExtent: const ScrollCacheExtent.pixels(0),
                   gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: index == 0 ? 3 : 4,
-                    mainAxisExtent: index == 0 ? 96 : 78,
-                    mainAxisSpacing: index == 0 ? 0 : 1,
-                    crossAxisSpacing: index == 0 ? 0 : 1,
+                    crossAxisCount: index == 0 ? 3 : 5,
+                    mainAxisExtent: index == 0 ? 96 : null,
+                    mainAxisSpacing: 0,
+                    crossAxisSpacing: 0,
                   ),
                   itemCount: items.length,
                   itemBuilder: (c, i) {

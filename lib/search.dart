@@ -1,3 +1,4 @@
+import 'people.dart';
 import 'glass_sheet.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -420,6 +421,35 @@ class _Search extends State<Search> {
                           ),
                           filled: false,
                           isDense: true,
+                          prefixIcon:
+                              const {
+                                'chatTypeBasicGroup',
+                                'chatTypeSupergroup',
+                              }.contains(
+                                widget.session.chats[widget
+                                    .chat]?['type']?['@type'],
+                              )
+                              ? IconButton(
+                                  icon: const Icon(Icons.person_search),
+                                  onPressed: () async {
+                                    final selected = await people(
+                                      c,
+                                      widget.session,
+                                      tr(
+                                        c,
+                                        'Mitglieder suchen',
+                                        'Search members',
+                                      ),
+                                      group: widget.chat,
+                                      members: true,
+                                      single: true,
+                                    );
+                                    if (!mounted || selected == null) return;
+                                    sender.text = selected.first.toString();
+                                    await search();
+                                  },
+                                )
+                              : null,
                           hintText: tr(
                             c,
                             'Name, @Username oder ID',
