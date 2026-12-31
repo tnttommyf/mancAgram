@@ -246,7 +246,7 @@ class ChatPhotoView extends StatefulWidget {
   final Json content;
   final Telegram api;
   final VoidCallback? open;
-  final bool card, matchColumn;
+  final bool card, matchColumn, sizedByRow;
   const ChatPhotoView(
     this.content,
     this.api, {
@@ -254,6 +254,7 @@ class ChatPhotoView extends StatefulWidget {
     this.open,
     this.card = false,
     this.matchColumn = false,
+    this.sizedByRow = false,
   });
   @override
   State<ChatPhotoView> createState() => _ChatPhotoView();
@@ -358,7 +359,7 @@ class _ChatPhotoView extends State<ChatPhotoView> {
               0.0,
               bounds.maxHeight,
             );
-            final photoWidth = widget.matchColumn || widget.card
+            final photoWidth = widget.sizedByRow || widget.matchColumn || widget.card
                 ? bounds.maxWidth
                 : width * .84;
             final w = full['width'], h = full['height'];
@@ -368,7 +369,9 @@ class _ChatPhotoView extends State<ChatPhotoView> {
               alignment: Alignment.center,
               child: ConstrainedBox(
                 constraints: BoxConstraints(
-                  maxHeight: height * (widget.card ? 1.05 : .84),
+                  maxHeight: widget.sizedByRow
+                      ? bounds.maxHeight
+                      : height * (widget.card ? 1.05 : .84),
                 ),
                 child: InkWell(
                   onTap:

@@ -785,10 +785,12 @@ class MediaPart extends StatelessWidget {
   final Json data;
   final VoidCallback? onPhoto;
   final Json? message;
+  final bool sizedPhoto;
   const MediaPart(
     this.session,
     this.data, {
     super.key,
+    this.sizedPhoto = false,
     this.onPhoto,
     this.message,
   });
@@ -843,6 +845,7 @@ class MediaPart extends StatelessWidget {
         session.api,
         open: onPhoto,
         card: muvyCard(session, message),
+        sizedByRow: sizedPhoto,
         matchColumn:
             message?['reply_markup']?['@type'] == 'replyMarkupInlineKeyboard',
       );
@@ -1340,6 +1343,11 @@ class MessageRow extends StatelessWidget {
     final inline = m['reply_markup']?['@type'] == 'replyMarkupInlineKeyboard';
     final card = muvyCard(session, m);
     var photoWidth = size.width * .88;
+    final regularPhoto = !log && !inline && !card &&
+        m['content']['@type'] == 'messagePhoto' &&
+        m['content']['has_spoiler'] != true &&
+        m['content']['is_secret'] != true && !timedMedia(m);
+    double? photoLimit;
     if (hasCaption || m['content']['@type'] == 'messagePhoto') {
       final sizes =
           (m['content']['photo']?['sizes'] as List? ?? [])
@@ -1360,6 +1368,11 @@ class MessageRow extends StatelessWidget {
         if (hasCaption) {
           photoWidth = photoWidth.clamp(size.width * .61, size.width * .88);
         }
+      }
+      if (regularPhoto && w > 0 && h > 0) {
+        final factor = photoScale(w, h) * (h >= 480 && h > w ? 0.8 : 1.0);
+        photoLimit = (size.width * .88 * factor)
+            .clamp(0.0, size.height * .83 * factor * w / h);
       }
       if ((inline || card) && w > 0 && h > 0) {
         final factor = photoScale(w, h) * (h >= 480 && h > w ? 0.8 : 1.0);
@@ -1486,8 +1499,20 @@ class MessageRow extends StatelessWidget {
         !inline &&
         m['content']['@type'] == 'messageText' &&
         m['content']['link_preview'] == null;
-    Widget fitMessage(Widget child) =>
-        fitText ? IntrinsicWidth(child: child) : child;
+    Widget fitMessage(Widget child) {
+      if (fitText) return IntrinsicWidth(child: child);
+      if (photoLimit != null) {
+        // Scale the previous image bounds, after reserving the sender column.
+        return LayoutBuilder(builder: (_, bounds) {
+          final base = photoLimit!.clamp(0.0, bounds.maxWidth);
+          return SizedBox(width: base * .84 * 1.15, child: child);
+        });
+      }
+      if (gif && caption && width > 0 && height > 0) {
+        return SizedBox(width: previewWidth, child: child);
+      }
+      return child;
+    }
     final time = Align(alignment: Alignment.bottomRight, child: stamp);
     final Widget footer;
     if (compact) {
@@ -1703,6 +1728,7 @@ class MessageRow extends StatelessWidget {
                             m['content'],
                             key: ValueKey(m['content']),
                             message: m,
+                            sizedPhoto: photoLimit != null,
                             onPhoto: onPhoto,
                           ),
                         ),
@@ -1710,7 +1736,7 @@ class MessageRow extends StatelessWidget {
                       if (compact)
                         ConstrainedBox(
                           constraints: BoxConstraints(
-                            maxWidth: inline
+                            maxWidth: inline || photoLimit != null
                                 ? double.infinity
                                 : details == null
                                 ? photoWidth * (card ? 1 : .84)
@@ -1728,7 +1754,7 @@ class MessageRow extends StatelessWidget {
                                   session.preferences.forChat(m['chat_id']),
                                   own,
                                   footer,
-                                  expand: inline,
+                                  expand: inline || photoLimit != null,
                                   bare: gif,
                                 )
                               : footer,

@@ -62,6 +62,13 @@ void main() {
                 expect(size.width, closeTo((own ? 105 : 236) * 1.2, .01));
                 expect(size.height, closeTo((own ? 210 : 118) * 1.2, .01));
                 expect(t.getSize(find.byType(MediaPart)), size);
+                if (caption) {
+                  final photo = t.getRect(media);
+                  final text = t.getRect(find.byType(CaptionSurface));
+                  expect(text.left, closeTo(photo.left, .01));
+                  expect(text.right, closeTo(photo.right, .01));
+                  expect(text.top, closeTo(photo.bottom, .01));
+                }
               }
               expect(size.aspectRatio, closeTo(own ? .5 : 2, .01));
               expect(t.widget<Bubble>(find.byType(Bubble)).bare, isTrue);
