@@ -958,10 +958,25 @@ class _Quote extends State<Quote> {
     future: original,
     builder: (c, s) {
       final m = s.data;
-      final sender = m?['sender_id'];
-      final u = sender is Json ? widget.s.sender(sender) : null;
-      final title = display(u);
-      final color = Theme.of(c).colorScheme.primary;
+      final origin = r['origin'];
+      final sender =
+          m?['sender_id'] ??
+          switch (origin?['@type']) {
+            'messageOriginUser' => <String, dynamic>{
+              'user_id': origin['sender_user_id'],
+            },
+            'messageOriginChat' => <String, dynamic>{
+              'chat_id': origin['sender_chat_id'],
+            },
+            'messageOriginChannel' => <String, dynamic>{
+              'chat_id': origin['chat_id'],
+            },
+            _ => null,
+          };
+      final int? senderId = sender?['user_id'] ?? sender?['chat_id'];
+      final color = senderId == null
+          ? Theme.of(c).colorScheme.primary
+          : senderColor(c, senderId);
       final Json? data = m?['content'] ?? r['content'];
       final String? kind = data?['@type'];
       final (String, IconData)? media = switch (kind) {
@@ -986,20 +1001,19 @@ class _Quote extends State<Quote> {
         previewId = thumb['id'];
         preview = widget.s.download(thumb);
       }
-      final String? quote = r['quote']?['text']?['text'];
-      final String body =
-          quote ??
-          data?['caption']?['text'] ??
-          (media != null
-              ? ''
-              : s.hasError
+      final formatted =
+          r['quote']?['text'] ?? data?['caption'] ?? data?['text'];
+      final body = formatted is Json ? formatted['text'] as String? : null;
+      final line = [
+        if (media != null) media.$1,
+        if (body != null && body.trim().isNotEmpty)
+          body
+        else if (media == null)
+          s.hasError
               ? tr(c, 'Nicht verfügbar', 'Unavailable')
               : m == null
               ? '…'
-              : summary(m));
-      final line = [
-        if (media != null) media.$1,
-        if (body.trim().isNotEmpty) body,
+              : summary(m),
       ].join(' · ');
       final prefs = widget.s.preferences.forChat(widget.message['chat_id']);
       final own = widget.message['is_outgoing'] == true;
@@ -1008,7 +1022,7 @@ class _Quote extends State<Quote> {
           !own && !prefs.classic && prefs.color('received') == null;
       final finish = automatic ? bubbleFinish(c, prefs, false) : null;
       final ink = readable(bg, prefs.color('font'));
-      final accent = Color.lerp(ink, color, .35)!;
+      final accent = senderId == null ? Color.lerp(ink, color, .35)! : color;
       return InkWell(
         onTap: () async {
           try {
@@ -1049,7 +1063,7 @@ class _Quote extends State<Quote> {
                   ? [
                       Color.lerp(
                         bg,
-                        finish.trim.color ?? color,
+                        senderId == null ? finish.trim.color ?? color : color,
                         .24,
                       )!.withValues(alpha: finish.opacity * .86),
                       Color.lerp(
@@ -1060,7 +1074,9 @@ class _Quote extends State<Quote> {
                     ]
                   : [
                       Color.alphaBlend(
-                        ink.withValues(alpha: .09),
+                        (senderId == null ? ink : color).withValues(
+                          alpha: senderId == null ? .09 : .16,
+                        ),
                         bg.withValues(alpha: .80),
                       ),
                       Color.alphaBlend(
@@ -1094,21 +1110,63 @@ class _Quote extends State<Quote> {
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            title.isEmpty ? tr(c, 'Antwort', 'Reply') : title,
+                          ListenableBuilder(
+                            listenable: widget.s,
+                            builder: (context, _) {
+                              final title = sender is Json
+                                  ? display(widget.s.sender(sender))
+                                  : origin?['sender_name'] as String? ?? '';
+                              return Text(
+                                title.isEmpty
+                                    ? tr(c, 'Antwort', 'Reply')
+                                    : title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: accent,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13,
+                                ),
+                              );
+                            },
+                          ),
+                          DefaultTextStyle.merge(
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              color: accent,
-                              fontWeight: FontWeight.w700,
+                              color: ink,
                               fontSize: 13,
+                              fontWeight: FontWeight.normal,
                             ),
-                          ),
-                          Text(
-                            line,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(color: ink, fontSize: 13),
+                            child:
+                                formatted is Json &&
+                                    body != null &&
+                                    body.trim().isNotEmpty &&
+                                    (formatted['entities'] as List?)
+                                            ?.isNotEmpty ==
+                                        true
+                                ? IgnorePointer(
+                                    child: RichMessage(
+                                      media == null
+                                          ? formatted
+                                          : {
+                                              'text': line,
+                                              'entities': [
+                                                for (final entity
+                                                    in formatted['entities'])
+                                                  <String, dynamic>{
+                                                    ...entity,
+                                                    'offset':
+                                                        entity['offset'] +
+                                                        line.length -
+                                                        body.length,
+                                                  },
+                                              ],
+                                            },
+                                      session: widget.s,
+                                    ),
+                                  )
+                                : Text(line),
                           ),
                         ],
                       ),
