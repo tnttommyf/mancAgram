@@ -4,7 +4,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:video_player/video_player.dart';
+import 'silent_gif.dart';
 
 import 'session.dart';
 import 'telegram.dart';
@@ -37,7 +37,7 @@ class _Preview extends State<GifPreview> {
   }
 
   Timer? delay;
-  VideoPlayerController? player;
+  SilentGif? player;
   String? path;
   bool ready = false, failed = false;
   int? downloading;
@@ -83,12 +83,8 @@ class _Preview extends State<GifPreview> {
           local.toLowerCase().endsWith('.gif')) {
         path = local;
       } else {
-        final v = player = VideoPlayerController.file(File(local));
-        await v.initialize().timeout(const Duration(seconds: 6));
-        if (!mounted) return;
-        await v.setVolume(0).timeout(const Duration(seconds: 3));
-        if (!mounted) return;
-        await v.setLooping(true).timeout(const Duration(seconds: 3));
+        final v = player = SilentGif();
+        await v.initialize(local).timeout(const Duration(seconds: 8));
         if (!mounted) return;
         if(!Energy.saving(context))await v.play().timeout(const Duration(seconds:4));
       }
@@ -136,14 +132,14 @@ class _Preview extends State<GifPreview> {
         errorBuilder: (_, a, b) => failure,
       );
     }
-    final size = player!.value.size;
+    final size = player!.size;
     return FittedBox(
       fit: BoxFit.cover,
       clipBehavior: Clip.hardEdge,
       child: SizedBox(
         width: size.width,
         height: size.height,
-        child: VideoPlayer(player!),
+        child: player!.frame,
       ),
     );
   }

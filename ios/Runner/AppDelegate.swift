@@ -260,6 +260,32 @@ final class GroupCaptureShield {
         login.handle(call,result:result)
       }
     }
+    let gifTextures = registrar.textures()
+    var silentLoops = [Int64: SilentGifTexture]()
+    FlutterMethodChannel(name: "com.mancagram.app/silent-gif", binaryMessenger: registrar.messenger()).setMethodCallHandler { call, result in
+      if call.method == "open", let path = call.arguments as? String {
+        DispatchQueue.global(qos: .userInitiated).async {
+          let asset = silentGifAsset(AVURLAsset(url: URL(fileURLWithPath: path)))
+          DispatchQueue.main.async {
+            guard let movie = asset, let gif = SilentGifTexture(movie, gifTextures) else {
+              result(FlutterError(code: "gif", message: "Cannot decode animation", details: nil))
+              return
+            }
+            silentLoops[gif.id] = gif
+            result([gif.id, Double(gif.size.width), Double(gif.size.height)] as [Any])
+          }
+        }
+        return
+      }
+      guard let id = (call.arguments as? NSNumber)?.int64Value else { result(FlutterMethodNotImplemented); return }
+      switch call.method {
+      case "close": silentLoops.removeValue(forKey: id)?.close()
+      case "play": silentLoops[id]?.setPlaying(true)
+      case "pause": silentLoops[id]?.setPlaying(false)
+      default: result(FlutterMethodNotImplemented); return
+      }
+      result(nil)
+    }
     let receiver = VoiceReceiver()
     FlutterMethodChannel(name:"com.mancagram.app/device68",binaryMessenger:registrar.messenger()).setMethodCallHandler { call,result in
       switch call.method {
@@ -812,7 +838,13 @@ private final class StorySurface: NSObject, FlutterPlatformView {
     let file = (args["path"] as? String).map { URL(fileURLWithPath: $0) }
     if args["video"] as? Bool == true {
       guard let url = file else { fail(); return }
-      let asset = AVURLAsset(url: url)
+      let original = AVURLAsset(url: url)
+      let silent = args["silentGif"] as? Bool == true
+      let asset: AVAsset
+      if silent {
+        guard let movie = silentGifAsset(original) else { fail(); return }
+        asset = movie
+      } else { asset = original }
       let item = AVPlayerItem(asset: asset)
       item.videoComposition = AVMutableVideoComposition(propertiesOf: asset)
       let sink = AVPlayerItemVideoOutput(pixelBufferAttributes: [
@@ -821,6 +853,7 @@ private final class StorySurface: NSObject, FlutterPlatformView {
       item.add(sink)
       output = sink
       player = AVPlayer(playerItem: item)
+      if silent { player?.isMuted = true }
       NotificationCenter.default.addObserver(self, selector: #selector(finished), name: .AVPlayerItemDidPlayToEndTime, object: item)
       NotificationCenter.default.addObserver(self, selector: #selector(fail), name: .AVPlayerItemFailedToPlayToEndTime, object: item)
       let poll = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in self?.tick() }
@@ -1025,5 +1058,89 @@ private final class VoiceReceiver {
     let audio = AVAudioSession.sharedInstance()
     guard audio.category == .playAndRecord && audio.mode == .default else { return }
     try? audio.setCategory(old.0, mode: old.1, options: old.2)
+  }
+}
+
+// A Telegram MP4 animation can contain a silent audio track. Never give that
+// track to AVPlayer, even during preparation or while switching to full screen.
+private func silentGifAsset(_ asset: AVAsset) -> AVAsset? {
+  guard let source = asset.tracks(withMediaType: .video).first else { return nil }
+  let movie = AVMutableComposition()
+  guard let video = movie.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) else { return nil }
+  do {
+    try video.insertTimeRange(source.timeRange, of: source, at: .zero)
+    video.preferredTransform = source.preferredTransform
+    return movie
+  } catch { return nil }
+}
+
+private final class SilentGifTexture: NSObject, FlutterTexture {
+  private weak var registry: FlutterTextureRegistry?
+  private let player: AVPlayer
+  private let output: AVPlayerItemVideoOutput
+  private var display: CADisplayLink?
+  private var playing = false
+  private(set) var id: Int64 = -1
+  let size: CGSize
+  init?(_ asset: AVAsset, _ textures: FlutterTextureRegistry) {
+    guard let video = asset.tracks(withMediaType: .video).first else { return nil }
+    let rect = CGRect(origin: .zero, size: video.naturalSize).applying(video.preferredTransform)
+    guard rect.width > 0, rect.height > 0 else { return nil }
+    size = CGSize(width: rect.width, height: rect.height)
+    registry = textures
+    let item = AVPlayerItem(asset: asset)
+    if !video.preferredTransform.isIdentity {
+      item.videoComposition = AVMutableVideoComposition(propertiesOf: asset)
+    }
+    output = AVPlayerItemVideoOutput(pixelBufferAttributes: [
+      kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
+    ])
+    item.add(output)
+    player = AVPlayer()
+    super.init()
+    player.isMuted = true
+    player.actionAtItemEnd = .none
+    player.replaceCurrentItem(with: item)
+    NotificationCenter.default.addObserver(self, selector: #selector(repeatMovie),
+      name: .AVPlayerItemDidPlayToEndTime, object: item)
+    id = textures.register(self)
+  }
+  @objc private func repeatMovie() {
+    player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+      DispatchQueue.main.async {
+        guard let self = self, self.playing else { return }
+        self.player.play()
+      }
+    }
+  }
+  func setPlaying(_ on: Bool) {
+    playing = on
+    if on {
+      if display == nil {
+        let link = CADisplayLink(target: self, selector: #selector(tick))
+        link.add(to: .main, forMode: .common)
+        display = link
+      }
+      player.play()
+    } else {
+      display?.invalidate()
+      display = nil
+      player.pause()
+    }
+  }
+  @objc private func tick() {
+    let time = output.itemTime(forHostTime: CACurrentMediaTime())
+    if output.hasNewPixelBuffer(forItemTime: time) { registry?.textureFrameAvailable(id) }
+  }
+  func copyPixelBuffer() -> Unmanaged<CVPixelBuffer>? {
+    let time = output.itemTime(forHostTime: CACurrentMediaTime())
+    guard let frame = output.copyPixelBuffer(forItemTime: time, itemTimeForDisplay: nil) else { return nil }
+    return Unmanaged.passRetained(frame)
+  }
+  func close() {
+    NotificationCenter.default.removeObserver(self)
+    setPlaying(false)
+    player.replaceCurrentItem(with: nil)
+    registry?.unregisterTexture(id)
   }
 }

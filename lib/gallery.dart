@@ -405,6 +405,7 @@ class _ProtectedClipState extends State<_ProtectedClip> {
           if (result.hasData) {
             return ProtectedStoryMedia(
               gallery: loop == null,
+              silentGif:loop!=null,
               playing: loop,
               progress: loop == null ? null : (fraction) {
                 if (mounted && fraction >= 1) {

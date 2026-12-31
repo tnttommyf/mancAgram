@@ -1,3 +1,4 @@
+import 'silent_gif.dart';
 import 'power_mode.dart';
 import 'date_settings.dart';
 import 'finish.dart';
@@ -540,6 +541,7 @@ class Playback extends StatefulWidget {
 
 class _Playback extends State<Playback> {
   VideoPlayerController? video;
+  SilentGif? loop;
   String? webm;
   Uint8List? tgs;
   bool failed = false, loading = false;
@@ -549,9 +551,9 @@ class _Playback extends State<Playback> {
     super.didChangeDependencies();
     if (['gif', 'tgs', 'webm'].contains(widget.kind)) {
       if(!manual && Energy.saving(context)){
-        video?.pause();
-      }else if(widget.kind=="gif" && video?.value.isInitialized==true){
-        video?.play();
+        loop?.pause();
+      }else if(widget.kind=="gif" && loop!=null){
+        loop?.play();
       }else if(video==null&&webm==null&&tgs==null&&!loading&&!failed){
         load();
       }
@@ -570,6 +572,10 @@ class _Playback extends State<Playback> {
           tgs = Uint8List.fromList(gzip.decode(bytes));
         case 'webm':
           webm = file.path;
+        case 'gif':
+          final silent=loop=SilentGif();
+          await silent.initialize(file.path);
+          if(mounted && (manual || !Energy.saving(context)))await silent.play();
         default:
           final v = video = VideoPlayerController.file(file);
           await v.initialize();
@@ -590,6 +596,7 @@ class _Playback extends State<Playback> {
 
   @override
   void dispose() {
+    loop?.dispose();
     video?.dispose();
 
     super.dispose();
@@ -604,7 +611,7 @@ class _Playback extends State<Playback> {
       return Center(child:IconButton(icon:const Icon(Icons.play_circle_outline),onPressed:(){
         setState(()=>manual=true);
         if(widget.kind=="imageGif")return;
-        if(video!=null){video!.play();}else if(webm==null&&tgs==null){load();}
+        if(loop!=null){loop!.play();}else if(webm==null&&tgs==null){load();}
       }));
     }
     if (loading) {
@@ -617,6 +624,7 @@ class _Playback extends State<Playback> {
     if(widget.kind=="imageGif"){
       return RemoteImage(widget.session,widget.file,size:236,fit:BoxFit.contain);
     }
+    if(loop case final silent?){return Center(child:AspectRatio(aspectRatio:silent.size.aspectRatio,child:silent.frame));}
     if (tgs != null) {
       return Lottie.memory(
         tgs!,

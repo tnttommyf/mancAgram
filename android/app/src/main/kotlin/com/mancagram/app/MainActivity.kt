@@ -251,7 +251,74 @@ class MainActivity : AudioServiceFragmentActivity() {
         } catch (_: Exception) { finishUnlock(false) }
     }
 
+    // MediaPlayer never requests audio focus on its own. Only silent MP4 animations
+    // use this channel, independently of the audio service and normal video players.
+    private val silentLoops = mutableMapOf<Long, Pair<android.media.MediaPlayer, io.flutter.view.TextureRegistry.SurfaceTextureEntry>>()
+    private fun releaseLoop(id: Long) {
+        val (player, entry) = silentLoops.remove(id) ?: return
+        player.release()
+        entry.release()
+    }
+    private fun registerLoops(engine: FlutterEngine) {
+        MethodChannel(engine.dartExecutor.binaryMessenger,"com.mancagram.app/silent-gif").setMethodCallHandler { call,result ->
+            if (call.method != "open") {
+                val id = (call.arguments as Number).toLong()
+                val player = silentLoops[id]?.first
+                try {
+                    when (call.method) {
+                        "close" -> releaseLoop(id)
+                        "pause" -> if (player?.isPlaying == true) player.pause()
+                        "play" -> player?.start()
+                        else -> return@setMethodCallHandler result.notImplemented()
+                    }
+                    result.success(null)
+                } catch (_: Exception) { result.error("gif", "Playback failed", null) }
+                return@setMethodCallHandler
+            }
+            val path = call.arguments as? String
+            if (path == null || !File(path).isFile) {
+                result.error("gif","Missing local animation",null)
+                return@setMethodCallHandler
+            }
+            val entry = engine.renderer.createSurfaceTexture()
+            val id = entry.id()
+            val player = android.media.MediaPlayer()
+            silentLoops[id] = Pair(player,entry)
+            var waiting = true
+            fun failed() {
+                if (waiting) {
+                    waiting = false
+                    releaseLoop(id)
+                    result.error("gif", "Cannot decode animation", null)
+                }
+            }
+            try {
+                val surface = android.view.Surface(entry.surfaceTexture())
+                try { player.setSurface(surface) } finally { surface.release() }
+                player.setDataSource(path)
+                player.setOnErrorListener { _, _, _ -> failed(); true }
+                player.setOnPreparedListener {
+                    if (waiting && silentLoops.containsKey(id)) {
+                        try {
+                            it.setVolume(0f,0f)
+                            it.isLooping = true
+                            val w = it.videoWidth
+                            val h = it.videoHeight
+                            if (w <= 0 || h <= 0) failed() else {
+                                entry.surfaceTexture().setDefaultBufferSize(w,h)
+                                waiting = false
+                                result.success(listOf(id,w,h))
+                            }
+                        } catch (_: Exception) { failed() }
+                    }
+                }
+                player.prepareAsync()
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ failed() },6500)
+            } catch (_: Exception) { failed() }
+        }
+    }
     override fun onDestroy() {
+        silentLoops.keys.toList().forEach { releaseLoop(it) }
         unlockSignal?.cancel()
         listenEar(false)
         images.shutdownNow()
@@ -370,6 +437,7 @@ class MainActivity : AudioServiceFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        registerLoops(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger,"com.mancagram.app/device68").setMethodCallHandler { call,result ->
             when (call.method) {
                 "strongBiometrics" -> if (android.os.Build.VERSION.SDK_INT >= 30) strongUnlock(result) else result.success(null)
