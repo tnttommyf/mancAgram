@@ -159,8 +159,8 @@ void main() {
         (t) async {
           final m = msg(ttl, kind: 'Photo');
           final label = ttl < 0
-              ? 'View once – Open photo'
-              : 'Timer – $ttl seconds';
+              ? 'View once'
+              : '$ttl seconds';
           final s = TestSession()
             ..me = {'id': 1}
             ..state = 'Ready';
@@ -215,9 +215,7 @@ void main() {
           await t.pumpAndSettle();
           expect(find.text(label), findsOneWidget);
           await t.tap(
-            find.byIcon(
-              ttl < 0 ? Icons.looks_one_outlined : Icons.timer_outlined,
-            ),
+            find.text('Tap to view'),
           );
           await t.pump(const Duration(milliseconds: 400));
           await t.pump(const Duration(milliseconds: 400));

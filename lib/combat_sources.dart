@@ -256,7 +256,8 @@ Future<Json?> _findImage(String name,String lang) async {
       'action': 'query',
       'format': 'json',
       'formatversion': '2',
-      'prop': 'pageimages|pageterms',
+      'prop': 'pageimages|pageterms|pageprops',
+      'redirects':'1',
       'piprop': 'name',
       'wbptterms': 'description',
       'titles': name,
@@ -265,9 +266,9 @@ Future<Json?> _findImage(String name,String lang) async {
       (await _wiki(page))['query']?['pages'],
     ).firstOrNull;
     if (item == null ||
-        item['title'] != name ||
+        (item['title'] is! String || _identity(item['title'])!=_identity(name) && sportPictureName(item['title'])!=sportPictureName(name)) ||
         !RegExp(
-          'boxer|mixed martial artist|kickboxer|footballer|soccer player|football club|soccer club|boxeur|boxeuse|football(eur|euse)|fußball|kampfsportler|pratiquant.*arts martiaux',
+          'boxer|mixed martial artist|mixed martial arts fighter|MMA fighter|martial artist|kickboxer|footballer|soccer player|football club|soccer club|boxeur|boxeuse|football(eur|euse)|fußball|kampfsportler|pratiquant.*arts martiaux',
           caseSensitive: false,
         ).hasMatch('${item['terms']?['description']}')) {
       return null;
@@ -288,7 +289,7 @@ Future<Json?> _findImage(String name,String lang) async {
       'formatversion': '2',
       'prop': 'imageinfo',
       'iiprop': 'url|extmetadata',
-      'iiurlwidth': '330',
+      'iiurlwidth': '500',
       'titles': 'File:$file',
     });
     final data = _rows(
@@ -311,7 +312,9 @@ Future<Json?> _findImage(String name,String lang) async {
       return null;
     }
     return {
-      'image': url.toString(),
+      'image': url.replace(host:'upload.wikimedia.org',queryParameters:const {}).toString().split('?').first,
+      'portrait':url.toString(),
+      if(!club&&photo?['url'] is String)'logo':photo?['url'],
       'imageLicense': license,
       'imageSource': photo?['descriptionurl'],
       'imageCredit': credit,
@@ -328,7 +331,7 @@ Widget portraitFallback(String name, double height, Widget placeholder) {
   return FutureBuilder<Json?>(
     future: _photos.putIfAbsent(name, () => fighterImage(name)),
     builder: (c, s) {
-      if (s.data == null) return placeholder;
+      if (s.connectionState!=ConnectionState.done || s.data == null) return placeholder;
       return SportImage(s.data!, height: height, compact: true);
     },
   );

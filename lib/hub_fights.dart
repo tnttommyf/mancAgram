@@ -9,10 +9,11 @@ class Versus extends StatelessWidget {
   final bool fighters;
   final bool boxing;
   final String scoreline;
+  final Session? session;
   const Versus(
     this.names,
     this.star, {
-    this.winner,
+    this.session,this.winner,
     this.details = const [],
     this.participants = const [],
     this.fighters = false,this.boxing=false,this.scoreline='',
@@ -42,8 +43,8 @@ class Versus extends StatelessWidget {
                   Icons.emoji_events,
                   color: Theme.of(context).colorScheme.primary,
                 ),
-              Text(
-                names[i],
+              SportText(session,
+                names[i],person:true,
                 textAlign: TextAlign.center,
                 style: TextStyle(fontWeight: FontWeight.bold,color:winner!=null&&names.contains(winner)?winner==names[i]?Colors.green:Colors.red:null),
               ),
@@ -62,7 +63,7 @@ Widget duel(
   Json f,
   Widget Function(String) star,
   Widget? reminder, {
-  List<String> details = const [],bool boxing=false,
+  Session? session,List<String> details = const [],bool boxing=false,
 }) {
   final names = [for (final b in f['pair']) b['name'] as String];
   final result = f['result'] as String? ?? '';
@@ -88,12 +89,12 @@ Widget duel(
               winner: draw?null:f['winner'] ?? winner,
               details: details,
               participants: f["pair"],
-              fighters: true,boxing:boxing,
+              session:session,fighters: true,boxing:boxing,
             ),
-            if ((f['info'] ?? '') != '') Text(f['info']),
+            if ((f['info'] ?? '') != '') SportText(session,f['info']),
             if(f['round']!=null||f['time']!=null)Builder(builder:(c)=>Text([if(f['round']!=null)"${tr(c,'Runde','Round')} ${f['round']}",f['time']].whereType<String>().join(' · '))),
             if (result.isNotEmpty)
-              Text(result, style: const TextStyle(fontWeight: FontWeight.bold)),
+              SportText(session,result, style: const TextStyle(fontWeight: FontWeight.bold)),
             ?reminder,
           ],
         ),

@@ -1459,8 +1459,8 @@ class _Home extends State<Home> {
                               child: SceneArt(skin, prefs, top: true),
                             ),
                     )
-                  else if (hideWordmark)
-                    const SizedBox(height: 52, width: double.infinity)
+                  else if (hideWordmark && (waves || image != null))
+                    const AspectRatio(aspectRatio: 1280 / 426)
                   else if (waves)
                     StandardBanner(prefs)
                   else if (image != null)
@@ -1468,13 +1468,15 @@ class _Home extends State<Home> {
                       aspectRatio: 1280 / 426,
                       child: Image(image: image, fit: BoxFit.contain),
                     ),
-                  if (!hideWordmark && !artwork && !waves &&
+                  if (!artwork && !waves &&
                       (image == null ||
                           ![
                             'Metallic Blue',
                             'Galaxy',
                           ].contains(banners[prefs.banner])))
-                    Center(
+                    Visibility.maintain(
+                      visible: !hideWordmark,
+                      child: Center(
                       child: Padding(
                         padding: const EdgeInsets.all(14),
                         child: Text(
@@ -1487,7 +1489,7 @@ class _Home extends State<Home> {
                           ),
                         ),
                       ),
-                    ),
+                    )),
                   Positioned(
                     top: 1,
                     right: artwork ? 4 : 53,

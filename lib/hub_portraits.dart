@@ -138,9 +138,11 @@ class SportImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final name = person ?? row['name'] ?? row['result'];
-    final key=name is String?_badgeNames[clubKey(name)]??name:name;
+    final key=name is String?sportPictureName(name):name;
     final asset=_sportAssets[key];
-    final item = _portraits[name];
+    final item = _portraits[key];
+    final teamId = _teamDirectory[key];
+    final badge = teamId!=null && (row['espnTeamId']==null||row['espnTeamId'].toString()=='$teamId') ? Uri.https('a.espncdn.com','/i/teamlogos/soccer/500/$teamId.png') : null;
     final file = _hubMedia[key]??(name is String?_clubLogos[clubKey(name)]:null);
 
     final links = [row['image'], row['portrait'], row['logo']]
@@ -160,6 +162,7 @@ class SportImage extends StatelessWidget {
       ),
     );
     final credits = <Widget>[
+        if(badge!=null)_credit('$key · ESPN','https://www.espn.com/soccer/team/_/id/$teamId'),
         if(file!=null && item==null) Wrap(alignment:WrapAlignment.center,children:[
         _credit(file[2].isEmpty?'PD · ${file[1]} · Public Domain':'Foto · ${file[1]}',file[3]),if(file[2].isNotEmpty)_credit(tr(context,'Lizenz','License'),file[2])]),
         if (remote)
@@ -187,9 +190,10 @@ class SportImage extends StatelessWidget {
             ],
           ),
     ];
-    Widget missing()=>person!=null&&person!.trim().isNotEmpty?portraitFallback(person!,height,placeholder):placeholder;
-    Widget local() => key=='Agit Kabayel'?FittedBox(child:ClipRect(child:Align(widthFactor:.16,heightFactor:.25,alignment:const Alignment(0,-.74),child:Image.asset('assets/portraits/$asset',semanticLabel:person,width:500,height:333)))):asset!=null ? Image.asset('assets/portraits/$asset',fit:BoxFit.contain,cacheWidth:400,semanticLabel:person,errorBuilder:(_,a,b)=>missing()):item != null
-        ? Image.asset('assets/portraits/${item[0]}',fit:BoxFit.contain,cacheWidth:400,semanticLabel:person,errorBuilder:(_,a,b)=>missing())
+    Widget lookup()=>person!=null&&person!.trim().isNotEmpty?portraitFallback(key as String,height,placeholder):placeholder;
+    Widget missing()=>badge==null?lookup():HubPicture(badge,lookup);
+    Widget local() => key=='Agit Kabayel'?FittedBox(child:ClipRect(child:Align(widthFactor:.16,heightFactor:.25,alignment:const Alignment(0,-.74),child:Image.asset('assets/portraits/$asset',semanticLabel:person,width:500,height:333)))):asset!=null ? Image.asset('assets/portraits/$asset',height:height,fit:BoxFit.contain,cacheWidth:400,semanticLabel:person,errorBuilder:(_,a,b)=>missing()):item != null
+        ? Image.asset('assets/portraits/${item[0]}',height:height,fit:BoxFit.contain,cacheWidth:400,semanticLabel:person,errorBuilder:(_,a,b)=>missing())
         : file != null ? HubPicture(Uri.parse(file[0].split('?').first.replaceFirst('thumb.wikimedia.org','upload.wikimedia.org')),()=>HubPicture(Uri.parse(file[0]),missing))
         : missing();
     Widget source(int index) => index >= links.length ? local()
@@ -197,8 +201,7 @@ class SportImage extends StatelessWidget {
     final image = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if(!remote && file==null && item==null) person!=null && person!.trim().isNotEmpty ? portraitFallback(person!,height,placeholder):placeholder
-        else ConstrainedBox(
+        ConstrainedBox(
          constraints: BoxConstraints(maxHeight:height),
          child: remote && asset==null && item==null ? source(0) : local()
         ),

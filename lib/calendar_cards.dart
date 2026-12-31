@@ -145,7 +145,8 @@ class _EventCard extends StatelessWidget {
   final Json event;
   final String region;
   final Widget? bell;
-  const _EventCard(this.event, this.region, this.bell);
+  final Session? session;
+  const _EventCard(this.event, this.region, this.bell,this.session);
   @override
   Widget build(BuildContext context) {
     final e = event, area = e['calendarArea'];
@@ -168,7 +169,7 @@ class _EventCard extends StatelessWidget {
       children: [
         Icon(icon, size: 16),
         const SizedBox(width: 5),
-        Expanded(child: Text(text)),
+        Expanded(child: SportText(session,text)),
       ],
     );
     return InkWell(
@@ -185,8 +186,8 @@ class _EventCard extends StatelessWidget {
                     children: [
                       ListTile(
                         leading: const BackButton(),
-                        title: Text(e['title']),
-                        subtitle: Text(eventStamp(e)),
+                        title: SportText(session,e['title']),
+                        subtitle: Text(sportStamp(c,e)),
                       ),
                       if (area == 'mancBox' || area == 'mancMMA')
                         FightArtwork(e, area, showTitle: false),
@@ -201,7 +202,7 @@ class _EventCard extends StatelessWidget {
                       if (score(e).isNotEmpty) Text(score(e)),
                       for (final f in _rows(e['fights']))
                         if (_rows(f['pair']).length == 2)
-                          duel(f, (_) => const SizedBox.shrink(), null,boxing:area=='mancBox'),
+                          duel(f, (_) => const SizedBox.shrink(), null,session:session,boxing:area=='mancBox'),
                       if (e['source'] != null)
                         _references(
                           [
@@ -258,7 +259,7 @@ class _EventCard extends StatelessWidget {
                         ].whereType<String>().join(' · '),
                         style: Theme.of(context).textTheme.labelMedium,
                       ),
-                      Text(
+                      SportText(session,
                         e['title'],
                         style: const TextStyle(fontWeight: FontWeight.bold),
                       ),

@@ -65,13 +65,14 @@ class ConferenceSdp {
         transport['candidates'].isEmpty) {
       throw const FormatException();
     }
+    final setup = fp['setup'] == 'active' ? 'active' : 'passive';
     final attrs = <String>[
       'a=ice-ufrag:${field(transport['ufrag'])}',
       'a=ice-pwd:${field(transport['pwd'])}',
       'a=fingerprint:sha-256 ${field(fp['fingerprint'])}',
-      'a=setup:passive',
+      'a=setup:$setup',
       for (final c in transport['candidates'])
-        if (c['protocol'] == 'udp')
+        if (c['protocol']?.toString().toLowerCase() == 'udp')
           'a=candidate:${field(c['foundation'])} 1 udp ${field(c['priority'])} ${field(c['ip'])} ${field(c['port'])} typ ${field(c['type'])}',
     ];
     if (attrs.length == 4) throw const FormatException();
@@ -130,6 +131,7 @@ class GroupAudio extends ChangeNotifier {
     notifyListeners();
   }
 
+  bool blockedByAdmin = false;
   bool connected = false,
       closing = false,
       muted = true,
@@ -175,10 +177,12 @@ class GroupAudio extends ChangeNotifier {
     } else {
       members[key] = p;
     }
-    if (p['is_current_user'] == true &&
-        p['is_muted_for_all_users'] == true &&
-        !muted) {
-      muteLocal().ignore();
+    if (p['is_current_user'] == true) {
+      blockedByAdmin =
+          p['is_muted_for_all_users'] == true && p['can_unmute_self'] == false;
+      if (p['is_muted_for_all_users'] == true && !muted) {
+        muteLocal().ignore();
+      }
     }
     notifyListeners();
     debounce?.cancel();
@@ -238,6 +242,10 @@ class GroupAudio extends ChangeNotifier {
       await result.dispose();
       throw StateError('mic unavailable');
     }
+    // No captured samples may leave before Telegram accepts the speaking mode.
+    for (final track in result.getAudioTracks()) {
+      track.enabled = false;
+    }
     stream = result;
     return result;
   }
@@ -259,6 +267,11 @@ class GroupAudio extends ChangeNotifier {
         return;
       }
       connection = pc;
+      pc.onTrack = (event) {
+        if (!closing && event.track.kind == 'audio') {
+          event.track.enabled = true;
+        }
+      };
       pc.onConnectionState = (state) {
         if (closing) return;
         if (state == rtc.RTCPeerConnectionState.RTCPeerConnectionStateFailed) {
@@ -279,7 +292,7 @@ class GroupAudio extends ChangeNotifier {
       check();
       await foreground(talk);
       check();
-      muted = !talk;
+      muted = true;
       final mode = rtc.RTCRtpTransceiverInit(
         direction: rtc.TransceiverDirection.SendOnly,
       );
@@ -300,6 +313,7 @@ class GroupAudio extends ChangeNotifier {
       check();
       joined = true;
       final r = await invoke('joinVideoChat', {
+        'participant_id': null,
         'invite_hash': '',
         'join_parameters': {
           '@type': 'groupCallJoinParameters',
@@ -318,6 +332,14 @@ class GroupAudio extends ChangeNotifier {
         ),
       );
       check();
+      if (track != null) {
+        if (blockedByAdmin) {
+          await muteLocal();
+        } else {
+          track.enabled = true;
+          muted = false;
+        }
+      }
       ready = true;
       notifyListeners();
       if (!connected) deadline = Timer(const Duration(seconds: 20), leave);
@@ -348,7 +370,9 @@ class GroupAudio extends ChangeNotifier {
       final next =
           {
               for (final p in members.values)
-                if (p['is_current_user'] != true && p['audio_source_id'] is int)
+                if (p['is_current_user'] != true &&
+                    p['is_muted_for_current_user'] != true &&
+                    p['audio_source_id'] is int)
                   (p['audio_source_id'] as int).toUnsigned(32),
             }
             ..remove(0)
@@ -445,33 +469,45 @@ class GroupAudio extends ChangeNotifier {
     notifyListeners();
     try {
       if (!enabled) await muteLocal();
+      if (enabled && blockedByAdmin) throw StateError('muted');
+      if (enabled && local == randomSource) {
+        await leave();
+        await GroupAudio(session, chat, id).start(true);
+        return;
+      }
       final target = members.values
           .where((e) => e['is_current_user'] == true)
           .firstOrNull;
       if (enabled && target?['can_unmute_self'] == false) {
         throw StateError('muted');
       }
+      final track = enabled ? (await capture()).getAudioTracks().first : null;
       check();
+      if (enabled) {
+        await foreground(true);
+        check();
+        if (blockedByAdmin) throw StateError('muted');
+      }
       await invoke('toggleGroupCallParticipantIsMuted', {
         'participant_id': target?['participant_id'] ?? user(session.me!['id']),
         'is_muted': !enabled,
       });
       check();
-      if (enabled) {
-        if (local == randomSource) {
-          await leave();
-          await GroupAudio(session, chat, id).start(true);
-          return;
-        }
-        final track = (await capture()).getAudioTracks().first;
-        await foreground(true);
-        check();
+      if (track != null) {
         await sender!.sender.replaceTrack(track);
         check();
+        if (blockedByAdmin) throw StateError('muted');
+        track.enabled = true;
         muted = false;
       }
     } catch (_) {
       await muteLocal();
+      if (!closing && enabled && joined) {
+        await invoke('toggleGroupCallParticipantIsMuted', {
+          'participant_id': user(session.me!['id']),
+          'is_muted': true,
+        }).then<void>((_) {}).catchError((Object _) {});
+      }
       rethrow;
     } finally {
       changing = false;

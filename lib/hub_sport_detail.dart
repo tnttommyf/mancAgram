@@ -179,7 +179,7 @@ Widget champions(List<Json> rows) {
                   Expanded(child:Column(mainAxisAlignment:MainAxisAlignment.center,crossAxisAlignment:CrossAxisAlignment.start,children:[
                     Flexible(child:FittedBox(fit:BoxFit.scaleDown,child:Text(r['holder'],style:const TextStyle(fontWeight:FontWeight.bold,fontSize:17)))),
                     if((r['country']??_sportNations[r['holder']]) case final String nation)Flexible(child:Text(nation)),
-                    Flexible(child:FittedBox(fit:BoxFit.scaleDown, child:Text([if(r['interim']==true||interimTitle(r['holder']))tr(context,'Interim-Weltmeister','Interim champion'),r['division'],r['season']].where((v)=>v!=null).join(' · ')))),
+                    Flexible(child:FittedBox(fit:BoxFit.scaleDown, child:Text([if(r['interim']==true||interimTitle(r['holder']))tr(context,'Interim-Weltmeister','Interim champion'),if(r['division'] is String)sportTerms(r['division'],Localizations.localeOf(context).languageCode),r['season']].where((v)=>v!=null).join(' · ')))),
                   ])),
                   const SizedBox(width:8),
                 ]),

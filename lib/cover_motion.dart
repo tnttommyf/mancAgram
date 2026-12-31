@@ -1,3 +1,4 @@
+import 'appearance.dart' show tr;
 import 'power_mode.dart';
 import 'preview_identity.dart';
 import 'dart:math';
@@ -788,11 +789,22 @@ class _MotionSettings extends State<MotionSettings> {
                             cfg = {...cfg, 'auto': v, 'ids': v ? <int>[] : ids}..remove('uploaded');
                           }),
                         ),
-                        ExpansionTile(
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          child: Glass(
+                            ExpansionTile(
                           controller: dropdown,
-                          title: Text(id == uploadedMotionId
+                          iconColor: Theme.of(c).colorScheme.primary,
+                          collapsedIconColor: Theme.of(c).colorScheme.primary,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18),
+                            side: BorderSide(color: Theme.of(c).colorScheme.primary, width: 1.6)),
+                          collapsedShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18),
+                            side: BorderSide(color: Theme.of(c).colorScheme.primary, width: 1.6)),
+                          title: Text(tr(c, 'Animation auswählen', 'Select animation'),
+                            style: Theme.of(c).textTheme.labelLarge),
+                          subtitle: Text(id == uploadedMotionId
                               ? (catalog.saved[cfg['uploaded']]?['name'] ?? 'Animation')
-                              : motionLabel(id)),
+                              : motionLabel(id), style: Theme.of(c).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
                           children: [
                             LibraryEffects(p, kind: 'animation', onSelect: (row) {
                               setState(() {
@@ -838,7 +850,7 @@ class _MotionSettings extends State<MotionSettings> {
                                   ),
                                 ),
                           ],
-                        ),
+                        ))),
                         slider('size', 'Größe', params.scale * 100, 25, 300),
                         slider(
                           'speed',

@@ -63,6 +63,15 @@ void main() {
               expect(painter.shouldRepaint(previous), isTrue);
             }
             previous = painter;
+            final y = t.getTopLeft(find.byType(SearchBar)).dy;
+            final button = t.getRect(find.byKey(const ValueKey("new-chat")));
+            p.set("standardWordmark", false);
+            await t.pumpAndSettle();
+            expect(banner, findsNothing);
+            expect(t.getTopLeft(find.byType(SearchBar)).dy, y);
+            expect(t.getRect(find.byKey(const ValueKey("new-chat"))), button);
+            p.set("standardWordmark", true);
+            await t.pumpAndSettle();
             expect(t.takeException(), isNull);
           }
         }

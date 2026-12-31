@@ -225,6 +225,12 @@ List<Json> leagueSchedule(Json body) {
       'title': names.join(' – '),
       'source': 'ESPN',
       'teams': names,
+      'participants': [
+        for(final name in names) {
+          'name':name,
+          'espnTeamId':teams.firstWhere((v)=>v['team']?['displayName']==name)['team']['id'],
+        }
+      ],
       'venue': c['venue']?['fullName'],
       'status': ?eventStatus('${status['name']} ${status['description']}'),
       'finished': finished,
@@ -643,7 +649,7 @@ class _DayOverview extends State<TodaySport> {
               child: _EventCard(
                 {...e, 'today': true},
                 p.options['tvRegion'] ?? 'DE',
-                null,
+                null,widget.session,
               ),
             ),
         ],

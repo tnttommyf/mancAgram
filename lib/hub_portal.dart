@@ -399,7 +399,7 @@ class _RankList extends State<RankList> {
             for (var i = 0; i < labels.length; i++)
               DropdownMenuItem(
                 value: i,
-                child: Text(labels[i], overflow: TextOverflow.ellipsis),
+                child: Text(sportTerms(labels[i], Localizations.localeOf(context).languageCode), overflow: TextOverflow.ellipsis),
               ),
           ],
           onChanged: (v) => setState(() => select(v!)),
@@ -704,11 +704,13 @@ class SportFixture extends StatelessWidget {
   final Widget Function(Json) fight;
   final Widget? bell;
   final Future<void> Function()? expand;
+  final Session? session;
   const SportFixture(
     this.row,
     this.region,
     this.star,
     this.fight, {
+    this.session,
     this.bell,
     this.expand,
     super.key,
@@ -723,7 +725,7 @@ class SportFixture extends StatelessWidget {
     final meta = [
       league,
       e['matchday'],
-      eventStamp(e),
+      sportStamp(context,e),
       e['venue'],
     ].where((x) => x != null && x != '').join(' · ');
     final result = score(e);
@@ -753,8 +755,8 @@ class SportFixture extends StatelessWidget {
                 children: [
                   ListTile(
                     leading: const BackButton(),
-                    title: Text(e['title']),
-                    subtitle: Text(meta),
+                    title: SportText(session,e['title']),
+                    subtitle: SportText(session,meta),
                     trailing: bell,
                   ),
                   if (inactiveEvent(e)) Text(fixtureStatus(c, e)),
@@ -785,7 +787,7 @@ class SportFixture extends StatelessWidget {
                     fight(f),
                   ],
                   if (e['result'] != null && all.isEmpty)
-                    Text('${e['result']}'),
+                    SportText(session,'${e['result']}'),
                   for (final g in _rows(e['goals']))
                     ListTile(
                       title: Text(g['goalGetterName'] ?? '–'),
@@ -830,13 +832,13 @@ class SportFixture extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    Expanded(child: Text(meta)),
+                    Expanded(child: SportText(session,meta)),
                     ?bell,
                     const Icon(Icons.chevron_right),
                   ],
                 ),
                 if (!ball)
-                  Text(
+                  SportText(session,
                     e['title'],
                     textAlign: TextAlign.center,
                     style: const TextStyle(
@@ -848,10 +850,10 @@ class SportFixture extends StatelessWidget {
                 if (ball)
                   soccer()
                 else if (head != null)
-                  duel(head, star, null, boxing: expand == null)
+                  duel(head, star, null, session:session,boxing: expand == null)
                 else if (e['imageAllowed'] == true || e['imageLicense'] != null)
                   SportImage(e, height: 120),
-                if (head == null && e['result'] != null) Text('${e['result']}'),
+                if (head == null && e['result'] != null) SportText(session,'${e['result']}'),
                 if (bell != null)
                   if (fightCountdown(e, DateTime.now()) case final String left)
                     Text(left),

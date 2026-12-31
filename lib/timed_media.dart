@@ -73,16 +73,9 @@ Widget timedLabel(BuildContext c, Session s, Json m) {
     _ => tr(c, 'Video öffnen', 'Open video'),
   };
   if (m['content']['@type'] == 'messagePhoto') {
-    return ConcealedPhoto(m['content'], label: FittedBox(
-      fit: BoxFit.scaleDown,
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(n > 0 ? Icons.timer_outlined : Icons.looks_one_outlined, size: 20, color: Colors.white),
-        const SizedBox(width: 6),
-        Text(n > 0 ? tr(c, 'Timer – $n Sekunden', 'Timer – $n seconds')
-            : tr(c, 'Einmalansicht – $what', 'View once – $what'),
-            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-      ]),
-    ));
+    return ConcealedPhoto(m['content'], seconds:n,label: Text(n > 0
+        ? tr(c, '$n Sekunden', '$n seconds')
+        : tr(c, 'Einmalansicht', 'View once')));
   }
   return Padding(
     padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),

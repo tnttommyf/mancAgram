@@ -169,7 +169,7 @@ class _Mma extends State<MmaPage> {
   );
   Widget fight(Json e, Json f) {
     final pair = names(f);
-    return duel(f, star, future(e)&&e['start']!=null&&!inactiveEvent(e) ? alarm(e, pair.join(' vs ')) : null);
+    return duel(f, star, future(e)&&e['start']!=null&&!inactiveEvent(e) ? alarm(e, pair.join(' vs ')) : null,session:s);
   }
 
   bool future(Json e) => DateTime.tryParse(e['start']??'')?.isAfter(DateTime.now())??kick(e).compareTo(DateTime.now().toString().substring(0,10))>=0;
@@ -389,7 +389,7 @@ class _Mma extends State<MmaPage> {
                   if (rows.isEmpty && !loading)
                     Text(tr(context,'Keine passenden Veranstaltungen verfügbar','No matching events available')),
                   for (final e in rows)
-                    if(widget.page!=null)SportFixture(e,s.preferences.options['tvRegion']??'DE',star,(f)=>fight(e,f),expand:()=>expandCard(e),bell:future(e)&&e['start']!=null&&!inactiveEvent(e)?alarm(e,e['title']):null)
+                    if(widget.page!=null)SportFixture(e,s.preferences.options['tvRegion']??'DE',star,(f)=>fight(e,f),session:s,expand:()=>expandCard(e),bell:future(e)&&e['start']!=null&&!inactiveEvent(e)?alarm(e,e['title']):null)
                     else if (section == 'Ergebnisse') ...[
                       Glass(
                         ListTile(

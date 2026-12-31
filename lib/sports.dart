@@ -37,6 +37,7 @@ part 'hub_sources.dart';
 part 'hub_ball.dart';
 part 'hub_portal.dart';
 part 'hub_images.dart';
+part 'hub_language.dart';
 part 'hub_nations.dart';
 
 const promotions = {
@@ -377,7 +378,7 @@ class _SportsPage extends State<SportsPage> {
       f,
       star,
       showFuture(row)&&row['start']!=null ? bell(title, row) : null,
-      boxing:true,details: [for (final b in f['pair']) record(b)],
+      session:s,boxing:true,details: [for (final b in f['pair']) record(b)],
     );
   }
 
@@ -581,7 +582,7 @@ class _SportsPage extends State<SportsPage> {
         if (divisions.isNotEmpty)
           SingleChildScrollView(scrollDirection: Axis.horizontal, child: Wrap(spacing: 5, children: [
             for (final weight in <String?>[null, ...divisions])
-              ChoiceChip(label: Text(weight ?? tr(context,'Alle Gewichtsklassen','All divisions')),
+              ChoiceChip(label: Text(weight == null ? tr(context,'Alle Gewichtsklassen','All divisions') : sportTerms(weight,Localizations.localeOf(context).languageCode)),
                 selected: filter == weight, onSelected: (_) => setState(() => division = weight)),
           ])),
       ],
@@ -598,7 +599,7 @@ class _SportsPage extends State<SportsPage> {
               : 'Keine bestätigten Termine verfügbar',
         ),
       for (final r in view)
-        if(widget.page!=null&&!extra)SportFixture(r,s.preferences.options['tvRegion']??'DE',star,(f)=>fight(f,r),bell:!results&&showFuture(r)&&r['start']!=null?bell(r['title'],r):null)
+        if(widget.page!=null&&!extra)SportFixture(r,s.preferences.options['tvRegion']??'DE',star,(f)=>fight(f,r),session:s,bell:!results&&showFuture(r)&&r['start']!=null?bell(r['title'],r):null)
         else Padding(
           padding: const EdgeInsets.only(top: 8),
           child: Glass(
@@ -709,7 +710,7 @@ class _SportsPage extends State<SportsPage> {
               ),
             for (final n in items)
               ListTile(
-                subtitle: _hubMedia.containsKey(n)? SportImage({},person:n,height:72):null,
+                subtitle: SportImage({},person:n,height:72),
                 title: Text(tab == 'Torschützen' ? '${counts[n]} · $n' : n),
                 trailing: tab == 'Tabellen' ? null : star(n),
               ),
@@ -810,7 +811,7 @@ class _SportsPage extends State<SportsPage> {
                     },includeChanges:true),
                     bell,
                     s.preferences.options['tvRegion'] ?? 'DE',
-                    onMonth:(m){selectedMonth=m;if(busy){pending=true;}else{load();}},
+                    session:s,onMonth:(m){selectedMonth=m;if(busy){pending=true;}else{load();}},
                   ),
                 ] else if (tab == '')
                   const SizedBox.shrink()

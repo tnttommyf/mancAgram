@@ -90,6 +90,160 @@ Json linkOptions(
       : now + 60 * minutes,
 };
 
+class _Limits {
+  int limit, minutes;
+  bool approve;
+  int? custom;
+  _Limits([Json? old])
+    : limit = old?['member_limit'] ?? 0,
+      minutes = old == null ? 0 : -1,
+      approve = old?['creates_join_request'] == true;
+  bool get expired =>
+      custom != null &&
+      custom! <= DateTime.now().millisecondsSinceEpoch ~/ 1000;
+  Json options(String name, [int previous = 0]) => linkOptions(
+    name,
+    approve,
+    limit,
+    custom != null ? -1 : minutes,
+    DateTime.now().millisecondsSinceEpoch ~/ 1000,
+    previous: custom ?? previous,
+  );
+  Widget fields(BuildContext c, StateSetter update, bool busy) {
+    String t(String de, String en) => tr(c, de, en);
+    Future<void> pick() async {
+      final now = AppTime.local(DateTime.now());
+      final day = await showDatePicker(
+        context: c,
+        firstDate: now,
+        lastDate: DateTime(2038, 1, 18),
+      );
+      if (day == null || !c.mounted) return;
+      final time = await showTimePicker(
+        context: c,
+        initialTime: TimeOfDay.fromDateTime(now.add(const Duration(hours: 1))),
+      );
+      if (time == null || !c.mounted) return;
+      update(
+        () =>
+            custom = AppTime.instant(day, time).millisecondsSinceEpoch ~/ 1000,
+      );
+    }
+
+    Future<void> count() async {
+      int? value;
+      final result = await showDialog<int>(
+        context: c,
+        builder: (ctx) => StatefulBuilder(
+          builder: (_, refresh) => GlassAlert(
+            title: Text(t('Maximale Beitritte', 'Member limit')),
+            content: TextField(
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              maxLength: 5,
+              decoration: const InputDecoration(hintText: '1 – 99999'),
+              onChanged: (v) => refresh(() => value = int.tryParse(v)),
+            ),
+            actions: [
+              TextButton(
+                onPressed: (value ?? 0) > 0
+                    ? () => Navigator.pop(ctx, value)
+                    : null,
+                child: const Text('OK'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (result != null && c.mounted) update(() => limit = result);
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Glass(
+          SwitchListTile.adaptive(
+            title: Text(t('Neue Mitglieder bestätigen', 'Approve new members')),
+            value: approve,
+            onChanged: busy
+                ? null
+                : (v) => update(() {
+                    approve = v;
+                    if (v) limit = 0;
+                  }),
+          ),
+        ),
+        if (!approve) ...[
+          Text(
+            t('Maximale Beitritte', 'Member limit'),
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          ),
+          Wrap(
+            spacing: 6,
+            children: [
+              for (final n in {0, 1, 5, 10, 100, limit})
+                ChoiceChip(
+                  key: n == 1 ? const ValueKey('single-invite') : null,
+                  label: Text(n == 0 ? t('Unbegrenzt', 'Unlimited') : '$n'),
+                  selected: limit == n,
+                  onSelected: busy ? null : (_) => update(() => limit = n),
+                ),
+              ActionChip(
+                label: Text(t('Anzahl eingeben', 'Custom limit')),
+                onPressed: busy ? null : count,
+              ),
+            ],
+          ),
+        ],
+        Text(
+          t('Gültigkeit', 'Expires after'),
+          style: const TextStyle(fontWeight: FontWeight.bold),
+        ),
+        Wrap(
+          spacing: 6,
+          children: [
+            for (final e in {
+              if (minutes == -1) -1: t('Ablauf beibehalten', 'Keep expiry'),
+              60: t('1 Stunde', '1 hour'),
+              1440: t('1 Tag', '1 day'),
+              10080: t('1 Woche', '1 week'),
+              0: t('Unbegrenzt', 'Unlimited'),
+              15: t('15 Minuten', '15 minutes'),
+              30: t('30 Minuten', '30 minutes'),
+              300: t('5 Stunden', '5 hours'),
+            }.entries)
+              ChoiceChip(
+                key: ValueKey('expiry-${e.key}'),
+                label: Text(e.value),
+                selected: custom == null && minutes == e.key,
+                onSelected: busy
+                    ? null
+                    : (_) => update(() {
+                        minutes = e.key;
+                        custom = null;
+                      }),
+              ),
+            ActionChip(
+              label: Text(
+                custom == null
+                    ? t('Datum und Uhrzeit', 'Custom date and time')
+                    : AppTime.stamp(
+                        DateTime.fromMillisecondsSinceEpoch(custom! * 1000),
+                      ),
+              ),
+              onPressed: busy ? null : pick,
+            ),
+          ],
+        ),
+        if (expired)
+          Text(
+            t('Zeitpunkt liegt in der Vergangenheit', 'Choose a future time'),
+          ),
+      ],
+    );
+  }
+}
+
 class InviteManager extends StatefulWidget {
   final Session s;
   final int id;
@@ -127,6 +281,7 @@ class _Manager extends State<InviteManager> {
       failed = false;
       if (!append) {
         links.clear();
+        previews.clear();
         more = false;
       }
     });
@@ -196,8 +351,7 @@ class _Manager extends State<InviteManager> {
 
   Future<void> edit([Json? old]) async {
     String name = old?['name'] ?? '';
-    bool approve = old?['creates_join_request'] == true;
-    int limit = old?['member_limit'] ?? 0, minutes = old == null ? 0 : -1;
+    final limits = _Limits(old);
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => StatefulBuilder(
@@ -215,44 +369,7 @@ class _Manager extends State<InviteManager> {
                   labelText: t('Linkname', 'Link name'),
                 ),
               ),
-              SwitchListTile(
-                title: Text(t('Genehmigung', 'Approval')),
-                value: approve,
-                onChanged: (v) => update(() => approve = v),
-              ),
-              if (!approve)
-                GlassDropdown<int>(
-                  isExpanded: true,
-                  value: limit,
-                  onChanged: (v) => update(() => limit = v!),
-                  items: [
-                    for (final n in {0, 1, 5, limit})
-                      DropdownMenuItem(
-                        value: n,
-                        child: Text(
-                          n == 0 ? t('Kein Limit', 'Unlimited') : '$n ×',
-                        ),
-                      ),
-                  ],
-                ),
-              GlassDropdown<int>(
-                isExpanded: true,
-                value: minutes,
-                onChanged: (v) => update(() => minutes = v!),
-                items: [
-                  for (final n in [if (old != null) -1, 0, 15, 30, 60, 300])
-                    DropdownMenuItem(
-                      value: n,
-                      child: Text(
-                        n < 0
-                            ? t('Ablauf beibehalten', 'Keep expiry')
-                            : n == 0
-                            ? t('Unbefristet', 'No expiry')
-                            : '$n min',
-                      ),
-                    ),
-                ],
-              ),
+              limits.fields(c, update, false),
             ],
           ),
           actions: [
@@ -261,26 +378,19 @@ class _Manager extends State<InviteManager> {
               child: Text(t('Abbrechen', 'Cancel')),
             ),
             FilledButton(
-              onPressed: () => Navigator.pop(c, true),
+              onPressed: limits.expired ? null : () => Navigator.pop(c, true),
               child: Text(t('Speichern', 'Save')),
             ),
           ],
         ),
       ),
     );
-    if (ok == true && mounted) {
+    if (ok == true && mounted && !limits.expired) {
       await submit(
         old == null ? 'createChatInviteLink' : 'editChatInviteLink',
         {
           if (old != null) 'invite_link': old['invite_link'],
-          ...linkOptions(
-            name,
-            approve,
-            limit,
-            minutes,
-            now,
-            previous: old?['expiration_date'] ?? 0,
-          ),
+          ...limits.options(name, old?['expiration_date'] ?? 0),
         },
       );
     }
@@ -356,28 +466,38 @@ class _Manager extends State<InviteManager> {
   Future<void> details(Json entry) async {
     final members = <Json>[];
     bool partial = false;
+    final seen = <int>{};
     try {
       while (members.length < (entry['member_count'] ?? 0)) {
-        final page = await s.api.call('getChatInviteLinkMembers', {
-          'chat_id': id,
-          'invite_link': entry['invite_link'],
-          'offset_member': members.lastOrNull,
-          'limit': 100,
-        });
-        final batch = List<Json>.from(page['members']);
-        if (batch.isEmpty) break;
+        final page = await s.api
+            .call('getChatInviteLinkMembers', {
+              'chat_id': id,
+              'invite_link': entry['invite_link'],
+              'offset_member': members.lastOrNull,
+              'limit': 100,
+            })
+            .timeout(const Duration(seconds: 12));
+        final batch = List<Json>.from(page['members'])
+            .where((v) => seen.add(v['user_id']))
+            .toList();
+        if (batch.isEmpty) {
+          partial = true;
+          break;
+        }
         members.addAll(batch);
       }
     } catch (_) {
       partial = true;
     }
     if (!mounted) return;
-    String date(int time) => AppTime.zone!=null||AppTime.pattern!=null||AppTime.hours!=null?AppTime.stamp(DateTime.fromMillisecondsSinceEpoch(time*1000)):
-        DateTime.fromMillisecondsSinceEpoch(time * 1000)
-            .toLocal()
-            .toString()
-            .split('.')
-            .first;
+    String date(int time) =>
+        AppTime.zone != null || AppTime.pattern != null || AppTime.hours != null
+        ? AppTime.stamp(DateTime.fromMillisecondsSinceEpoch(time * 1000))
+        : DateTime.fromMillisecondsSinceEpoch(time * 1000)
+              .toLocal()
+              .toString()
+              .split('.')
+              .first;
     await glassSheet<void>(
       context: context,
       framed: true,
@@ -427,6 +547,9 @@ class _Manager extends State<InviteManager> {
     );
   }
 
+  final previews = <String, Future<Json>>{};
+  bool expired(Json e) =>
+      (e['expiration_date'] ?? 0) > 0 && e['expiration_date'] <= now;
   Widget card(Json entry) {
     final String link = entry['invite_link'];
     final int expiry = entry['expiration_date'] ?? 0,
@@ -464,14 +587,53 @@ class _Manager extends State<InviteManager> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '$joined ${t("Beitritte", "joins")}${limit > 0 ? " / $limit" : ""}${expiry > now ? " · ${((expiry - now) / 60).ceil()} min" : ""}',
+                  expiry > 0
+                      ? '${t("Ablauf", "Expires")} · ${AppTime.stamp(DateTime.fromMillisecondsSinceEpoch(expiry * 1000))}'
+                      : t('Unbefristet', 'No expiry'),
                 ),
-                if (limit > 0)
-                  Text(
-                    '${(limit - joined).clamp(0, limit)} ${t("übrig", "remaining")}',
+                Text(
+                  entry['creates_join_request'] == true
+                      ? t('Genehmigung nötig', 'Approval required')
+                      : t('Direkter Beitritt', 'Direct join'),
+                ),
+                InkWell(
+                  onTap: () => details(entry),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 6,
+                      children: [
+                        if (joined > 0)
+                          FutureBuilder<Json>(
+                            future: previews.putIfAbsent(
+                              link,
+                              () => s.api
+                                  .call('getChatInviteLinkMembers', {
+                                    'chat_id': id,
+                                    'invite_link': link,
+                                    'limit': 3,
+                                  })
+                                  .timeout(const Duration(seconds: 10)),
+                            ),
+                            builder: (_, snap) => Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                for (final user
+                                    in (snap.data?['members'] as List? ?? [])
+                                        .take(3))
+                                  Avatar(s, s.users[user['user_id']], size: 28),
+                              ],
+                            ),
+                          ),
+                        Text(
+                          '$joined ${t("Beitritte", "joins")} · ${limit > 0 ? (limit - joined).clamp(0, limit) : "∞"} ${t("übrig", "remaining")}',
+                        ),
+                        const Icon(Icons.chevron_right),
+                      ],
+                    ),
                   ),
-                if (entry['creates_join_request'] == true)
-                  Text(t('Genehmigung nötig', 'Approval required')),
+                ),
                 if (!revoked)
                   Wrap(
                     children: [
@@ -590,9 +752,16 @@ class _Manager extends State<InviteManager> {
             ),
           ],
           for (final e in links.where(
-            (v) => revoked || v['is_primary'] != true,
+            (v) => revoked || v['is_primary'] != true && !expired(v),
           ))
             card(e),
+          if (!revoked && links.any(expired)) ...[
+            heading37(context, t('Abgelaufene Links', 'Expired links')),
+            for (final e in links.where(
+              (v) => v['is_primary'] != true && expired(v),
+            ))
+              card(e),
+          ],
           if (creator && counts.isNotEmpty) ...[
             heading37(
               context,
@@ -637,12 +806,16 @@ class CreateGroupLink extends StatefulWidget {
 
 class _CreateGroupLink extends State<CreateGroupLink> {
   String name = '';
-  int minutes = 0;
-  bool single = false, busy = false, approve = false, five = false;
+  final limits = _Limits();
+  bool busy = false;
   String? error, link;
   late final account = widget.session.me?['id'];
   Future<void> create() async {
     if (busy || link != null) return;
+    if (limits.expired) {
+      setState(() {});
+      return;
+    }
     setState(() {
       busy = true;
       error = null;
@@ -667,17 +840,7 @@ class _CreateGroupLink extends State<CreateGroupLink> {
       final result = await s.api
           .call('createChatInviteLink', {
             'chat_id': widget.chat,
-            ...linkOptions(
-              name,
-              approve,
-              single
-                  ? 1
-                  : five
-                  ? 5
-                  : 0,
-              minutes,
-              DateTime.now().millisecondsSinceEpoch ~/ 1000,
-            ),
+            ...limits.options(name),
           })
           .timeout(const Duration(seconds: 20));
       final url = result['invite_link'];
@@ -721,102 +884,7 @@ class _CreateGroupLink extends State<CreateGroupLink> {
                 ),
                 onChanged: (v) => name = v,
               ),
-              Glass(
-                SwitchListTile.adaptive(
-                  key: const ValueKey('single-invite'),
-                  value: single,
-                  onChanged: busy
-                      ? null
-                      : (v) => setState(() {
-                          single = v;
-                          if (v) {
-                            approve = five = false;
-                          }
-                        }),
-                  title: Text(t('Nur eine Person', 'One person only')),
-                  subtitle: Text(
-                    single
-                        ? t('1 Person', '1 person')
-                        : five
-                        ? '5'
-                        : t('Unbegrenzt viele', 'Unlimited people'),
-                  ),
-                ),
-              ),
-              if (!single)
-                Wrap(
-                  spacing: 6,
-                  children: [
-                    FilterChip(
-                      label: Text(t('Genehmigung', 'Approval')),
-                      selected: approve,
-                      onSelected: busy
-                          ? null
-                          : (v) => setState(() {
-                              approve = v;
-                              five = false;
-                            }),
-                    ),
-                    FilterChip(
-                      label: const Text('5 ×'),
-                      selected: five,
-                      onSelected: busy
-                          ? null
-                          : (v) => setState(() {
-                              five = v;
-                              approve = false;
-                            }),
-                    ),
-                  ],
-                ),
-              const SizedBox(height: 12),
-              Text(
-                t('Gültigkeit', 'Expires after'),
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final e in {
-                    15: t('15 Minuten', '15 minutes'),
-                    30: t('30 Minuten', '30 minutes'),
-                    60: t('1 Stunde', '1 hour'),
-                    300: t('5 Stunden', '5 hours'),
-                    0: t('Unbegrenzt', 'Unlimited'),
-                  }.entries)
-                    Glass(
-                      InkWell(
-                        key: ValueKey('expiry-${e.key}'),
-                        onTap: busy
-                            ? null
-                            : () => setState(() => minutes = e.key),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 10,
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                minutes == e.key
-                                    ? Icons.radio_button_checked
-                                    : Icons.radio_button_off,
-                                size: 16,
-                                color: Theme.of(c).colorScheme.primary,
-                              ),
-                              const SizedBox(width: 5),
-                              Flexible(child: Text(e.value)),
-                            ],
-                          ),
-                        ),
-                      ),
-                      metal: minutes == e.key,
-                    ),
-                ],
-              ),
+              limits.fields(c, setState, busy),
               if (error != null)
                 Text(
                   error!,
@@ -842,7 +910,7 @@ class _CreateGroupLink extends State<CreateGroupLink> {
           if (link == null)
             FilledButton(
               key: const ValueKey('create-invite'),
-              onPressed: busy ? null : create,
+              onPressed: busy || limits.expired ? null : create,
               child: Text(title),
             )
           else

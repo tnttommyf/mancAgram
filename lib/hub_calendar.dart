@@ -120,7 +120,8 @@ class HubMonth extends StatefulWidget {
   final Widget Function(String, Json) bell;
   final String region;
   final ValueChanged<DateTime>? onMonth;
-  const HubMonth(this.events, this.bell, this.region, {this.onMonth,super.key});
+  final Session? session;
+  const HubMonth(this.events, this.bell, this.region, {this.session,this.onMonth,super.key});
   @override
   State<HubMonth> createState() => _Month();
 }
@@ -286,7 +287,7 @@ class _Month extends State<HubMonth> {
             child: Glass(
               _EventCard(e, widget.region,
                 !inactiveEvent(e)&&DateTime.tryParse(e['start'] ?? '')?.isAfter(DateTime.now()) == true
-                    ? widget.bell(e['title'], e) : null),
+                    ? widget.bell(e['title'], e) : null,widget.session),
             ),
           ),
       ],

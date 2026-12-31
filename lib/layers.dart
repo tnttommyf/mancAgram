@@ -840,8 +840,9 @@ class _SchemeEditor extends State<SchemeEditor> {
                       Icons.palette,
                       color: Color(colors['accent']),
                     ),
-                    title: widget.appSession != null &&
-                            widget.p.options['standardWordmark'] != false
+                    title: widget.appSession != null && widget.p.options['standardWordmark'] == false
+                        ? const SizedBox(height: 162 * 426 / 1280)
+                        : widget.appSession != null
                         ? Align(
                             alignment: Alignment.centerLeft,
                             child: SizedBox(

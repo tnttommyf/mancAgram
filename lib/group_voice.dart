@@ -334,6 +334,7 @@ class _Voice extends State<GroupVoice> {
                             onPressed:
                                 !audio.ready ||
                                     audio.changing ||
+                                    (audio.muted && audio.blockedByAdmin) ||
                                     busy ||
                                     audio.closing
                                 ? null

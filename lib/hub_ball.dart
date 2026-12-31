@@ -11,6 +11,7 @@ List<Json> leagueTable(Json doc, int year) {
       byId['${team["id"]}'] = {
         'name': team['displayName'],
         'id': team['id'],
+        'espnTeamId':team['id'],
         'season': table['seasonDisplayName'],
         'pool': group['name'],
         for (final s in _rows(item['stats']))
@@ -351,7 +352,7 @@ Widget leagueStandings(BuildContext c, List<Json> teams) {
                 SizedBox(
                   width: 48,
                   child: SportImage(
-                    {},
+                    r,
                     person: r['name'],
                     compact: true,
                     fallback: Icons.shield_outlined,
