@@ -1,3 +1,4 @@
+import 'package:mancagram/appearance.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mancagram/invites.dart';
@@ -18,10 +19,11 @@ void main() {
         addTearDown(s.events.close);
         final calls = <Json>[];
         s.api = Telegram((r) async {
-          if (r['@type'] == 'getChatMember')
+          if (r['@type'] == 'getChatMember') {
             return {
               'status': {'@type': 'chatMemberStatusCreator'},
             };
+          }
           if (r['@type'] == 'createChatInviteLink') {
             calls.add(r);
             return {'invite_link': 'https://t.me/+example'};
