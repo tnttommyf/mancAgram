@@ -53,3 +53,55 @@ class SilentGif with WidgetsBindingObserver {
     if (id != null) await channel.invokeMethod<void>('close', id);
   }
 }
+
+// The gallery receives the exact same TDLib file object as the chat tile.
+// Keep one decoder until both routes have released it, even during a pop.
+class ChatGif {
+  static final _active = Expando<_GifFrames>();
+  final Object _file;
+  final _GifFrames _frames;
+  bool _playing = false, _closed = false;
+  ChatGif(this._file, Future<String> Function() download)
+    : _frames = _active[_file] ??= _GifFrames(download) {
+    _frames.users++;
+  }
+
+  Future<void> get ready => _frames.ready;
+  Size get size => _frames.player.size;
+  Widget get frame => _frames.player.frame;
+
+  Future<void> play() async {
+    await ready;
+    if (_closed || _playing) return;
+    _playing = true;
+    if (++_frames.playing == 1) await _frames.player.play();
+  }
+
+  void pause() {
+    if (!_playing) return;
+    _playing = false;
+    if (--_frames.playing == 0) _frames.player.pause();
+  }
+
+  void dispose() {
+    if (_closed) return;
+    _closed = true;
+    if (--_frames.users == 0) {
+      _active[_file] = null;
+      _frames.player.dispose().ignore();
+    } else {
+      pause();
+    }
+  }
+}
+
+class _GifFrames {
+  final player = SilentGif();
+  int users = 0, playing = 0;
+  late final Future<void> ready;
+  _GifFrames(Future<String> Function() download) {
+    ready = download().then((path) async {
+      if (users > 0) await player.initialize(path);
+    });
+  }
+}

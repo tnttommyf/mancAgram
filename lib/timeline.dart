@@ -541,7 +541,7 @@ class Playback extends StatefulWidget {
 
 class _Playback extends State<Playback> {
   VideoPlayerController? video;
-  SilentGif? loop;
+  ChatGif? loop;
   String? webm;
   Uint8List? tgs;
   bool failed = false, loading = false;
@@ -552,7 +552,7 @@ class _Playback extends State<Playback> {
     if (['gif', 'tgs', 'webm'].contains(widget.kind)) {
       if(!manual && Energy.saving(context)){
         loop?.pause();
-      }else if(widget.kind=="gif" && loop!=null){
+      }else if(widget.kind=="gif" && loop!=null && !loading && !failed){
         loop?.play();
       }else if(video==null&&webm==null&&tgs==null&&!loading&&!failed){
         load();
@@ -564,6 +564,17 @@ class _Playback extends State<Playback> {
     if (loading) return;
     loading = true;
     try {
+      if (widget.kind == 'gif') {
+        final silent = loop = ChatGif(
+          widget.file,
+          () => widget.session.download(widget.file),
+        );
+        await silent.ready;
+        if (mounted && (manual || !Energy.saving(context))) {
+          await silent.play();
+        }
+        return;
+      }
       final file = File(await widget.session.download(widget.file));
       if (!mounted) return;
       switch (widget.kind) {
@@ -572,10 +583,6 @@ class _Playback extends State<Playback> {
           tgs = Uint8List.fromList(gzip.decode(bytes));
         case 'webm':
           webm = file.path;
-        case 'gif':
-          final silent=loop=SilentGif();
-          await silent.initialize(file.path);
-          if(mounted && (manual || !Energy.saving(context)))await silent.play();
         default:
           final v = video = VideoPlayerController.file(file);
           await v.initialize();

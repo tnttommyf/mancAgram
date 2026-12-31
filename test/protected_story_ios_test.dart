@@ -4,9 +4,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mancagram/protected_story_ios.dart';
 
 void main() {
-  for (final video in [true, false]) {
+  for (final (video, silent) in [(true, false), (false, false), (true, true)]) {
     testWidgets(
-      'Protected iOS story video=$video uses only native pixels and fails closed',
+      'Protected iOS media video=$video silentGif=$silent uses only native pixels and fails closed',
       (t) async {
         final messenger = t.binding.defaultBinaryMessenger;
         final calls = <MethodCall>[];
@@ -42,6 +42,7 @@ void main() {
           MaterialApp(
             home: ProtectedStoryMedia(
               video: video,
+              silentGif: silent,
               path: '/test',
               playing: playing,
               onReady: () => frames++,
@@ -52,6 +53,7 @@ void main() {
         await t.pump();
         expect(calls.single.method, 'load');
         expect(calls.single.arguments['video'], video);
+        expect(calls.single.arguments['silentGif'], silent ? true : null);
         expect(frames, 0);
         Future<void> event(String name, [double? v]) async {
           await messenger.handlePlatformMessage(

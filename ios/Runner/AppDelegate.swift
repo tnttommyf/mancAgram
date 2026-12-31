@@ -791,6 +791,7 @@ private final class StoryCanvas: UIView {
 private final class StorySurface: NSObject, FlutterPlatformView {
   private let canvas: StoryCanvas
   private let channel: FlutterMethodChannel
+  private var gifFrames: SilentGifFrames?
   private var player: AVPlayer?
   private var output: AVPlayerItemVideoOutput?
   private var timer: Timer?
@@ -838,13 +839,19 @@ private final class StorySurface: NSObject, FlutterPlatformView {
     let file = (args["path"] as? String).map { URL(fileURLWithPath: $0) }
     if args["video"] as? Bool == true {
       guard let url = file else { fail(); return }
-      let original = AVURLAsset(url: url)
-      let silent = args["silentGif"] as? Bool == true
-      let asset: AVAsset
-      if silent {
-        guard let movie = silentGifAsset(original) else { fail(); return }
-        asset = movie
-      } else { asset = original }
+      let asset = AVURLAsset(url: url)
+      if args["silentGif"] as? Bool == true {
+        let frames = SilentGifFrames(asset)
+        frames.present = { [weak self] buffer in
+          guard let self = self, !self.stopped, self.first || self.playing,
+                UIApplication.shared.applicationState == .active else { return }
+          self.show(buffer)
+        }
+        frames.failed = { [weak self] in self?.fail() }
+        gifFrames = frames
+        sync()
+        return
+      }
       let item = AVPlayerItem(asset: asset)
       item.videoComposition = AVMutableVideoComposition(propertiesOf: asset)
       let sink = AVPlayerItemVideoOutput(pixelBufferAttributes: [
@@ -853,7 +860,6 @@ private final class StorySurface: NSObject, FlutterPlatformView {
       item.add(sink)
       output = sink
       player = AVPlayer(playerItem: item)
-      if silent { player?.isMuted = true }
       NotificationCenter.default.addObserver(self, selector: #selector(finished), name: .AVPlayerItemDidPlayToEndTime, object: item)
       NotificationCenter.default.addObserver(self, selector: #selector(fail), name: .AVPlayerItemFailedToPlayToEndTime, object: item)
       let poll = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in self?.tick() }
@@ -892,11 +898,12 @@ private final class StorySurface: NSObject, FlutterPlatformView {
     return buffer
   }
 
-  @objc private func pause() { player?.pause() }
+  @objc private func pause() { gifFrames?.play(false); player?.pause() }
   @objc private func sync() {
     guard !stopped else { return }
     if canvas.display.requiresFlushToResumeDecoding { fail(); return }
     if (playing || first) && UIApplication.shared.applicationState == .active {
+      if let frames = gifFrames { frames.play(true); return }
       if ended { player?.seek(to: .zero); ended = false; lastProgress = -1 }
       player?.play()
     } else { pause() }
@@ -957,6 +964,8 @@ private final class StorySurface: NSObject, FlutterPlatformView {
     stopped = true
     NotificationCenter.default.removeObserver(self)
     timer?.invalidate()
+    gifFrames?.play(false)
+    gifFrames = nil
     player?.pause()
     player = nil
     output = nil
@@ -1074,12 +1083,100 @@ private func silentGifAsset(_ asset: AVAsset) -> AVAsset? {
   } catch { return nil }
 }
 
+// Decode only video samples. No playback session, including for protected GIFs.
+private final class SilentGifFrames {
+  private let asset: AVAsset
+  private let queue = DispatchQueue(label: "com.mancagram.app.gif.frames", qos: .userInitiated)
+  private var generation = 0
+  private var active = false
+  private var reader: AVAssetReader?
+  private var output: AVAssetReaderOutput?
+  private var origin: CFTimeInterval?
+  private var firstTime = 0.0
+  private var lastTime = 0.0
+  private var lastDuration = 1.0 / 30
+  var present: ((CVPixelBuffer) -> Void)?
+  var failed: (() -> Void)?
+
+  init(_ asset: AVAsset) { self.asset = asset }
+
+  func play(_ value: Bool) {
+    queue.async { [weak self] in
+      guard let self = self, self.active != value else { return }
+      self.active = value
+      self.generation += 1
+      self.origin = nil
+      if value {
+        self.read(self.generation)
+      } else {
+        self.reader?.cancelReading()
+        self.reader = nil
+        self.output = nil
+      }
+    }
+  }
+
+  private func begin() -> Bool {
+    guard let track = asset.tracks(withMediaType: .video).first,
+          let reader = try? AVAssetReader(asset: asset) else { return false }
+    let settings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
+    let sink: AVAssetReaderOutput
+    if track.preferredTransform.isIdentity {
+      sink = AVAssetReaderTrackOutput(track: track, outputSettings: settings)
+    } else {
+      let rotated = AVAssetReaderVideoCompositionOutput(videoTracks: [track], videoSettings: settings)
+      rotated.videoComposition = AVMutableVideoComposition(propertiesOf: asset)
+      sink = rotated
+    }
+    sink.alwaysCopiesSampleData = false
+    guard reader.canAdd(sink) else { return false }
+    reader.add(sink)
+    guard reader.startReading() else { return false }
+    self.reader = reader
+    output = sink
+    origin = nil
+    return true
+  }
+
+  private func read(_ token: Int) {
+    guard token == generation, active else { return }
+    if reader == nil && !begin() { reportFailure(); return }
+    guard let sample = output?.copyNextSampleBuffer(),
+          let pixels = CMSampleBufferGetImageBuffer(sample) else {
+      guard reader?.status == .completed, let origin = origin else { reportFailure(); return }
+      let wait = max(0, origin + lastTime + lastDuration - CACurrentMediaTime())
+      reader = nil
+      output = nil
+      queue.asyncAfter(deadline: .now() + wait) { [weak self] in self?.read(token) }
+      return
+    }
+    let pts = CMSampleBufferGetPresentationTimeStamp(sample).seconds
+    let duration = CMSampleBufferGetDuration(sample).seconds
+    guard pts.isFinite else { reportFailure(); return }
+    if origin == nil {
+      origin = CACurrentMediaTime()
+      firstTime = pts
+    }
+    lastTime = max(0, pts - firstTime)
+    lastDuration = duration.isFinite && duration > 0 ? duration : 1.0 / 30
+    let delay = max(0, (origin ?? CACurrentMediaTime()) + lastTime - CACurrentMediaTime())
+    queue.asyncAfter(deadline: .now() + delay) { [weak self] in
+      guard let self = self, token == self.generation else { return }
+      DispatchQueue.main.async { [weak self] in self?.present?(pixels) }
+      self.read(token)
+    }
+  }
+
+  private func reportFailure() {
+    DispatchQueue.main.async { [weak self] in self?.failed?() }
+  }
+}
+
 private final class SilentGifTexture: NSObject, FlutterTexture {
   private weak var registry: FlutterTextureRegistry?
-  private let player: AVPlayer
-  private let output: AVPlayerItemVideoOutput
-  private var display: CADisplayLink?
-  private var playing = false
+  private let frames: SilentGifFrames
+  private let lock = NSLock()
+  private var latest: CVPixelBuffer?
   private(set) var id: Int64 = -1
   let size: CGSize
   init?(_ asset: AVAsset, _ textures: FlutterTextureRegistry) {
@@ -1088,59 +1185,27 @@ private final class SilentGifTexture: NSObject, FlutterTexture {
     guard rect.width > 0, rect.height > 0 else { return nil }
     size = CGSize(width: rect.width, height: rect.height)
     registry = textures
-    let item = AVPlayerItem(asset: asset)
-    if !video.preferredTransform.isIdentity {
-      item.videoComposition = AVMutableVideoComposition(propertiesOf: asset)
-    }
-    output = AVPlayerItemVideoOutput(pixelBufferAttributes: [
-      kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
-    ])
-    item.add(output)
-    player = AVPlayer()
+    frames = SilentGifFrames(asset)
     super.init()
-    player.isMuted = true
-    player.actionAtItemEnd = .none
-    player.replaceCurrentItem(with: item)
-    NotificationCenter.default.addObserver(self, selector: #selector(repeatMovie),
-      name: .AVPlayerItemDidPlayToEndTime, object: item)
     id = textures.register(self)
-  }
-  @objc private func repeatMovie() {
-    player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
-      DispatchQueue.main.async {
-        guard let self = self, self.playing else { return }
-        self.player.play()
-      }
+    frames.present = { [weak self] frame in
+      guard let self = self else { return }
+      self.lock.lock()
+      self.latest = frame
+      self.lock.unlock()
+      self.registry?.textureFrameAvailable(self.id)
     }
   }
-  func setPlaying(_ on: Bool) {
-    playing = on
-    if on {
-      if display == nil {
-        let link = CADisplayLink(target: self, selector: #selector(tick))
-        link.add(to: .main, forMode: .common)
-        display = link
-      }
-      player.play()
-    } else {
-      display?.invalidate()
-      display = nil
-      player.pause()
-    }
-  }
-  @objc private func tick() {
-    let time = output.itemTime(forHostTime: CACurrentMediaTime())
-    if output.hasNewPixelBuffer(forItemTime: time) { registry?.textureFrameAvailable(id) }
-  }
+  func setPlaying(_ on: Bool) { frames.play(on) }
   func copyPixelBuffer() -> Unmanaged<CVPixelBuffer>? {
-    let time = output.itemTime(forHostTime: CACurrentMediaTime())
-    guard let frame = output.copyPixelBuffer(forItemTime: time, itemTimeForDisplay: nil) else { return nil }
+    lock.lock()
+    defer { lock.unlock() }
+    guard let frame = latest else { return nil }
     return Unmanaged.passRetained(frame)
   }
   func close() {
-    NotificationCenter.default.removeObserver(self)
-    setPlaying(false)
-    player.replaceCurrentItem(with: nil)
+    frames.present = nil
+    frames.play(false)
     registry?.unregisterTexture(id)
   }
 }
