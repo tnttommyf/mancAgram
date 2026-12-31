@@ -98,12 +98,7 @@ class BackdropScene extends StatelessWidget {
   @override
   Widget build(BuildContext c) {
     if (p.classic) {
-      final base = ColoredBox(color: Theme.of(c).scaffoldBackgroundColor);
-      if (!motionEnabled(p.options) || Energy.saving(c)) return base;
-      return Stack(fit: StackFit.expand, children: [
-        base,
-        IgnorePointer(child: CoverMotion(p.options['coverMotion'], skin)),
-      ]);
+      return ColoredBox(color: Theme.of(c).scaffoldBackgroundColor);
     }
     final key = area.option;
     final room = area == PaperArea.chat;

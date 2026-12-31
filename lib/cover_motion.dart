@@ -767,7 +767,8 @@ class _MotionSettings extends State<MotionSettings> {
                   const Center(child: IgnorePointer(child: Glass(Padding(
                     padding: EdgeInsets.all(10), child: PreviewPerson(),
                   )))),
-                  if (enabled && !Energy.saving(c)) CoverMotion(cfg, p.skin),
+                  if (enabled && !p.classic && !Energy.saving(c))
+                    CoverMotion(cfg, p.skin),
                 ],
               ),
             ),
