@@ -268,13 +268,25 @@ Future<Json?> _findImage(String name,String lang) async {
     if (item == null ||
         (item['title'] is! String || _identity(item['title'])!=_identity(name) && sportPictureName(item['title'])!=sportPictureName(name)) ||
         !RegExp(
-          'boxer|mixed martial artist|mixed martial arts fighter|MMA fighter|martial artist|kickboxer|footballer|soccer player|football club|soccer club|boxeur|boxeuse|football(eur|euse)|fußball|kampfsportler|pratiquant.*arts martiaux',
+          'boxer|mixed martial artist|mixed martial arts (?:[(]MMA[)] )?fighter|MMA fighter|martial artist|kickboxer|footballer|soccer player|football club|soccer club|boxeur|boxeuse|football(eur|euse)|fußball|kampfsportler|pratiquant.*arts martiaux',
           caseSensitive: false,
         ).hasMatch('${item['terms']?['description']}')) {
       return null;
     }
     final club=RegExp('football club|soccer club|fußballverein|club de football',caseSensitive:false).hasMatch('${item['terms']?['description']}');
-    final file = item['pageimage'];
+    var file = item['pageimage'];
+    final entity=item['pageprops']?['wikibase_item'];
+    if(file==null && entity is String && RegExp(r'^Q[0-9]+$').hasMatch(entity)){
+      // P18 applies to people, P154 to club crests. Never search by surname.
+      final property=club?'P154':'P18';
+      final claims=await _wiki(Uri.https('www.wikidata.org','/w/api.php',{
+        'action':'wbgetclaims','entity':entity,'property':property,'format':'json',
+      }));
+      final valid=_rows(claims['claims']?[property]).where((v)=>v['rank']!='deprecated');
+      final preferred=valid.where((v)=>v['rank']=='preferred');
+      final selected=preferred.isNotEmpty?preferred:valid;
+      if(selected.length==1)file=selected.single['mainsnak']?['datavalue']?['value'];
+    }
     if (file is! String ||
         RegExp('painting|gemälde|pictogram|flag of| vs[. ]',caseSensitive:false).hasMatch(file) ||
         !club&&RegExp('logo|crest|badge',caseSensitive:false).hasMatch(file) ||

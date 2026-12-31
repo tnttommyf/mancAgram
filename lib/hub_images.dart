@@ -6,7 +6,7 @@ Future<List<int>> _imageFetch(Uri uri, {bool metadata = false}) async {
     throw const FormatException();
   }
   final client = HttpClient()
-    ..userAgent = 'mancAgram/0.3.38 (https://github.com/tnttommyf/mancAgram; sports image attribution)'
+    ..userAgent = 'mancAgram/0.3.39 (https://github.com/tnttommyf/mancAgram; sports image attribution)'
     ..connectionTimeout = const Duration(seconds: 5);
   Future<List<int>> read() async {
     var current = uri;

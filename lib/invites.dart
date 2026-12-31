@@ -463,6 +463,10 @@ class _Manager extends State<InviteManager> {
 
   String userName(int uid) =>
       s.users[uid] == null ? 'ID $uid' : display(s.users[uid]!);
+  Widget inviteAvatar(int uid, double size) => ListenableBuilder(
+    listenable: s,
+    builder: (_, unused) => Avatar(s, s.sender(user(uid)), size: size),
+  );
   Future<void> details(Json entry) async {
     final members = <Json>[];
     bool partial = false;
@@ -539,7 +543,7 @@ class _Manager extends State<InviteManager> {
             ),
           for (final member in members)
             ListTile(
-              leading: Avatar(s, s.users[member['user_id']], size: 36),
+              leading: inviteAvatar(member['user_id'], 36),
               title: Text(userName(member['user_id'])),
             ),
         ],
@@ -622,7 +626,7 @@ class _Manager extends State<InviteManager> {
                                 for (final user
                                     in (snap.data?['members'] as List? ?? [])
                                         .take(3))
-                                  Avatar(s, s.users[user['user_id']], size: 28),
+                                  inviteAvatar(user['user_id'], 28),
                               ],
                             ),
                           ),
