@@ -29,6 +29,8 @@ import 'world.dart' show World;
 part 'combat_sources.dart';
 part 'hub_calendar.dart';
 part 'calendar_cards.dart';
+part 'january_boxing.dart';
+part 'boxing_times.dart';
 part 'hub_sport_detail.dart';
 part 'hub_media.dart';
 part 'hub_portraits.dart';
@@ -169,6 +171,7 @@ class _SportsPage extends State<SportsPage> {
   final data = <String, List<Json>>{};
   final errors = <String>{};
   Timer? timer;
+  List<Json> boxTimes=[];
   int reload=0;
   DateTime? selectedMonth;
   bool busy = false, pending = false;
@@ -300,7 +303,10 @@ class _SportsPage extends State<SportsPage> {
       }
     }
 
-    await Future.wait([worker(), worker(), worker()]);
+    await Future.wait([worker(), worker(), worker(),
+      if(keys.any(boxSources.containsKey)&& (calendar||tab=='Fightcards'))
+       boxingTimes(refresh).then((value){if(mounted)setState(()=>boxTimes=value);}),
+    ]);
     if (mounted) {
       setState(() => busy = false);
       if (pending) {
@@ -559,7 +565,7 @@ class _SportsPage extends State<SportsPage> {
               : tab == 'Aktuelles' || show(r))
             {...r,'feedCode':k,'competition':?competitions[k]},
     ];
-    if(box){final merged=calendarRows({'boxing':rows},includeChanges:true);rows..clear()..addAll(merged);}
+    if(box){final merged=calendarRows({'boxing':rows},includeChanges:true,boxingSchedule:tab=='Fightcards',times:boxTimes);rows..clear()..addAll(tab=='Fightcards'?merged.where(show):merged);}
     if(widget.page!=null)rows.removeWhere((e)=>!sportRelevant(e));
     rows.sort((a,b)=>sportOrder(a,b,results:results));
     final divisions = {if (box) for (final r in rows) ...fightWeights(r)};
@@ -808,7 +814,7 @@ class _SportsPage extends State<SportsPage> {
                     calendarRows({
                       for (final k in keys) k: data[k] ?? [],
 
-                    },includeChanges:true),
+                    },includeChanges:true,boxingSchedule:true,times:boxTimes),
                     bell,
                     s.preferences.options['tvRegion'] ?? 'DE',
                     session:s,onMonth:(m){selectedMonth=m;if(busy){pending=true;}else{load();}},

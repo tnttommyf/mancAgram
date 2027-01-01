@@ -854,8 +854,8 @@ class SportFixture extends StatelessWidget {
                 else if (e['imageAllowed'] == true || e['imageLicense'] != null)
                   SportImage(e, height: 120),
                 if (head == null && e['result'] != null) SportText(session,'${e['result']}'),
-                if (bell != null)
-                  if (fightCountdown(e, DateTime.now()) case final String left)
+                if (bell != null || (e['calendarArea']=='mancBox' && !inactiveEvent(e)))
+                  if (fightCountdown(e, AppTime.local(DateTime.now())) case final String left)
                     Text(left),
                 if (result.isEmpty &&
                     e['finished'] != true &&

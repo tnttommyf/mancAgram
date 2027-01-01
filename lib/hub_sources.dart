@@ -302,7 +302,7 @@ Future<List<Json>> fixtures(
     'guide': _boxingGuide,
     'ksw': _ksw,
     'rizin': _rizin,
-    'mvp': 'https://www.mostvaluablepromotions.com/events/',
+    'mvp': _mvpEvents,
   };
   if (code == 'kswranks' || code == 'kswtitles') {
     return _cached(
@@ -351,7 +351,11 @@ Future<List<Json>> fixtures(
   if (page != null) {
     return _cached(code, () async {
       final text = await publicFeed(page);
-      if (code == 'mvp') return mvpCalendar(text);
+      if (code == 'mvp') {
+        final rows=promoterBoxing(text);
+        if(rows.isEmpty)throw const FormatException();
+        return rows;
+      }
       final rows = combatSchedule(code, text);
       if (code == 'ksw' || code == 'rizin') {
         await _cardExtras(code, rows);
@@ -526,6 +530,7 @@ class _DayOverview extends State<TodaySport> {
   int generation = 0;
   bool loading = false;
   List<String> get keys => activeKeys(widget.session.preferences.options);
+  List<Json> boxTimes=[];
   late String selection = keys.join(',');
   @override
   void initState() {
@@ -571,7 +576,9 @@ class _DayOverview extends State<TodaySport> {
       }
     }
 
-    await Future.wait(List.generate(4, (_) => next()));
+    await Future.wait([...List.generate(4, (_) => next()),
+      if(keys.any(boxSources.containsKey))boxingTimes(false).then((value){if(mounted&&id==generation)setState(()=>boxTimes=value);}),
+    ]);
     if (mounted && id == generation) setState(() => loading = false);
   }
 
@@ -582,7 +589,7 @@ class _DayOverview extends State<TodaySport> {
     final rows =
         calendarRows({
               for (final k in keys) k: data[k] ?? [],
-            }, includeChanges: true)
+            }, includeChanges: true,boxingSchedule:true,times:boxTimes)
             .where((e) => kick(e).startsWith(now.toString().substring(0, 10)))
             .toList()
           ..sort(sportOrder);

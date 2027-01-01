@@ -46,6 +46,12 @@ class Transmission extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if(row['calendarArea']=='mancBox')for(final line in boxingTimeLines(context,row)) Text(line),
+        if(row['calendarArea']=='mancBox'&&row['secondaryNetwork']!=null&&!available&&row['announcedNetwork']==null&&row['listedNetwork']==null)Text('${row["secondaryNetwork"]} · ${tr(context,"Region offen","Region unspecified")}'),
+        if(row['conflict']==true)Text(tr(context,'Termin widersprüchlich · Veranstalter prüfen','Conflicting date · check promoter')),
+        if(row['provisional']==true)Text(tr(context,'Veranstalterbestätigung offen','Awaiting promoter confirmation')),
+        if(row['titleDisputed']==true)Text(tr(context,'IBF · Titelkampf oder Ausscheidungskampf noch ungeklärt','IBF · title fight or eliminator unresolved')),
+        if(row['announcedNetwork']!=null && !available)Text('${row["announcedNetwork"]} · ${tr(context,"Region offen","Region unspecified")}'),
         if(row['exhibition']==true)Text(tr(context,'Schaukampf · Durchführung offen','Exhibition · subject to confirmation')),
         if(row['listedNetwork']!=null)Text('${row["listedNetwork"]} · ESPN · ${tr(context,"Region offen","Region unspecified")}'),
         if (details.isNotEmpty) Text(details.join(' · ')),

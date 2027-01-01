@@ -50,7 +50,7 @@ List<Json> mvpCalendar(String html) {
 
 List<Json> calendarRows(
   Map<String, List<Json>> feeds, {
-  bool includeChanges = false,
+  bool includeChanges = false, bool boxingSchedule=false, List<Json> times=const [],
 }) {
   final events = <Object, Json>{};
   for (final entry in feeds.entries) {
@@ -138,7 +138,8 @@ List<Json> calendarRows(
       if (inactiveEvent(other)) 'status': other['status'] ?? 'cancelled',
     };
   }
-  return unique.values.where((e)=>!activeSports.contains(e['calendarArea'])||sportRelevant(e)).toList();
+  final items=boxingSchedule && feeds.keys.any(boxSources.containsKey)?addBoxCards(unique.values,januaryBoxing()):unique.values;
+  return items.map((e)=>boxingSchedule?withBoxTimes(e,times):e).where((e)=>!activeSports.contains(e['calendarArea'])||sportRelevant(e)).toList();
 }
 
 class _EventCard extends StatelessWidget {
@@ -192,6 +193,8 @@ class _EventCard extends StatelessWidget {
                       if (area == 'mancBox' || area == 'mancMMA')
                         FightArtwork(e, area, showTitle: false),
                       if (e['venue'] != null) Text(e['venue']),
+                      if (area=='mancBox'&&!inactiveEvent(e))
+                        if(fightCountdown(e,AppTime.local(DateTime.now())) case final String left) SportText(session,left),
                       if (inactiveEvent(e)) Text(fixtureStatus(c, e)),
                       Transmission(e, region),
                       if (e['teams'] is List)
