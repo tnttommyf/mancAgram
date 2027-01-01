@@ -227,10 +227,10 @@ void main() {
           await t.pumpAndSettle();
           expect(
             find.text('+12345678901234'),
-            uid == 1 ? findsOneWidget : findsNothing,
+            findsNothing,
           );
           expect(
-            find.text('Set profile banner'),
+            find.text('Profile banner'),
             uid == 1 ? findsOneWidget : findsNothing,
           );
           expect(find.text(bio, findRichText: true), findsOneWidget);

@@ -6,7 +6,6 @@ import 'rotation.dart';
 import 'typeface_picker.dart';
 import 'effects.dart';
 import 'dm_banner.dart';
-import 'public_look.dart';
 import 'layers.dart';
 import 'catalog.dart';
 import 'profile_share.dart';
@@ -321,7 +320,6 @@ class DesignMenu extends StatelessWidget {
                         ),
                       )),
                     for (final i in [4, 5, 3, 12, 7, 8, 9]) row(entries[i]),
-                    PublicLookLink(session),
                   ]),
                 if (sectionId == 2)
                   section([

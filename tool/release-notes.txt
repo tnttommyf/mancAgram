@@ -1,3 +1,3 @@
-0.3.43+75
-23 App-Stile mit interaktiver Vorschau. Die 16 neuen Stile bringen jeweils einen passenden, austauschbaren Hintergrund mit.
-Profilmenüs und Privatsphäre neu geordnet. Private und öffentliche Profilbilder gemeinsam verwalten und in der Großansicht durchwischen.
+0.3.44+76
+Profil mit Story-Galerie, Gruppenverwaltung und öffentlichem Profil. Die Telefonnummer ist in den Einstellungen erreichbar.
+Vier zusätzliche App-Stile mit eigenen Hintergründen. Luxury 3D startet mit Black & Champagne und dem Schwarz-Gold-Banner.

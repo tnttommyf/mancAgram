@@ -4,6 +4,10 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import 'appearance.dart';
+import 'rotation.dart' show leaveStandardDesign;
+import 'skins.dart';
+import 'standard_banner.dart';
+import 'finish.dart' show Finish;
 import 'designs.dart';
 import 'glass.dart';
 import 'power_mode.dart';
@@ -35,7 +39,11 @@ enum AppStyle {
   neon('Neon Ink 3D', 'neon-ink-3d'),
   shadows('Haunted Shadows 3D', 'haunted-shadows-3d'),
   frozen('Frozen Noir 3D', 'frozen-noir-3d'),
-  midnight('Midnight Mystery 3D', 'midnight-mystery-3d');
+  midnight('Midnight Mystery 3D', 'midnight-mystery-3d'),
+  snow('Snow Wonderland 3D', 'snow-wonderland-3d'),
+  honey('Honeycomb 3D', 'honeycomb-3d'),
+  clockwork('Clockwork 3D', 'clockwork-3d'),
+  moss('Forest Moss 3D', 'forest-moss-3d');
 
   final String title;
   final String? packageId;
@@ -58,12 +66,48 @@ enum AppStyle {
   }
 
   void apply(Preferences p) {
-    final id = packageId;
-    if (id != null) {
-      p.options['styleList75'] = id;
-      p.options['styleChat75'] = id;
+    final o = p.options;
+    final id = packageId ?? name;
+    // Park only the previous global choices. Room overrides, personal files,
+    // the public profile and saved design libraries are separate records.
+    final previous = <String, dynamic>{
+      ...?o['priorAppearance76'] as Map<String, dynamic>?,
+    };
+    void park(String key) {
+      if (o.containsKey(key)) previous[key] = o.remove(key);
     }
-    p.set('menuStyle74', id ?? name);
+    leaveStandardDesign(p);
+    p.personalPalette = null;
+    for (final k in ['chatFallback42', 'localDesignBase74', 'privateDefaultSkin', 'groupDefaultSkin']) {
+      park(k);
+    }
+    if (packageId == null) {
+      for (final k in ['skin','customDesign','scheme','banner','listArtAuto','wallpaperAuto',
+        'listArtShade','listArtBrightness','listArtStrength','wallpaperShade',
+        'wallpaperBrightness','wallpaperStrength']) {
+        park(k);
+      }
+      o['skin'] = this == luxury ? 'Black & Champagne' : standardSkins.first.key;
+      o['listArtAuto'] = true;
+      o['wallpaperAuto'] = true;
+    }
+    if (this == luxury) {
+      for (final k in const [
+        'accent','auto','derived','soft','rimColor','rimSecond','rimMulti','rimWidth',
+        'rimEnabled','rimLight','rimTransparency','surfaceColor','surfaceRadius',
+        'surfaceGloss','surfaceFrost','glassTransparency','effects37',
+        'cardColor','cardInk','cardGloss','cardRadius','cardOpacity','cardRimColor',
+        'cardRimWidth','cardRimTransparency','cardRimLight','font','icon','headTone',
+        'linkColor','room','list','orbColor','sent','received','sentRim','receivedRim','sentFont','receivedFont',
+      ]) {
+        park(k);
+      }
+      o['banner'] = 'assets/originals/black-gold.png';
+    }
+    if (previous.isNotEmpty) o['priorAppearance76'] = previous;
+    o['styleList75'] = id;
+    o['styleChat75'] = id;
+    p.set('menuStyle74', id);
   }
 
   static String? paper(Preferences p, bool room) {
@@ -132,14 +176,26 @@ class MenuScope extends InheritedWidget {
 class StyleSurface extends StatelessWidget {
   final AppStyle style;
   final Widget child;
-  const StyleSurface(this.style, this.child, {super.key});
+  final Preferences? account;
+  const StyleSurface(this.style, this.child, {super.key, this.account});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final p = account;
+    final data = styledTheme(theme, style);
+    if (p == null) return MenuScope(style, Theme(data: data, child: child));
+    final asset = p.classic ? null : AppStyle.paper(p, false);
     return MenuScope(
       style,
-      Theme(data: styledTheme(theme, style), child: child),
+      Stack(fit: StackFit.expand, children: [
+        if (asset != null)
+          IgnorePointer(child: Image.asset(asset, fit: BoxFit.cover, excludeFromSemantics: true)),
+        Theme(
+          data: asset == null ? data : data.copyWith(scaffoldBackgroundColor: Colors.transparent),
+          child: child,
+        ),
+      ]),
     );
   }
 }
@@ -463,10 +519,13 @@ class _Finish extends CustomPainter {
 
 class AppStylePicker extends StatelessWidget {
   final Preferences p;
-  const AppStylePicker(this.p, {super.key});
+  final bool publicProfile;
+  const AppStylePicker(this.p, {super.key, this.publicProfile = false});
   @override
   Widget build(BuildContext c) => Scaffold(
-    appBar: AppBar(title: Text(tr(c, 'App-Stil', 'App style'))),
+    appBar: AppBar(title: Text(publicProfile
+        ? tr(c, 'Öffentlicher App-Stil', 'Public app style')
+        : tr(c, 'App-Stil', 'App style'))),
     body: ListenableBuilder(
       listenable: p,
       builder: (c, _) => Stack(
@@ -500,7 +559,11 @@ class AppStylePicker extends StatelessWidget {
                             ),
                           );
                           if (apply == true && c.mounted) {
-                            s.apply(p);
+                            if (publicProfile) {
+                              Navigator.pop(c, s);
+                            } else {
+                              s.apply(p);
+                            }
                           }
                         },
                       ),
@@ -556,11 +619,12 @@ class _StylePreviewState extends State<StylePreview> {
     );
     final reply =
         answer ?? tr(context, 'Ja, bis später!', 'Yes, see you later!');
+    final theme = p.theme(widget.style == AppStyle.luxury ? Brightness.dark : Theme.of(context).brightness);
     final ink = widget.style.packageId != null
         ? _tones(widget.style, true).ink
-        : widget.style.ink ?? Theme.of(context).colorScheme.onSurface;
-    return Theme(
-      data: p.theme(Theme.of(context).brightness),
+        : widget.style.ink ?? theme.colorScheme.onSurface;
+    return Finish.from(p, Theme(
+      data: theme,
       child: StyleSurface(
         widget.style,
         Builder(
@@ -588,6 +652,8 @@ class _StylePreviewState extends State<StylePreview> {
                     padding: const EdgeInsets.all(14),
                     children: [
                       if (tab == 0) ...[
+                        if (widget.style == AppStyle.luxury && p.options['standardWordmark'] != false)
+                          StandardBanner(p),
                         Glass(
                           TextField(
                             decoration: InputDecoration(
@@ -722,6 +788,6 @@ class _StylePreviewState extends State<StylePreview> {
           ),
         ),
       ),
-    );
+    ));
   }
 }

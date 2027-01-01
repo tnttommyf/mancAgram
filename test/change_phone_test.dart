@@ -35,12 +35,19 @@ void main() {
         await tester.tap(find.text('Accounts'));
         await tester.pumpAndSettle();
         expect(find.textContaining('12025550123'), findsNothing);
+        expect(find.text('Change phone number'), findsNothing);
+        Navigator.pop(tester.element(find.byIcon(Icons.logout)));
+        await tester.pumpAndSettle();
+        await tester.pumpWidget(MaterialApp(home: OwnPhone(accounts)));
+        await tester.pumpAndSettle();
+        expect(find.text('+12025550123'), findsOneWidget);
+        expect(find.byTooltip('Copy'), findsOneWidget);
         await tester.tap(find.text('Change phone number'));
         await tester.pumpAndSettle();
-        expect(find.textContaining('+12025550123'), findsOneWidget);
+        expect(find.textContaining('+12025550123'), findsNWidgets(2));
         await tester.tap(find.text('Close'));
         await tester.pumpAndSettle();
-        expect(find.textContaining('12025550123'), findsNothing);
+        expect(find.text('+12025550123'), findsOneWidget);
         expect(accounts.current, same(s));
       },
       variant: TargetPlatformVariant.only(os),

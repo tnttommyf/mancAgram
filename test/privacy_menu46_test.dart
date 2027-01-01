@@ -42,20 +42,20 @@ void main() {
       expect(find.text('App permissions'), findsOneWidget);
       expect(find.text('Permissions'), findsOneWidget);
       for (final label in labels) {
-        expect(find.text(label), findsNothing);
+        expect(find.text(label), label == 'Phone number' ? findsOneWidget : findsNothing);
       }
       await t.tap(find.text('Permissions'));
       await t.pumpAndSettle();
       for (final label in labels) {
-        expect(find.text(label), findsOneWidget);
+        expect(find.text(label), label == 'Phone number' ? findsNWidgets(2) : findsOneWidget);
       }
       await t.tap(find.text('Permissions'));
       await t.pumpAndSettle();
       for (final label in labels) {
-        expect(find.text(label), findsNothing);
+        expect(find.text(label), label == 'Phone number' ? findsOneWidget : findsNothing);
         await t.enterText(find.byKey(const ValueKey('settings-search')), label);
         await t.pumpAndSettle();
-        expect(find.text(label), findsNWidgets(2));
+        expect(find.text(label), label == 'Phone number' ? findsNWidgets(3) : findsNWidgets(2));
         await t.enterText(find.byKey(const ValueKey('settings-search')), '');
         await t.pumpAndSettle();
       }

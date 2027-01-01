@@ -1,3 +1,5 @@
+import 'app_style.dart';
+import 'appearance.dart' show tr;
 import 'preview_identity.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
@@ -17,13 +19,85 @@ import 'session.dart';
 import 'skins.dart';
 import 'telegram.dart';
 
+class PublicProfileMenu extends StatefulWidget {
+  final Session session;
+  const PublicProfileMenu(this.session, {super.key});
+  @override
+  State<PublicProfileMenu> createState() => _PublicProfileMenuState();
+}
+
+class _PublicProfileMenuState extends State<PublicProfileMenu> {
+  late final share = ProfileShare(widget.session);
+  bool busy = false;
+
+  Future<void> choose() async {
+    if (busy || !share.valid) return;
+    final p = share.prefs;
+    final brightness = Theme.of(context).brightness;
+    final draft = Preferences((_) async {}, {
+      'options': <String, dynamic>{
+        ...p.options,
+        'menuStyle74': p.options['publicAppStyle76'] ?? p.options['menuStyle74'],
+      },
+    });
+    final pick = await Navigator.push<AppStyle>(context,
+      MaterialPageRoute(builder: (_) => AppStylePicker(draft, publicProfile: true)));
+    if (!mounted || pick == null || !share.valid) return;
+    setState(() => busy = true);
+    try {
+      if (!share.allowed && !await profileAccess(context, share)) return;
+      if (!mounted || !share.allowed) return;
+      await share.prepare();
+      if (!mounted || !share.allowed) return;
+      final key = pick.packageId ?? pick.name;
+      final value = {...profileStyle(p, brightness), 'appStyle': key};
+      await share.writeProfileStyle(value);
+      final saved = (await share.request(share.viewer))['style'];
+      if (!share.allowed || saved is! Json || saved['appStyle'] != key) {
+        throw StateError('sync');
+      }
+      p.set('publicAppStyle76', key);
+      await p.pending;
+      if (p.failed) throw StateError('save');
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(tr(context, 'Öffentlicher App-Stil konnte nicht gespeichert werden.',
+          'Could not save the public app style.')),
+        ));
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext c) => Scaffold(
+    appBar: AppBar(title: Text(tr(c, 'Öffentliches Profil', 'Public profile'))),
+    body: SafeArea(child: ListView(padding: const EdgeInsets.all(14), children: [
+      IgnorePointer(ignoring: busy, child: MenuPanel(PublicLookLink(widget.session))),
+      const SizedBox(height: 12),
+      MenuPanel(ListTile(
+        leading: const Icon(Icons.style_outlined),
+        title: Text(tr(c, 'Öffentlicher App-Stil', 'Public app style')),
+        subtitle: Text(AppStyle.values.where((v) =>
+          (v.packageId ?? v.name) == share.prefs.options['publicAppStyle76']
+        ).firstOrNull?.label(c) ?? '–'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: busy ? null : choose,
+      )),
+      if (busy) const LinearProgressIndicator(),
+    ])),
+  );
+}
+
 class PublicLookLink extends StatelessWidget {
   final Session s;
   const PublicLookLink(this.s, {super.key});
   @override
   Widget build(BuildContext context) => ListTile(
     leading: const Icon(Icons.palette_outlined),
-    title: const Text('Öffentliches Profildesign'),
+    title: Text(tr(context, 'Öffentliches Design', 'Public design')),
     trailing: const Icon(Icons.chevron_right),
     onTap: () =>
         Navigator.push(context, MaterialPageRoute(builder: (_) => _Look(s))),
@@ -183,7 +257,7 @@ class _LookState extends State<_Look> {
         if (draft == null) {
           p.options.remove('publicLook39');
         } else {
-          p.options['publicLook39'] = value;
+          p.options['publicLook39'] = Json.of(value)..remove('appStyle');
         }
         p.changed();
       }

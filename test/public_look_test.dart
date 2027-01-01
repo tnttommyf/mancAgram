@@ -69,7 +69,7 @@ void main() {
     });
     for (final direct in [true, false]) {
       testWidgets(
-        'Non-owner sees public design only in Designs (profile: $direct, $platform)',
+        'Non-owner sees public design only in own profile (profile: $direct, $platform)',
         (t) async {
           debugDefaultTargetPlatformOverride = platform;
           addTearDown(() => debugDefaultTargetPlatformOverride = null);
@@ -104,15 +104,20 @@ void main() {
           await t.pumpAndSettle();
           expect(find.text('Owner Dashboard'), findsNothing);
           final link = find.byType(PublicLookLink);
-          if (direct) {
+          if (!direct) {
             expect(link, findsNothing);
             expect(find.text('Öffentliches Profildesign'), findsNothing);
             return;
           }
-          expect(link, findsOneWidget);
-          await Scrollable.ensureVisible(t.element(link), alignment: .5);
+          final menu = find.text('Öffentliches Profil');
+          await Scrollable.ensureVisible(t.element(menu), alignment: .5);
           await t.pumpAndSettle();
-          await t.tap(find.text('Öffentliches Profildesign'));
+          await t.tap(menu);
+          await t.pumpAndSettle();
+          expect(find.text('Öffentlicher App-Stil'), findsOneWidget);
+          expect(link, findsOneWidget);
+          await t.pumpAndSettle();
+          await t.tap(find.text('Öffentliches Design'));
           await t.pumpAndSettle();
           expect(find.byType(PublicGroups), findsNothing);
           expect(find.text('Testkonto'), findsOneWidget);

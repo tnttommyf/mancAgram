@@ -73,6 +73,7 @@ void activateScheduled(Preferences p, DateTime now, {bool force = false}) {
   o.remove('chatFallback42');
   o.remove('customDesign');
   o['specialHeader'] = true;
+  p.useCustomPaper();
   o['rotationApplied'] = key;
   o['skin'] = key;
   takeCoverColors(o, completeCover);

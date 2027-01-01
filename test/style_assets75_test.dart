@@ -109,9 +109,33 @@ void main() {
       768,
       'bec464e26aceafab35e359d9ab73c993f0a66dc1a507a101db970e31c9bacdc2',
     ),
+    'snow-wonderland-3d': (
+      'Snow Wonderland 3D',
+      800,
+      1200,
+      '75d909292661c3763b424086f6561a226c500f56ae82c8b8af453e3661fa8606',
+    ),
+    'honeycomb-3d': (
+      'Honeycomb 3D',
+      800,
+      1200,
+      'f7e64996cd5bdfbe03aacaa91659711bda8add9eebf2cbfd70f9427e48c05bbc',
+    ),
+    'clockwork-3d': (
+      'Clockwork 3D',
+      800,
+      1200,
+      'f49c637af985889b7d3fbcd754b6ed072ed32e1ba318538870cb70bfd85e1edf',
+    ),
+    'forest-moss-3d': (
+      'Forest Moss 3D',
+      800,
+      1200,
+      '8e1698d0833c8e70b5333affffa6b85fbe0d5314941cc5b16a865b278e380095',
+    ),
   };
   test(
-    'Build 75 contains exactly seven retained styles and all package entries',
+    'Build 76 contains exactly seven retained styles and all package entries',
     () async {
       TestWidgetsFlutterBinding.ensureInitialized();
       expect(AppStyle.values.map((e) => e.title), [
@@ -141,7 +165,7 @@ void main() {
     },
   );
 
-  test('16 backgrounds persist separately for list and chat and respect custom assignments', () async {
+  test('20 backgrounds persist separately for list and chat and respect custom assignments', () async {
     for (final s in AppStyle.values.skip(7)) {
       String saved = '';
       final p = Preferences((json) async {

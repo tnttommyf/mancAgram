@@ -144,21 +144,18 @@ class Session extends ChangeNotifier {
   Future<void> activePages() =>
       _loadingStories ??= _pages().whenComplete(() => _loadingStories = null);
   Future<void> _pages() async {
-    for (final list in ['storyListMain', 'storyListArchive']) {
-      // Updates arrive asynchronously and can follow the Ok response.
-      try {
-        while (initialized) {
-          final result = await api
-              .call('loadActiveStories', {
-                'story_list': {'@type': list},
-              })
-              .timeout(const Duration(seconds: 15));
-          if (result['@type'] != 'ok') break;
-          await Future<void>.delayed(const Duration(milliseconds: 80));
-        }
-      } catch (_) {
-        // TDLib signals end of list with 404. Retry on the next visit.
+    try {
+      while (initialized) {
+        final before = storyEvents.value;
+        final result = await api.call('loadActiveStories', {
+          'story_list': {'@type': 'storyListMain'},
+        }).timeout(const Duration(seconds: 15));
+        if (result['@type'] != 'ok') break;
+        await Future<void>.delayed(const Duration(milliseconds: 80));
+        if (storyEvents.value == before) break;
       }
+    } catch (_) {
+      // TDLib signals end of list with 404. Retry on the next visit.
     }
   }
 

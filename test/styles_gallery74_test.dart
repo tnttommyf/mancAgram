@@ -24,7 +24,7 @@ void main() {
       saved = json;
     }, {});
     expect(AppStyle.selected(p), AppStyle.luxury);
-    expect(AppStyle.values.length, 23);
+    expect(AppStyle.values.length, 27);
     for (final style in AppStyle.values) {
       style.apply(p);
       p.set('accent', 0xff449955);
@@ -169,7 +169,7 @@ void main() {
       expect(AppStyle.selected(s.preferences), AppStyle.roses);
       expect(t.takeException(), isNull);
     });
-    testWidgets('$platform profile gallery and owner-only archive', (t) async {
+    testWidgets('$platform profile gallery without archive', (t) async {
       final calls = <Json>[];
       final s = Session(0)..me = {'id': 42};
       s.api = Telegram((r) async {
@@ -177,6 +177,9 @@ void main() {
         return {
           '@type': 'stories',
           'stories': [
+            if (r['from_story_id'] == 0)
+              {'poster_chat_id': r['chat_id'], 'id': 5, 'date': 600,
+               'content': <String, dynamic>{}, 'is_posted_to_chat_page': false},
             if (r['from_story_id'] == 0)
               {
                 'poster_chat_id': r['chat_id'],
@@ -207,13 +210,14 @@ void main() {
         expect(calls.last['@type'], 'getChatPostedToChatPageStories');
         expect(calls.last['chat_id'], id);
         expect(find.byType(GridView), findsOneWidget);
+        expect(t.widget<GridView>(find.byType(GridView)).childrenDelegate.estimatedChildCount, 1);
         expect(
           find.byIcon(Icons.more_horiz),
           id == 42 ? findsOneWidget : findsNothing,
         );
         expect(
           find.byIcon(Icons.history),
-          id == 42 ? findsOneWidget : findsNothing,
+          findsNothing,
         );
         if (id == 42) {
           await t.tap(find.byIcon(Icons.more_horiz));
@@ -237,9 +241,7 @@ void main() {
           expect(toggle['story_id'], 3);
           expect(toggle['story_poster_chat_id'], 42);
           expect(calls.where((r) => r['@type'] == 'deleteStory'), isEmpty);
-          await t.tap(find.byIcon(Icons.history));
-          await t.pumpAndSettle();
-          expect(calls.last['@type'], 'getChatArchivedStories');
+          expect(calls.where((r) => r['@type'] == 'getChatArchivedStories'), isEmpty);
         }
       }
       expect(t.takeException(), isNull);

@@ -95,9 +95,14 @@ void main() {
           findsNWidgets(count),
         );
       }
-      checkSurfaces(5);
+      checkSurfaces(2);
+      final actions = ['Edit','Profile pictures','Profile banner','Add Story'];
+      final positions = actions.map((v) => t.getTopLeft(find.text(v)).dy);
+      expect(positions.toSet().length, 1);
+      expect(t.getTopLeft(find.text('Public profile')).dy, lessThan(t.getTopLeft(find.text('Group Dashboard')).dy));
+      expect(t.getTopLeft(find.text('Group Dashboard')).dy, lessThan(t.getTopLeft(find.text('Story gallery')).dy));
       expect(find.text('Privacy'), findsNothing);
-      final groups = find.text('Group management');
+      final groups = find.text('Group Dashboard');
       await Scrollable.ensureVisible(t.element(groups), alignment: .5);
       await t.pumpAndSettle();
       await t.tap(groups);
@@ -117,7 +122,7 @@ void main() {
       s.preferences.options['rimWidth'] = .9;
       expect(find.text('Block'), findsNothing);
       expect(find.text('Owner Dashboard'), findsNothing);
-      expect(find.text('+12345'), findsOneWidget);
+      expect(find.text('+12345'), findsNothing);
       await show(2);
       final normal = await show(1);
       final other = await show(2);

@@ -87,6 +87,28 @@ _Tones _tones(AppStyle s, bool out) {
       out ? 0xffe73e59 : 0xff18b6b5,
       0xffffe3bd,
     ),
+    AppStyle.snow => (
+      out ? 0xff9ec6fa : 0xffdbe9ff,
+      0xfffcffff,
+      0xffc7e4ff,
+      0xff10244e,
+    ),
+    AppStyle.honey => (
+      out ? 0xfaffac0c : 0xf2ffcb4b,
+      0xfffff4bc,
+      0xffffab00,
+      0xff381700,
+    ),
+    AppStyle.clockwork => (
+      out ? 0xff123336 : 0xff422416,
+      0xff775337,
+      0xffecad5d,
+      0xfffff2cb,
+    ),
+    AppStyle.moss =>
+      out
+          ? (0xff34530a, 0xff738b29, 0xff8eae25, 0xfffff5cd)
+          : (0xffd4de86, 0xfffaffd2, 0xff688215, 0xff172409),
     _ => throw ArgumentError.value(s),
   };
   return (
@@ -283,6 +305,241 @@ class _Sculpt extends CustomPainter {
       c.restore();
     }
 
+    if (s == AppStyle.snow ||
+        s == AppStyle.honey ||
+        s == AppStyle.clockwork ||
+        s == AppStyle.moss) {
+      final honey = s == AppStyle.honey, gears = s == AppStyle.clockwork;
+      final snow = s == AppStyle.snow;
+      final inset = math.min(u * (compact ? .93 : .8), r.width / 4);
+      final panel = Path();
+      if (honey || gears) {
+        final cut = honey ? inset : inset * .68;
+        final rise = honey && r.height < 6 * u ? r.height / 2 : cut;
+        panel
+          ..moveTo(l + cut, a)
+          ..lineTo(d - cut, a)
+          ..lineTo(d, a + rise)
+          ..lineTo(d, b - rise)
+          ..lineTo(d - cut, b)
+          ..lineTo(l + cut, b)
+          ..lineTo(l, b - rise)
+          ..lineTo(l, a + rise)
+          ..close();
+      } else {
+        panel.addRRect(
+          RRect.fromRectAndRadius(
+            r,
+            Radius.circular(math.min(r.height / 2, 1.8 * u)),
+          ),
+        );
+      }
+      c.drawShadow(panel, shade, 3, true);
+      fill(panel, [
+        t.light,
+        Color.lerp(t.light, t.base, .74)!,
+        t.base,
+        Color.lerp(t.base, shade, gears ? .34 : .12)!,
+        t.light,
+      ]);
+      c.save();
+      c.clipPath(panel);
+      stroke(panel, shade.withValues(alpha: .55), u * .62, 3);
+      if (honey) {
+        final radius = math.max(u * .85, 10.0);
+        final width = radius * math.sqrt(3);
+        for (int j = 0; j * 1.5 * radius < h + radius; j++) {
+          for (double x = j.isOdd ? width / 2 : 0; x < w + radius; x += width) {
+            final cell = Path()
+              ..addPolygon([
+                for (int k = 0; k < 6; k++)
+                  Offset(x, 1.5 * j * radius) +
+                      Offset.fromDirection(math.pi * (k / 3 + .5), radius),
+              ], true);
+            stroke(cell, const Color(0x24fffada), .9);
+          }
+        }
+      } else if (!snow) {
+        for (int i = 0; i < math.min(180, w * h / 30); i++) {
+          final x = random.nextDouble() * w, y = random.nextDouble() * h;
+          c.drawLine(
+            Offset(x, y),
+            Offset(x + u * random.nextDouble(), y + .35),
+            Paint()..color = (i.isEven ? white : shade).withValues(alpha: .09),
+          );
+        }
+      }
+      stroke(panel, t.rim, u * .42);
+      stroke(panel, white.withValues(alpha: .84), u * .24);
+      stroke(panel, Color.lerp(t.rim, shade, .37)!, u * .14);
+      c.restore();
+      stroke(panel, t.rim, 1.1);
+      if (honey) {
+        for (final f in [.22, .77]) {
+          final at = l + f * r.width;
+          final v = f < .5 ? a : b;
+          final length = u * (f < .5 ? .6 : .32);
+          final drip = Path()
+            ..moveTo(at - .51 * u, v)
+            ..quadraticBezierTo(at - .12 * u, v, at - .14 * u, v + length)
+            ..arcToPoint(
+              Offset(at + .14 * u, v + length),
+              radius: Radius.circular(.14 * u),
+              clockwise: false,
+            )
+            ..quadraticBezierTo(at + .1 * u, v, at + .55 * u, v)
+            ..close();
+          fill(drip, const [
+            Color(0xffffd538),
+            Color(0xffff8c00),
+            Color(0xffffcf04),
+          ]);
+          stroke(drip, const Color(0xffcc6700), .7);
+          bead(at, v + length, .12 * u, const Color(0xffffaf00));
+        }
+      } else if (gears) {
+        for (final center in [
+          Offset(l + .38 * u, a + .38 * u),
+          Offset(d - .38 * u, b - .38 * u),
+        ]) {
+          final rad = u * .64;
+          final wheel = Path()
+            ..addPolygon([
+              for (int i = 0; i < 40; i++)
+                center +
+                    Offset.fromDirection(
+                      i * math.pi / 20,
+                      rad * (i % 4 < 2 ? 1 : .76),
+                    ),
+            ], true);
+          c.drawShadow(wheel, shade, 2, false);
+          fill(wheel, const [
+            Color(0xffffe8a3),
+            Color(0xff91421c),
+            Color(0xffffca65),
+          ]);
+          stroke(wheel, const Color(0xff663414), .65);
+          c.drawCircle(
+            center,
+            rad * .58,
+            Paint()..color = const Color(0xff231b14),
+          );
+          for (int i = 0; i < 6; i++) {
+            c.drawLine(
+              center,
+              center + Offset.fromDirection(i * math.pi / 3, rad * .63),
+              Paint()
+                ..color = t.rim
+                ..strokeWidth = rad * .16,
+            );
+          }
+          bead(center.dx, center.dy, rad * .29, t.rim);
+        }
+        bead(d - inset, a + .29 * u, u * .16, high);
+        bead(l + inset, b - .29 * u, u * .16, high);
+      } else {
+        final green = out ? const Color(0xff638300) : const Color(0xff85a71b);
+        final moss = !snow;
+        final radius = math.min(r.height / 2, u * 1.8);
+        for (int i = 0; i < math.min(480, w * 1.5); i++) {
+          final x = l + random.nextDouble() * r.width;
+          final depth = math.max(0.0, radius - math.min(x - l, d - x));
+          final curve =
+              radius -
+              math.sqrt(math.max(0.0, radius * radius - depth * depth));
+          final top = i % 3 != 0;
+          final y = top ? a + curve : b - curve;
+          final sway = math.sin(x / u * 1.8) * .07 * u;
+          final size = u * (.035 + random.nextDouble() * (top ? .19 : .09));
+          final tint = snow
+              ? Color.lerp(white, high, random.nextDouble() * .62)!
+              : Color.lerp(
+                  green,
+                  const Color(0xff24400e),
+                  random.nextDouble(),
+                )!;
+          c.drawCircle(
+            Offset(x, y + sway + random.nextDouble() * u * .14),
+            size,
+            Paint()..color = tint,
+          );
+        }
+        if (snow) {
+          c.save();
+          c.translate(d - .66 * u, a + .47 * u);
+          for (int i = 0; i < 6; i++) {
+            c.rotate(math.pi / 3);
+            final ice = Paint()
+              ..strokeWidth = 1.35
+              ..color = white
+              ..strokeCap = StrokeCap.round;
+            c.drawLine(Offset.zero, Offset(0, -u * .68), ice);
+            for (final sign in [-1, 1]) {
+              c.drawLine(
+                Offset(0, -u * .34),
+                Offset(sign * .16 * u, -u * .5),
+                ice,
+              );
+            }
+          }
+          c.restore();
+        } else if (moss) {
+          for (final angle in [-.95, -.2, .56]) {
+            c.save();
+            c.translate(l + .28 * u, a + .65 * u);
+            c.rotate(angle);
+            final leaf = Path()
+              ..quadraticBezierTo(.3 * u, -.57 * u, 1.08 * u, 0)
+              ..quadraticBezierTo(.42 * u, .49 * u, 0, 0)
+              ..close();
+            fill(leaf, const [
+              Color(0xffdfff5b),
+              Color(0xff699506),
+              Color(0xff243505),
+            ]);
+            stroke(leaf, const Color(0xff384908), .65);
+            c.drawLine(
+              Offset.zero,
+              Offset(.88 * u, 0),
+              Paint()..color = const Color(0xffdff67e),
+            );
+            c.restore();
+          }
+          final mid = d - u * .66;
+          c.drawLine(
+            Offset(mid, a),
+            Offset(mid + .14 * u, a + .72 * u),
+            Paint()
+              ..color = const Color(0xffffe6af)
+              ..strokeWidth = .24 * u,
+          );
+          final cap = Path()
+            ..moveTo(mid - .52 * u, a + .32 * u)
+            ..quadraticBezierTo(
+              mid - .02 * u,
+              a - .89 * u,
+              mid + .53 * u,
+              a + .15 * u,
+            )
+            ..quadraticBezierTo(mid, a + .36 * u, mid - .52 * u, a + .32 * u);
+          fill(cap, const [
+            Color(0xffffb567),
+            Color(0xffbd3617),
+            Color(0xff752714),
+          ]);
+          for (int i = -1; i < 2; i++) {
+            bead(
+              mid + i * .2 * u,
+              a + (i == 0 ? -.12 : .05) * u,
+              .054 * u,
+              white,
+            );
+          }
+        }
+      }
+      c.restore();
+      return;
+    }
     final wave =
         s == AppStyle.ocean ||
         s == AppStyle.liquid ||

@@ -240,7 +240,7 @@ void main() {
         expect(find.text('Media'), findsNothing);
         expect(find.text('Files'), findsNothing);
         expect(find.text('Privacy'), findsNothing);
-        for (final label in ['Bio','Profile pictures','Add Story','Group management']) {
+        for (final label in ['Bio','Profile pictures','Add Story','Group Dashboard']) {
           expect(find.text(label), findsOneWidget);
         }
         expect(

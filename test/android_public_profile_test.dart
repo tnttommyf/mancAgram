@@ -8,6 +8,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mancagram/preferences.dart';
+import 'package:mancagram/app_style.dart';
 import 'package:mancagram/profile_share.dart';
 import 'package:mancagram/profile_style.dart';
 import 'package:mancagram/public_look.dart';
@@ -225,6 +226,26 @@ void main() {
         expect(restored.options['skin'], 'Galaxy Moon');
         expect(restored.options['privateSkin-5'], 'Rustic Wood');
         expect(find.byType(PublicLookLink), findsOneWidget);
+        final before = jsonEncode(p.options['publicLook39']);
+        await t.pumpWidget(MaterialApp(home: PublicProfileMenu(s)));
+        await t.pumpAndSettle();
+        await t.tap(find.byIcon(Icons.style_outlined));
+        await t.pumpAndSettle();
+        final honey = find.text('Honeycomb 3D');
+        await t.scrollUntilVisible(honey, 350, scrollable: find.byType(Scrollable).first);
+        await t.pumpAndSettle();
+        await t.tap(honey);
+        await t.pumpAndSettle();
+        await t.tap(find.byTooltip('Apply'));
+        await t.pumpAndSettle();
+        expect(p.options['publicAppStyle76'], 'honeycomb-3d');
+        expect(server.profile['style']['appStyle'], 'honeycomb-3d');
+        expect(server.profile['style']['skin'], 'Sunflower');
+        expect(jsonEncode(p.options['publicLook39']), before);
+        expect(AppStyle.selected(p), AppStyle.luxury);
+        expect(p.options['styleList75'], isNull);
+        expect(p.options['styleChat75'], isNull);
+        expect(profileStyle(Preferences((_) async {},jsonDecode(disk)),Brightness.dark)['appStyle'],'honeycomb-3d');
       },
     );
   }

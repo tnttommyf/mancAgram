@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -148,6 +149,46 @@ class _ChangePhone extends State<ChangePhone> {
               ),
             ),
         ],
+      );
+    },
+  );
+}
+
+class OwnPhone extends StatelessWidget {
+  final Accounts accounts;
+  const OwnPhone(this.accounts, {super.key});
+
+  @override
+  Widget build(BuildContext c) => ListenableBuilder(
+    listenable: accounts,
+    builder: (c, _) {
+      final s = accounts.current;
+      final raw = s.me?['phone_number'];
+      final phone = s.initialized && raw is String && raw.isNotEmpty
+          ? (raw.startsWith('+') ? raw : '+$raw')
+          : '';
+      return Scaffold(
+        appBar: AppBar(title: Text(tr(c, 'Telefonnummer', 'Phone number'))),
+        body: SafeArea(
+          child: ListView(children: [
+            ListTile(
+              leading: const Icon(Icons.phone_outlined),
+              title: Text(phone.isEmpty ? tr(c, 'Nicht verfügbar', 'Unavailable') : phone),
+              trailing: IconButton(
+                tooltip: tr(c, 'Kopieren', 'Copy'),
+                icon: const Icon(Icons.copy),
+                onPressed: phone.isEmpty ? null : () => Clipboard.setData(ClipboardData(text: phone)),
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.edit_outlined),
+              title: Text(tr(c, 'Telefonnummer ändern', 'Change phone number')),
+              onTap: phone.isEmpty ? null : () => showDialog<void>(
+                context: c, builder: (_) => ChangePhone(accounts),
+              ),
+            ),
+          ]),
+        ),
       );
     },
   );

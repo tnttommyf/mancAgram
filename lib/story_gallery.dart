@@ -237,8 +237,8 @@ class _UploadState extends State<_StoryUpload> {
                             'Stays on your profile after 24 hours.',
                           )
                         : t(
-                            'Nach 24 Stunden nur noch im privaten Archiv.',
-                            'Only in your private archive after 24 hours.',
+                            'Nach 24 Stunden nicht mehr im Profil sichtbar.',
+                            'No longer visible on your profile after 24 hours.',
                           ),
                   ),
                 ),
@@ -313,39 +313,27 @@ class _StoryGrid extends StatefulWidget {
 }
 
 class _GridState extends State<_StoryGrid> {
-  bool archive = false;
   @override
   Widget build(BuildContext c) {
     final own = widget.id == widget.s.me?['id'];
-    final title = tr(c, 'Story-Galerie', 'Story gallery');
-    final history = tr(c, 'Archiv', 'Archive');
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                archive ? history : title,
-                style: Theme.of(c).textTheme.titleLarge
-                    ?.copyWith(fontWeight: FontWeight.bold),
-              ),
-            ),
-            if (own)
-              TextButton.icon(
-                icon: Icon(archive ? Icons.grid_view : Icons.history),
-                label: Text(archive ? title : history),
-                onPressed: () => setState(() => archive = !archive),
-              ),
-          ],
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Text(
+            tr(c, 'Story-Galerie', 'Story gallery'),
+            style: Theme.of(c).textTheme.titleLarge
+                ?.copyWith(fontWeight: FontWeight.bold),
+          ),
         ),
         EarlierStories(
           widget.s,
           widget.id,
           (story) => widget.open(story, [story]),
-          key: ValueKey((widget.id, archive, widget.revision)),
+          key: ValueKey((widget.id, widget.revision)),
           gallery: widget.open,
           manage: own ? widget.manage : null,
-          archive: archive,
         ),
       ],
     );
@@ -414,12 +402,12 @@ class _StoryTiles extends StatelessWidget {
                 GestureDetector(
                   onTap: () => open(ids[i], ids),
                   child: ColoredBox(
-                    color: Colors.black54,
+                    color: Theme.of(ctx).colorScheme.surfaceContainerHigh,
                     child: thumb == null
                         ? Center(
                             child: Text(
                               day(c, row['date']),
-                              style: const TextStyle(color: Colors.white),
+                              style: TextStyle(color: Theme.of(ctx).colorScheme.onSurface),
                             ),
                           )
                         : _StoryThumb(s, thumb, key: ValueKey(thumb['id'])),
@@ -496,7 +484,7 @@ class _StoryThumb extends StatefulWidget {
 }
 
 class _ThumbState extends State<_StoryThumb> {
-  late final Future<String> path = widget.s.download(widget.file);
+  late final Future<String> path = widget.s.download(widget.file).timeout(const Duration(seconds: 20));
   @override
   Widget build(BuildContext c) => FutureBuilder<String>(
     future: path,
@@ -505,7 +493,7 @@ class _ThumbState extends State<_StoryThumb> {
         return Center(
           child: Icon(
             snap.hasError ? Icons.broken_image_outlined : Icons.photo_outlined,
-            color: Colors.white60,
+            color: Theme.of(c).colorScheme.onSurface,
           ),
         );
       }

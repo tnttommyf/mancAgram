@@ -132,7 +132,7 @@ Future<void> main() async {
                     key: ObjectKey(p),
                   ),
                 ),
-              ))),
+              )), account: s.initialized ? p : null),
             ),
           )),
           debugShowCheckedModeBanner: false,
@@ -141,7 +141,9 @@ Future<void> main() async {
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
           theme: themes.light,
           darkTheme: themes.dark,
-          themeMode: ThemeMode.values.firstWhere(
+          themeMode: !p.classic && p.options['styleList75'] == AppStyle.luxury.name
+              ? ThemeMode.dark
+              : ThemeMode.values.firstWhere(
             (m) => m.name == p.options['mode'],
             orElse: () => ThemeMode.system,
           ),
@@ -300,17 +302,6 @@ void accountMenu(BuildContext c, {bool settings = false}) => glassSheet(
                     if (ctx.mounted) Navigator.pop(ctx);
                     await accounts.current.guard(() => accounts.remove(s.slot));
                   },
-                ),
-              ),
-            ),
-          if (settings && accounts.current.initialized)
-            sheetOption(
-              ListTile(
-                leading: const Icon(Icons.phone_outlined),
-                title: Text(tr(c, 'Telefonnummer ändern', 'Change phone number')),
-                onTap: () => showDialog<void>(
-                  context: ctx,
-                  builder: (_) => ChangePhone(accounts),
                 ),
               ),
             ),
@@ -1034,6 +1025,9 @@ class _Home extends State<Home> {
         ),
       ('Datum & Zeitzone','Date & time zone',Icons.schedule,()=>route<void>(c, DateSettings(session.preferences))),
       ('Konten', 'Accounts', Icons.manage_accounts, () => accountMenu(c, settings: true)),
+      if (session.initialized)
+        ('Telefonnummer', 'Phone number', Icons.phone_outlined,
+          () => route<void>(c, OwnPhone(accounts))),
       (
         'mancHub',
         'mancHub',
@@ -1197,7 +1191,7 @@ class _Home extends State<Home> {
                       ),
                     ),
                   ),
-                for (final e in entries.where((e) => section(e.$1) == i))
+                for (final e in entries.where((e) => (e.$2 == 'Phone number' && e.$3 == Icons.phone_outlined ? 1 : section(e.$1)) == i))
                   if ('${e.$1} ${e.$2} ${designTerms(e)}'
                       .toLowerCase()
                       .contains(settingsQuery.trim()))
@@ -1338,14 +1332,15 @@ class _Home extends State<Home> {
     }
 
     final skin = prefs.skin;
+    final styleBackground = AppStyle.paper(prefs, false) != null;
     final artwork =
-        !prefs.classic &&
+        !styleBackground && !prefs.classic &&
         skin.art != null &&
         prefs.options['specialHeader'] != false;
-    final waves = StandardBanner.applies(prefs);
+    final waves = !styleBackground && StandardBanner.applies(prefs);
     final hideWordmark = prefs.options['standardWordmark'] == false &&
         (prefs.classic || standardSkins.any((v) => v.key == prefs.rawSkin.key));
-    final image = prefs.classic ? null : prefs.image(prefs.banner);
+    final image = prefs.classic || styleBackground ? null : prefs.image(prefs.banner);
     final bg = prefs.color('list') ?? Theme.of(c).colorScheme.surface;
     final fg = AppStyle.of(c).ink ?? (prefs.classic
         ? Theme.of(c).colorScheme.onSurface

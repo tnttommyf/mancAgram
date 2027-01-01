@@ -442,13 +442,13 @@ class ManagedGroups extends StatelessWidget {
     listenable: s,
     builder: (c, _) => grouped
         ? ProfileSetting(
-            tr(c, 'Gruppenverwaltung', 'Group management'),
+            'Group Dashboard',
             Icons.groups_outlined,
             () {
               final themes = InheritedTheme.capture(from: c, to: Navigator.of(c).context);
               Navigator.push(c, MaterialPageRoute(
                 builder: (ctx) => themes.wrap(ProfileFinish(child: Scaffold(
-                  appBar: AppBar(title: Text(tr(ctx, 'Gruppenverwaltung', 'Group management'))),
+                  appBar: AppBar(title: Text('Group Dashboard')),
                   body: SafeArea(child: ListView(
                     padding: const EdgeInsets.all(14),
                     children: [ManagedGroups(s)],

@@ -65,7 +65,8 @@ void main() {
         ),
       );
       await t.pumpAndSettle();
-      for (final value in ['+123456789012345', 'ID: 1234567890', '@$name']) {
+      expect(find.text('+123456789012345'), findsNothing);
+      for (final value in ['ID: 1234567890', '@$name']) {
         final label = find.text(value);
         expect(label, findsOneWidget);
         expect(t.widget<Text>(label).maxLines, isNull);
@@ -87,9 +88,9 @@ void main() {
       }
       expect(find.text('Privacy'), findsNothing);
       expect(find.text('Owner area'), findsNothing);
-      await Scrollable.ensureVisible(t.element(find.text('Group management')), alignment: .5);
+      await Scrollable.ensureVisible(t.element(find.text('Group Dashboard')), alignment: .5);
       await t.pumpAndSettle();
-      await t.tap(find.text('Group management'));
+      await t.tap(find.text('Group Dashboard'));
       await t.pumpAndSettle();
       for (final label in ['My Groups', 'My Admin Groups']) {
         expect(find.text(label), findsOneWidget);

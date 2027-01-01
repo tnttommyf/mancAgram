@@ -57,6 +57,7 @@ class PersonalArt extends InheritedWidget {
     final art = c.dependOnInheritedWidgetOfExactType<PersonalArt>();
     if (art == null ||
         art.keyName == null ||
+        p.options['localDesignBase74'] != p.rawSkin.key ||
         p.classic ||
         p.options['localDesign74'] != art.keyName ||
         p.rawSkin.key != art.owner.rawSkin.key) {

@@ -805,9 +805,7 @@ class _Stories extends State<_StorySurface> {
                       ButtonSegment(
                         value: true,
                         label: Text(
-                          own
-                              ? t('Archiv', 'Archive')
-                              : t('Im Profil', 'On profile'),
+                          t('Im Profil', 'On profile'),
                         ),
                       ),
                     ],
@@ -875,15 +873,12 @@ class _Stories extends State<_StorySurface> {
         );
 }
 
-// Only the current account has an archive. Other profiles are queried
-// exclusively through the list Telegram exposes on the profile page.
 class EarlierStories extends StatefulWidget {
   final Session session;
   final int poster;
   final ValueChanged<int> open;
   final void Function(int, List<int>)? gallery;
   final void Function(Json, String)? manage;
-  final bool? archive;
   const EarlierStories(
     this.session,
     this.poster,
@@ -891,7 +886,6 @@ class EarlierStories extends StatefulWidget {
     super.key,
     this.gallery,
     this.manage,
-    this.archive,
   });
   @override
   State<EarlierStories> createState() => _EarlierStories();
@@ -918,9 +912,7 @@ class _EarlierStories extends State<EarlierStories> {
     try {
       final result = await widget.session.api
           .call(
-            own && widget.archive != false
-                ? 'getChatArchivedStories'
-                : 'getChatPostedToChatPageStories',
+            'getChatPostedToChatPageStories',
             {'chat_id': widget.poster, 'from_story_id': cursor, 'limit': 40},
           )
           .timeout(const Duration(seconds: 15));
@@ -930,9 +922,11 @@ class _EarlierStories extends State<EarlierStories> {
           .where((e) => e['id'] is int && e['poster_chat_id'] == widget.poster)
           .toList();
       for (final row in rows) {
+        if (row['is_posted_to_chat_page'] != true || row['date'] is! int) continue;
         items[row['id']] = row;
       }
-      if (rows.isEmpty || !cursors.add(rows.last['id'])) {
+      if (rows.isEmpty || !cursors.add(rows.last['id']) ||
+          result['total_count'] is int && items.length >= result['total_count']) {
         done = true;
       } else {
         cursor = rows.last['id'];
@@ -980,14 +974,12 @@ class _EarlierStories extends State<EarlierStories> {
             onPressed: load,
             child: Text(tr(context, 'Erneut versuchen', 'Retry')),
           )
+        else if (busy)
+          const LinearProgressIndicator()
         else if (!done)
-          Builder(
-            builder: (_) {
-              if (!busy) {
-                WidgetsBinding.instance.addPostFrameCallback((_) => load());
-              }
-              return const LinearProgressIndicator();
-            },
+          TextButton(
+            onPressed: load,
+            child: Text(tr(context, 'Mehr anzeigen', 'Show more')),
           )
         else if (list.isEmpty)
           Text(

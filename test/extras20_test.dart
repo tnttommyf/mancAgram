@@ -109,6 +109,7 @@ void main() {
                 {
                   'id': cursor == 0 ? 2 : 1,
                   'poster_chat_id': poster,
+                  'is_posted_to_chat_page': true,
                   'date': 1700000010,
                 },
             ],
@@ -123,8 +124,13 @@ void main() {
           ),
         );
         await t.pumpAndSettle();
-        await t.tap(find.text(own ? 'Archive' : 'On profile'));
+        expect(find.text('Archive'), findsNothing);
+        await t.tap(find.text('On profile'));
         await t.pumpAndSettle();
+        for (var i=0; i<2; i++) {
+          await t.tap(find.text('Show more'));
+          await t.pumpAndSettle();
+        }
         expect(log.skip(1).map((r) => r['from_story_id']), [0, 2, 1]);
         expect(
           log
@@ -132,9 +138,7 @@ void main() {
               .every(
                 (r) =>
                     r['@type'] ==
-                    (own
-                        ? 'getChatArchivedStories'
-                        : 'getChatPostedToChatPageStories'),
+                    'getChatPostedToChatPageStories',
               ),
           true,
         );

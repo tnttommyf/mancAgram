@@ -11,10 +11,11 @@ import 'telegram.dart';
 
 // Only public artwork identifiers and rendering tokens. No file paths,
 // telegram data, private assignments or device-specific settings.
-Json profileStyle(Preferences p, Brightness brightness) {
-  final stored = p.options['publicLook39'];
+Json profileStyle(Preferences p, Brightness brightness, {bool localOnly = false}) {
+  final style = p.options['publicAppStyle76'];
+  final stored = localOnly ? null : p.options['publicLook39'];
   if (stored is Json) {
-    return {...stored}
+    return {...stored, if (style is String) 'appStyle': style}
       ..removeWhere(
         (k, v) =>
             ['waveA', 'waveB', 'waveC', 'waveShape', 'bioEmoji'].contains(k),
@@ -34,6 +35,7 @@ Json profileStyle(Preferences p, Brightness brightness) {
   final light =
       skin.pale && o['mode'] != 'dark' || brightness == Brightness.light;
   return {
+    if (style is String) 'appStyle': style,
     'skin': skin.local ? '' : skin.key,
     'light': light,
     for (final k in ['waveShape', 'waveA', 'waveB', 'waveC'])

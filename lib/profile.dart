@@ -1,3 +1,5 @@
+import 'public_look.dart';
+import 'app_style.dart';
 import 'personal_design.dart';
 import 'portrait_swipe.dart';
 import 'date_settings.dart';
@@ -410,7 +412,6 @@ class _Profile extends State<Profile> {
     Json info,
     Json? look,
   ) {
-    final phone = (u['phone_number'] as String? ?? '').trim();
     final bot = u['type']?['@type'] == 'userTypeBot';
     final bio = info['bio']?['text'] as String? ?? '';
     final text = bot
@@ -476,14 +477,6 @@ class _Profile extends State<Profile> {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (own) ...[
-                tile(
-                  Icons.phone_outlined,
-                  tr(c, 'Telefonnummer', 'Phone'),
-                  phone.isEmpty ? '' : '+$phone',
-                ),
-                const SizedBox(width: 6),
-              ],
               tile(
                 Icons.badge_outlined,
                 'Telegram ID',
@@ -605,14 +598,17 @@ class _Profile extends State<Profile> {
       future: currentLook(),
       builder: (c, snapshot) {
         final own = uid == widget.session.me?['id'];
+        final paper = own ? AppStyle.paper(prefs, false) : null;
+        final localStyle = own && !prefs.classic && prefs.options['styleList75'] != null;
         final body = Builder(
           builder: (c) => ProfileBackdrop(page(c, snapshot.data),
-              privateImage: own && prefs.options['publicLook39'] == null
+              privateImage: paper != null ? AssetImage(paper)
+                  : own && !localStyle && prefs.options['publicLook39'] == null
                   ? PersonalArt.image(c, prefs) : null),
         );
         if (own) {
           final ownProfile = styledProfile(
-            profileStyle(prefs, Theme.of(c).brightness),
+            profileStyle(prefs, Theme.of(c).brightness, localOnly: localStyle),
             body,
             personal: true,
           );
@@ -622,7 +618,11 @@ class _Profile extends State<Profile> {
         }
         final style = snapshot.data?['style'];
         if (share.allowed && style is Json) {
-          return ClassicScope(false, styledProfile(style, body, personal: true));
+          final public = AppStyle.values.where(
+            (v) => (v.packageId ?? v.name) == style['appStyle'],
+          ).firstOrNull;
+          final profile = styledProfile(style, body, personal: true);
+          return ClassicScope(false, public == null ? profile : MenuScope(public, profile));
         }
         if (snapshot.data?['palette'] == null) {
           return styledProfile(
@@ -976,76 +976,55 @@ class _Profile extends State<Profile> {
                             ? const SizedBox.shrink()
                             : botActions(c, info),
                       ),
-                    if (own || (!bot && info['has_posted_to_profile_stories'] == true))
+                    if (!own && !bot && info['has_posted_to_profile_stories'] == true)
                       StoryGallery(widget.session, uid, key: ValueKey(('gallery', uid))),
                     if (own) ...[
                       const SizedBox(height: 12),
-                      IntrinsicHeight(
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Expanded(
-                              child: ProfileSetting(
-                                tr(c, 'Profil bearbeiten', 'Edit profile'),
-                                Icons.edit_rounded,
-                                () => widget.session.guard(edit),
-                                compact: false,
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: ProfileSetting(
-                                tr(c, 'Profilbilder', 'Profile pictures'),
-                                Icons.photo_library_outlined,
-                                () => managePhoto(),
-                                compact: false,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      IntrinsicHeight(
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Expanded(
-                              child: ProfileSetting(
-                                tr(c, 'Profilbanner', 'Set profile banner'),
-                                Icons.panorama_outlined,
-                                () => Navigator.push(
-                                  c,
-                                  MaterialPageRoute(
-                                    builder: (_) =>
-                                        BannerEditor(widget.session),
-                                  ),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          for (final (label, icon, tap) in <(String, IconData, VoidCallback)>[
+                            (tr(c, 'Bearbeiten', 'Edit'), Icons.edit_rounded, () => widget.session.guard(edit)),
+                            (tr(c, 'Profilbilder', 'Profile pictures'), Icons.photo_library_outlined, () => managePhoto()),
+                            (tr(c, 'Profilbanner', 'Profile banner'), Icons.panorama_outlined,
+                              () => Navigator.push(c, MaterialPageRoute(builder: (_) => BannerEditor(widget.session)))),
+                            (tr(c, 'Story hinzufügen', 'Add Story'), Icons.add_a_photo_outlined,
+                              () => openStories(c, widget.session, true)),
+                          ])
+                            Expanded(child: InkWell(
+                              onTap: tap,
+                              child: Column(children: [
+                                SizedBox.square(
+                                  dimension: 48,
+                                  child: ClipOval(child: MenuPanel(
+                                    Center(child: Icon(icon, size: 21, color: AppStyle.of(c).ink ?? Theme.of(c).colorScheme.onSurface)),
+                                    radius: 24, metal: true, variant: icon.codePoint,
+                                  )),
                                 ),
-                                compact: false,
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: ProfileSetting(
-                                tr(c, 'Story hinzufügen', 'Add Story'),
-                                Icons.add_a_photo_outlined,
-                                () => openStories(c, widget.session, true),
-                                compact: false,
-                              ),
-                            ),
-                          ],
-                        ),
+                                const SizedBox(height: 5),
+                                SizedBox(height: 36, child: FittedBox(
+                                  alignment: Alignment.topCenter,
+                                  fit: BoxFit.scaleDown,
+                                  child: SizedBox(width: 84, child: Text(label, textAlign: TextAlign.center,
+                                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600))),
+                                )),
+                              ]),
+                            )),
+                        ],
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 8),
+                      ProfileSetting(tr(c, 'Öffentliches Profil', 'Public profile'), Icons.public,
+                        () => Navigator.push(c, MaterialPageRoute(builder: (_) => PublicProfileMenu(widget.session)))),
                       ManagedGroups(widget.session, grouped: true),
                       if (dashboardAllowed(widget.session))
                         ProfileSetting(
-                          tr(c, 'Owner-Bereich', 'Owner area'),
+                          'Owner Dashboard',
                           Icons.admin_panel_settings_outlined,
                           () => Navigator.push(c, MaterialPageRoute(
                             builder: (ctx) => ListenableBuilder(
                               listenable: widget.session,
                               builder: (ctx, _) => Scaffold(
-                                appBar: AppBar(title: Text(tr(ctx, 'Owner-Bereich', 'Owner area'))),
+                                appBar: AppBar(title: Text('Owner Dashboard')),
                                 body: !dashboardAllowed(widget.session) ? null : SafeArea(
                                   child: ListView(padding: const EdgeInsets.all(14), children: [
                                     ProfileSetting('Owner Dashboard', Icons.insights, () =>
@@ -1062,6 +1041,7 @@ class _Profile extends State<Profile> {
                             ),
                           )),
                         ),
+                      StoryGallery(widget.session, uid, key: ValueKey(('gallery', uid))),
                     ] else ...[
                       ListenableBuilder(
                         listenable: widget.session,
