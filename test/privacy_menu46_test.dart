@@ -38,6 +38,8 @@ void main() {
         'Profile link',
         'Group invitations',
         'Call permissions',
+        'Voice & video messages',
+        'Gifts',
       ];
       expect(find.text('App permissions'), findsOneWidget);
       expect(find.text('Permissions'), findsOneWidget);

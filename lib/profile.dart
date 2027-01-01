@@ -1,3 +1,4 @@
+import 'gift_permissions.dart';
 import 'public_look.dart';
 import 'app_style.dart';
 import 'personal_design.dart';
@@ -32,7 +33,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import 'glass.dart';
 import 'group.dart' show report;
-import 'main.dart' show roomRoute, confirm;
+import 'main.dart' show roomRoute, confirm, name;
 import 'privacy.dart';
 import 'search.dart';
 
@@ -126,7 +127,7 @@ class _Profile extends State<Profile> {
 
   late final uid = widget.uid;
   late final args = {'user_id': uid};
-  Future<void> actions(BuildContext c) async {
+  Future<void> actions(BuildContext c, Json? person) async {
     final choice = await popover(
       c,
       [
@@ -135,6 +136,9 @@ class _Profile extends State<Profile> {
           Icons.flag_outlined,
           tr(c, 'Benutzer melden', 'Report user'),
         ),
+        if (person?['type']?['@type'] == 'userTypeRegular' &&
+            uid != widget.session.me?['id'] && !widget.session.isBlocked(uid))
+          ('gift', Icons.card_giftcard, tr(c,'Geschenk senden','Send gift')),
         ('qr', Icons.qr_code_rounded, tr(c, 'QR-Code', 'QR code')),
         if (!widget.session.isBlocked(uid))
           ('block', Icons.block, tr(c, 'Blockieren', 'Block user')),
@@ -142,7 +146,10 @@ class _Profile extends State<Profile> {
       at: Offset(MediaQuery.sizeOf(c).width, MediaQuery.paddingOf(c).top + 54),
     );
     if (!c.mounted) return;
-    if (choice == 'qr') {
+    if (choice == 'gift' && person != null) {
+      await Navigator.push(c,MaterialPageRoute(builder:(_)=>GiftGallery(
+        widget.session,uid,recipient:name(person))));
+    } else if (choice == 'qr') {
       await widget.session.guard(() async {
         final user = (await details).first;
         if (mounted) await qr(username(user));
@@ -766,10 +773,14 @@ class _Profile extends State<Profile> {
                     () => widget.session.guard(edit),
                   )
                 else
-                  round(
-                    Icons.more_vert,
-                    tr(c, 'Mehr', 'More'),
-                    () => widget.session.guard(() => actions(context)),
+                  FutureBuilder<List<Json>>(
+                    future: details,
+                    builder: (_, result) => round(
+                      Icons.more_vert,
+                      tr(c, 'Mehr', 'More'),
+                      () => widget.session.guard(() =>
+                        actions(context, result.data?.first ?? widget.session.users[uid])),
+                    ),
                   ),
               ],
             ),
@@ -976,6 +987,8 @@ class _Profile extends State<Profile> {
                             ? const SizedBox.shrink()
                             : botActions(c, info),
                       ),
+                    if (!bot && (info['gift_count'] ?? 0) > 0)
+                      ProfileGifts(widget.session, uid, key:ValueKey(('gifts', uid, info['gift_count']))),
                     if (!own && !bot && info['has_posted_to_profile_stories'] == true)
                       StoryGallery(widget.session, uid, key: ValueKey(('gallery', uid))),
                     if (own) ...[

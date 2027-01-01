@@ -1,3 +1,4 @@
+import 'gift_permissions.dart';
 import 'app_style.dart';
 import 'personal_design.dart';
 import 'people.dart';
@@ -930,6 +931,8 @@ class _Home extends State<Home> {
       'ShowLinkInForwardedMessages': 'Profilverlinkung',
       'AllowChatInvites': 'Gruppeneinladungen',
       'AllowCalls': 'Anrufberechtigungen',
+      voicePermission: 'Sprach- & Videonachrichten',
+      'Gifts': 'Geschenke',
     };
     String english(String name) => switch (name) {
       'ShowPhoneNumber' => 'Phone number',
@@ -939,13 +942,16 @@ class _Home extends State<Home> {
       'ShowLinkInForwardedMessages' => 'Profile link',
       'AllowChatInvites' => 'Group invitations',
       'AllowCalls' => 'Call permissions',
+      voicePermission => 'Voice & video messages',
+      'Gifts' => 'Gifts',
       _ => name,
     };
     void openRule(MapEntry<String, String> rule) => Navigator.push(
       c,
       MaterialPageRoute(
-        builder: (_) =>
-            Privacy(session, 'userPrivacySetting${rule.key}', rule.value),
+        builder: (_) => rule.key == voicePermission || rule.key == 'Gifts'
+            ? GiftPermissions(session, voice: rule.key == voicePermission)
+            : Privacy(session, 'userPrivacySetting${rule.key}', rule.value),
       ),
     );
     final entries = <(String, String, IconData, VoidCallback)>[
@@ -1148,7 +1154,7 @@ class _Home extends State<Home> {
       'App-Sperre' ||
       'App-Berechtigungen' ||
       'Passkeys' || 'Automatische Nachrichtenlöschung' || 'Zwei-Stufen-Verifizierung' ||
-      'Anrufberechtigungen' => 2,
+      'Sprach- & Videonachrichten' || 'Geschenke' || 'Anrufberechtigungen' => 2,
       'Benachrichtigungen & Töne' ||
       'Schnellreaktion' ||
       'Alles als gelesen markieren' ||
