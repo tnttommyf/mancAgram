@@ -1,3 +1,5 @@
+import 'app_style.dart';
+import 'personal_design.dart';
 import 'preview_identity.dart';
 import 'cover_motion.dart';
 import 'rotation.dart';
@@ -210,26 +212,41 @@ class DesignMenu extends StatelessWidget {
         final entries = designLinks(c, session);
 
         Widget row(DesignLink e) => ListTile(
-          leading: Icon(e.$3, color: Theme.of(c).colorScheme.primary),
+          leading:
+              AppStyle.of(c).emblem(e.$3.codePoint) ??
+              Icon(
+                e.$3,
+                color: AppStyle.of(c).ink ?? Theme.of(c).colorScheme.primary,
+              ),
           title: Text(tr(c, e.$1, e.$2)),
           trailing: const Icon(Icons.chevron_right),
           onTap: e.$4,
         );
         Widget section(List<Widget> children) => Padding(
           padding: const EdgeInsets.only(bottom: 12),
-          child: Glass(
-            Column(
-              children: [
-                for (final item in children) ...[
-                  if (item != children.first)
-                    const Divider(height: 1, indent: 16, endIndent: 16),
-                  item,
-                ],
-              ],
-            ),
-            radius: 21,
-            blur: 5,
-          ),
+          child: AppStyle.of(c) != AppStyle.luxury
+              ? Column(
+                  children: [
+                    for (final (i, item) in children.indexed)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 7),
+                        child: MenuPanel(item, variant: i),
+                      ),
+                  ],
+                )
+              : Glass(
+                  Column(
+                    children: [
+                      for (final item in children) ...[
+                        if (item != children.first)
+                          const Divider(height: 1, indent: 16, endIndent: 16),
+                        item,
+                      ],
+                    ],
+                  ),
+                  radius: 21,
+                  blur: 5,
+                ),
         );
         return Scaffold(
           appBar: AppBar(
@@ -254,6 +271,32 @@ class DesignMenu extends StatelessWidget {
               children: [
                 if (!glassOnly && sectionId == 0)
                   section([
+                    ListTile(
+                      leading:
+                          AppStyle.of(c).emblem(1) ??
+                          const Icon(Icons.style_outlined),
+                      title: Text(tr(c, 'App-Stil', 'App style')),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: MediaQuery.sizeOf(c).width * .3,
+                            ),
+                            child: Text(
+                              AppStyle.selected(p).label(c),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          const Icon(Icons.chevron_right),
+                        ],
+                      ),
+                      onTap: () => Navigator.push(
+                        c,
+                        MaterialPageRoute(builder: (_) => AppStylePicker(p)),
+                      ),
+                    ),
                     row((
                       'App-Designs',
                       'App designs',
@@ -265,6 +308,18 @@ class DesignMenu extends StatelessWidget {
                         ),
                       ),
                     )),
+                    if (dashboardAllowed(session))
+                      row((
+                        'Persönliche Designs',
+                        'Personal designs',
+                        Icons.photo_library_outlined,
+                        () => Navigator.push(
+                          c,
+                          MaterialPageRoute(
+                            builder: (_) => PersonalDesigns(session),
+                          ),
+                        ),
+                      )),
                     for (final i in [4, 5, 3, 12, 7, 8, 9]) row(entries[i]),
                     PublicLookLink(session),
                   ]),

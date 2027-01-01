@@ -1,3 +1,4 @@
+import 'personal_design.dart';
 import 'portrait_swipe.dart';
 import 'profile_rules.dart';
 import 'date_settings.dart';
@@ -607,7 +608,9 @@ class _Profile extends State<Profile> {
       builder: (c, snapshot) {
         final own = uid == widget.session.me?['id'];
         final body = Builder(
-          builder: (c) => ProfileBackdrop(page(c, snapshot.data)),
+          builder: (c) => ProfileBackdrop(page(c, snapshot.data),
+              privateImage: own && prefs.options['publicLook39'] == null
+                  ? PersonalArt.image(c, prefs) : null),
         );
         if (own) {
           final ownProfile = styledProfile(
@@ -973,6 +976,8 @@ class _Profile extends State<Profile> {
                             ? const SizedBox.shrink()
                             : botActions(c, info),
                       ),
+                    if (own || (!bot && info['has_posted_to_profile_stories'] == true))
+                      StoryGallery(widget.session, uid, key: ValueKey(('gallery', uid))),
                     if (own) ...[
                       IntrinsicHeight(
                         child: Row(

@@ -1,3 +1,5 @@
+import 'gallery.dart' show best;
+import 'profile_crop.dart';
 import 'date_settings.dart';
 import 'glass_sheet.dart';
 import 'people.dart';
@@ -211,6 +213,16 @@ class _Privacy extends State<Privacy> {
       requestFullMetadata: false,
     );
     if (x == null || !mounted) return;
+    await cropPhoto(public, x);
+  }
+
+  Future<void> cropPhoto(bool public, XFile file) async {
+    final uid=widget.session.me?['id'];
+    await run(() async {
+      final clean=await cleanImage(await file.readAsBytes(),false);
+      if(!mounted)return;
+      final image=await cropPortrait(context,clean.bytes,public);
+      if(image==null||!mounted||uid==null||uid!=widget.session.me?['id']){return;}
     if (!await confirm(
       public
           ? tr(
@@ -226,8 +238,8 @@ class _Privacy extends State<Privacy> {
     )) {
       return;
     }
-    await run(() async {
-      final data = await localPhoto(x, false, widget.session.slot);
+      final data = await localPhoto(XFile.fromData(image), false, widget.session.slot);
+      if(!mounted||uid!=widget.session.me?['id'])return;
       await api.call('setProfilePhoto', {
         'is_public': public,
         'photo': {'@type': 'inputChatPhotoStatic', 'photo': data['photo']},
@@ -266,6 +278,15 @@ class _Privacy extends State<Privacy> {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (best(photo)!=null && photo['animation']==null)
+            IconButton(icon:const Icon(Icons.edit_outlined),tooltip:tr(context,'Bildausschnitt bearbeiten','Edit crop'),onPressed:()async{
+              try{
+                final path=await widget.session.download(best(photo)!);
+                if(mounted)await cropPhoto(public,XFile(path));
+              }catch(_){
+                if(mounted){setState(()=>error=tr(context,'Bild konnte nicht geladen werden','Unable to load photo'));}
+              }
+            }),
           if (!public)
             IconButton(
               icon: const Icon(Icons.check_circle_outline),

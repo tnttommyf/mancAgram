@@ -364,6 +364,10 @@ class _AutoStoryState extends State<_AutoStory>
   @override
   Widget build(BuildContext c) => GestureDetector(
     key: const ValueKey('story-stage'),
+    onHorizontalDragEnd: (d) {
+      final speed=d.primaryVelocity??0;
+      if(speed.abs()>120) leave(speed<0?'next':'previous');
+    },
     behavior: HitTestBehavior.opaque,
     onTapUp: (d) => leave(
       d.localPosition.dx < MediaQuery.sizeOf(c).width / 2 ? 'previous' : 'next',

@@ -1,3 +1,7 @@
+import 'package:flutter/gestures.dart'
+    show ScaleGestureRecognizer, GestureDisposition;
+
+import 'profile_crop.dart';
 import 'preview_identity.dart';
 import 'glass_sheet.dart';
 
@@ -470,7 +474,20 @@ class BannerEditor extends StatefulWidget {
   State<BannerEditor> createState() => _Editor();
 }
 
+class _BannerScale extends ScaleGestureRecognizer {
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    super.addAllowedPointer(event);
+    resolve(GestureDisposition.accepted);
+  }
+}
+
 class _Editor extends State<BannerEditor> {
+  late Offset anchor;
+  late double startZoom;
+  late BannerPosition startPosition;
+  bool repositioned = false, shared = false;
+  String? hash;
   late final share = ProfileShare(widget.session);
   ui.Image? image;
   double zoom = 1, x = .5, y = .5;
@@ -503,6 +520,9 @@ class _Editor extends State<BannerEditor> {
   Future<void> load() async {
     final look = share.allowed ? await share.request(share.viewer) : null;
     final data = look?['banner'];
+    hash = look?['bannerHash'];
+    shared = data != null;
+    repositioned = false;
     position = BannerPosition.read(
       data != null ? look!['position'] : share.prefs.options['bannerPosition'],
     );
@@ -595,15 +615,83 @@ class _Editor extends State<BannerEditor> {
           padding: const EdgeInsets.all(14),
           children: [
             if (painter != null || current != null)
-              ClipRRect(
-                borderRadius: BorderRadius.circular(20),
-                child: AspectRatio(
-                  aspectRatio: 3,
-                  child: painter == null
-                      ? BannerFrame(current!, position)
-                      : CustomPaint(painter: painter),
-                ),
+              LayoutBuilder(
+                builder: (_, box) {
+                  Offset relative(Offset p) =>
+                      Offset(p.dx / box.maxWidth, p.dy * 3 / box.maxWidth);
+                  return RawGestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    gestures: {
+                      _BannerScale:
+                          GestureRecognizerFactoryWithHandlers<_BannerScale>(
+                            _BannerScale.new,
+                            (gesture) {
+                              gesture.onStart = (d) {
+                                startZoom = zoom;
+                                startPosition = position;
+                                final point = relative(d.localFocalPoint);
+                                anchor = painter == null
+                                    ? point - const Offset(.5, .5)
+                                    : painter.crop.topLeft +
+                                          Offset(
+                                            point.dx * painter.crop.width,
+                                            point.dy * painter.crop.height,
+                                          );
+                              };
+                              gesture.onUpdate = (d) {
+                                if (busy) return;
+                                final point = relative(d.localFocalPoint);
+                                setState(() {
+                                  if (i == null) {
+                                    position = startPosition.gesture(
+                                      anchor,
+                                      point - const Offset(.5, .5),
+                                      d.scale,
+                                    );
+                                    repositioned = true;
+                                    return;
+                                  }
+                                  zoom = (startZoom * d.scale).clamp(1.0, 4.0);
+                                  final next = bannerSource(
+                                    i.width.toDouble(),
+                                    i.height.toDouble(),
+                                    zoom,
+                                    .5,
+                                    .5,
+                                  );
+                                  x = i.width > next.width
+                                      ? ((anchor.dx - point.dx * next.width) /
+                                                (i.width - next.width))
+                                            .clamp(0.0, 1.0)
+                                      : .5;
+                                  y = i.height > next.height
+                                      ? ((anchor.dy - point.dy * next.height) /
+                                                (i.height - next.height))
+                                            .clamp(0.0, 1.0)
+                                      : .5;
+                                });
+                              };
+                            },
+                          ),
+                    },
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(20),
+                      child: AspectRatio(
+                        aspectRatio: 3,
+                        child: painter == null
+                            ? BannerFrame(current!, position)
+                            : CustomPaint(painter: painter),
+                      ),
+                    ),
+                  );
+                },
               ),
+            if (painter != null || current != null) const CropHint(),
+            if (painter == null && repositioned)
+              action(tr(c, 'Speichern', 'Save'), Icons.check, () async {
+                await savePosition(share, position, hash, shared: shared);
+                if (mounted) Navigator.pop(context);
+              }),
             if (painter != null || current != null)
               Center(
                 child: Padding(
@@ -708,33 +796,6 @@ class _Editor extends State<BannerEditor> {
               pick,
             ),
             if (painter != null) ...[
-              Slider(
-                value: zoom,
-                min: 1,
-                max: 4,
-                label: 'Zoom',
-                onChanged: busy ? null : (v) => setState(() => zoom = v),
-              ),
-              for (final horizontal in [true, false])
-                Row(
-                  children: [
-                    Icon(horizontal ? Icons.swap_horiz : Icons.swap_vert),
-                    Expanded(
-                      child: Slider(
-                        value: horizontal ? x : y,
-                        onChanged: busy
-                            ? null
-                            : (v) => setState(() {
-                                if (horizontal) {
-                                  x = v;
-                                } else {
-                                  y = v;
-                                }
-                              }),
-                      ),
-                    ),
-                  ],
-                ),
               action(
                 tr(c, 'Speichern', 'Save'),
                 Icons.check,

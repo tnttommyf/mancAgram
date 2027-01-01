@@ -1,21 +1,5 @@
-0.3.17+49
-App-Designs
-„Standarddesigns einstellen“ enthält jetzt auch die klassische Standardansicht. Die vorhandenen Farbanpassungen, Spezialdesigns und persönlichen Zuordnungen bleiben erhalten. „Auf Standarddesign zurücksetzen“ bleibt separat.
-
-Geschützte Gruppen
-Der Gruppenstatus wird vor der Anzeige geprüft. Der iOS-Schutz umfasst jetzt die Chatfläche und eingebettete Fotos. Die tatsächliche Screenshot-Wirkung hängt von der iOS-Version ab. Wenn sich der Schutz nicht aktivieren lässt, bleibt der geschützte Bereich ausgeblendet.
-
-Hauptnavigation
-Die untere Navigationsleiste verwendet wieder die kompakte Höhe aus Build 47. Der obere Bildschirmabstand wird nicht mehr zusätzlich eingerechnet.
-
-Chatliste
-Während des Schreibens ersetzt die Tippanzeige kurz die Nachrichtenvorschau. Danach erscheint wieder die Vorschau.
-
-Chatverlauf
-Private Chats, Gruppen und Kanäle öffnen am aktuellen Ende. Der Pfeil erscheint beim Scrollen in ältere Nachrichten und verschwindet am Ende wieder.
-
-Reaktionen
-Emoji-Reaktionen stehen kompakter unter dem Nachrichtentext. Emoji-Größe und Anzahl bleiben unverändert.
-
-Designwechsel und öffentliches Profil
-Manuell ausgewählte Designs bleiben beim Wiederöffnen bis zum nächsten geplanten Designwechsel aktiv. Auch aus der klassischen Ansicht erscheint die Animationsabfrage. Öffentliche Profildesigns lassen sich unabhängig vom persönlichen Standarddesign anzeigen.
+0.3.42+74
+15 App-Stile mit Vorschau unter Designs. Luxury 3D bleibt voreingestellt.
+Profilbilder und Banner durch Verschieben und Zoomen anpassen.
+Story-Galerie im Profil, privates Archiv und Auswahl der Sichtbarkeit beim Veröffentlichen.
+Lokaler Import persönlicher Designs für den Owner.

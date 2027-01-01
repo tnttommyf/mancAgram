@@ -1,3 +1,4 @@
+import 'profile_crop.dart';
 import 'package:flutter/gestures.dart' show EagerGestureRecognizer;
 
 import 'dart:typed_data';
@@ -193,28 +194,7 @@ class _PositionBanner extends State<PositionBanner> {
                   );
                 },
               ),
-              Text(
-                tr(
-                  c,
-                  'Verschieben oder mit zwei Fingern zoomen',
-                  'Drag or pinch to zoom',
-                ),
-                textAlign: TextAlign.center,
-              ),
-              Slider(
-                value: draft.zoom,
-                min: .5,
-                max: 4,
-                onChanged: saving
-                    ? null
-                    : (v) => setState(
-                        () => draft = draft.gesture(
-                          Offset.zero,
-                          Offset.zero,
-                          v / draft.zoom,
-                        ),
-                      ),
-              ),
+              const CropHint(),
               if (failed)
                 Text(
                   tr(

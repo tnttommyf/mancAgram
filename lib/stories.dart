@@ -19,7 +19,8 @@ import 'package:video_player/video_player.dart';
 import 'appearance.dart';
 import 'composer.dart' show formatted;
 import 'glass.dart';
-import 'group.dart' show choose;
+import 'people.dart';
+import 'photo_edit39.dart';
 import 'images.dart';
 import 'main.dart' show confirm, ask;
 import 'session.dart';
@@ -27,6 +28,7 @@ import 'telegram.dart';
 import 'timeline.dart';
 
 part 'story_hub.dart';
+part 'story_gallery.dart';
 
 Future<void> publishTelegramStory(
   Telegram api,
@@ -36,6 +38,7 @@ Future<void> publishTelegramStory(
   String path, {
   required bool video,
   required double seconds,
+  bool saveToProfile = false,
 }) async {
   final key = video ? 'video' : 'photo';
   await api.call('postStory', {
@@ -56,7 +59,7 @@ Future<void> publishTelegramStory(
     'privacy_settings': settings,
     'album_ids': [],
     'active_period': 86400,
-    'is_posted_to_chat_page': false,
+    'is_posted_to_chat_page': saveToProfile,
   });
 }
 
@@ -92,27 +95,46 @@ void openStories(BuildContext c, Session s, bool add) {
   Navigator.push(c, MaterialPageRoute(builder: (_) => Stories(s, add)));
 }
 
-class Stories extends StatefulWidget {
+class Stories extends _StorySurface {
+  const Stories(
+    super.session,
+    super.add, {
+    super.key,
+    super.poster,
+    super.direct,
+    super.playlist,
+    super.startStory,
+  });
+}
+
+class StoryGallery extends _StorySurface {
+  const StoryGallery(Session session, int poster, {super.key})
+    : super(session, false, poster: poster, gallery: true);
+}
+
+abstract class _StorySurface extends StatefulWidget {
+  final bool gallery;
   final Session session;
   final bool add;
   final int? poster;
   final bool direct;
   final List<int>? playlist;
   final int? startStory;
-  const Stories(
+  const _StorySurface(
     this.session,
     this.add, {
     super.key,
     this.poster,
     this.direct = false,
+    this.gallery = false,
     this.playlist,
     this.startStory,
   });
   @override
-  State<Stories> createState() => _Stories();
+  State<_StorySurface> createState() => _Stories();
 }
 
-class _Stories extends State<Stories> {
+class _Stories extends State<_StorySurface> {
   late final s = widget.session;
   late final api = s.api;
   late int id = widget.poster ?? s.me!['id'];
@@ -148,7 +170,7 @@ class _Stories extends State<Stories> {
     if (widget.direct) return;
     if (s.storySource != null && s.storySource != id) return;
     setState(() {
-      active = load();
+      if (!widget.gallery) active = load();
       revision++;
     });
   }
@@ -184,97 +206,7 @@ class _Stories extends State<Stories> {
     }
   }
 
-  Future<Json?> privacy([Json? old]) async {
-    final ids = Set<int>.from(
-      old == null
-          ? s.preferences.options['storyUsers'] ?? []
-          : old['user_ids'] ?? [],
-    );
-    bool everyone = false;
-    final result = await showDialog<Json>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (c, change) => GlassAlert(
-          title: Text(t('Sichtbarkeit', 'Audience')),
-          content: SizedBox(
-            width: 330,
-            child: ListView(
-              shrinkWrap: true,
-              children: [
-                ChoiceChip(
-                  label: Text(t('Alle', 'Everyone')),
-                  selected: everyone,
-                  onSelected: (_) => change(() => everyone = true),
-                ),
-                ChoiceChip(
-                  label: Text(t('Ausgewählte Personen', 'Selected Users')),
-                  selected: !everyone,
-                  onSelected: (_) => change(() => everyone = false),
-                ),
-                if (!everyone) ...[
-                  TextButton.icon(
-                    icon: const Icon(Icons.person_add_alt),
-                    label: Text(t('Person hinzufügen', 'Add Person')),
-                    onPressed: () async {
-                      final selected = await choose<int>(
-                        c,
-                        t('Person wählen', 'Choose person'),
-                        {
-                          for (final u in s.users.values)
-                            if (u['id'] != id &&
-                                u['type']?['@type'] == 'userTypeRegular' &&
-                                !ids.contains(u['id']))
-                              u['id']: display(u),
-                        },
-                      );
-                      if (selected != null && c.mounted) {
-                        change(() => ids.add(selected));
-                      }
-                    },
-                  ),
-                  for (final uid in ids)
-                    ListTile(
-                      title: Text(
-                        s.users[uid] == null
-                            ? 'ID $uid'
-                            : display(s.users[uid]),
-                      ),
-                      trailing: IconButton(
-                        icon: const Icon(
-                          Icons.remove_circle,
-                          color: Colors.red,
-                        ),
-                        onPressed: () => change(() => ids.remove(uid)),
-                      ),
-                    ),
-                ] else
-                  Text(
-                    t(
-                      'Öffentlich, ohne Ausnahmen',
-                      'Public, without exceptions',
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(c),
-              child: Text(t('Abbrechen', 'Cancel')),
-            ),
-            FilledButton(
-              onPressed: !everyone && ids.isEmpty
-                  ? null
-                  : () => Navigator.pop(c, audience(everyone, ids)),
-              child: Text(t('Weiter', 'Continue')),
-            ),
-          ],
-        ),
-      ),
-    );
-    return result;
-  }
-
+  Future<Json?> privacy([Json? old]) => chooseStoryAudience(context, s, old);
   Future<void> add() async {
     final check = await api.call('canPostStory', {'chat_id': id});
     if (check['@type'] != 'canPostStoryResultOk') {
@@ -327,26 +259,21 @@ class _Stories extends State<Stories> {
     if (!mounted) {
       return;
     }
-    final caption = await ask(context, t('Story-Text', 'Caption'));
-    if (caption == null || !mounted) {
-      return;
-    }
-    final settings = own
-        ? await privacy()
-        : <String, dynamic>{
-            '@type': 'storyPrivacySettingsEveryone',
-            'except_user_ids': <int>[],
-          };
-    if (settings == null) {
-      return;
-    }
-    if (!mounted) {
-      return;
-    }
-    if (!await approve(settings, true) || !mounted) return;
+    Uint8List? bytes;
     if (!video) {
       final clean = await cleanImage(await file.readAsBytes(), true);
-      final jpg = await compute(storyPhoto, clean.bytes);
+      bytes = clean.bytes;
+    }
+    if (!mounted) return;
+    final draft = await Navigator.push<_StoryDraft>(
+      context,
+      MaterialPageRoute(builder: (_) => _StoryUpload(s, bytes, path, own)),
+    );
+    if (draft == null || !mounted) return;
+    final settings = draft.settings;
+    if (!own && (!await approve(settings, true) || !mounted)) return;
+    if (!video) {
+      final jpg = await compute(storyPhoto, draft.photo!);
       final temp = await (await getTemporaryDirectory()).createTemp('story-');
       path = '${temp.path}/image.jpg';
       await File(path).writeAsBytes(jpg);
@@ -356,8 +283,9 @@ class _Stories extends State<Stories> {
       api,
       id,
       settings,
-      caption,
+      draft.caption,
       path,
+      saveToProfile: draft.save,
       video: video,
       seconds: seconds,
     );
@@ -389,14 +317,63 @@ class _Stories extends State<Stories> {
         '${s.chats[id]?["title"] ?? "Telegram"} · ${t("Telegram-Story für 24 Stunden im Namen dieses Chats veröffentlichen?", "Post a Telegram story on behalf of this chat for 24 hours?")}',
       );
     }
-    final count = settings['user_ids']?.length;
-    final who = count == null
-        ? t('Öffentlich ohne Ausnahmen', 'Public without exceptions')
-        : t('$count ausgewählte Personen', '$count selected users');
+    final who = storyAudienceLabel(context, settings);
     return confirm(
       context,
-      '$who · ${publish ? t("24 Stunden veröffentlichen?", "Post for 24 hours?") : t("Sichtbarkeit ändern?", "Change audience?")}',
+      '$who · ${t("Sichtbarkeit ändern?", "Change audience?")}',
     );
+  }
+
+  Future<void> manage(Json data, String action) async {
+    if (data['poster_chat_id'] != id) return;
+    final story = data['id'];
+    final args = {'story_poster_chat_id': id, 'story_id': story};
+    switch (action) {
+      case 'edit':
+        if (data['can_be_edited'] != true) return;
+        final caption = data['caption']?['text'] ?? '';
+        final text = await ask(context, t('Story-Text', 'Caption'), caption);
+        if (text != null && text != caption) {
+          await api.call('editStory', {...args, 'caption': formatted(text)});
+        }
+      case 'privacy':
+        if (!own || data['can_set_privacy_settings'] != true) return;
+        final settings = await privacy(data['privacy_settings']);
+        if (settings != null && mounted && await approve(settings, false)) {
+          await api.call('setStoryPrivacySettings', {
+            'story_id': story,
+            'privacy_settings': settings,
+          });
+          remember(settings);
+        }
+      case 'toggle':
+        if (!own || data['can_toggle_is_posted_to_chat_page'] != true) return;
+        final posted = data['is_posted_to_chat_page'] == true;
+        if (!posted &&
+            !await confirm(
+              context,
+              t(
+                'Story mit der bisherigen Sichtbarkeit im Profil speichern?',
+                'Show this story on your profile with its current audience?',
+              ),
+            )) {
+          return;
+        }
+        await api.call('toggleStoryIsPostedToChatPage', {
+          ...args,
+          'is_posted_to_chat_page': !posted,
+        });
+      case 'delete':
+        if (data['can_be_deleted'] == true &&
+            await confirm(
+              context,
+              t('Story endgültig löschen?', 'Permanently delete story?'),
+            )) {
+          await api.call('deleteStory', args);
+        }
+    }
+    s.storySource = id;
+    s.storyEvents.value++;
   }
 
   Future<void> viewers(int story) async {
@@ -664,6 +641,19 @@ class _Stories extends State<Stories> {
                                     'Sichtbarkeit ändern',
                                     'Change audience',
                                   ),
+                                if (own &&
+                                    data['can_toggle_is_posted_to_chat_page'] ==
+                                        true)
+                                  'toggle':
+                                      data['is_posted_to_chat_page'] == true
+                                      ? t(
+                                          'Aus Galerie entfernen',
+                                          'Remove from gallery',
+                                        )
+                                      : t(
+                                          'Im Profil speichern',
+                                          'Save to profile',
+                                        ),
                                 if (data['can_be_deleted'] == true)
                                   'delete': t('Löschen', 'Delete'),
                               }.entries)
@@ -735,34 +725,36 @@ class _Stories extends State<Stories> {
       case 'views':
         await viewers(story);
       case 'edit':
-        final text = await ask(context, t('Story-Text', 'Caption'), caption);
-        if (text != null && text != caption) {
-          await api.call('editStory', {...args, 'caption': formatted(text)});
-        }
       case 'privacy':
-        final settings = await privacy(data['privacy_settings']);
-        if (settings != null && mounted && await approve(settings, false)) {
-          await api.call('setStoryPrivacySettings', {
-            'story_id': story,
-            'privacy_settings': settings,
-          });
-          remember(settings);
-        }
+      case 'toggle':
       case 'delete':
-        if (await confirm(context, t('Story löschen?', 'Delete story?'))) {
-          await api.call('deleteStory', args);
-        }
+        await manage(data, action!);
+        return;
     }
     if (mounted && !widget.direct) {
       setState(() {
-        active = load();
+        if (!widget.gallery) active = load();
         revision++;
       });
     }
   }
 
   @override
-  Widget build(BuildContext context) => widget.direct
+  Widget build(BuildContext context) => widget.gallery
+      ? Column(
+          children: [
+            if (error != null) Text(error!),
+            if (busy) const LinearProgressIndicator(),
+            _StoryGrid(
+              s,
+              id,
+              (story, sequence) => run(() => view(story, sequence)),
+              (story, action) => run(() => manage(story, action)),
+              revision: revision,
+            ),
+          ],
+        )
+      : widget.direct
       ? Scaffold(
           body: Center(
             child: error == null
@@ -783,7 +775,7 @@ class _Stories extends State<Stories> {
               const HomeButton(),
               IconButton(
                 onPressed: () => setState(() {
-                  active = load();
+                  if (!widget.gallery) active = load();
                   revision++;
                 }),
                 icon: const Icon(Icons.refresh),
@@ -838,7 +830,7 @@ class _Stories extends State<Stories> {
                     if (result.hasError) {
                       return TextButton.icon(
                         onPressed: () => setState(() {
-                          active = load();
+                          if (!widget.gallery) active = load();
                         }),
                         icon: const Icon(Icons.refresh),
                         label: Text(t('Story erneut laden', 'Retry story')),
@@ -864,9 +856,7 @@ class _Stories extends State<Stories> {
                                 s,
                                 own ? s.me : (s.users[id] ?? s.chats[id]),
                               ),
-                              title: Text(
-                                clock(c,item['date']),
-                              ),
+                              title: Text(clock(c, item['date'])),
                               trailing: const Icon(Icons.chevron_right),
                               onTap: () => run(
                                 () => view(item['story_id'], [
@@ -891,7 +881,18 @@ class EarlierStories extends StatefulWidget {
   final Session session;
   final int poster;
   final ValueChanged<int> open;
-  const EarlierStories(this.session, this.poster, this.open, {super.key});
+  final void Function(int, List<int>)? gallery;
+  final void Function(Json, String)? manage;
+  final bool? archive;
+  const EarlierStories(
+    this.session,
+    this.poster,
+    this.open, {
+    super.key,
+    this.gallery,
+    this.manage,
+    this.archive,
+  });
   @override
   State<EarlierStories> createState() => _EarlierStories();
 }
@@ -917,7 +918,9 @@ class _EarlierStories extends State<EarlierStories> {
     try {
       final result = await widget.session.api
           .call(
-            own ? 'getChatArchivedStories' : 'getChatPostedToChatPageStories',
+            own && widget.archive != false
+                ? 'getChatArchivedStories'
+                : 'getChatPostedToChatPageStories',
             {'chat_id': widget.poster, 'from_story_id': cursor, 'limit': 40},
           )
           .timeout(const Duration(seconds: 15));
@@ -946,26 +949,32 @@ class _EarlierStories extends State<EarlierStories> {
     final list = items.values.toList();
     return Column(
       children: [
-        for (final story in list)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: Glass(
-              ListTile(
-                leading: Avatar(
-                  widget.session,
-                  own ? widget.session.me : widget.session.users[widget.poster],
+        if (list.any((e) => e['content'] != null) && widget.gallery != null)
+          _StoryTiles(
+            widget.session,
+            list,
+            widget.gallery!,
+            own ? widget.manage : null,
+          )
+        else
+          for (final story in list)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Glass(
+                ListTile(
+                  leading: Avatar(
+                    widget.session,
+                    own
+                        ? widget.session.me
+                        : widget.session.users[widget.poster],
+                  ),
+                  title: Text(day(context, story['date'])),
+                  subtitle: Text(clock(context, story['date'])),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => widget.open(story['id']),
                 ),
-                title: Text(
-                  day(context,story['date']),
-                ),
-                subtitle: Text(
-                  clock(context,story['date']),
-                ),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => widget.open(story['id']),
               ),
             ),
-          ),
         if (failed)
           TextButton(
             onPressed: load,

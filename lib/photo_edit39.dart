@@ -27,7 +27,13 @@ typedef _Frame = ({Rect crop, List<_Mark> marks});
 class PhotoEdit39 extends StatefulWidget {
   final Session session;
   final Uint8List bytes;
-  const PhotoEdit39(this.session, this.bytes, {super.key});
+  final int initialTool;
+  const PhotoEdit39(
+    this.session,
+    this.bytes, {
+    super.key,
+    this.initialTool = 0,
+  });
   @override
   State<PhotoEdit39> createState() => _PhotoEditor();
 }
@@ -52,6 +58,36 @@ class _PhotoEditor extends State<PhotoEdit39> {
     decode();
   }
 
+  Future<void> selectTool(int selection) async {
+    focus.unfocus();
+    if (selection == 2) {
+      add();
+      return;
+    }
+    if (selection == 3) {
+      final v = await Navigator.push<Uint8List>(
+        context,
+        MaterialPageRoute(builder: (_) => _PhotoStickers(widget.session)),
+      );
+      if (v != null && mounted) {
+        final codec = await ui.instantiateImageCodec(v);
+        final im = (await codec.getNextFrame()).image;
+        codec.dispose();
+        if (!mounted) {
+          im.dispose();
+          return;
+        }
+        stickerPixels[v] = im;
+        add(sticker: v);
+      }
+      return;
+    }
+    setState(() {
+      active = -1;
+      tool = tool == selection ? 0 : selection;
+    });
+  }
+
   Future<void> decode() async {
     try {
       final codec = await ui.instantiateImageCodec(widget.bytes);
@@ -63,6 +99,11 @@ class _PhotoEditor extends State<PhotoEdit39> {
         }
         image = im;
         frame = (crop: bounds, marks: <_Mark>[]);
+        if (widget.initialTool != 0) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) selectTool(widget.initialTool);
+          });
+        }
         setState(() {});
       } finally {
         codec.dispose();
@@ -402,40 +443,7 @@ class _PhotoEditor extends State<PhotoEdit39> {
                                   ? Theme.of(context).colorScheme.primary
                                   : null,
                             ),
-                            onPressed: () async {
-                              focus.unfocus();
-                              if (pair.$1 == 2) {
-                                add();
-                                return;
-                              }
-                              if (pair.$1 == 3) {
-                                final v = await Navigator.push<Uint8List>(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (_) =>
-                                        _PhotoStickers(widget.session),
-                                  ),
-                                );
-                                if (v != null && mounted) {
-                                  final codec = await ui.instantiateImageCodec(
-                                    v,
-                                  );
-                                  final im = (await codec.getNextFrame()).image;
-                                  codec.dispose();
-                                  if (!mounted) {
-                                    im.dispose();
-                                    return;
-                                  }
-                                  stickerPixels[v] = im;
-                                  add(sticker: v);
-                                }
-                                return;
-                              }
-                              setState(() {
-                                active = -1;
-                                tool = tool == pair.$1 ? 0 : pair.$1;
-                              });
-                            },
+                            onPressed: () => selectTool(pair.$1),
                           ),
                         if (active >= 0 && tool != 1)
                           IconButton(

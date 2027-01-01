@@ -1,3 +1,5 @@
+import 'app_style.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'finish.dart';
@@ -131,7 +133,8 @@ class ProfilePortrait extends StatelessWidget {
 
 class ProfileBackdrop extends StatelessWidget {
   final Widget child;
-  const ProfileBackdrop(this.child, {super.key});
+  final ImageProvider? privateImage;
+  const ProfileBackdrop(this.child, {super.key, this.privateImage});
   @override
   Widget build(BuildContext c) {
     final t = Theme.of(c);
@@ -144,13 +147,16 @@ class ProfileBackdrop extends StatelessWidget {
           : t.scaffoldBackgroundColor;
       final accent = Color.lerp(s.primary, s.outline, .32)!;
       final art =
+          privateImage != null ||
           style.skin.art != null &&
-          style.settings.options['specialHeader'] != false;
+              style.settings.options['specialHeader'] != false;
       return ProfileFinish(
         child: Stack(
           fit: StackFit.expand,
           children: [
-            if (art)
+            if (privateImage != null)
+              Image(image: privateImage!, fit: BoxFit.cover)
+            else if (art)
               BackdropScene(style.settings, style.skin, area: PaperArea.list),
             DecoratedBox(
               key: const ValueKey('profile-design-gradient'),
@@ -229,7 +235,8 @@ Widget profileActionCell(
 }) {
   final theme = Theme.of(c).colorScheme;
   final parts = <Widget>[
-    Icon(icon, size: 18, color: theme.primary),
+    AppStyle.of(c).emblem(icon.codePoint, 22) ??
+        Icon(icon, size: 18, color: AppStyle.of(c).ink ?? theme.primary),
     if (compact) const SizedBox(width: 5),
     Flexible(
       flex: compact ? 1 : 0,
@@ -240,12 +247,12 @@ Widget profileActionCell(
           fontWeight: compact ? FontWeight.w700 : FontWeight.w600,
           fontSize: compact ? 12 : 11,
           height: 1.26,
-          color: theme.onSurface,
+          color: AppStyle.of(c).ink ?? theme.onSurface,
         ),
       ),
     ),
   ];
-  return Glass(
+  return MenuPanel(
     InkWell(
       onTap: onTap,
       child: Padding(
@@ -261,6 +268,7 @@ Widget profileActionCell(
         ),
       ),
     ),
+    variant: icon.codePoint,
     radius: compact ? 20 : 18,
     metal: !compact,
   );
@@ -288,7 +296,7 @@ class ProfileSetting extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.only(bottom: 7),
-      child: Glass(
+      child: MenuPanel(
         ListTile(
           dense: true,
           minTileHeight: 34,
@@ -296,25 +304,33 @@ class ProfileSetting extends StatelessWidget {
           contentPadding: const EdgeInsets.symmetric(horizontal: 14),
           minLeadingWidth: 20,
           horizontalTitleGap: 10,
-          leading: MetalIcon(icon, size: 19),
+          leading:
+              AppStyle.of(context).emblem(icon.codePoint, 27) ??
+              MetalIcon(icon, size: 19),
           title: Text(
             label,
             style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w500,
-              color: colors.onSurface,
+              color: AppStyle.of(context).ink ?? colors.onSurface,
             ),
           ),
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               if (count != null)
-                Text(count!, style: TextStyle(color: colors.onSurface)),
+                Text(
+                  count!,
+                  style: TextStyle(
+                    color: AppStyle.of(context).ink ?? colors.onSurface,
+                  ),
+                ),
               const MetalIcon(Icons.chevron_right, size: 18),
             ],
           ),
           onTap: onTap,
         ),
+        variant: icon.codePoint,
       ),
     );
   }

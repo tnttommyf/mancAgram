@@ -1,3 +1,4 @@
+import 'personal_design.dart';
 import 'power_mode.dart';
 import 'preview_identity.dart';
 import 'cover_motion.dart';
@@ -103,7 +104,10 @@ class BackdropScene extends StatelessWidget {
     final key = area.option;
     final room = area == PaperArea.chat;
     final auto = paperAutomatic(p, key);
-    final src = auto ? null : paper(p, key);
+    final personal = !preview && skin.key == p.rawSkin.key &&
+            (!room || auto)
+        ? PersonalArt.image(c, p) : null;
+    final src = personal ?? (auto ? null : paper(p, key));
     final dark = Theme.of(c).brightness == Brightness.dark;
     final base =
         (auto || room && p.options[key] == null

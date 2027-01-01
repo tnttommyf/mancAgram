@@ -1,3 +1,5 @@
+import 'app_style.dart';
+import 'personal_design.dart';
 import 'people.dart';
 import 'group_voice.dart';
 import 'account_options.dart';
@@ -119,7 +121,7 @@ Future<void> main() async {
             p,
             Finish.from(
               p,
-              ScheduleWatch(
+              MenuScope(AppStyle.selected(p), PersonalArt(s, ScheduleWatch(
                 p,
                 DeviceShield(
                   HubOverlay(
@@ -128,7 +130,7 @@ Future<void> main() async {
                     key: ObjectKey(p),
                   ),
                 ),
-              ),
+              ))),
             ),
           )),
           debugShowCheckedModeBanner: false,
@@ -1191,11 +1193,11 @@ class _Home extends State<Home> {
                       .contains(settingsQuery.trim()))
                     Padding(
                       padding: const EdgeInsets.only(bottom: 4),
-                      child: Glass(
+                      child: MenuPanel(
                         ListTile(
-                          leading: Icon(
+                          leading: AppStyle.of(c).emblem(e.$3.codePoint) ?? Icon(
                             e.$3,
-                            color: Theme.of(c).colorScheme.primary,
+                            color: AppStyle.of(c).ink ?? Theme.of(c).colorScheme.primary,
                           ),
                           title: Text(
                             tr(c, e.$1, e.$2),
@@ -1205,17 +1207,18 @@ class _Home extends State<Home> {
                           ),
                           onTap: e.$4,
                         ),
+                        variant: e.$3.codePoint,
                         radius: 17,
                         blur: 4,
                       ),
                     ),
                 if (i == 2 && settingsQuery.trim().isEmpty)
-                  Glass(
+                  MenuPanel(
                     ExpansionTile(
                       key: const PageStorageKey('telegram-permissions'),
-                      leading: Icon(
+                      leading: AppStyle.of(c).emblem(2) ?? Icon(
                         Icons.privacy_tip_outlined,
-                        color: Theme.of(c).colorScheme.primary,
+                        color: AppStyle.of(c).ink ?? Theme.of(c).colorScheme.primary,
                       ),
                       title: Text(tr(c, 'Berechtigungen', 'Permissions')),
                       shape: const Border(),

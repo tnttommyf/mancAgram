@@ -10,7 +10,13 @@ import 'appearance.dart';
 class StoryGuard extends StatefulWidget {
   final Widget child;
   final bool forceProtection;
-  const StoryGuard(this.child, {super.key, this.forceProtection = false});
+  final bool inline;
+  const StoryGuard(
+    this.child, {
+    super.key,
+    this.forceProtection = false,
+    this.inline = false,
+  });
   @override
   State<StoryGuard> createState() => _Guard();
 }
@@ -50,6 +56,21 @@ class _Guard extends State<StoryGuard> {
   @override
   Widget build(BuildContext context) => !native || active
       ? widget.child
+      : widget.inline
+      ? SizedBox(
+          height: 76,
+          child: Center(
+            child: failed
+                ? Text(
+                    tr(
+                      context,
+                      'Story-Schutz nicht verfügbar',
+                      'Story protection unavailable',
+                    ),
+                  )
+                : const SizedBox.shrink(),
+          ),
+        )
       : Scaffold(
           appBar: failed ? AppBar() : null,
           body: Center(
