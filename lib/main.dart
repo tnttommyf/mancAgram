@@ -77,6 +77,7 @@ import 'package:flutter/services.dart';
 import 'actions.dart';
 import 'profile.dart';
 import 'privacy.dart';
+import 'profile_rules.dart';
 import 'migration17.dart';
 import 'login.dart';
 import 'search.dart';
@@ -121,7 +122,7 @@ Future<void> main() async {
             p,
             Finish.from(
               p,
-              MenuScope(AppStyle.selected(p), PersonalArt(s, ScheduleWatch(
+              StyleSurface(AppStyle.selected(p), PersonalArt(s, ScheduleWatch(
                 p,
                 DeviceShield(
                   HubOverlay(
@@ -1116,6 +1117,13 @@ class _Home extends State<Home> {
         () => route<void>(c, DataSettings(session)),
       ),
       ('Energiesparmodus','Power saving',Icons.battery_saver,()=>route<void>(c,PowerSettings(session.preferences))),
+      for (final bio in [true, false])
+        (
+          bio ? 'Bio' : 'Geburtstag',
+          bio ? 'Bio' : 'Birthday',
+          bio ? Icons.info_outline : Icons.cake_outlined,
+          () => session.guard(() => profileRules(c, session, bio)),
+        ),
       if (settingsQuery.trim().isNotEmpty)
         for (final rule in rules.entries)
           (
@@ -1137,6 +1145,7 @@ class _Home extends State<Home> {
       'Aktive Sitzungen' ||
       'Telefonnummer' ||
       'Auffindbarkeit über Telefonnummer' ||
+      'Bio' || 'Geburtstag' ||
       'Online-Status' ||
       'Profilbilder' ||
       'Profilverlinkung' ||

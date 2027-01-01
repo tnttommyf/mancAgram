@@ -126,6 +126,7 @@ class _PortraitSwipe extends State<PortraitSwipe> {
                               list,
                               start: i,
                               group: widget.group,
+                              publicPhoto: widget.publicPhoto,
                             ),
                             child: RemoteImage(
                               session,
@@ -157,7 +158,11 @@ class _PortraitSwipe extends State<PortraitSwipe> {
                   if (public != null &&
                       public['id'] != best(widget.fallback)?['id'])
                     GestureDetector(
-                      onTap: () => gallery(c, session, [widget.publicPhoto!]),
+                      onTap: () async {
+                        final all = await (history ??= pictures());
+                        if (c.mounted) { gallery(c, session, all,
+                            publicPhoto: widget.publicPhoto, openPublic: true); }
+                      },
                       child: Column(
                         children: [
                           ClipOval(

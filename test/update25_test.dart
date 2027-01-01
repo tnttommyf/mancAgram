@@ -209,21 +209,38 @@ void main() {
           );
           await t.pumpAndSettle();
         }
+        for (final e in {
+          'Online status': 'userPrivacySettingShowStatus',
+          'Group invitations': 'userPrivacySettingAllowChatInvites',
+          'Profile link': 'userPrivacySettingShowLinkInForwardedMessages',
+          'Bio': '',
+          'Birthday': '',
+        }.entries) {
+          final field = find.byKey(const ValueKey('settings-search'));
+          await t.enterText(field, e.key);
+          await t.pumpAndSettle();
+          expect(find.text(e.key).hitTestable(), findsWidgets);
+          final row = find.widgetWithText(ListTile, e.key);
+          expect(row, findsOneWidget);
+          await t.tap(row);
+          await t.pumpAndSettle();
+          if (e.value.isNotEmpty) {
+            expect(t.widget<Privacy>(find.byType(Privacy)).setting, e.value);
+          } else {
+            expect(find.text('Everyone'), findsOneWidget);
+          }
+          Navigator.pop(t.element(e.value.isEmpty ? find.byType(SimpleDialog) : find.byType(Privacy)));
+          await t.pumpAndSettle();
+          await t.enterText(field, '');
+          await t.pumpAndSettle();
+        }
         await t.tap(find.text('My Profile').first);
         await t.pumpAndSettle();
         expect(find.byType(Profile), findsOneWidget);
         expect(find.text('Media'), findsNothing);
         expect(find.text('Files'), findsNothing);
-        expect(t.getTopLeft(find.text('Privacy')).dy,
-            lessThan(t.getTopLeft(find.text('My Groups')).dy));
-        for (final label in [
-          'Bio',
-          'Profile pictures',
-          'Privacy',
-          'Add Story',
-          'My Groups',
-          'My Admin Groups',
-        ]) {
+        expect(find.text('Privacy'), findsNothing);
+        for (final label in ['Bio','Profile pictures','Add Story','Group management']) {
           expect(find.text(label), findsOneWidget);
         }
         expect(
@@ -252,49 +269,20 @@ void main() {
               )
               .height,
         );
-        for (final e in {
-          'Profile pictures': photoRule,
-          'Last seen': 'userPrivacySettingShowStatus',
-          'Group invites': 'userPrivacySettingAllowChatInvites',
-          'Forwarded messages': 'userPrivacySettingShowLinkInForwardedMessages',
-        }.entries) {
-          if (e.value != photoRule) {
-            expect(find.text(e.key), findsNothing);
-            await Scrollable.ensureVisible(
-              t.element(find.text('Privacy')),
-              alignment: .5,
-            );
-            await t.pumpAndSettle();
-            await t.tap(find.text('Privacy'));
-            await t.pumpAndSettle();
-          }
-          await Scrollable.ensureVisible(
-            t.element(find.text(e.key)),
-            alignment: .5,
-          );
-          await t.pumpAndSettle();
-          await t.tap(find.text(e.key));
-          await t.pumpAndSettle();
-          expect(t.widget<Privacy>(find.byType(Privacy)).setting, e.value);
-          if (e.value == photoRule) {
-            for (final text in [
-              'Main photos',
-              'Public fallback photo',
-              'Everyone',
-              'Contacts',
-              'Nobody',
-              'Selected users only',
-            ]) {
-              expect(find.text(text), findsOneWidget);
-            }
-          }
-          Navigator.pop(t.element(find.byType(Privacy)));
-          await t.pumpAndSettle();
-          if (e.value != photoRule) {
-            await t.pageBack();
-            await t.pumpAndSettle();
-          }
+        await Scrollable.ensureVisible(t.element(find.text('Profile pictures')), alignment: .5);
+        await t.pumpAndSettle();
+        await t.tap(find.text('Profile pictures'));
+        await t.pumpAndSettle();
+        expect(t.widget<Privacy>(find.byType(Privacy)).setting, photoRule);
+        for (final text in [
+          'Private profile photo', 'Public profile photo', 'Everyone', 'Nobody',
+          'Selected users only', 'Current visibility remains contacts only.',
+        ]) {
+          expect(find.text(text), findsOneWidget);
         }
+        expect(find.text('Contacts'), findsNothing);
+        Navigator.pop(t.element(find.byType(Privacy)));
+        await t.pumpAndSettle();
         await t.tap(find.byTooltip('Edit'));
         await t.pumpAndSettle();
         expect(find.byType(EditProfile), findsOneWidget);

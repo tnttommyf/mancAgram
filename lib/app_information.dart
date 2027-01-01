@@ -19,8 +19,8 @@ const projectStory = [
 ];
 
 class AppInformation extends StatefulWidget {
-  const AppInformation({super.key, this.owner = false});
-  final bool owner;
+  const AppInformation({super.key, this.owner = false, this.versionOnly = false});
+  final bool owner, versionOnly;
   @override
   State<AppInformation> createState() => _Information();
 }
@@ -64,7 +64,8 @@ class _Information extends State<AppInformation> {
                 color: ink,
               ),
             ),
-          for (final (i, paragraph) in projectStory.indexed) ...[
+          for (final (i, paragraph) in projectStory.indexed)
+            if (!widget.versionOnly) ...[
             if (i == 5 || i == 9) rule(),
             Padding(
               padding: EdgeInsets.only(top: i == 0 || i == 1 ? 0 : 8),

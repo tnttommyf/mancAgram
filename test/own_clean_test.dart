@@ -85,18 +85,13 @@ void main() {
       ]) {
         expect(find.text(str), findsNothing);
       }
-      await Scrollable.ensureVisible(
-        t.element(find.text('Privacy')),
-        alignment: .5,
-      );
+      expect(find.text('Privacy'), findsNothing);
+      expect(find.text('Owner area'), findsNothing);
+      await Scrollable.ensureVisible(t.element(find.text('Group management')), alignment: .5);
       await t.pumpAndSettle();
-      await t.tap(find.text('Privacy'));
+      await t.tap(find.text('Group management'));
       await t.pumpAndSettle();
-      for (final label in [
-        'Last seen',
-        'Forwarded messages',
-        'Group invites',
-      ]) {
+      for (final label in ['My Groups', 'My Admin Groups']) {
         expect(find.text(label), findsOneWidget);
       }
       await t.pageBack();
@@ -134,11 +129,8 @@ void main() {
       scroll.position.jumpTo(scroll.position.maxScrollExtent);
       await t.pumpAndSettle();
       expect(find.byType(AppInformation), findsOneWidget);
-      expect(find.text('App development'), findsOneWidget);
-      expect(
-        find.textContaining('More than a Messenger.', findRichText: true),
-        findsOneWidget,
-      );
+      expect(find.text('App development'), findsNothing);
+      expect(find.textContaining('App version'), findsOneWidget);
     });
     testWidgets(
       'Bio emoji explicit save, restore, remove without Telegram writes $platform',

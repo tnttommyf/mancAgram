@@ -67,6 +67,29 @@ void album(
   );
 }
 
+bool samePortrait(Json a, Json b) {
+  final id = a['id'];
+  final first = best(a), second = best(b);
+  final unique = first?['remote']?['unique_id'];
+  return identical(a,b) ||
+      (id != null && id != 0 && id == b['id']) ||
+      (first?['id'] != null && first?['id'] == second?['id']) ||
+      (unique is String && unique.isNotEmpty && unique == second?['remote']?['unique_id']);
+}
+
+// Only use photos supplied by Telegram for this account and profile.
+List<Json> visiblePortraits(Iterable<Json> items, Json? publicPhoto) {
+  final result = <Json>[];
+  for (final item in items) {
+    if (best(item) == null ||
+        (publicPhoto != null && best(publicPhoto) != null && samePortrait(item, publicPhoto)) ||
+        result.any((v) => samePortrait(v, item))) { continue; }
+    result.add(item);
+  }
+  if (publicPhoto != null && best(publicPhoto) != null) result.add(publicPhoto);
+  return result;
+}
+
 Future<bool?> gallery(
   BuildContext context,
   Session s,
@@ -74,16 +97,20 @@ Future<bool?> gallery(
   int start = 0,
   bool edit = false,
   int? group,
+  Json? publicPhoto,
+  bool openPublic = false,
+  ValueChanged<int>? onEditIndex,
 }) async {
-  final files = items.map(best).whereType<Json>().toList();
-  if (files.isEmpty) {
-    return null;
-  }
+  final ordered = visiblePortraits(items, publicPhoto);
+  if (ordered.isEmpty || !context.mounted) return null;
+  final selected = openPublic || items.isEmpty
+      ? ordered.last : items[start.clamp(0, items.length - 1)];
+  final index = ordered.indexWhere((v) => samePortrait(v, selected));
   return Navigator.push(
     context,
     MaterialPageRoute<bool>(
-      builder: (_) =>
-          Portraits(s, files, start.clamp(0, files.length - 1), edit, group),
+      builder: (_) => Portraits(s, ordered.map((v) => best(v)!).toList(),
+          index < 0 ? 0 : index, edit, group, profile: true, onEditIndex: onEditIndex),
     ),
   );
 }
@@ -92,7 +119,8 @@ class Portraits extends StatefulWidget {
   final Session s;
   final List<Json> files;
   final int start;
-  final bool edit;
+  final bool edit, profile;
+  final ValueChanged<int>? onEditIndex;
   final int? group;
   final ValueChanged<int>? onForward;
   const Portraits(
@@ -102,6 +130,8 @@ class Portraits extends StatefulWidget {
     this.edit,
     this.group, {
     this.onForward,
+    this.profile = false,
+    this.onEditIndex,
     super.key,
   });
   @override
@@ -124,25 +154,28 @@ class _Portraits extends State<Portraits> {
 
   Future<void> more() async {
     try {
-      final results = await widget.s.api.call('searchChatMessages', {
-        'chat_id': widget.group,
-        'query': '',
-        'from_message_id': 0,
-        'offset': 0,
-        'limit': 100,
-        'filter': {'@type': 'searchMessagesFilterChatPhoto'},
-      });
-      if (!mounted) {
-        return;
-      }
       final ids = widget.files.map((v) => v['id']).toSet();
-      for (final m in results['messages']) {
-        final f = best(m['content']?['photo']);
-        if (f != null && ids.add(f['id'])) {
-          widget.files.add(f);
+      final seen = <int>{};
+      var cursor = 0;
+      while (mounted && seen.add(cursor)) {
+        final results = await widget.s.api.call('searchChatMessages', {
+          'chat_id': widget.group,
+          'query': '',
+          'from_message_id': cursor,
+          'offset': 0,
+          'limit': 100,
+          'filter': {'@type': 'searchMessagesFilterChatPhoto'},
+        });
+        if (!mounted) return;
+        final before = widget.files.length;
+        for (final m in results['messages']) {
+          final f = best(m['content']?['photo']);
+          if (f != null && ids.add(f['id'])) widget.files.add(f);
         }
+        if (before != widget.files.length) setState(() {});
+        cursor = results['next_from_message_id'] ?? 0;
+        if (cursor == 0) break;
       }
-      setState(() {});
     } catch (_) {
       /* The current photo remains accessible without history rights. */
     }
@@ -272,6 +305,12 @@ class _Portraits extends State<Portraits> {
                         onPressed: () => Navigator.pop(context),
                       ),
                     ),
+                    if (widget.profile)
+                      Glass(Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                        child: Text('${current + 1}/${widget.files.length}',
+                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                      )),
                     if (!protected &&
                         widget.onForward != null &&
                         widget.files[current]['chatVideo'] == null)
@@ -285,7 +324,7 @@ class _Portraits extends State<Portraits> {
                       Glass(
                         IconButton(
                           icon: const Icon(Icons.edit),
-                          onPressed: () => Navigator.pop(context, true),
+                          onPressed: () { widget.onEditIndex?.call(current); Navigator.pop(context, true); },
                         ),
                       ),
                   ],

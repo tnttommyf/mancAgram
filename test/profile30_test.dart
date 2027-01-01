@@ -85,14 +85,30 @@ void main() {
 
       s.preferences.options['rimWidth'] = 4.0;
       final mine = await show(1);
-      expect(find.byType(ProfileSetting), findsNWidgets(7));
-      expect(
-        find.descendant(
-          of: find.byType(ProfileSetting),
-          matching: find.byType(ProfileSurface),
-        ),
-        findsNWidgets(7),
-      );
+      void checkSurfaces(int count) {
+        expect(find.byType(ProfileSetting), findsNWidgets(count));
+        expect(
+          find.descendant(
+            of: find.byType(ProfileSetting),
+            matching: find.byType(ProfileSurface),
+          ),
+          findsNWidgets(count),
+        );
+      }
+      checkSurfaces(5);
+      expect(find.text('Privacy'), findsNothing);
+      final groups = find.text('Group management');
+      await Scrollable.ensureVisible(t.element(groups), alignment: .5);
+      await t.pumpAndSettle();
+      await t.tap(groups);
+      await t.pumpAndSettle();
+      checkSurfaces(2);
+      expect(find.text('My Groups'), findsOneWidget);
+      expect(find.text('My Admin Groups'), findsOneWidget);
+      await t.pageBack();
+      await t.pumpAndSettle();
+      t.state<ScrollableState>(find.byType(Scrollable).first).position.jumpTo(0);
+      await t.pumpAndSettle();
       final local = t
           .element(find.byType(ProfilePortrait))
           .findAncestorWidgetOfExactType<Finish>()!;

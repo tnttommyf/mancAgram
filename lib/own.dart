@@ -208,7 +208,11 @@ class OwnHeader extends StatelessWidget {
     bool fallback,
   ) async {
     if (items.isNotEmpty) {
-      final edit = await gallery(c, s, items, start: start, edit: true);
+      final Json? pub = info['public_photo'];
+      final ordered = visiblePortraits(items, pub);
+      final edit = await gallery(c, s, items, start: start, edit: true,
+        publicPhoto: pub, openPublic: fallback,
+        onEditIndex: (i) => fallback = pub != null && samePortrait(ordered[i], pub));
       if (!c.mounted || edit != true) {
         return;
       }
@@ -270,7 +274,7 @@ class OwnHeader extends StatelessWidget {
                         'Public fallback photo',
                       ),
                       child: GestureDetector(
-                        onTap: () => view(c, ifPublic(pub), 0, true),
+                        onTap: () => view(c, items.isEmpty ? [pub] : items, 0, true),
                         child: CircleAvatar(
                           radius: portraitSize * .14,
                           backgroundColor: Theme.of(c).colorScheme.surface,
@@ -294,7 +298,6 @@ class OwnHeader extends StatelessWidget {
       );
     },
   );
-  List<Json> ifPublic(Json? p) => [?p];
 }
 
 class _OwnStoryPhoto extends StatefulWidget {
@@ -432,11 +435,29 @@ List<(Json, Json)> managed(Session s, bool owned) {
 
 class ManagedGroups extends StatelessWidget {
   final Session s;
-  const ManagedGroups(this.s, {super.key});
+  final bool grouped;
+  const ManagedGroups(this.s, {super.key, this.grouped = false});
   @override
   Widget build(BuildContext c) => ListenableBuilder(
     listenable: s,
-    builder: (c, _) => Column(
+    builder: (c, _) => grouped
+        ? ProfileSetting(
+            tr(c, 'Gruppenverwaltung', 'Group management'),
+            Icons.groups_outlined,
+            () {
+              final themes = InheritedTheme.capture(from: c, to: Navigator.of(c).context);
+              Navigator.push(c, MaterialPageRoute(
+                builder: (ctx) => themes.wrap(ProfileFinish(child: Scaffold(
+                  appBar: AppBar(title: Text(tr(ctx, 'Gruppenverwaltung', 'Group management'))),
+                  body: SafeArea(child: ListView(
+                    padding: const EdgeInsets.all(14),
+                    children: [ManagedGroups(s)],
+                  )),
+                ))),
+              ));
+            },
+          )
+        : Column(
       children: [
         for (final own in [true, false])
           ProfileSetting(

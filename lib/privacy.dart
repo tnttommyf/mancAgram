@@ -1,11 +1,11 @@
-import 'gallery.dart' show best;
+import 'gallery.dart' show best, gallery, samePortrait;
+import 'app_style.dart';
+import 'glass.dart';
 import 'profile_crop.dart';
-import 'date_settings.dart';
 import 'glass_sheet.dart';
 import 'people.dart';
 import 'home_button.dart';
 
-import 'dart:io';
 import 'dart:convert';
 
 import 'package:image_picker/image_picker.dart';
@@ -133,7 +133,19 @@ class _Privacy extends State<Privacy> {
         all.addAll((p['photos'] as List).cast<Json>());
         if (p['photos'].isEmpty || all.length >= p['total_count']) break;
       }
-      photos = all;
+      photos = all.where((photo) => fallback == null || !samePortrait(photo, fallback!)).toList();
+      if (mode == 'Selected') {
+        for (final id in ids) {
+          if (!mounted) return;
+          if (widget.session.users[id] != null) continue;
+          try {
+            final person = await api.call('getUser', {'user_id': id});
+            if (person['id'] == id && mounted) widget.session.users[id] = person;
+          } catch (_) {
+            // Keep the Telegram exception even if the user cannot be loaded.
+          }
+        }
+      }
     }
   }
 
@@ -248,36 +260,33 @@ class _Privacy extends State<Privacy> {
     });
   }
 
-  final previews = <int, Future<Json>>{};
-  Widget entry(Json photo, bool public) {
-    final int id = photo['sizes'].first['photo']['id'];
-    final added = DateTime.fromMillisecondsSinceEpoch(
-      photo['added_date'] * 1000,
-    );
-    return ListTile(
-      leading: FutureBuilder<Json>(
-        future: previews.putIfAbsent(
-          id,
-          () => api.call('downloadFile', {
-            'file_id': id,
-            'priority': 8,
-            'synchronous': true,
-          }),
-        ),
-        builder: (c, s) {
-          if (!s.hasData) {
-            return Icon(s.hasError ? Icons.broken_image : Icons.photo);
-          }
-          return CircleAvatar(
-            backgroundImage: FileImage(File(s.data!['local']['path'])),
-          );
-        },
-      ),
-      title: Text(AppTime.zone!=null||AppTime.pattern!=null||AppTime.hours!=null?AppTime.stamp(added):added.toString().split('.').first),
-      subtitle: Text('ID ${photo['id']}'),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
+  Widget preview(BuildContext c, bool public) {
+    final photo = public ? fallback : photos.firstOrNull;
+    final file = best(photo);
+    return MenuPanel(Padding(
+      padding: const EdgeInsets.all(8),
+      child: Column(children: [
+        Text(public ? tr(c, 'Öffentliches Profilbild', 'Public profile photo')
+                    : tr(c, 'Privates Profilbild', 'Private profile photo'),
+          textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 10),
+        AspectRatio(aspectRatio: 1, child: ClipOval(child: InkWell(
+          onTap: file == null ? () => upload(public) :
+              () => gallery(c, widget.session, photos, publicPhoto: fallback, openPublic: public),
+          child: file == null ? const Icon(Icons.add_a_photo_outlined, size: 44)
+              : RemoteImage(widget.session, file, size: 320),
+        ))),
+        controls(photo, public),
+      ]),
+    ));
+  }
+
+  Widget controls(Json? photo, bool public, {bool history = false}) {
+    return Wrap(alignment: WrapAlignment.center, children: [
+      if (!history)
+        IconButton(icon: const Icon(Icons.add_photo_alternate_outlined),
+          tooltip: tr(context,'Bild hinzufügen','Add photo'), onPressed: () => upload(public)),
+      if (photo != null) ...[
           if (best(photo)!=null && photo['animation']==null)
             IconButton(icon:const Icon(Icons.edit_outlined),tooltip:tr(context,'Bildausschnitt bearbeiten','Edit crop'),onPressed:()async{
               try{
@@ -287,8 +296,9 @@ class _Privacy extends State<Privacy> {
                 if(mounted){setState(()=>error=tr(context,'Bild konnte nicht geladen werden','Unable to load photo'));}
               }
             }),
-          if (!public)
+          if (history)
             IconButton(
+              tooltip: tr(context, 'Als Hauptbild setzen', 'Set as main photo'),
               icon: const Icon(Icons.check_circle_outline),
               onPressed: () async {
                 if (!await confirm(
@@ -309,6 +319,7 @@ class _Privacy extends State<Privacy> {
               },
             ),
           IconButton(
+            tooltip: tr(context, 'Profilbild löschen', 'Delete profile photo'),
             icon: const Icon(Icons.delete_outline, color: Colors.red),
             onPressed: () async {
               if (!await confirm(
@@ -324,10 +335,20 @@ class _Privacy extends State<Privacy> {
               });
             },
           ),
-        ],
-      ),
-    );
+      ],
+    ]);
   }
+
+  Widget historyPhoto(BuildContext c, int i) => MenuPanel(
+    Padding(padding: const EdgeInsets.all(8), child: Wrap(
+      alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        InkWell(onTap: () => gallery(c, widget.session, photos, start: i, publicPhoto: fallback),
+          child: ClipOval(child: RemoteImage(widget.session, best(photos[i])!, size: 68))),
+        controls(photos[i], false, history: true),
+      ],
+    )),
+  );
 
   @override
   Widget build(BuildContext c) => Scaffold(
@@ -353,35 +374,18 @@ class _Privacy extends State<Privacy> {
                     style: TextStyle(color: Theme.of(c).colorScheme.error),
                   ),
                 if (snapshot != null) ...[
-                  if (pictures && widget.publicOnly != false) ...[
-                    Text(
-                      tr(c, 'Öffentliches Ersatzbild', 'Public fallback photo'),
-                      style: Theme.of(c).textTheme.titleLarge,
-                    ),
-                    if (fallback != null) entry(fallback!, true),
-                    OutlinedButton(
-                      onPressed: () => upload(true),
-                      child: Text(
-                        tr(
-                          c,
-                          'Öffentliches Bild wählen',
-                          'Choose public photo',
-                        ),
-                      ),
-                    ),
-                  ],
-                  if (pictures && widget.publicOnly != true) ...[
-                    Text(
-                      tr(c, 'Hauptbilder', 'Main photos'),
-                      style: Theme.of(c).textTheme.titleLarge,
-                    ),
-                    for (final photo in photos) entry(photo, false),
-                    OutlinedButton(
-                      onPressed: () => upload(false),
-                      child: Text(
-                        tr(c, 'Profilbild hinzufügen', 'Add profile photo'),
-                      ),
-                    ),
+                  if (pictures) ...[
+                    Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Expanded(child: preview(c, false)),
+                      const SizedBox(width: 10),
+                      Expanded(child: preview(c, true)),
+                    ]),
+                    const SizedBox(height: 18),
+                    Text(tr(c, 'Wer darf mein privates Bild sehen?', 'Who can see my private photo?'),
+                      style: Theme.of(c).textTheme.titleMedium),
+                    if (mode == 'AllowContacts')
+                      Text(tr(c, 'Bisherige Sichtbarkeit bleibt aktiv: nur Kontakte.',
+                          'Current visibility remains contacts only.')),
                   ],
                   if (discovery)
                     Padding(
@@ -404,7 +408,7 @@ class _Privacy extends State<Privacy> {
                     ),
                   for (final m in [
                     'AllowAll',
-                    'AllowContacts',
+                    if (!pictures) 'AllowContacts',
                     if (!discovery) 'RestrictAll',
                     if (!discovery) 'Selected',
                   ])
@@ -436,6 +440,8 @@ class _Privacy extends State<Privacy> {
                     ),
                   if (!discovery &&
                       (mode == 'Selected' || mode == 'RestrictAll')) ...[
+                    if (pictures)
+                      Text(tr(c, 'Ausgewählte Personen: ${ids.length}', 'Selected people: ${ids.length}')),
                     FilledButton.icon(
                       onPressed: choose,
                       icon: const Icon(Icons.person_add),
@@ -443,11 +449,13 @@ class _Privacy extends State<Privacy> {
                     ),
                     for (final id in ids)
                       ListTile(
-                        title: Text(
-                          widget.session.users[id]?['first_name'] ??
-                              id.toString(),
-                        ),
-                        subtitle: Text('$id'),
+                        leading: pictures ? Avatar(widget.session, widget.session.users[id]) : null,
+                        title: Text(pictures
+                            ? (display(widget.session.users[id]).isEmpty
+                                ? tr(c, 'Unbekannte Person', 'Unknown person')
+                                : display(widget.session.users[id]))
+                            : widget.session.users[id]?['first_name'] ?? id.toString()),
+                        subtitle: pictures ? null : Text('$id'),
                         trailing: IconButton(
                           icon: const Icon(
                             Icons.remove_circle,
@@ -457,6 +465,14 @@ class _Privacy extends State<Privacy> {
                               apply('RestrictAll', {...ids}..remove(id)),
                         ),
                       ),
+                  ],
+                  if (pictures && photos.length > 1) ...[
+                    const SizedBox(height: 14),
+                    Text(tr(c, 'Weitere Profilbilder', 'More profile photos'),
+                        style: Theme.of(c).textTheme.titleMedium),
+                    for (int i = 1; i < photos.length; i++)
+                      if (best(photos[i]) != null)
+                        Padding(padding: const EdgeInsets.only(top: 8), child: historyPhoto(c,i)),
                   ],
                 ],
               ],

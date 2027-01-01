@@ -1,3 +1,4 @@
+import 'app_style.dart';
 import 'power_mode.dart';
 import 'date_settings.dart';
 import 'message_contour.dart';
@@ -99,6 +100,10 @@ class Glass extends StatelessWidget {
         ),
         child: this.child,
       );
+    }
+    if (AppStyle.of(c) != AppStyle.luxury && !bubble) {
+      return MenuPanel(this.child, radius: radius, blur: blur, opacity: opacity,
+          metal: metal, color: this.color);
     }
     final finish = c.dependOnInheritedWidgetOfExactType<Finish>();
     final trim = bubble ? defaultTrim : finish?.trim ?? defaultTrim;
@@ -743,6 +748,20 @@ class Bubble extends StatelessWidget {
           ),
           child: child,
         ),
+      );
+    }
+    final appStyle = AppStyle.of(c);
+    if (appStyle != AppStyle.luxury && !selected && !bare) {
+      return MenuPanel(
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: DefaultTextStyle.merge(
+            style: TextStyle(color: appStyle.ink, fontSize: message ? chatTextSize(prefs) : null),
+            child: child,
+          ),
+        ),
+        variant: own ? 1 : 0,
+        radius: 18,
       );
     }
     final o = prefs.options;

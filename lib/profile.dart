@@ -1,6 +1,5 @@
 import 'personal_design.dart';
 import 'portrait_swipe.dart';
-import 'profile_rules.dart';
 import 'date_settings.dart';
 import 'dart:async';
 
@@ -307,7 +306,6 @@ class _Profile extends State<Profile> {
     }
   }
 
-  int statusRevision = 0;
 
   bool sendingCommand = false;
   Future<void> runCommand(BuildContext c, String command) async {
@@ -857,6 +855,7 @@ class _Profile extends State<Profile> {
                                                       widget.session,
                                                       items,
                                                       start: i,
+                                                      publicPhoto: info['public_photo'],
                                                     ),
                                                     child: Lens(
                                                       photo(items[i]),
@@ -872,8 +871,9 @@ class _Profile extends State<Profile> {
                                           onTap: () => gallery(
                                             c,
                                             widget.session,
-                                            [info['public_photo'] as Json],
-                                            start: 0,
+                                            items,
+                                            publicPhoto: info['public_photo'],
+                                            openPublic: true,
                                           ),
                                           child: ClipOval(
                                             child: Lens(
@@ -962,7 +962,7 @@ class _Profile extends State<Profile> {
                             : ProfilePresence(
                                 widget.session,
                                 uid,
-                                key: ValueKey((uid, statusRevision)),
+                                key: ValueKey(uid),
                               ),
                       ),
                     ),
@@ -979,6 +979,7 @@ class _Profile extends State<Profile> {
                     if (own || (!bot && info['has_posted_to_profile_stories'] == true))
                       StoryGallery(widget.session, uid, key: ValueKey(('gallery', uid))),
                     if (own) ...[
+                      const SizedBox(height: 12),
                       IntrinsicHeight(
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -991,7 +992,7 @@ class _Profile extends State<Profile> {
                                 compact: false,
                               ),
                             ),
-                            const SizedBox(width: 8),
+                            const SizedBox(width: 12),
                             Expanded(
                               child: ProfileSetting(
                                 tr(c, 'Profilbilder', 'Profile pictures'),
@@ -1003,7 +1004,7 @@ class _Profile extends State<Profile> {
                           ],
                         ),
                       ),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 12),
                       IntrinsicHeight(
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1019,113 +1020,48 @@ class _Profile extends State<Profile> {
                                         BannerEditor(widget.session),
                                   ),
                                 ),
-                                compact: true,
+                                compact: false,
                               ),
                             ),
-                            const SizedBox(width: 9),
+                            const SizedBox(width: 12),
                             Expanded(
                               child: ProfileSetting(
                                 tr(c, 'Story hinzufügen', 'Add Story'),
                                 Icons.add_a_photo_outlined,
                                 () => openStories(c, widget.session, true),
-                                compact: true,
+                                compact: false,
                               ),
                             ),
                           ],
                         ),
                       ),
-                      const SizedBox(height: 6),
-                      ProfileSetting(
-                        tr(c, 'Privatsphäre', 'Privacy'),
-                        Icons.shield_outlined,
-                        () => Navigator.push(
-                          c,
-                          MaterialPageRoute(
-                            builder: (ctx) => Scaffold(
-                              appBar: AppBar(
-                                title: Text(tr(ctx, 'Privatsphäre', 'Privacy')),
-                              ),
-                              body: SafeArea(
-                                child: ListView(
-                                  padding: const EdgeInsets.all(14),
-                                  children: [
-                                    for (final bio in [true, false])
-                                      ProfileSetting(
-                                        bio
-                                            ? 'Bio'
-                                            : tr(ctx, 'Geburtstag', 'Birthday'),
-                                        bio
-                                            ? Icons.info_outline
-                                            : Icons.cake_outlined,
-                                        () => widget.session.guard(
-                                          () => profileRules(
-                                            ctx,
-                                            widget.session,
-                                            bio,
-                                          ),
-                                        ),
-                                      ),
-                                    for (final item in [
-                                      (
-                                        'Online-Status',
-                                        'Last seen',
-                                        'userPrivacySettingShowStatus',
-                                        Icons.schedule,
-                                      ),
-                                      (
-                                        'Profilverlinkung',
-                                        'Forwarded messages',
-                                        'userPrivacySettingShowLinkInForwardedMessages',
-                                        Icons.link,
-                                      ),
-                                      (
-                                        'Gruppeneinladungen',
-                                        'Group invites',
-                                        'userPrivacySettingAllowChatInvites',
-                                        Icons.group_add_outlined,
-                                      ),
-                                    ])
-                                      ProfileSetting(
-                                        tr(c, item.$1, item.$2),
-                                        item.$4,
-                                        () async {
-                                          await Navigator.push(
-                                            ctx,
-                                            MaterialPageRoute(
-                                              builder: (_) => Privacy(
-                                                widget.session,
-                                                item.$3,
-                                                tr(c, item.$1, item.$2),
-                                              ),
-                                            ),
-                                          );
-                                          if (mounted &&
-                                              item.$3 == statusPrivacy) {
-                                            setState(() => statusRevision++);
-                                          }
-                                        },
-                                      ),
-                                  ],
+                      const SizedBox(height: 16),
+                      ManagedGroups(widget.session, grouped: true),
+                      if (dashboardAllowed(widget.session))
+                        ProfileSetting(
+                          tr(c, 'Owner-Bereich', 'Owner area'),
+                          Icons.admin_panel_settings_outlined,
+                          () => Navigator.push(c, MaterialPageRoute(
+                            builder: (ctx) => ListenableBuilder(
+                              listenable: widget.session,
+                              builder: (ctx, _) => Scaffold(
+                                appBar: AppBar(title: Text(tr(ctx, 'Owner-Bereich', 'Owner area'))),
+                                body: !dashboardAllowed(widget.session) ? null : SafeArea(
+                                  child: ListView(padding: const EdgeInsets.all(14), children: [
+                                    ProfileSetting('Owner Dashboard', Icons.insights, () =>
+                                      Navigator.push(ctx, MaterialPageRoute(builder: (_) => OwnerPanel(widget.session)))),
+                                    OwnerCatalogLinks(widget.session),
+                                    ProfileSetting(tr(ctx,'App-Entwicklung','App development'), Icons.code, () =>
+                                      Navigator.push(ctx, MaterialPageRoute(builder: (page) => Scaffold(
+                                        appBar: AppBar(title: Text(tr(page,'App-Entwicklung','App development'))),
+                                        body: const SafeArea(child: SingleChildScrollView(child: AppInformation())),
+                                      )))),
+                                  ]),
                                 ),
                               ),
                             ),
-                          ),
+                          )),
                         ),
-                      ),
-                      ManagedGroups(widget.session),
-                      if (dashboardAllowed(widget.session))
-                        ProfileSetting(
-                          'Owner Dashboard',
-                          Icons.insights,
-                          () => Navigator.push(
-                            c,
-                            MaterialPageRoute(
-                              builder: (_) => OwnerPanel(widget.session),
-                            ),
-                          ),
-                        ),
-                      if (dashboardAllowed(widget.session))
-                        OwnerCatalogLinks(widget.session),
                     ] else ...[
                       ListenableBuilder(
                         listenable: widget.session,
@@ -1411,8 +1347,7 @@ class _Profile extends State<Profile> {
                 child: ColoredBox(
                   color: Theme.of(c).scaffoldBackgroundColor
                       .withValues(alpha: .92),
-                  // This flag only enables the public App-Entwicklung heading.
-                  child: const AppInformation(owner: true),
+                  child: const AppInformation(versionOnly: true),
                 ),
               ),
             SliverToBoxAdapter(
