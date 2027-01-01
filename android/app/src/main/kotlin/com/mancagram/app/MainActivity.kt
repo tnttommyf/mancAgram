@@ -501,6 +501,31 @@ class MainActivity : AudioServiceFragmentActivity() {
         }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger,"com.mancagram.app/clip35").setMethodCallHandler { call,result ->
             val path=call.argument<String>("path")
+            if (call.method == "galleryFrame") {
+                if (path == null) { result.success(null); return@setMethodCallHandler }
+                images.execute {
+                    val bytes = runCatching {
+                        val file = File(path).canonicalFile
+                        require(file.path.startsWith(File(applicationInfo.dataDir).canonicalPath + File.separator))
+                        val reader = android.media.MediaMetadataRetriever()
+                        try {
+                            reader.setDataSource(file.path)
+                            val mode = android.media.MediaMetadataRetriever.OPTION_CLOSEST
+                            val frame = if (android.os.Build.VERSION.SDK_INT >= 27)
+                                reader.getScaledFrameAtTime(500000L, mode, 420, 420)
+                            else reader.getFrameAtTime(500000L, mode)
+                            if (frame == null) null else try {
+                                java.io.ByteArrayOutputStream().use { out ->
+                                    frame.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, out)
+                                    out.toByteArray()
+                                }
+                            } finally { frame.recycle() }
+                        } finally { reader.release() }
+                    }.getOrNull()
+                    runOnUiThread { result.success(bytes) }
+                }
+                return@setMethodCallHandler
+            }
             val dir=call.argument<String>("directory")
             val count=call.argument<Int>("frames") ?: 0
             val start=call.argument<Int>("start") ?: -1

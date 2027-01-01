@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mancagram/gift_permissions.dart';
 import 'package:mancagram/session.dart';
+import 'package:mancagram/preferences.dart';
 import 'package:mancagram/telegram.dart';
 
 void main() {
@@ -189,7 +190,23 @@ void main() {
     expect(sent['gift_id'], '10');
   });
   for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+    testWidgets('hidden gifts have no profile row or count $platform', (t) async {
+      s.preferences = Preferences((_) async {}, {});
+      await account.display(false, rules);
+      expect(s.preferences.options['profileGiftsHidden'],true);
+      expect(gifts,hasLength(3));
+      await t.pumpWidget(MaterialApp(home:Scaffold(body:ProfileGifts(s,5))));
+      await t.pumpAndSettle();
+      expect(find.text('Gifts'),findsNothing);
+      expect(find.byType(ListTile),findsNothing);
+      await account.display(true, rules);
+      expect(s.preferences.options['profileGiftsHidden'],false);
+      await t.pumpWidget(MaterialApp(home:Scaffold(body:ProfileGifts(s,5,key:const ValueKey('again')))));
+      await t.pumpAndSettle();
+      expect(find.text('Gifts'),findsOneWidget);
+    },variant:TargetPlatformVariant.only(platform));
     testWidgets('one confirmation covers all pages and future gifts $platform', (t) async {
+      s.preferences = Preferences((_) async {}, {});
       for (final gift in gifts) {
         gift['is_saved'] = false;
       }

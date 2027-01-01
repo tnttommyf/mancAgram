@@ -142,7 +142,8 @@ class GiftAccount {
       });
       final page = (result['gifts'] as List).cast<Json>();
       // For visitors Telegram always excludes unsaved gifts. is_saved is owner-only.
-      all.addAll(page.where((e) => e['was_refunded'] != true));
+      all.addAll(page.where((e) => e['was_refunded'] != true &&
+          (!first || owner != uid || e['is_saved'] == true)));
       offset = result['next_offset'] as String;
     } while (offset.isNotEmpty && (!first || all.isEmpty));
     return all;
@@ -155,6 +156,12 @@ class GiftAccount {
   }
 
   Future<void> display(bool on, List<Json> before) async {
+    final prefs = session.preferences;
+    // Hide immediately even if the server still needs to finish a batch.
+    if (!on && session.me?['id'] == uid && identical(api, session.api)) {
+      prefs.set('profileGiftsHidden', true);
+      await prefs.pending;
+    }
     final target = [
       <String, dynamic>{
         '@type': on ? '${_prefix}AllowAll' : '${_prefix}RestrictAll',
@@ -178,6 +185,11 @@ class GiftAccount {
       pending.remove(item['received_gift_id']);
     }
     if (pending.isNotEmpty) throw StateError('unconfirmed');
+    if (on) {
+      prefs.set('profileGiftsHidden', false);
+      await prefs.pending;
+    }
+    if (prefs.failed) throw StateError('storage');
   }
 
   Future<void> pin(Json item, bool pinned) async {
@@ -521,6 +533,10 @@ class _Strip extends State<ProfileGifts> {
   Widget build(BuildContext context) => FutureBuilder<List<Json>>(
     future: data,
     builder: (c, s) {
+      final own = widget.owner == account.uid;
+      if (own && widget.session.preferences.options['profileGiftsHidden'] == true) {
+        return const SizedBox.shrink();
+      }
       final items = s.data;
       if (items == null || items.isEmpty) {
         if (s.hasError && widget.owner == account.uid) {
@@ -531,6 +547,9 @@ class _Strip extends State<ProfileGifts> {
                 setState(() => data = account.gifts(widget.owner, first: true)),
           );
         }
+        return const SizedBox.shrink();
+      }
+      if (own && !items.any((item) => item['is_saved'] == true)) {
         return const SizedBox.shrink();
       }
       return MenuPanel(

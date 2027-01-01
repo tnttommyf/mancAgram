@@ -404,21 +404,11 @@ class _StoryTiles extends StatelessWidget {
                   child: ColoredBox(
                     color: Theme.of(ctx).colorScheme.surfaceContainerHigh,
                     child: thumb == null
-                        ? Center(
-                            child: Text(
-                              day(c, row['date']),
-                              style: TextStyle(color: Theme.of(ctx).colorScheme.onSurface),
-                            ),
-                          )
+                        ? const Center(child: Icon(Icons.image_outlined))
                         : _StoryThumb(s, thumb, key: ValueKey(thumb['id'])),
                   ),
                 ),
-                if (video != null)
-                  const Positioned(
-                    bottom: 6,
-                    left: 6,
-                    child: Icon(Icons.play_circle_fill, color: Colors.white),
-                  ),
+                if (video != null) GalleryDuration(video['duration']),
                 if (manage != null && actions.isNotEmpty)
                   Positioned(
                     top: 4,

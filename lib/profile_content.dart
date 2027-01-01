@@ -48,7 +48,7 @@ class _Content extends State<ProfileContent> {
   int page = 0, generation = 0, cursor = 0;
   bool busy = false, failed = false, more = true;
   Session get s => widget.s;
-  int? chatId;
+  int? chatId, galleryTotal;
   @override
   void initState() {
     super.initState();
@@ -114,6 +114,7 @@ class _Content extends State<ProfileContent> {
           'offset': 0,
           'limit': 50,
         }).timeout(const Duration(seconds: 20));
+        galleryTotal = r['total_count'] as int?;
         next = r['next_from_message_id'] ?? 0;
         batch.addAll(
           (r['messages'] as List).whereType<Json>().where(
@@ -324,7 +325,8 @@ class _Content extends State<ProfileContent> {
         SliverPadding(
           padding: EdgeInsets.fromLTRB(margin, 3, margin, 7),
           sliver: page == 0 || page == 6
-              ? mediaDaySliver(c,s,rows,media)
+              ? mediaDaySliver(c,s,rows,media,key:ValueKey((widget.uid,page,generation)),
+                  more:more,busy:busy,failed:failed,load:load,total:galleryTotal??int.tryParse(media.counts[filters[page]]??''))
               : SliverList.builder(
                   itemCount: rows.length,
                   itemBuilder: (c, i) =>
@@ -334,7 +336,7 @@ class _Content extends State<ProfileContent> {
         SliverList.builder(
           itemCount: 1,
           itemBuilder: (c, _) {
-            if (more && !busy && !failed) {
+            if (page!=0 && page!=6 && more && !busy && !failed) {
               final token = generation;
               WidgetsBinding.instance.addPostFrameCallback((_) {
                 if (token == generation && !failed) load();

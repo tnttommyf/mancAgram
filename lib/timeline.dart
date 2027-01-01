@@ -1,3 +1,4 @@
+import 'story_guard.dart';
 import 'dart:async';
 import 'video_transfer.dart';
 import 'silent_gif.dart';
@@ -795,7 +796,7 @@ class _Playback extends State<Playback> {
       child: VideoPlayer(v),
     );
     if (widget.kind != 'video') return Center(child: frame);
-    return Column(
+    return StoryGuard(inline:true, media:true, Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         Flexible(
@@ -830,7 +831,7 @@ class _Playback extends State<Playback> {
             ?const SizedBox.shrink():LinearProgressIndicator(value:transfer!.progress,minHeight:2)),
         VideoProgressIndicator(v, allowScrubbing: true),
       ],
-    );
+    ));
   }
 }
 

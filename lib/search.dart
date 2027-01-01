@@ -1,3 +1,6 @@
+import 'package:flutter/services.dart';
+import 'story_guard.dart';
+import 'dart:io';
 import 'media_days.dart';
 import 'media_selection.dart';
 import 'dart:convert';
@@ -120,12 +123,12 @@ class _Search extends State<Search> {
 
   bool get mediaFilter => filter == 'PhotoAndVideo' || filter == 'Animation';
   Widget mediaView(BuildContext c) {
-    final days=MediaDays(c,results);
-    return GridView.builder(
-      controller:scroll,gridDelegate:days,itemCount:days.entries.length,
-      itemBuilder:(context,index)=>days.build(context,index,(messages,i)=>
-        mediaGridItem(context,widget.session,messages,i,()=>Navigator.pop(context,messages[i]))),
-    );
+    final sorted=newestFirst(results);
+    return SingleChildScrollView(controller:scroll,child:GalleryPages(sorted,
+      (page)=>_mediaGrid(page,(context,i)=>mediaGridItem(context,widget.session,
+        sorted,sorted.indexOf(page[i]),()=>Navigator.pop(context,page[i]))),
+      key:ValueKey((filter,text,author)),more:more,busy:loading,
+      total:total,failed:error!=null,load:()=>search(append:true)));
   }
 
   Future<void> move(int delta) async {
@@ -150,15 +153,6 @@ class _Search extends State<Search> {
   @override
   void initState() {
     super.initState();
-    scroll.addListener(() {
-      if (mediaFilter &&
-          more &&
-          !loading &&
-          error == null &&
-          scroll.position.extentAfter < 360) {
-        search(append: true);
-      }
-    });
     if (widget.startFilter != null || widget.initial.isNotEmpty) search();
   }
 
@@ -288,18 +282,6 @@ class _Search extends State<Search> {
     }
     if (mounted) {
       setState(() => loading = false);
-      if (mediaFilter && more && error == null) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted &&
-              mediaFilter &&
-              more &&
-              !loading &&
-              scroll.hasClients &&
-              scroll.position.extentAfter == 0) {
-            search(append: true);
-          }
-        });
-      }
     }
   }
 
@@ -865,24 +847,18 @@ Widget mediaGridItem(
         fit: StackFit.expand,
         children: [
           ColoredBox(color:Theme.of(c).colorScheme.surfaceContainerHighest),
-          if (!locked && thumb is Json)
-            RemoteImage(session, thumb, size: 160)
-          else if (!locked && (v??animation??d['photo'])?['minithumbnail']?['data'] is String)
-            _mini((v??animation??d['photo'])['minithumbnail']['data'])
+          if (!locked)
+            _MediaThumbnail(session, [
+              if (thumb is Json) thumb,
+              for (final entry in thumbs)
+                if (entry['photo'] != thumb && (entry['width'] ?? 0)<=1280)
+                  entry['photo'] as Json,
+            ], (v??animation??d['photo'])?['minithumbnail']?['data'],
+            video:(v?['video']??animation?['animation'])?['local'],
+            key: ValueKey((session,m['chat_id'],m['id'],thumb?['id'])))
           else
-            Icon(locked ? Icons.visibility_off : Icons.image_outlined),
-          if (v != null)
-            Positioned(
-              right: 4,
-              bottom: 3,
-              child: ColoredBox(
-                color: Colors.black54,
-                child: Text(
-                  '▶ ${duration ~/ 60}:${(duration % 60).toString().padLeft(2, '0')}',
-                  style: const TextStyle(color: Colors.white, fontSize: 11),
-                ),
-              ),
-            ),
+            const Icon(Icons.visibility_off),
+          if (v != null) GalleryDuration(duration),
           if (trimOf(session.preferences).enabled)
             DecoratedBox(
               decoration: BoxDecoration(
@@ -909,9 +885,73 @@ Widget _mini(String data){
   }
 }
 
-Widget mediaDaySliver(BuildContext c, Session s, List<Json> rows,MediaSelection selection){
- final days=MediaDays(c,rows);
- return SliverGrid.builder(gridDelegate:days,itemCount:days.entries.length,
-   itemBuilder:(context,index)=>days.build(context,index,(messages,i)=>
-     selection.item(messages[i],mediaGridItem(context,s,messages,i,()=>showContext(context,s,messages[i])))));
+Widget _mediaGrid(List<Json> page,IndexedWidgetBuilder tile) => StoryGuard(
+  GridView.builder(padding:EdgeInsets.zero,shrinkWrap:true,primary:false,
+    physics:const NeverScrollableScrollPhysics(),itemCount:page.length,
+    gridDelegate:const SliverGridDelegateWithFixedCrossAxisCount(
+      crossAxisCount:3,mainAxisSpacing:3,crossAxisSpacing:3),itemBuilder:(c,i)=>KeyedSubtree(key:ValueKey(('media',page[i]['chat_id'] as int,page[i]['id'] as int)),child:tile(c,i))),
+  inline:true,media:true);
+
+Widget mediaDaySliver(BuildContext c, Session s, List<Json> rows,MediaSelection selection,
+    {Key? key, int? total,bool more=false,bool busy=false,bool failed=false,Future<void> Function()? load}){
+ final sorted=newestFirst(rows);
+ return SliverToBoxAdapter(child: GalleryPages(sorted,(page)=>_mediaGrid(page,
+   (context,i)=>selection.item(page[i],mediaGridItem(context,s,sorted,
+     sorted.indexOf(page[i]),()=>showContext(context,s,page[i])))),
+   key:key,total:total,more:more,busy:busy,failed:failed,load:load));
+}
+
+// Use Telegram's embedded preview during download and on damaged thumbnails.
+// Never fetch the video itself just to render a gallery tile.
+class _MediaThumbnail extends StatefulWidget {
+  final Session session;
+  final List<Json> candidates;
+  final String? mini;
+  final Json? video;
+  const _MediaThumbnail(this.session,this.candidates,this.mini,{this.video,super.key});
+  @override
+  State<_MediaThumbnail> createState()=>_MediaThumbnailState();
+}
+class _MediaThumbnailState extends State<_MediaThumbnail> {
+  late Future<File?> path=fetch();
+  static const channel=MethodChannel('com.mancagram.app/clip35');
+  late final Future<Uint8List?> frame=fromVideo();
+  Future<Uint8List?> fromVideo() async {
+    final local=widget.video;
+    if(local?['is_downloading_completed']!=true)return null;
+    try{
+      return await channel.invokeMethod<Uint8List>('galleryFrame',{'path':local!['path']})
+          .timeout(const Duration(seconds:8));
+    }catch(_){return null;}
+  }
+  Future<File?> fetch() async {
+    for(final item in widget.candidates){
+      if(!mounted)return null;
+      try{
+        final file=File(await widget.session.download(item).timeout(const Duration(seconds:12)));
+        if(await file.length()>0)return file;
+      }catch(_){}
+    }
+    return null;
+  }
+  @override
+  Widget build(BuildContext c){
+    Widget placeholder(bool retry)=>widget.mini?.isNotEmpty==true
+      ? _mini(widget.mini!)
+      : retry && widget.candidates.isNotEmpty
+        ? Center(child:IconButton(icon:const Icon(Icons.refresh),onPressed:()=>setState(()=>path=fetch())))
+        : const Center(child:Icon(Icons.image_outlined));
+    Widget fallback(bool retry){
+      if(!retry || widget.video?['is_downloading_completed']!=true)return placeholder(retry);
+      return FutureBuilder<Uint8List?>(future:frame,builder:(_,shot)=>shot.data==null
+        ?placeholder(retry): Image.memory(shot.data!,fit:BoxFit.cover,
+          errorBuilder:(_,_,_)=>placeholder(true)));
+    }
+    return FutureBuilder<File?>(future:path,builder:(c,s){
+      if(s.data==null)return fallback(s.connectionState==ConnectionState.done);
+      return Image.file(s.data!,fit:BoxFit.cover,cacheWidth:400,
+        frameBuilder:(_,child,frame,_)=>frame==null?fallback(false):child,
+        errorBuilder:(_,_,_)=>fallback(true));
+    });
+  }
 }

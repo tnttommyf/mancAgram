@@ -8,7 +8,7 @@ import 'package:mancagram/telegram.dart';
 void main() {
   for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
     testWidgets(
-      'Media and GIF gallery days, selection and virtual scrolling $platform',
+      'Media and GIF gallery pages, selection and page navigation $platform',
       (t) async {
         final s = Session(0);
         final rows = <Json>[];
@@ -64,7 +64,9 @@ void main() {
         expect(t.getTopLeft(findTile(2)).dy, greaterThan(a.bottom));
         expect(find.text('secret caption'), findsNothing);
         expect(find.textContaining('1:30'), findsOneWidget);
-        expect(find.byType(Text), findsNWidgets(3));
+        expect(find.text('Page 1 of 1'), findsOneWidget);
+        expect(find.byIcon(Icons.play_arrow), findsOneWidget);
+        expect(find.byType(Text), findsNWidgets(5));
         await t.longPress(findTile(4));
         await t.pump();
         await t.tap(findTile(3));
@@ -84,10 +86,24 @@ void main() {
         });
         await t.pumpAndSettle();
         expect(findTile(800), findsNothing);
-        await t.drag(find.byType(CustomScrollView), const Offset(0, -1500));
+        expect(find.text('Page 1 of 112'), findsOneWidget);
+        expect(findTile(9), findsOneWidget);
+        expect(findTile(10), findsNothing);
+        await t.ensureVisible(find.text('Next'));
+        await t.pumpAndSettle();
+        await t.tap(find.text('Next'));
         await t.pumpAndSettle();
         expect(t.takeException(), isNull);
         expect(findTile(5), findsNothing);
+        expect(findTile(10), findsOneWidget);
+        expect(find.text('Page 2 of 112'), findsOneWidget);
+        expect(selection.selected, {4, 3});
+        await t.ensureVisible(find.text('First'));
+        await t.pumpAndSettle();
+        await t.tap(find.text('First'));
+        await t.pumpAndSettle();
+        expect(findTile(5), findsOneWidget);
+        expect(selection.selected, {4, 3});
       },
       variant: TargetPlatformVariant.only(platform),
     );

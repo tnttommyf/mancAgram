@@ -395,6 +395,24 @@ final class GroupCaptureShield {
       }
     }
     FlutterMethodChannel(name: "com.mancagram.app/clip35", binaryMessenger: registrar.messenger()).setMethodCallHandler { call,result in
+      if call.method == "galleryFrame" {
+        guard let args = call.arguments as? [String:Any], let path = args["path"] as? String else {
+          result(nil); return
+        }
+        let url = URL(fileURLWithPath:path).resolvingSymlinksInPath()
+        guard url.path.hasPrefix(URL(fileURLWithPath:NSHomeDirectory()).resolvingSymlinksInPath().path + "/") else {
+          result(nil); return
+        }
+        DispatchQueue.global(qos:.utility).async {
+          let reader = AVAssetImageGenerator(asset:AVURLAsset(url:url))
+          reader.maximumSize = CGSize(width:420,height:420)
+          reader.appliesPreferredTrackTransform = true
+          let frame = try? reader.copyCGImage(at:CMTime(value:1,timescale:2),actualTime:nil)
+          let data = frame.flatMap { UIImage(cgImage:$0).jpegData(compressionQuality:0.85) }
+          DispatchQueue.main.async { result(data.map { FlutterStandardTypedData(bytes:$0) }) }
+        }
+        return
+      }
       guard call.method == "extract", let args = call.arguments as? [String:Any],
         let path = args["path"] as? String, let dir = args["directory"] as? String,
         let start = args["start"] as? Int, start >= 0,

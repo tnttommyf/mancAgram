@@ -11,23 +11,45 @@ class StoryGuard extends StatefulWidget {
   final Widget child;
   final bool forceProtection;
   final bool inline;
+  final bool media;
   const StoryGuard(
     this.child, {
     super.key,
     this.forceProtection = false,
     this.inline = false,
+    this.media = false,
   });
   @override
   State<StoryGuard> createState() => _Guard();
 }
 
 class _Guard extends State<StoryGuard> {
+  @override
+  Widget build(BuildContext context) {
+    // Drop the native lease once a different opaque route covers this area.
+    // Reacquire before mounting the first visible frame on return.
+    if (widget.inline && !TickerMode.valuesOf(context).enabled) {
+      return const SizedBox.shrink();
+    }
+    return _Lease(widget);
+  }
+}
+
+class _Lease extends StatefulWidget {
+  final StoryGuard guard;
+  const _Lease(this.guard);
+  @override
+  State<_Lease> createState() => _LeaseState();
+}
+
+class _LeaseState extends State<_Lease> {
   static const channel = MethodChannel('com.mancagram.app/story-protection');
   late final native =
-      Platform.isIOS || Platform.isAndroid || widget.forceProtection;
+      Platform.isIOS || Platform.isAndroid || widget.guard.forceProtection;
   bool active = false, failed = false;
-  Future<void> leave() =>
-      channel.invokeMethod<void>('leave').catchError((_) {});
+  Future<void> leave() => channel
+      .invokeMethod<void>('leave', Platform.isIOS ? 'protectedGroup' : null)
+      .catchError((_) {});
   @override
   void initState() {
     super.initState();
@@ -36,7 +58,10 @@ class _Guard extends State<StoryGuard> {
 
   Future<void> start() async {
     try {
-      await channel.invokeMethod<void>('enter');
+      await channel.invokeMethod<void>(
+        'enter',
+        Platform.isIOS ? 'protectedGroup' : null,
+      );
       if (!mounted) {
         await leave();
         return;
@@ -55,8 +80,8 @@ class _Guard extends State<StoryGuard> {
 
   @override
   Widget build(BuildContext context) => !native || active
-      ? widget.child
-      : widget.inline
+      ? widget.guard.child
+      : widget.guard.inline
       ? SizedBox(
           height: 76,
           child: Center(
@@ -64,8 +89,12 @@ class _Guard extends State<StoryGuard> {
                 ? Text(
                     tr(
                       context,
-                      'Story-Schutz nicht verfügbar',
-                      'Story protection unavailable',
+                      widget.guard.media
+                          ? 'Medienschutz nicht verfügbar'
+                          : 'Story-Schutz nicht verfügbar',
+                      widget.guard.media
+                          ? 'Media protection unavailable'
+                          : 'Story protection unavailable',
                     ),
                   )
                 : const SizedBox.shrink(),
@@ -78,8 +107,12 @@ class _Guard extends State<StoryGuard> {
                 ? Text(
                     tr(
                       context,
-                      'Story-Schutz nicht verfügbar',
-                      'Story protection unavailable',
+                      widget.guard.media
+                          ? 'Medienschutz nicht verfügbar'
+                          : 'Story-Schutz nicht verfügbar',
+                      widget.guard.media
+                          ? 'Media protection unavailable'
+                          : 'Story protection unavailable',
                     ),
                   )
                 : const SizedBox.shrink(),

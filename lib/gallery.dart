@@ -1,3 +1,4 @@
+import 'story_guard.dart';
 import 'video_transfer.dart';
 import 'timed_media.dart' show timedLabel;
 import 'voice.dart' show stamp;
@@ -210,7 +211,10 @@ class _Portraits extends State<Portraits> {
     );
   }
 
-  Widget viewer(BuildContext context, bool protected) => Scaffold(
+  Widget viewer(BuildContext context, bool protected) =>
+      StoryGuard(media:true, content(context, protected));
+
+  Widget content(BuildContext context, bool protected) => Scaffold(
     backgroundColor: Colors.black,
     body: Stack(
       fit: StackFit.expand,
@@ -713,7 +717,8 @@ class _PrivateState extends State<_PrivatePhoto> with WidgetsBindingObserver {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => StoryGuard(media:true, privateViewer(context));
+  Widget privateViewer(BuildContext context) => Scaffold(
     backgroundColor: Colors.black,
     body: GestureDetector(
       onVerticalDragStart: (_) => dy = 0,

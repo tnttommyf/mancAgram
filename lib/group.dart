@@ -142,6 +142,7 @@ class _GroupProfile extends State<GroupProfile> {
   }
 
   int next = 0;
+  int? galleryTotal;
   bool hasMore = false;
   Future<void> administrators() async {
     await Navigator.push(
@@ -242,6 +243,7 @@ class _GroupProfile extends State<GroupProfile> {
                     }))
               .timeout(const Duration(seconds: 15));
       if (seq != revision || !mounted) return;
+      galleryTotal=data['total_count'] as int?;
       final page = (data[member ? 'members' : 'messages'] as List).cast<Json>();
       final old = next;
       next = member ? old + page.length : data['next_from_message_id'] ?? 0;
@@ -1659,9 +1661,9 @@ class _GroupProfile extends State<GroupProfile> {
         return CustomScrollView(slivers:[
           SliverPadding(padding:padding,sliver:SliverList.list(children:children)),
           SliverPadding(padding:const EdgeInsets.symmetric(horizontal:12),
-            sliver:mediaDaySliver(c,s,rows,selection)),
-          if(hasMore && !busy) SliverToBoxAdapter(child:TextButton(
-            onPressed:()=>load(append:true),child:Text(t('Mehr','More')))),
+            sliver:mediaDaySliver(c,s,rows,selection,key:ValueKey((id,tab,query)),
+              total:galleryTotal??int.tryParse(selection.counts[groupFilters[tab]]??''),more:hasMore,
+              busy:busy,failed:error!=null,load:()=>load(append:true))),
         ]);
       }
       final labels = [
@@ -1680,7 +1682,7 @@ class _GroupProfile extends State<GroupProfile> {
         body: SafeArea(
           child: NotificationListener<ScrollNotification>(
             onNotification: (n) {
-              if (n.depth == 0 &&
+              if (!galleryTab && n.depth == 0 &&
                   n.metrics.axis == Axis.vertical &&
                   n.metrics.extentAfter < 240 &&
                   hasMore &&

@@ -1,3 +1,4 @@
+import 'media_days.dart';
 import 'protected_story_ios.dart';
 import 'story_reply.dart';
 import 'story_guard.dart';
@@ -894,6 +895,7 @@ class EarlierStories extends StatefulWidget {
 class _EarlierStories extends State<EarlierStories> {
   final items = <int, Json>{};
   final cursors = <int>{};
+  int? total;
   int cursor = 0;
   bool failed = false, done = false, busy = false;
   bool get own => widget.poster == widget.session.me?['id'];
@@ -917,6 +919,7 @@ class _EarlierStories extends State<EarlierStories> {
           )
           .timeout(const Duration(seconds: 15));
       if (!mounted) return;
+      total = result['total_count'] as int?;
       final rows = (result['stories'] as List)
           .whereType<Json>()
           .where((e) => e['id'] is int && e['poster_chat_id'] == widget.poster)
@@ -940,35 +943,15 @@ class _EarlierStories extends State<EarlierStories> {
 
   @override
   Widget build(BuildContext context) {
-    final list = items.values.toList();
+    final list = newestFirst(items.values);
     return Column(
       children: [
-        if (list.any((e) => e['content'] != null) && widget.gallery != null)
-          _StoryTiles(
-            widget.session,
-            list,
-            widget.gallery!,
-            own ? widget.manage : null,
-          )
-        else
-          for (final story in list)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Glass(
-                ListTile(
-                  leading: Avatar(
-                    widget.session,
-                    own
-                        ? widget.session.me
-                        : widget.session.users[widget.poster],
-                  ),
-                  title: Text(day(context, story['date'])),
-                  subtitle: Text(clock(context, story['date'])),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => widget.open(story['id']),
-                ),
-              ),
-            ),
+        GalleryPages(list, (page) => _StoryTiles(
+          widget.session, page,
+          (id, _) => widget.gallery == null ? widget.open(id) :
+            widget.gallery!(id, list.map((e) => e['id'] as int).toList()),
+          own ? widget.manage : null,
+        ), total:total, busy:busy, failed:failed, more:!done, load:load),
         if (failed)
           TextButton(
             onPressed: load,
@@ -976,12 +959,7 @@ class _EarlierStories extends State<EarlierStories> {
           )
         else if (busy)
           const LinearProgressIndicator()
-        else if (!done)
-          TextButton(
-            onPressed: load,
-            child: Text(tr(context, 'Mehr anzeigen', 'Show more')),
-          )
-        else if (list.isEmpty)
+        else if (done && list.isEmpty)
           Text(
             tr(
               context,

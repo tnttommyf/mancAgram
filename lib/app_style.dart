@@ -9,7 +9,10 @@ import 'skins.dart';
 import 'standard_banner.dart';
 import 'papers.dart';
 import 'chat_dimensions.dart';
-import 'finish.dart' show Finish;
+import 'finish.dart' show Finish, fixedControls;
+import 'chat_row.dart';
+import 'hub.dart' show navigationOrder;
+import 'session.dart';
 import 'designs.dart';
 import 'glass.dart';
 import 'power_mode.dart';
@@ -598,7 +601,13 @@ class StylePreview extends StatefulWidget {
 }
 
 class _StylePreviewState extends State<StylePreview> {
-  int tab = 0;
+  int tab = 0, section = 1, selected = 0;
+  late final sampleSession = Session(0)..preferences = preview;
+  final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+  void open(int i) {
+    FocusScope.of(context).unfocus();
+    setState(() { selected=i;tab=1;section=1; });
+  }
   String search = '';
   String? answer;
   final input = TextEditingController();
@@ -618,6 +627,7 @@ class _StylePreviewState extends State<StylePreview> {
 
   @override
   void dispose() {
+    sampleSession.dispose();
     preview.dispose();
     input.dispose();
     super.dispose();
@@ -626,11 +636,16 @@ class _StylePreviewState extends State<StylePreview> {
   @override
   Widget build(BuildContext context) {
     final p = preview;
-    final sample = tr(
-      context,
-      'Treffen wir uns um sieben?',
-      'Shall we meet at seven?',
-    );
+    String t(String de,String en)=>tr(context,de,en);
+    final rows=[
+      (previewName(context),t('Treffen wir uns um sieben?', 'Shall we meet at seven?'),2,1),
+      (t('Familie','Family'),t('Die Fotos vom Wochenende sind da.','The weekend photos are ready.'),4,8),
+      (t('Freunde','Friends'),t('Ich bin gleich da!', 'Almost there!'),0,24),
+      (t('Reiseplanung','Travel plans'),t('Die Tickets sind gebucht.', 'Tickets booked.'),1,38),
+      ('mancSpace',t('Einkaufsliste für morgen','Shopping list for tomorrow'),0,54),
+      (t('Sportgruppe','Sports club'),t('Training um 18 Uhr?', 'Practice at six?'),0,89),
+    ];
+    final sample=rows[selected].$2;
     final reply =
         answer ?? tr(context, 'Ja, bis später!', 'Yes, see you later!');
     final saved = widget.savedName != null;
@@ -643,99 +658,81 @@ class _StylePreviewState extends State<StylePreview> {
             _=>MediaQuery.platformBrightnessOf(context),
           } : Theme.of(context).brightness,
     );
-    final ink = widget.style.packageId != null
-        ? _tones(widget.style, true).ink
-        : widget.style.ink ?? theme.colorScheme.onSurface;
-    return Finish.from(p, Theme(
-      data: theme,
-      child: StyleSurface(
-        widget.style,
-        Builder(
-          builder: (c) => Scaffold(
-            appBar: AppBar(
-              leading: IconButton(
-                tooltip: tr(c, 'Abbrechen', 'Cancel'),
-                icon: const Icon(Icons.close),
-                onPressed: () => Navigator.pop(c, false),
-              ),
-              title: Text(widget.savedName ?? widget.style.label(c), maxLines: 2),
-              actions: [
-                IconButton(
-                  tooltip: tr(c, 'Übernehmen', 'Apply'),
-                  icon: const Icon(Icons.check),
-                  onPressed: () => Navigator.pop(c, true),
-                ),
-              ],
-            ),
-            body: Stack(
-              children: [
-                Positioned.fill(child: saved && tab == 1
-                    ? BackdropScene(p,p.skin,area: PaperArea.chat) : SceneBackground(p)),
-                SafeArea(
-                  child: ListView(
-                    padding: const EdgeInsets.all(14),
-                    children: [
-                      if (tab == 0) ...[
-                        if ((saved ? AppStyle.paper(p,false)==null && StandardBanner.applies(p) : widget.style == AppStyle.luxury) && p.options['standardWordmark'] != false)
-                          StandardBanner(p),
-                        Glass(
-                          TextField(
-                            decoration: InputDecoration(
-                              filled: false,
-                              border: InputBorder.none,
-                              prefixIcon: const Icon(Icons.search),
-                              hintText: tr(c, 'Suchen', 'Search'),
-                            ),
-                            onChanged: (v) => setState(() => search = v),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        for (final line in [sample, reply])
-                          if ('${previewName(c)} $line'.toLowerCase().contains(
-                            search.trim().toLowerCase(),
-                          ))
-                            if (saved)
-                              ChatDimensions(p, child:Glass(
-                                InkWell(onTap:()=>setState(()=>tab=1),child:Row(children:[
-                                  PreviewAvatar(size: 34 * ((p.options['cardAvatar'] as num?)??100)/100),
-                                  const SizedBox(width:8),
-                                  Expanded(child: FittedBox(fit: BoxFit.scaleDown,alignment:Alignment.centerLeft,
-                                    child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-                                      PreviewLabel(style:TextStyle(color:p.color('cardInk'),
-                                        fontSize:16*((p.options['cardTextScale'] as num?)??100)/100,fontWeight:FontWeight.bold)),
-                                      Text(line,style:TextStyle(color:p.color('cardInk'),
-                                        fontSize:14*((p.options['cardTextScale'] as num?)??100)/100)),
-                                    ]))),
-                                ])),chatCard:p))
-                            else Padding(
-                              padding: const EdgeInsets.only(bottom: 10),
-                              child: Glass(
-                                ListTile(
-                                  leading: const PreviewAvatar(),
-                                  title: const PreviewLabel(),
-                                  subtitle: Text(line),
-                                  onTap: () => setState(() => tab = 1),
-                                ),
-                                chatCard: p,
-                              ),
-                            ),
-                      ] else ...[
-                        if (saved)
-                          ChatDimensions(p,header:true,child:Glass(
-                            ListTile(leading:PreviewAvatar(size:p.options['header']=='Compact'?30:36),
-                              title:PreviewLabel(style:TextStyle(fontSize:dimensionValue(p,'headerNameSize'))),
-                              subtitle:Text('Online',style:TextStyle(fontSize:dimensionValue(p,'headerStatusSize')))),
-                            headerAlpha:headerAlpha(p),color:p.color('headTone')))
-                        else Glass(
-                          const ListTile(
-                            leading: PreviewAvatar(),
-                            title: PreviewLabel(),
-                          ),
-                        ),
+    final nav=navigationOrder(p);
+    final bg=p.color('list')??theme.colorScheme.surface;
+    final fg=switch(widget.style){
+      AppStyle.porcelain=>Colors.white,
+      AppStyle.hearts=>const Color(0xff510929),
+      _=>widget.style.ink??readable(p.color('cardColor')??bg,p.color('font')),
+    };
+    final ink=widget.style.packageId==null?fg:_tones(widget.style,true).ink;
+    Widget stamp(bool sent)=>Row(mainAxisSize: MainAxisSize.min,children:[
+      Text(clock(context,now-(sent?0:60)),style:TextStyle(fontSize:11,color:sent?ink:fg)),
+      if(sent) Icon(Icons.done_all,size:14,color:ink),
+    ]);
+    return Finish.from(p,Theme(data:theme,child:StyleSurface(widget.style,
+      Builder(builder:(c)=>Scaffold(
+        backgroundColor:Colors.transparent,
+        body:Stack(fit:StackFit.expand,children:[
+          tab==1?BackdropScene(p,p.skin,area:PaperArea.chat):SceneBackground(p),
+          SafeArea(child:Column(children:[
+            Padding(padding:const EdgeInsets.fromLTRB(9,4,9,3),child:Glass(Row(children:[
+              IconButton(tooltip:t('Abbrechen','Cancel'),icon:const Icon(Icons.close),
+                onPressed:()=>Navigator.pop(c,false)),
+              Expanded(child:Text(widget.savedName??widget.style.label(c),maxLines:1,
+                overflow:TextOverflow.ellipsis,style:TextStyle(color:fg,fontWeight:FontWeight.bold,fontSize:17))),
+              IconButton(tooltip:tab==0?t('Nachricht','Message'):'Chats',
+                icon:Icon(tab==0?Icons.chat_outlined:Icons.forum_outlined),
+                onPressed:()=>tab==0?open(0):setState((){tab=0;search='';})),
+              IconButton(tooltip:t('Übernehmen','Apply'),icon:const Icon(Icons.check),
+                onPressed:()=>Navigator.pop(c,true)),
+            ]),radius:24)),
+            if(tab==1) Padding(padding:const EdgeInsets.symmetric(horizontal:9),child:
+              ChatDimensions(p,header:true,child:Glass(Row(children:[
+                IconButton(icon:const Icon(Icons.arrow_back_ios_new),onPressed:()=>setState((){tab=0;search='';})),
+                PreviewAvatar(size:p.options['header']=='Compact'?30:36),
+                const SizedBox(width:8),
+                Expanded(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+                  Text(rows[selected].$1,maxLines:1,overflow:TextOverflow.ellipsis,
+                    style:TextStyle(color:fg,fontWeight:FontWeight.bold,fontSize:dimensionValue(p,'headerNameSize'))),
+                  Text('Online',style:TextStyle(color:fg,fontSize:dimensionValue(p,'headerStatusSize'))),
+                ])),
+              ]),headerAlpha:headerAlpha(p),color:p.color('headTone')))),
+            Expanded(child:ListView(
+              key:ValueKey((section,tab)),padding:const EdgeInsets.fromLTRB(9,3,9,10),
+              children:[
+                if(section!=1)...[
+                  if(section==3) const PreviewAvatar(size:88),
+                  for(final row in switch(section){
+                    4=>[(Icons.radio,'Radio'),(Icons.podcasts,'Podcasts'),(Icons.calendar_month,t('Sportkalender','Sports calendar'))],
+                    2=>[(Icons.palette_outlined,'Designs'),(Icons.lock_outline,t('Privatsphäre & Sicherheit','Privacy & Security'))],
+                    _=>[(Icons.person_outline,previewName(c)),(Icons.collections_outlined,t('Story-Galerie','Story gallery'))],
+                  }) Padding(padding:const EdgeInsets.symmetric(vertical:4),
+                    child:Glass(ListTile(leading:Icon(row.$1),title:Text(row.$2)))),
+                ]else if(tab==0)...[
+                  if((saved?AppStyle.paper(p,false)==null && StandardBanner.applies(p):widget.style==AppStyle.luxury) && p.options['standardWordmark']!=false)
+                    StandardBanner(p),
+                  Glass(TextField(style:TextStyle(color:fg),decoration:InputDecoration(hintStyle:TextStyle(color:fg),filled:false,border:InputBorder.none,
+                    prefixIcon:const Icon(Icons.search),hintText:t('Suchen','Search')),
+                    onChanged:(v)=>setState(()=>search=v))),
+                  const SizedBox(height:6),
+                  for(final (i,row) in rows.indexed)
+                    if(('${row.$1} ${row.$2}').toLowerCase().contains(search.trim().toLowerCase()))
+                      ChatDimensions(p,child:Glass(Material(type:MaterialType.transparency,
+                        child:InkWell(onTap:()=>open(i),child:IgnorePointer(child:ChatRow(sampleSession,{
+                          'id':-100-i,'title':row.$1,'unread_count':row.$3,
+                          'type':{'@type':'chatTypePrivate','user_id':-100-i},
+                          'last_message':{'date':now-row.$4*60,'content':{'@type':'messageText','text':{'text':row.$2}}}
+                        },fg,false,()=>open(i),null,draft:p)))),
+                        radius:19,chatCard:p,blur:0,color:bg,opacity:p.skin.art==null && paper(p,'listArt')==null ? .95 : .73)),
+                ]else...[
                         const SizedBox(height: 20),
                         Align(
                           alignment: Alignment.centerLeft,
-                          child: Bubble(p, false, Text(sample), message: true),
+                          child: Bubble(p, false, Column(mainAxisSize:MainAxisSize.min,
+                            crossAxisAlignment:CrossAxisAlignment.end,children:[
+                              Text(sample,style:TextStyle(color:fg)),stamp(false),
+                            ]), message: true),
                         ),
                         const SizedBox(height: 12),
                         Align(
@@ -760,21 +757,25 @@ class _StylePreviewState extends State<StylePreview> {
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
                                       children: [
-                                        const PreviewLabel(),
-                                        Text(sample),
+                                        Text(rows[selected].$1,maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:ink,fontWeight:FontWeight.bold)),
+                                        Text(sample,style:TextStyle(color:ink)),
                                       ],
                                     ),
                                   ),
                                 ),
                                 const SizedBox(height: 6),
-                                Text(reply),
+                                Text(reply,style:TextStyle(color:ink)),
+                                Align(alignment:Alignment.centerRight,widthFactor:1,child:stamp(true)),
                               ],
                             ),
                             message: true,
                           ),
                         ),
-                        const SizedBox(height: 28),
-                        Glass(
+
+                ]
+              ],
+            )),
+            if(tab==1) Padding(padding:const EdgeInsets.fromLTRB(9,3,9,6),child:Glass(
                           Padding(
                             padding: const EdgeInsets.all(6),
                             child: Row(
@@ -782,10 +783,12 @@ class _StylePreviewState extends State<StylePreview> {
                                 Expanded(
                                   child: TextField(
                                     controller: input,
+                                    style: TextStyle(color:fg),
                                     decoration: InputDecoration(
                                       filled: false,
                                       border: InputBorder.none,
                                       hintText: tr(c, 'Nachricht', 'Message'),
+                                      hintStyle:TextStyle(color:fg),
                                     ),
                                   ),
                                 ),
@@ -802,35 +805,20 @@ class _StylePreviewState extends State<StylePreview> {
                               ],
                             ),
                           ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            bottomNavigationBar: Glass(
-              NavigationBar(
-                selectedIndex: tab,
-                onDestinationSelected: (i) => setState(() {
-                  tab = i;
-                  search = '';
-                }),
-                destinations: [
-                  const NavigationDestination(
-                    icon: Icon(Icons.forum_outlined),
-                    label: 'Chats',
-                  ),
-                  NavigationDestination(
-                    icon: const Icon(Icons.chat_outlined),
-                    label: tr(c, 'Nachricht', 'Message'),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    ));
+                        )),
+            if(tab==0)fixedControls(c,Padding(padding:const EdgeInsets.fromLTRB(12,2,12,5),
+              child:Glass(NavigationBar(
+                selectedIndex:nav.indexOf(section).clamp(0,nav.length-1),
+                onDestinationSelected:(i)=>setState((){section=nav[i];search='';}),
+                destinations:[for(final n in nav)switch(n){
+                  4=>const NavigationDestination(icon:Icon(Icons.hub_outlined),label:'mancHub'),
+                  1=>const NavigationDestination(icon:Icon(Icons.forum_outlined),label:'Chats'),
+                  2=>NavigationDestination(icon:const Icon(Icons.settings_outlined),label:t('Einstellungen','Settings')),
+                  _=>NavigationDestination(icon:const PreviewAvatar(size:26),label:t('Mein Profil','My Profile')),
+                }],
+              ),radius:30))),
+          ])),
+        ]),
+      )),account:p)));
   }
 }

@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mancagram/app_style.dart';
+import 'package:mancagram/chat_row.dart';
 import 'package:mancagram/appearance.dart';
 import 'package:mancagram/glass.dart';
 import 'package:mancagram/preferences.dart';
@@ -25,6 +26,9 @@ void main() {
             );
             await t.pumpAndSettle();
             expect(find.byType(TextField), findsOneWidget);
+            expect(find.byType(ChatRow), findsWidgets);
+            expect(find.byType(NavigationDestination), findsNWidgets(4));
+            expect(t.getSize(find.byType(NavigationBar)).height,64);
             await t.enterText(find.byType(TextField), 'unmatched-75');
             await t.pump();
             expect(find.byType(ListTile), findsNothing);

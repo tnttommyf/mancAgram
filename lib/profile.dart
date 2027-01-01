@@ -987,7 +987,7 @@ class _Profile extends State<Profile> {
                             ? const SizedBox.shrink()
                             : botActions(c, info),
                       ),
-                    if (!bot)
+                    if (!bot && (!own || prefs.options['profileGiftsHidden'] != true))
                       ProfileGifts(widget.session, uid, key:ValueKey(('gifts', uid, info['gift_count']))),
                     if (!own && !bot && info['has_posted_to_profile_stories'] == true)
                       StoryGallery(widget.session, uid, key: ValueKey(('gallery', uid))),

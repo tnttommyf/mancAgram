@@ -127,10 +127,8 @@ void main() {
         expect(find.text('Archive'), findsNothing);
         await t.tap(find.text('On profile'));
         await t.pumpAndSettle();
-        for (var i=0; i<2; i++) {
-          await t.tap(find.text('Show more'));
-          await t.pumpAndSettle();
-        }
+        expect(find.text('Page 1 of 1'), findsOneWidget);
+        expect(find.text('Show more'), findsNothing);
         expect(log.skip(1).map((r) => r['from_story_id']), [0, 2, 1]);
         expect(
           log
@@ -142,7 +140,7 @@ void main() {
               ),
           true,
         );
-        expect(find.byIcon(Icons.chevron_right), findsNWidgets(2));
+        expect(find.byIcon(Icons.image_outlined), findsNWidgets(2));
       });
     }
   }
