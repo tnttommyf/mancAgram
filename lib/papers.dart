@@ -128,7 +128,7 @@ class BackdropScene extends StatelessWidget {
         skin.tone(skin.background, Theme.of(c).brightness, base: true);
     final tint = p.color('${key}Tint') ?? Colors.black;
     final strength = percent(p, '${key}Strength', 100) / 100;
-    final solid = !auto && (p.options[key] == 'solid' || !room && src == null);
+    final solid = personal == null && !auto && (p.options[key] == 'solid' || !room && src == null);
     final alpha =
         ((p.options['${key}Shade'] as num?) ?? (room ? (dark ? 42 : 25) : 6)) /
         100;

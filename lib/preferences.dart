@@ -77,6 +77,8 @@ class Preferences extends ChangeNotifier {
   Future<void> pending = Future.value();
   bool failed = false;
   // The personal configuration stays intact. Only rendering changes.
+  // Resolved only for the signed-in owner. Never copied into public designs.
+  Json? personalPalette;
   bool get classic => options['classic46'] == true;
   void toggleClassic() {
     if (classic) {

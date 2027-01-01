@@ -716,10 +716,12 @@ class SchemeEditor extends StatefulWidget {
   final Json? current;
   final bool direct;
   final Session? appSession;
+  final ImageProvider? personalImage;
   const SchemeEditor(
     this.p, {
     super.key,
     this.current,
+    this.personalImage,
     this.direct = false,
     this.appSession,
   });
@@ -728,7 +730,9 @@ class SchemeEditor extends StatefulWidget {
 }
 
 class _SchemeEditor extends State<SchemeEditor> {
-  late final skin = widget.p.skin;
+  late final skin = widget.personalImage == null
+      ? widget.p.skin
+      : withScheme(widget.p.rawSkin, widget.p.options['scheme']);
   late Json colors = {
     'background': skin.background,
     'surface': skin.surface,
@@ -751,7 +755,9 @@ class _SchemeEditor extends State<SchemeEditor> {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          widget.appSession == null
+          widget.personalImage != null
+              ? tr(c, 'Persönliche Designs', 'Personal designs')
+              : widget.appSession == null
               ? 'Standard Designs'
               : tr(c, 'Standarddesigns einstellen', 'Set standard designs'),
         ),
@@ -827,8 +833,13 @@ class _SchemeEditor extends State<SchemeEditor> {
               },
             ),
           ],
-          ColoredBox(
-            color: Color(colors['background']),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: Color(colors['background']),
+              image: widget.personalImage == null ? null : DecorationImage(
+                image: widget.personalImage!, fit: BoxFit.cover,
+              ),
+            ),
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: DecoratedBox(
@@ -899,6 +910,7 @@ class _SchemeEditor extends State<SchemeEditor> {
             onPressed: () => Navigator.pop(c, colors),
             child: const Text('Speichern'),
           ),
+          if (widget.personalImage == null) ...[
           TextButton(
             onPressed: () async {
               final name = (await ask(c, 'Name des Farbschemas'))?.trim();
@@ -957,6 +969,7 @@ class _SchemeEditor extends State<SchemeEditor> {
               );
             },
           ),
+          ],
         ],
       ),
     );

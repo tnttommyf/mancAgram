@@ -1181,7 +1181,7 @@ const specialSkins = [
 ];
 
 extension SkinPrefs on Preferences {
-  Skin get skin => withScheme(rawSkin, options['scheme']);
+  Skin get skin => withScheme(rawSkin, personalPalette ?? options['scheme']);
   Skin get rawSkin =>
       catalog.skins[options["skin"]] ??
       catalog.resolve(

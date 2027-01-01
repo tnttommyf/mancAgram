@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'appearance.dart';
 import 'designs.dart';
 import 'preferences.dart';
+import 'layers.dart' show SchemeEditor;
+import 'telegram.dart' show Json;
 import 'public21.dart';
 import 'session.dart';
 import 'skins.dart';
@@ -44,6 +46,13 @@ class PersonalArt extends InheritedWidget {
     return k;
   }
 
+  static Json? palette(Session s) {
+    final p = s.preferences;
+    if (p.classic || p.options['styleList75'] != null) return null;
+    final key = _current(s);
+    return key == null ? null : p.options['personalColors75']?[key] as Json?;
+  }
+
   static FileImage? image(BuildContext c, Preferences p) {
     final art = c.dependOnInheritedWidgetOfExactType<PersonalArt>();
     if (art == null ||
@@ -75,6 +84,35 @@ class _PersonalDesigns extends State<PersonalDesigns> {
       mounted &&
       identical(widget.s.preferences, p) &&
       dashboardAllowed(widget.s);
+  Future<void> editColors(String key) async {
+    if (!allowed || !_library(widget.s).contains(key)) return;
+    final file = localArt(key);
+    if (file == null || !file.existsSync()) return;
+    final uid = widget.s.me?['id'];
+    final saved = p.options['personalColors75'] as Json?;
+    final colors = await Navigator.push<Json>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => SchemeEditor(
+          p,
+          current: saved?[key],
+          personalImage: FileImage(file),
+        ),
+      ),
+    );
+    if (colors == null || !allowed || uid != widget.s.me?['id'] ||
+        !_library(widget.s).contains(key) || !file.existsSync()) {
+      return;
+    }
+    p.options['personalColors75'] = <String, dynamic>{
+      ...?p.options['personalColors75'] as Json?,
+      key: colors,
+    };
+    p.options['localDesignBase74'] = p.rawSkin.key;
+    p.set('localDesign74', key);
+    setState(() {});
+  }
+
   Future<void> import() async {
     if (busy || !allowed) return;
     setState(() => busy = true);
@@ -170,6 +208,14 @@ class _PersonalDesigns extends State<PersonalDesigns> {
                               cacheWidth: 520,
                               errorBuilder: (_, _, _) =>
                                   const Icon(Icons.broken_image),
+                            ),
+                            Align(
+                              alignment: Alignment.bottomRight,
+                              child: IconButton.filled(
+                                tooltip: tr(c, 'Farben einstellen', 'Edit colors'),
+                                icon: const Icon(Icons.palette_outlined),
+                                onPressed: () => editColors(key),
+                              ),
                             ),
                             Align(
                               alignment: Alignment.topRight,

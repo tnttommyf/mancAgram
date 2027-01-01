@@ -28,7 +28,8 @@ Json profileStyle(Preferences p, Brightness brightness) {
           'bioEmoji': p.options['ownBioEmoji'],
       });
   }
-  final skin = p.skin, trim = trimOf(p);
+  // A private image's palette must never become public profile data.
+  final skin = withScheme(p.rawSkin, p.options['scheme']), trim = trimOf(p);
   final o = p.options;
   final light =
       skin.pale && o['mode'] != 'dark' || brightness == Brightness.light;

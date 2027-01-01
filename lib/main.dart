@@ -112,6 +112,7 @@ Future<void> main() async {
         final p = s.preferences;
         AppTime.configure(p.options);
         final lang = p.options['lang'];
+        p.personalPalette = PersonalArt.palette(s);
         final themes = appThemes(p);
         return MaterialApp(
           themeAnimationDuration: Duration.zero,
@@ -4526,7 +4527,15 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                 builder: (c, b) => Stack(
                   fit: StackFit.expand,
                   children: [
-                    NotificationListener<Notification>(
+                    GestureDetector(
+                      excludeFromSemantics: true,
+                      onTap: () {
+                        final focus = FocusManager.instance.primaryFocus;
+                        final field = focus?.context
+                            ?.findAncestorWidgetOfExactType<EditableText>();
+                        if (field?.controller == input) focus?.unfocus();
+                      },
+                      child: NotificationListener<Notification>(
                       onNotification: (n) {
                         if (n is ScrollMetricsNotification && n.depth == 0 &&
                             showLatest && n.metrics.extentBefore <= .5) {
@@ -4716,7 +4725,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                           );
                         },
                       ),
-                    ),
+                    )),
                     Positioned(
                       right: 10,
                       bottom: 12,

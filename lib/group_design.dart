@@ -96,7 +96,7 @@ Skin? assigned(Session s, int id) {
               legacyColors(p, id, chat: s.chats[id]) != null
           ? null
           : fixed == null
-          ? p.options["scheme"]
+          ? (base == null && p.personalPalette != null ? null : p.options["scheme"])
           : null);
   return colors == null ? base : withScheme(base ?? p.rawSkin, colors);
 }

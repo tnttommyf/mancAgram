@@ -92,7 +92,7 @@ extension Design on Preferences {
     final motif = Motif.of(design, dark);
     final neutral =
         motif?.glass ?? design.tone(design.surface, brightness, base: true);
-    final custom =
+    final custom = previewSkin == null && personalPalette != null ? null :
         (options['auto'] != false &&
                 (design.art == null || options['specialHeader'] == false)
             ? color('derived')
@@ -582,6 +582,7 @@ final _themes = Expando<({String key, ThemeData light, ThemeData dark})>();
     p.classic,
     p.rawSkin.key,
     p.rawSkin.preset,
+    p.personalPalette,
     p.options['uiTypeface'],
     for (final k in const [
       'scheme',
