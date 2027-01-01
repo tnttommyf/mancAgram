@@ -1,0 +1,249 @@
+{
+  "build": 75,
+  "new_styles": [
+    {
+      "id": "zauberwolken",
+      "name": "Zauberwolken 3D",
+      "style_reference": "Stile/zauberwolken/stil-referenz.jpg",
+      "preview": "Stile/zauberwolken/stil-referenz.jpg",
+      "default_background": "Stile/zauberwolken/hintergrund.jpg",
+      "background_size": [
+        512,
+        768
+      ],
+      "auto_apply_background": true,
+      "user_can_override_background": true,
+      "description": "Transparente smaragdgrüne 3D-Wolken mit goldenen Lichtkanten; Wolkenkonturen für Blasen, Karten und Eingabe."
+    },
+    {
+      "id": "dream-clouds",
+      "name": "Dream Clouds",
+      "style_reference": "Stile/dream-clouds/stil-referenz.jpg",
+      "preview": "Stile/dream-clouds/stil-referenz.jpg",
+      "default_background": "Stile/dream-clouds/hintergrund.jpg",
+      "background_size": [
+        512,
+        768
+      ],
+      "auto_apply_background": true,
+      "user_can_override_background": true,
+      "description": "Weiche plastische perlmuttartige Wolken, lavendel und nachtblau; eigenständige Wolkenformen."
+    },
+    {
+      "id": "crazy-monsters-3d",
+      "name": "Crazy Monsters 3D",
+      "style_reference": "Stile/crazy-monsters-3d/stil-referenz.jpg",
+      "preview": "Stile/crazy-monsters-3d/vorschau-mit-hintergrund.jpg",
+      "default_background": "Stile/crazy-monsters-3d/hintergrund.jpg",
+      "background_size": [
+        512,
+        768
+      ],
+      "auto_apply_background": true,
+      "user_can_override_background": true,
+      "description": "Sprechblasen sind flauschige und glatte Monsterkörper mit Augen, Hörnern und Pfoten; Monster-Eingabeleiste."
+    },
+    {
+      "id": "wizards-academy-3d",
+      "name": "Wizard’s Academy 3D",
+      "style_reference": "Stile/wizards-academy-3d/stil-referenz.jpg",
+      "preview": "Stile/wizards-academy-3d/vorschau-mit-hintergrund.jpg",
+      "default_background": "Stile/wizards-academy-3d/hintergrund.jpg",
+      "background_size": [
+        512,
+        768
+      ],
+      "auto_apply_background": true,
+      "user_can_override_background": true,
+      "description": "Echte plastische Pergamentrollen, vergoldete Ornamente, Schreibfeder als Senden-Symbol, antike Buttons."
+    },
+    {
+      "id": "teddy-plush-3d",
+      "name": "Teddy Plush 3D",
+      "style_reference": "Stile/teddy-plush-3d/stil-referenz.jpg",
+      "preview": "Stile/teddy-plush-3d/vorschau-mit-hintergrund.jpg",
+      "default_background": "Stile/teddy-plush-3d/hintergrund.jpg",
+      "background_size": [
+        900,
+        1350
+      ],
+      "auto_apply_background": true,
+      "user_can_override_background": true,
+      "description": "Flauschige Teddystoff-Bubbles mit Ohren, Pfoten und Nähten; Creme und Rosé."
+    },
+    {
+      "id": "liquid-glass",
+      "name": "Liquid Glass",
+      "style_reference": "Stile/liquid-glass/stil-referenz.jpg",
+      "preview": "Stile/liquid-glass/vorschau-mit-hintergrund.jpg",
+      "default_background": "Stile/liquid-glass/hintergrund.jpg",
+      "background_size": [
+        512,
+        768
+      ],
+      "auto_apply_background": true,
+      "user_can_override_background": true,
+      "description": "Organisch gewölbtes transparentes Glas mit cyan-violetten Lichtbrechungen, ohne Chrom."
+    },
+    {
+      "id": "diamond-luxury",
+      "name": "Diamond Luxury",
+      "style_reference": "Stile/diamond-luxury/stil-referenz.jpg",
+      "preview": "Stile/diamond-luxury/vorschau-mit-hintergrund.jpg",
+      "default_background": "Stile/diamond-luxury/hintergrund.jpg",
+      "background_size": [
+        512,
+        768
+      ],
+      "auto_apply_background": true,
+      "user_can_override_background": true,
+      "description": "Geschliffene echte 3D-Edelsteinformen mit klaren und violetten Facetten, Diamant-Buttons."
+    },
+    {
+      "id": "ocean-3d",
+      "name": "Ocean 3D",
+      "style_reference": "Stile/ocean-3d/stil-referenz.jpg",
+      "preview": "Stile/ocean-3d/vorschau-mit-hintergrund.jpg",
+      "default_background": "Stile/ocean-3d/hintergrund.jpg",
+      "background_size": [
+        900,
+        1350
+      ],
+      "auto_apply_background": true,
+      "user_can_override_background": true,
+      "description": "Echte Wasserwellen als plastische Sprechblasen, Wellenkämme und Luftblasen, tiefes Blau/Türkis."
+    },
+    {
+      "id": "cosmic-3d",
+      "name": "Cosmic 3D",
+      "style_reference": "Stile/cosmic-3d/stil-referenz.jpg",
+      "preview": "Stile/cosmic-3d/stil-referenz.jpg",
+      "default_background": "Stile/cosmic-3d/hintergrund.jpg",
+      "background_size": [
+        512,
+        768
+      ],
+      "auto_apply_background": true,
+      "user_can_override_background": true,
+      "description": "Plastische Planetenbodies und Saturnringe um Nachrichten, Planetenbuttons; keine Textüberdeckung."
+    },
+    {
+      "id": "ghost-world",
+      "name": "Ghost World",
+      "style_reference": "Stile/ghost-world/stil-referenz.jpg",
+      "preview": "Stile/ghost-world/stil-referenz.jpg",
+      "default_background": "Stile/ghost-world/hintergrund.jpg",
+      "background_size": [
+        512,
+        768
+      ],
+      "auto_apply_background": true,
+      "user_can_override_background": true,
+      "description": "Niedliche halbtransparente schwebende Geisterkörper, helle Konturen und dunkle lesbare Schrift."
+    },
+    {
+      "id": "moonlight-3d",
+      "name": "Moonlight 3D",
+      "style_reference": "Stile/moonlight-3d/stil-referenz.jpg",
+      "preview": "Stile/moonlight-3d/stil-referenz.jpg",
+      "default_background": "Stile/moonlight-3d/hintergrund.jpg",
+      "background_size": [
+        512,
+        768
+      ],
+      "auto_apply_background": true,
+      "user_can_override_background": true,
+      "description": "Plastische Mondsicheln mit Kratern, Silber und Gold; keine Saturnringe."
+    },
+    {
+      "id": "gothic-horror",
+      "name": "Gothic Horror",
+      "style_reference": "Stile/gothic-horror/stil-referenz.jpg",
+      "preview": "Stile/gothic-horror/stil-referenz.jpg",
+      "default_background": "Stile/gothic-horror/hintergrund.jpg",
+      "background_size": [
+        512,
+        768
+      ],
+      "auto_apply_background": true,
+      "user_can_override_background": true,
+      "description": "Schwarze und dunkelrote Sprechblasen mit Fledermausflügeln, Edelsteinen, dunklem Samt."
+    },
+    {
+      "id": "neon-ink-3d",
+      "name": "Neon Ink 3D",
+      "style_reference": "Stile/neon-ink-3d/stil-referenz.jpg",
+      "preview": "Stile/neon-ink-3d/stil-referenz.jpg",
+      "default_background": "Stile/neon-ink-3d/hintergrund.jpg",
+      "background_size": [
+        512,
+        768
+      ],
+      "auto_apply_background": true,
+      "user_can_override_background": true,
+      "description": "Schwarzes Glas, plastische neonfarbene Tinten-/Farbspritzer; Pink, Violett, Cyan, Limette; keine Figuren."
+    },
+    {
+      "id": "haunted-shadows-3d",
+      "name": "Haunted Shadows 3D",
+      "style_reference": "Stile/haunted-shadows-3d/stil-referenz.jpg",
+      "preview": "Stile/haunted-shadows-3d/stil-referenz.jpg",
+      "default_background": "Stile/haunted-shadows-3d/hintergrund.jpg",
+      "background_size": [
+        512,
+        768
+      ],
+      "auto_apply_background": true,
+      "user_can_override_background": true,
+      "description": "Schwarz und Knochenweiß, Skelettfinger, dunkle Schleier und Schattenfiguren; keine Lava, kein Feuer."
+    },
+    {
+      "id": "frozen-noir-3d",
+      "name": "Frozen Noir 3D",
+      "style_reference": "Stile/frozen-noir-3d/stil-referenz.jpg",
+      "preview": "Stile/frozen-noir-3d/stil-referenz.jpg",
+      "default_background": "Stile/frozen-noir-3d/hintergrund.jpg",
+      "background_size": [
+        512,
+        768
+      ],
+      "auto_apply_background": true,
+      "user_can_override_background": true,
+      "description": "Winter-Krimi: Schnee, Eis, Graphit, Eiszapfen und gefrorene Buttons; ländliche Winterstraße."
+    },
+    {
+      "id": "midnight-mystery-3d",
+      "name": "Midnight Mystery 3D",
+      "style_reference": "Stile/midnight-mystery-3d/stil-referenz.jpg",
+      "preview": "Stile/midnight-mystery-3d/stil-referenz.jpg",
+      "default_background": "Stile/midnight-mystery-3d/hintergrund.jpg",
+      "background_size": [
+        512,
+        768
+      ],
+      "auto_apply_background": true,
+      "user_can_override_background": true,
+      "description": "80er-Mystery: dunkle Wurzeln, plastische bunte Lichterketten, dezenter VHS-Look; eigenständige Bildwelt."
+    }
+  ],
+  "retained_styles": [
+    "Luxury 3D",
+    "Frosted Glass",
+    "Soft Touch",
+    "Porzellan",
+    "Galaxy",
+    "Pink Hearts 3D",
+    "Rose Garden 3D"
+  ],
+  "removed_styles": [
+    "Crystal Cut",
+    "Crazy Monsters (alte Version)",
+    "Plasma",
+    "Crystal Bubbles",
+    "Rainbow Bubbles",
+    "Dark Walnut",
+    "Magic 3D (alte Version)"
+  ],
+  "expected_style_count": 23,
+  "selection_behavior": "Beim Bestätigen eines neuen App-Stils wird sein Standardhintergrund automatisch aktiv; danach manuell änderbar, ohne den Stil zu ändern. Abbrechen stellt vorherige Auswahl wieder her. Hintergrund-/Stilpräferenzen gesondert speichern. Bestehende individuelle Chatdesigns nicht löschen."
+}
