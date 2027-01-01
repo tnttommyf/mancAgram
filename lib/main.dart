@@ -2133,9 +2133,53 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
       const {'chatTypePrivate', 'chatTypeSecret', 'chatTypeSupergroup'}
           .contains(widget.chat['type']?['@type']);
 
+  Set<int> addedMembers(dynamic content, dynamic sender) {
+    if (!isGroupRoom || content?['@type'] != 'messageChatAddMembers') {
+      return const {};
+    }
+    final ids = content['member_user_ids'];
+    if (ids is! List) return const {};
+    return ids.whereType<int>().where((uid) =>
+        uid > 0 && uid != sender?['user_id']).toSet();
+  }
+
+  Widget memberNotice(Json message) {
+    final ids = addedMembers(message['content'], message['sender_id']);
+    return ListenableBuilder(
+      key: message['is_outgoing'] == true || message['sending_state'] != null
+          ? null
+          : visibleRows.putIfAbsent(message['id'], () => GlobalKey()),
+      listenable: widget.session,
+      builder: (context, _) {
+        final names = ids.map((uid) =>
+            display(widget.session.sender(user(uid)))).toList();
+        if (names.any((name) => name.isEmpty)) return const SizedBox.shrink();
+        final who = names.join(', ');
+        final text = names.length == 1
+            ? tr(context, '$who wurde der Gruppe hinzugefügt.',
+                '$who was added to the group.')
+            : tr(context, '$who wurden der Gruppe hinzugefügt.',
+                '$who were added to the group.');
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          child: Text(
+            text,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.bold,
+              shadows: [Shadow(color: Colors.black87, blurRadius: 4)],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   // Keep the original TDLib pages intact for cursor advancement and admin logs.
-  bool hiddenMembership(dynamic content) {
+  bool hiddenMembership(dynamic content, dynamic sender) {
     if (!isGroupRoom) return false;
+    if (addedMembers(content, sender).isNotEmpty) return false;
     return const {
       'messageChatAddMembers',
       'messageChatJoinByLink',
@@ -3659,7 +3703,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
           removed.add(u['old_message_id']);
           messages[m['id']] = m;
         case 'updateNewMessage':
-          if (hiddenMembership(m['content'])) return;
+          if (hiddenMembership(m['content'], m['sender_id'])) return;
           if (m['is_outgoing'] == true &&
               unreadBoundary == null &&
               !locating &&
@@ -3709,7 +3753,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
           noteTranslations.removeWhere((k, v) => k.$1 == u['message_id']);
           translations.remove(u['message_id']);
           attempted.remove(u['message_id']);
-          if (hiddenMembership(u['new_content'])) {
+          if (hiddenMembership(u['new_content'], messages[u['message_id']]?['sender_id'])) {
             messages.remove(u['message_id']);
             buffered.remove(u['message_id']);
             picked.remove(u['message_id']);
@@ -3938,7 +3982,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
       if (rows.isEmpty && last is int && last > from) return;
       setState(() {
         for (final m in rows) {
-          if (!removed.contains(m['id']) && !hiddenMembership(m['content'])) {
+          if (!removed.contains(m['id']) && !hiddenMembership(m['content'], m['sender_id'])) {
             messages.putIfAbsent(m['id'], () => m);
             buffered.remove(m['id']);
           }
@@ -4197,7 +4241,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
         if (!mounted) return;
         if (unreadBoundary == start && around.any((m) => m['id'] == start) &&
             around.any((m) => m['id'] > start && m['is_outgoing'] != true &&
-                !hiddenMembership(m['content']))) {
+                !hiddenMembership(m['content'], m['sender_id']))) {
           rows = around;
           aroundUnread = true;
         }
@@ -4275,7 +4319,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
       }
       if (!done) historyCursor = pageIds.reduce(math.min);
       for (final m in rows.where(valid)) {
-        if (!removed.contains(m['id']) && !hiddenMembership(m['content'])) {
+        if (!removed.contains(m['id']) && !hiddenMembership(m['content'], m['sender_id'])) {
           messages.putIfAbsent(m['id'], () => m);
         }
       }
@@ -4557,6 +4601,10 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                                   ),
                                   const Expanded(child: Divider()),
                                 ]),
+                              if (isGroupRoom && m['content']?['@type'] ==
+                                  'messageChatAddMembers')
+                                memberNotice(m)
+                              else
                               ReplyDrag(
                                 onBack: picked.isEmpty
                                     ? () => Navigator.maybePop(c)
