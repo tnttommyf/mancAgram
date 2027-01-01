@@ -231,21 +231,23 @@ void main() {
         await t.pumpAndSettle();
         await t.tap(find.byIcon(Icons.style_outlined));
         await t.pumpAndSettle();
-        final honey = find.text('Honeycomb 3D');
-        await t.scrollUntilVisible(honey, 350, scrollable: find.byType(Scrollable).first);
+        expect(AppStyle.choices, isNot(contains(AppStyle.honey)));
+        expect(AppStyle.selected(Preferences((_) async {}, {'options':{'menuStyle74':'honeycomb-3d'}})), AppStyle.honey);
+        final neon = find.text('Neon Ink 3D');
+        await t.scrollUntilVisible(neon, 350, scrollable: find.byType(Scrollable).first);
         await t.pumpAndSettle();
-        await t.tap(honey);
+        await t.tap(neon);
         await t.pumpAndSettle();
         await t.tap(find.byTooltip('Apply'));
         await t.pumpAndSettle();
-        expect(p.options['publicAppStyle76'], 'honeycomb-3d');
-        expect(server.profile['style']['appStyle'], 'honeycomb-3d');
+        expect(p.options['publicAppStyle76'], 'neon-ink-3d');
+        expect(server.profile['style']['appStyle'], 'neon-ink-3d');
         expect(server.profile['style']['skin'], 'Sunflower');
         expect(jsonEncode(p.options['publicLook39']), before);
         expect(AppStyle.selected(p), AppStyle.luxury);
         expect(p.options['styleList75'], isNull);
         expect(p.options['styleChat75'], isNull);
-        expect(profileStyle(Preferences((_) async {},jsonDecode(disk)),Brightness.dark)['appStyle'],'honeycomb-3d');
+        expect(profileStyle(Preferences((_) async {},jsonDecode(disk)),Brightness.dark)['appStyle'],'neon-ink-3d');
       },
     );
   }
