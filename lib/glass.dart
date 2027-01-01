@@ -102,7 +102,7 @@ class Glass extends StatelessWidget {
       );
     }
     if (AppStyle.of(c) != AppStyle.luxury && !bubble) {
-      return MenuPanel(this.child, radius: radius, blur: blur, opacity: opacity,
+      return MenuPanel(this.child, card:chatCard, radius: radius, blur: blur, opacity: opacity,
           metal: metal, color: this.color);
     }
     final finish = c.dependOnInheritedWidgetOfExactType<Finish>();
@@ -751,14 +751,21 @@ class Bubble extends StatelessWidget {
       );
     }
     final appStyle = AppStyle.of(c);
-    if (appStyle.packageId != null && !selected && !bare && !prefs.hasScopedBubbles) {
+    final customBubble = prefs.hasScopedBubbles || previewContour != null ||
+      prefs.options['messageContour'] != null ||
+      (prefs.options['bubble'] != null && prefs.options['bubble'] != 'Standard');
+    if (appStyle.modeled && !selected && !bare && !customBubble) {
+      return StyleBody(appStyle, preferences:prefs, outgoing:own, DefaultTextStyle.merge(
+        style: TextStyle(fontSize: message ? chatTextSize(prefs) : null),child:child));
+    }
+    if (appStyle.packageId != null && !selected && !bare && !customBubble) {
       return StyleBody(appStyle,
         DefaultTextStyle.merge(
           style: TextStyle(fontSize: message ? chatTextSize(prefs) : null),
           child: child,
-        ), outgoing: own);
+        ), outgoing: own, preferences:prefs);
     }
-    if (appStyle != AppStyle.luxury && !selected && !bare && !prefs.hasScopedBubbles) {
+    if (appStyle != AppStyle.luxury && !selected && !bare && !customBubble) {
       return MenuPanel(
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),

@@ -24,7 +24,8 @@ void main() {
       saved = json;
     }, {});
     expect(AppStyle.selected(p), AppStyle.luxury);
-    expect(AppStyle.values.length, 27);
+    expect(AppStyle.choices.length, 24);
+      expect(AppStyle.values.length, 45);
     for (final style in AppStyle.values) {
       style.apply(p);
       p.set('accent', 0xff449955);

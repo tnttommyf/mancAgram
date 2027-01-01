@@ -1,6 +1,4 @@
-0.3.45+77
-Vollflächige App-Stil-Vorschau mit Chatliste und geöffnetem Chat.
-Geschenke gemeinsam anzeigen oder verbergen. Beim Einschalten werden auch bisher verborgene Geschenke öffentlich.
-Storys und gemeinsame Medien auf Seiten mit je neun Vorschauen.
-Aufnahmeschutz für Story- und Medienvorschauen sowie Vollbildmedien im Rahmen der Gerätemöglichkeiten. Normale Profile bleiben aufnehmbar.
-Kompakter eigener Story-Viewer mit Aufrufen und Reaktionen. Aufrufzahlen in der eigenen Story-Galerie.
+0.3.46+78
+24 auswählbare App-Stile mit Live-Vorschau, darunter 18 neue Materialien und das überarbeitete Rose Garden 3D.
+Android erkennt neue Updates im Vordergrund und markiert Einstellungen und Update-Menü.
+Neujahrsbild vom 1. bis 5. Januar 2027 für zwei Sekunden beim Start.

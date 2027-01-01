@@ -2,6 +2,7 @@ part of 'app_style.dart';
 
 typedef _Tones = ({Color base, Color light, Color rim, Color ink});
 _Tones _tones(AppStyle s, bool out) {
+  if (s.modeled) return _palette78(s,out);
   const white = 0xfffcf6ff, black = 0xff15121d;
   final (base, light, edge, ink) = switch (s) {
     AppStyle.emerald => (
@@ -123,15 +124,20 @@ class StyleBody extends StatelessWidget {
   final AppStyle style;
   final Widget child;
   final bool outgoing, framed;
+  final Preferences? preferences;
   const StyleBody(
     this.style,
     this.child, {
     this.outgoing = false,
     this.framed = true,
+    this.preferences,
     super.key,
   });
   @override
   Widget build(BuildContext context) {
+    if (style.modeled) {
+      return _Surface78(style, child, side: outgoing ? 'sent' : 'received', card:preferences);
+    }
     final t = _tones(style, outgoing);
     final theme = Theme.of(context);
     final wide = const {
@@ -147,7 +153,7 @@ class StyleBody extends StatelessWidget {
     if (child is IconButton && !framed) return child;
     return RepaintBoundary(
       child: CustomPaint(
-        painter: _Sculpt(style, outgoing),
+        painter: _Sculpt(style, outgoing, face:style==AppStyle.neon ? _Finish78.of(context,style,outgoing,card:preferences,side:framed?(outgoing?'sent':'received'):null) : null),
         child: Padding(
           padding: control
               ? const EdgeInsets.symmetric(vertical: 10, horizontal: 5)
@@ -210,15 +216,18 @@ class StyleBody extends StatelessWidget {
 class _Sculpt extends CustomPainter {
   final AppStyle s;
   final bool out, compact;
-  _Sculpt(this.s, this.out, {this.compact = false});
+  final _Finish78? face;
+  _Sculpt(this.s, this.out, {this.compact = false,this.face});
   @override
   bool shouldRepaint(_Sculpt old) =>
-      old.s != s || old.out != out || old.compact != compact;
+      old.s != s || old.out != out || old.compact != compact || old.face != face;
 
   @override
   void paint(Canvas c, Size size) {
     if (size.shortestSide < 4) return;
-    final t = _tones(s, out);
+    final original = _tones(s,out);
+    final f=face;
+    final t=f==null?original:(base:f.base.withValues(alpha:f.alpha),light:Color.lerp(f.base,original.light,.64)!.withValues(alpha:f.alpha),rim:f.trim.color??original.rim,ink:f.ink);
     c.save();
     if (out &&
         const {
@@ -639,7 +648,7 @@ class _Sculpt extends CustomPainter {
         RRect.fromRectAndRadius(
           r,
           Radius.circular(
-            u *
+            f!=null && f.radius!=24 ? f.radius : u *
                 (s == AppStyle.academy
                     ? .35
                     : s == AppStyle.frozen
@@ -716,7 +725,9 @@ class _Sculpt extends CustomPainter {
     c.save();
     c.clipPath(shape);
     stroke(shape, shade.withValues(alpha: .34), u * .48, 2);
-    stroke(shape, high.withValues(alpha: .42), u * .26);
+    if (f==null || f.trim.enabled) {
+      stroke(shape, high.withValues(alpha: .42*(f?.edgeOpacity??1)), f?.trim.width??u*.26);
+    }
     if (cloud ||
         s == AppStyle.liquid ||
         s == AppStyle.ocean ||

@@ -59,7 +59,8 @@ void main() {
   test(
     'style replaces both global papers immediately and after restart',
     () async {
-      expect(AppStyle.values.length, 27);
+      expect(AppStyle.choices.length, 24);
+      expect(AppStyle.values.length, 45);
       for (final style in AppStyle.values) {
         late String saved;
         final p = previous((data) async {
@@ -129,7 +130,7 @@ void main() {
               .map((asset) => asset.assetName)
               .where((name) => name.startsWith('assets/app_styles/'))
               .toSet();
-          expect(papers, {style.background}, reason: style.title);
+          expect(papers, {if (style.background!=null) style.background}, reason: style.title);
           expect(jsonEncode(p.options), original);
         }
       },

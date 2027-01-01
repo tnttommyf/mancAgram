@@ -15,6 +15,7 @@ import 'rotation.dart';
 import 'typefaces.dart';
 import 'chat_dimensions.dart';
 import 'updates.dart';
+import 'new_year.dart';
 import 'chat_candidates.dart';
 import 'chat_exit.dart';
 import 'folder_picker.dart';
@@ -96,6 +97,16 @@ final accounts = Accounts();
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   registerFontLicenses();
+  final seasonal = newYearActive(DateTime.now());
+  final app = _initializeApp();
+  if (seasonal) {
+    runApp(NewYearStart(app));
+  } else {
+    runApp(await app);
+  }
+}
+
+Future<Widget> _initializeApp() async {
   await catalog.start();
   unawaited(catalog.refresh());
   await initArt();
@@ -105,8 +116,7 @@ Future<void> main() async {
   await startAlerts();
   await deviceProtection.restore();
   await accounts.restore();
-  runApp(
-    ListenableBuilder(
+  return ListenableBuilder(
       listenable: accounts,
       builder: (_, child) {
         final s = accounts.current;
@@ -151,7 +161,6 @@ Future<void> main() async {
           home: WelcomeGate(s, const UpdateWatch(Home())),
         );
       },
-    ),
   );
 }
 
@@ -1348,7 +1357,7 @@ class _Home extends State<Home> {
         (prefs.classic || standardSkins.any((v) => v.key == prefs.rawSkin.key));
     final image = prefs.classic || styleBackground ? null : prefs.image(prefs.banner);
     final bg = prefs.color('list') ?? Theme.of(c).colorScheme.surface;
-    final fg = AppStyle.of(c).ink ?? (prefs.classic
+    final fg = (AppStyle.of(c).modeled ? prefs.color("cardInk") : null) ?? AppStyle.of(c).ink ?? (prefs.classic
         ? Theme.of(c).colorScheme.onSurface
         : readable(prefs.color('cardColor') ?? bg, prefs.color('font')));
     Widget chip(Folder f) {
@@ -1879,7 +1888,7 @@ class _Home extends State<Home> {
                               label: 'Chats',
                             ),
                             2 => NavigationDestination(
-                              icon: const Icon(Icons.settings_outlined),
+                              icon: const UpdateIndicator(Icon(Icons.settings_outlined)),
                               label: tr(c, 'Einstellungen', 'Settings'),
                             ),
                             _ => NavigationDestination(

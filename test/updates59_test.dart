@@ -110,32 +110,33 @@ void main() {
   });
   for (final os in [TargetPlatform.android, TargetPlatform.iOS]) {
     testWidgets(
-      '$os opening and deferring keeps 1, fresh installation clears it',
+      '$os opening and deferring keeps indicator, fresh installation clears it',
       (t) async {
         updates
           ..version = '0.3.3'
           ..build = 35
           ..latest = release
           ..checked = 1798000000;
+        final indicator = os==TargetPlatform.android ? find.byType(Badge) : find.text('1');
         Widget root() => MaterialApp(
           theme: ThemeData(platform: os),
           home: const Scaffold(body: UpdateTile()),
         );
         await t.pumpWidget(root());
-        expect(find.text('1'), findsOneWidget);
+        expect(indicator, findsOneWidget);
         await t.tap(find.text('Update'));
         await t.pumpAndSettle();
         expect(find.text('Eine neue Version ist verfügbar.'), findsOneWidget);
         await t.ensureVisible(find.text('Später'));
         await t.tap(find.text('Später'));
         await t.pumpAndSettle();
-        expect(find.text('1'), findsOneWidget);
+        expect(indicator, findsOneWidget);
         await t.pumpWidget(const SizedBox.shrink());
         updates
           ..version = '0.3.4'
           ..build = 36;
         await t.pumpWidget(root());
-        expect(find.text('1'), findsNothing);
+        expect(indicator, findsNothing);
         await t.tap(find.text('Update'));
         await t.pumpAndSettle();
         expect(

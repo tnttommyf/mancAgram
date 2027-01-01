@@ -1,7 +1,7 @@
 name: mancagram
 description: "mancAgram – Telegram client for Android and iOS."
 publish_to: 'none'
-version: 0.3.45+77
+version: 0.3.46+78
 
 environment:
   sdk: ^3.14.3
@@ -49,6 +49,7 @@ flutter:
   assets:
     - assets/motion/
     - assets/app_styles/
+    - assets/happy-new-year-2027.webp
     - assets/hub66/
     - assets/portraits/
     - assets/world.png

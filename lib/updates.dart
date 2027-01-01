@@ -172,14 +172,21 @@ class MobileUpdates extends ChangeNotifier {
     );
   }
 
+  String? _checkedOffer;
   Future<Json?> _offer(Json data) async {
     final release = parseUpdate(data, platform);
     if (platform != 'android') return release;
-    return androidOffer(
+    // Identical foreground polls can reuse the checked offer for this
+    // installation. Installation still checks the base and result files.
+    final signature = jsonEncode([build, release]);
+    if (_checkedOffer == signature && latest != null) return latest;
+    final verified = await androidOffer(
       release,
       build!,
       () async => File((await infoChannel.invokeMethod<String>('updateBase'))!),
     );
+    _checkedOffer = verified?['delta'] != null ? signature : null;
+    return verified;
   }
 
   Future<void> _check() async {
@@ -215,24 +222,29 @@ class MobileUpdates extends ChangeNotifier {
 
 class UpdateWatch extends StatefulWidget {
   final Widget child;
-  const UpdateWatch(this.child, {super.key});
+  final MobileUpdates? source;
+  const UpdateWatch(this.child, {this.source, super.key});
   @override
   State<UpdateWatch> createState() => _Watch();
 }
 
 class _Watch extends State<UpdateWatch> with WidgetsBindingObserver {
+  MobileUpdates get service => widget.source ?? updates;
   DateTime? paused;
   Timer? timer;
   bool dialog = false;
   @override
   void initState() {
     super.initState();
-    if (!Platform.isAndroid && !Platform.isIOS) return;
+    if (widget.source == null && !Platform.isAndroid && !Platform.isIOS) return;
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) poll(true);
     });
-    timer = Timer.periodic(const Duration(minutes: 30), (_) => poll(false));
+    timer = Timer.periodic(
+      service.platform == 'android' ? androidPoll : const Duration(minutes: 30),
+      (_) => poll(false),
+    );
   }
 
   @override
@@ -251,7 +263,8 @@ class _Watch extends State<UpdateWatch> with WidgetsBindingObserver {
     final since = paused;
     paused = null;
     if (since != null &&
-        DateTime.now().difference(since) >= const Duration(minutes: 5)) {
+        (service.platform == 'android' ||
+            DateTime.now().difference(since) >= const Duration(minutes: 5))) {
       poll(false);
     }
   }
@@ -259,30 +272,30 @@ class _Watch extends State<UpdateWatch> with WidgetsBindingObserver {
   Future<void> poll(bool first) async {
     if (!first && (paused != null || dialog)) return;
     if (first) {
-      await updates.start();
+      await service.start();
     } else {
-      await updates.check();
+      await service.check();
     }
     if (!mounted ||
         paused != null ||
         dialog ||
-        updates.error != null ||
-        !updates.available ||
+        service.error != null ||
+        !service.available ||
         ModalRoute.of(context)?.isCurrent != true) {
       return;
     }
-    final r = updates.latest!;
-    if (updates.shown == r['id']) return;
+    final r = service.latest!;
+    if (service.shown == r['id']) return;
     dialog = true;
-    updates.shown = r['id'];
-    unawaited(updates.save());
+    service.shown = r['id'];
+    unawaited(service.save());
     final now = await showDialog<bool>(
       context: context,
       builder: (c) => GlassAlert(
         scrollable: true,
         title: const Text('Update verfügbar'),
         content: Text(
-          'Installiert · ${updates.version} (${updates.build})\nNeu · ${r["version"]} · Build ${r["build"]}\n${_transferSize(r)}\n\n${r["notes"]}',
+          'Installiert · ${service.version} (${service.build})\nNeu · ${r["version"]} · Build ${r["build"]}\n${_transferSize(r)}\n\n${r["notes"]}',
         ),
         actions: [
           TextButton(
@@ -309,21 +322,44 @@ void openUpdates(BuildContext c, bool download) => Navigator.push(
   MaterialPageRoute(builder: (_) => UpdatePage(download: download)),
 );
 
+const androidPoll = Duration(minutes: 1);
+bool _androidIndicator(BuildContext c) =>
+    Platform.isAndroid ||
+    (!Platform.isIOS && Theme.of(c).platform == TargetPlatform.android);
+
+class UpdateIndicator extends StatelessWidget {
+  final Widget child;
+  final MobileUpdates? source;
+  const UpdateIndicator(this.child, {this.source, super.key});
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: source ?? updates,
+    builder: (_, _) =>
+        _androidIndicator(context) && (source ?? updates).available
+        ? Badge(backgroundColor: Colors.red, smallSize: 9, child: child)
+        : child,
+  );
+}
+
 class UpdateTile extends StatelessWidget {
-  const UpdateTile({super.key});
+  final MobileUpdates? source;
+  const UpdateTile({this.source, super.key});
   @override
   Widget build(BuildContext c) => ListenableBuilder(
-    listenable: updates,
+    listenable: source ?? updates,
     builder: (_, a) => Padding(
       padding: const EdgeInsets.only(bottom: 4),
       child: Glass(
         ListTile(
-          leading: const Icon(Icons.system_update_alt),
+          leading: UpdateIndicator(
+            const Icon(Icons.system_update_alt),
+            source: source,
+          ),
           title: const Text('Update'),
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (updates.available)
+              if ((source ?? updates).available && !_androidIndicator(c))
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: CircleAvatar(

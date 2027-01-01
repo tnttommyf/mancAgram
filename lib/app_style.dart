@@ -9,7 +9,7 @@ import 'skins.dart';
 import 'standard_banner.dart';
 import 'papers.dart';
 import 'chat_dimensions.dart';
-import 'finish.dart' show Finish, fixedControls;
+import 'finish.dart' show Finish, fixedControls, CoverLight, SurfaceValues, defaultTrim, Trim;
 import 'chat_row.dart';
 import 'hub.dart' show navigationOrder;
 import 'session.dart';
@@ -20,6 +20,7 @@ import 'preferences.dart';
 import 'preview_identity.dart';
 
 part 'style_materials.dart';
+part 'materials78.dart';
 
 enum AppStyle {
   luxury('Luxury 3D'),
@@ -48,7 +49,41 @@ enum AppStyle {
   snow('Snow Wonderland 3D', 'snow-wonderland-3d'),
   honey('Honeycomb 3D', 'honeycomb-3d'),
   clockwork('Clockwork 3D', 'clockwork-3d'),
-  moss('Forest Moss 3D', 'forest-moss-3d');
+  moss('Forest Moss 3D', 'forest-moss-3d'),
+  chrome('Mirror Chrome'),
+  neumorphic('Neumorphic'),
+  inset('Soft Inset'),
+  pillow('Pillow 3D'),
+  crystal('Pure Crystal'),
+  bubbleGlass('Bubble Glass'),
+  sculpted('Sculpted 3D'),
+  ceramic('Ceramic Dome 3D'),
+  cloud('Cloud Cushion 3D'),
+  plush('Fluffy Plush 3D'),
+  shaggy('Shaggy Fur 3D – Extreme Edition'),
+  knit('Chunky Knit 3D'),
+  puffer('Puffer 3D'),
+  snowPuff('Snow Puff 3D'),
+  jelly('Jelly Pop 3D'),
+  velvet('Velvet Drapery 3D'),
+  silk('Silk Drapery 3D'),
+  blood('Blood Luxury 3D – Extreme Edition');
+
+  // Legacy values stay decodable for personal combinations and public profiles.
+  static const choices = [
+    luxury, frosted, soft, hearts, roses, neon,
+    chrome, neumorphic, inset, pillow, crystal, bubbleGlass, sculpted, ceramic, cloud, plush, shaggy, knit, puffer, snowPuff, jelly, velvet, silk, blood
+  ];
+  bool adaptive(BuildContext c) {
+    if(modeled)return true;
+    if(this!=frosted && this!=soft && this!=hearts)return false;
+    final p=c.dependOnInheritedWidgetOfExactType<MenuScope>()?.account;
+    return p!=null && (p.skin.art!=null || p.options['styleList75']==null || const [
+      'accent','surfaceColor','surfaceRadius','surfaceGloss','glassTransparency','rimColor','rimWidth','rimLight','cardColor','cardRadius','cardOpacity','rimEnabled'
+    ].any(p.options.containsKey));
+  }
+  bool get modeled => index >= chrome.index || this == roses;
+
 
   final String title;
   final String? packageId;
@@ -80,6 +115,14 @@ enum AppStyle {
   void apply(Preferences p) {
     final o = p.options;
     final id = packageId ?? name;
+    // The new materials ship without wallpaper. A deliberately chosen
+    // cover or private background stays in place.
+    if (index >= chrome.index && !p.classic && o['styleList75']==null &&
+        (p.skin.art!=null || o['localDesignBase74']!=null || o['listArt']!=null || o['wallpaper']!=null)) {
+      p.useCustomPaper();
+      p.set('menuStyle74',id);
+      return;
+    }
     // Park only the previous global choices. Room overrides, personal files,
     // the public profile and saved design libraries are separate records.
     final previous = <String, dynamic>{
@@ -137,7 +180,7 @@ enum AppStyle {
   Color? get ink => switch (this) {
     luxury => null,
     porcelain || frosted => const Color(0xff102950),
-    roses => const Color(0xff510929),
+    _ when modeled => _tones(this,false).ink,
     _ when packageId != null => _tones(this, false).ink,
     _ => Colors.white,
   };
@@ -145,9 +188,10 @@ enum AppStyle {
 
 class MenuScope extends InheritedWidget {
   final AppStyle style;
-  const MenuScope(this.style, Widget body, {super.key}) : super(child: body);
+  final Preferences? account;
+  const MenuScope(this.style, Widget body, {super.key,this.account}) : super(child: body);
   @override
-  bool updateShouldNotify(MenuScope old) => style != old.style;
+  bool updateShouldNotify(MenuScope old) => style != old.style || old.account != account;
 }
 
 (List<Color>, Color) _material(AppStyle s, ThemeData theme, int i) {
@@ -208,13 +252,14 @@ class StyleSurface extends StatelessWidget {
           child: child,
         ),
       ]),
+      account: p,
     );
   }
 }
 
 ThemeData styledTheme(ThemeData theme, AppStyle style) {
   if (style == AppStyle.luxury) return theme;
-  final material = style.packageId == null ? null : _tones(style, false);
+  final material = style.packageId == null && !style.modeled ? null : _tones(style, false);
   final (palette, rim) = material == null
       ? _material(style, theme, 0)
       : ([material.base, material.light], material.rim);
@@ -238,9 +283,9 @@ ThemeData styledTheme(ThemeData theme, AppStyle style) {
               : ink,
         ),
         shape: WidgetStatePropertyAll(border),
-        backgroundBuilder: (c, states, content) => material != null
+        backgroundBuilder: (c, states, content) => material != null || style.adaptive(c)
             ? CustomPaint(
-                painter: _Sculpt(style, false, compact: true),
+                painter: style.adaptive(c) ? _Finish78.of(c,style,false,compact:true) : _Sculpt(style, false, compact: true,face:style==AppStyle.neon?_Finish78.of(c,style,false,compact:true):null),
                 child: content,
               )
             : DecoratedBox(
@@ -321,6 +366,7 @@ class MenuPanel extends StatelessWidget {
   final bool metal;
   final Color? color;
   final int variant;
+  final Preferences? card;
   const MenuPanel(
     this.child, {
     super.key,
@@ -330,6 +376,7 @@ class MenuPanel extends StatelessWidget {
     this.color,
     this.opacity = .78,
     this.variant = 0,
+    this.card,
   });
   @override
   Widget build(BuildContext context) {
@@ -343,6 +390,9 @@ class MenuPanel extends StatelessWidget {
         color: color,
         opacity: opacity,
       );
+    }
+    if (s.adaptive(context)) {
+      return _Surface78(s, child, radius:radius,card:card, tint:color);
     }
     if (s.packageId != null) {
       return StyleBody(s, child, outgoing: variant.isOdd, framed: false);
@@ -546,7 +596,7 @@ class AppStylePicker extends StatelessWidget {
           ListView(
             padding: const EdgeInsets.all(14),
             children: [
-              for (final s in AppStyle.values)
+              for (final s in AppStyle.choices)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 12),
                   child: MenuScope(
@@ -619,6 +669,7 @@ class _StylePreviewState extends State<StylePreview> {
   void initState() {
     super.initState();
     if (widget.savedName == null) {
+      preview.personalPalette = widget.preferences.personalPalette;
       widget.style.apply(preview);
     } else {
       preview.personalPalette = widget.preferences.personalPalette;
@@ -660,12 +711,12 @@ class _StylePreviewState extends State<StylePreview> {
     );
     final nav=navigationOrder(p);
     final bg=p.color('list')??theme.colorScheme.surface;
-    final fg=switch(widget.style){
+    final fg=p.color('cardInk')??switch(widget.style){
       AppStyle.porcelain=>Colors.white,
       AppStyle.hearts=>const Color(0xff510929),
       _=>widget.style.ink??readable(p.color('cardColor')??bg,p.color('font')),
     };
-    final ink=widget.style.packageId==null?fg:_tones(widget.style,true).ink;
+    final ink=widget.style.packageId==null && !widget.style.modeled?fg:_tones(widget.style,true).ink;
     Widget stamp(bool sent)=>Row(mainAxisSize: MainAxisSize.min,children:[
       Text(clock(context,now-(sent?0:60)),style:TextStyle(fontSize:11,color:sent?ink:fg)),
       if(sent) Icon(Icons.done_all,size:14,color:ink),
@@ -679,8 +730,8 @@ class _StylePreviewState extends State<StylePreview> {
             Padding(padding:const EdgeInsets.fromLTRB(9,4,9,3),child:Glass(Row(children:[
               IconButton(tooltip:t('Abbrechen','Cancel'),icon:const Icon(Icons.close),
                 onPressed:()=>Navigator.pop(c,false)),
-              Expanded(child:Text(widget.savedName??widget.style.label(c),maxLines:1,
-                overflow:TextOverflow.ellipsis,style:TextStyle(color:fg,fontWeight:FontWeight.bold,fontSize:17))),
+              Expanded(child:Text(widget.savedName??widget.style.label(c),maxLines:2,
+                overflow:TextOverflow.ellipsis,style:TextStyle(color:fg,fontWeight:FontWeight.bold,fontSize:widget.style.title.length>24?13:17))),
               IconButton(tooltip:tab==0?t('Nachricht','Message'):'Chats',
                 icon:Icon(tab==0?Icons.chat_outlined:Icons.forum_outlined),
                 onPressed:()=>tab==0?open(0):setState((){tab=0;search='';})),
