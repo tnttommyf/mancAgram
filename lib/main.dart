@@ -2133,10 +2133,13 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
       const {'chatTypePrivate', 'chatTypeSecret', 'chatTypeSupergroup'}
           .contains(widget.chat['type']?['@type']);
 
-  Set<int> addedMembers(dynamic content, dynamic sender) {
-    if (!isGroupRoom || content?['@type'] != 'messageChatAddMembers') {
-      return const {};
+  Set<int> noticeMembers(dynamic content, dynamic sender) {
+    if (!isGroupRoom) return const {};
+    if (content?['@type'] == 'messageChatDeleteMember') {
+      final uid = content['user_id'];
+      return uid is int && uid > 0 ? {uid} : const {};
     }
+    if (content?['@type'] != 'messageChatAddMembers') return const {};
     final ids = content['member_user_ids'];
     if (ids is! List) return const {};
     return ids.whereType<int>().where((uid) =>
@@ -2144,7 +2147,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
   }
 
   Widget memberNotice(Json message) {
-    final ids = addedMembers(message['content'], message['sender_id']);
+    final ids = noticeMembers(message['content'], message['sender_id']);
     return ListenableBuilder(
       key: message['is_outgoing'] == true || message['sending_state'] != null
           ? null
@@ -2155,11 +2158,20 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
             display(widget.session.sender(user(uid)))).toList();
         if (names.any((name) => name.isEmpty)) return const SizedBox.shrink();
         final who = names.join(', ');
-        final text = names.length == 1
-            ? tr(context, '$who wurde der Gruppe hinzugefügt.',
-                '$who was added to the group.')
-            : tr(context, '$who wurden der Gruppe hinzugefügt.',
-                '$who were added to the group.');
+        final String text;
+        if (message['content']['@type'] == 'messageChatDeleteMember') {
+          text = message['sender_id']?['user_id'] == ids.single
+              ? tr(context, '$who hat die Gruppe verlassen.',
+                  '$who left the group.')
+              : tr(context, '$who wurde aus der Gruppe entfernt.',
+                  '$who was removed from the group.');
+        } else {
+          text = names.length == 1
+              ? tr(context, '$who wurde der Gruppe hinzugefügt.',
+                  '$who was added to the group.')
+              : tr(context, '$who wurden der Gruppe hinzugefügt.',
+                  '$who were added to the group.');
+        }
         return Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           child: Text(
@@ -2179,7 +2191,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
   // Keep the original TDLib pages intact for cursor advancement and admin logs.
   bool hiddenMembership(dynamic content, dynamic sender) {
     if (!isGroupRoom) return false;
-    if (addedMembers(content, sender).isNotEmpty) return false;
+    if (noticeMembers(content, sender).isNotEmpty) return false;
     return const {
       'messageChatAddMembers',
       'messageChatJoinByLink',
@@ -4601,8 +4613,10 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                                   ),
                                   const Expanded(child: Divider()),
                                 ]),
-                              if (isGroupRoom && m['content']?['@type'] ==
-                                  'messageChatAddMembers')
+                              if (isGroupRoom && const {
+                                'messageChatAddMembers',
+                                'messageChatDeleteMember',
+                              }.contains(m['content']?['@type']))
                                 memberNotice(m)
                               else
                               ReplyDrag(

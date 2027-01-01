@@ -11,7 +11,7 @@ void main() {
     for (final basic in [true, false]) {
       for (final de in [true, false]) {
         testWidgets(
-          '$platform basic=$basic de=$de confirmed group additions in history and live updates',
+          '$platform basic=$basic de=$de confirmed group additions and departures in history and live updates',
           (t) async {
             final s = TestSession()
               ..me = {'id': 1}
@@ -115,6 +115,29 @@ void main() {
               ),
               findsNWidgets(2),
             );
+            for (final actor in [3, 2]) {
+              s.events.add({
+                '@type': 'updateNewMessage',
+                'message': {
+                  ...row(20 + actor, []),
+                  'sender_id': user(actor),
+                  'content': {'@type': 'messageChatDeleteMember', 'user_id': 3},
+                },
+              });
+            }
+            await t.pumpAndSettle();
+            for (final label in [
+              de ? 'Toni hat die Gruppe verlassen.' : 'Toni left the group.',
+              de
+                  ? 'Toni wurde aus der Gruppe entfernt.'
+                  : 'Toni was removed from the group.',
+            ]) {
+              final departure = find.text(label);
+              expect(departure, findsOneWidget);
+              final style = t.widget<Text>(departure).style!;
+              expect(style.color, Colors.white);
+              expect(style.fontWeight, FontWeight.bold);
+            }
             await t.pumpWidget(const SizedBox());
             await t.pump(const Duration(seconds: 2));
           },
