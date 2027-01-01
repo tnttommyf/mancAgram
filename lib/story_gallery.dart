@@ -408,7 +408,31 @@ class _StoryTiles extends StatelessWidget {
                         : _StoryThumb(s, thumb, key: ValueKey(thumb['id'])),
                   ),
                 ),
-                if (video != null) GalleryDuration(video['duration']),
+                if (video != null)
+                  Positioned.fill(child: IgnorePointer(child: FractionallySizedBox(
+                    alignment: Alignment.bottomRight,
+                    widthFactor: row['poster_chat_id'] == s.me?['id'] ? .56 : 1,
+                    child: Stack(children: [GalleryDuration(video['duration'])]),
+                  ))),
+                if (row['poster_chat_id'] == s.me?['id'] &&
+                    row['interaction_info']?['view_count'] is int &&
+                    row['interaction_info']['view_count'] >= 0)
+                  IgnorePointer(child: FractionallySizedBox(
+                    alignment: Alignment.bottomLeft,
+                    widthFactor: video == null ? 1 : .44,
+                    child: Align(alignment: Alignment.bottomLeft,
+                      child: Padding(padding: const EdgeInsets.only(left: 3, bottom: 4),
+                        child: FittedBox(fit: BoxFit.scaleDown, child: DecoratedBox(
+                          decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(9)),
+                          child: Padding(padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                            child: Row(mainAxisSize: MainAxisSize.min, children: [
+                              const Icon(Icons.visibility_outlined, size: 13, color: Colors.white),
+                              const SizedBox(width: 3),
+                              Text('${row["interaction_info"]["view_count"]}', style: const TextStyle(fontSize: 11, color: Colors.white)),
+                            ])),
+                        ))),
+                    ),
+                  )),
                 if (manage != null && actions.isNotEmpty)
                   Positioned(
                     top: 4,

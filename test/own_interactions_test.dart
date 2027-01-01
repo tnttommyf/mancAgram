@@ -146,7 +146,7 @@ void main() {
       ]) {
         expect(find.text(label), findsNothing);
       }
-      await t.tapAt(const Offset(20, 10));
+      await t.tap(find.byIcon(Icons.close));
       await t.pumpAndSettle();
       expect(requests.map((e) => e['@type']), [
         'getChatActiveStories',

@@ -26,6 +26,7 @@ void main() {
                   'id': i,
                   'poster_chat_id': owner,
                   'date': i,
+                  'interaction_info': {'view_count': 12345},
                   'content': {
                     'video': {'duration': i},
                   },
@@ -57,6 +58,7 @@ void main() {
         expect(find.text('Page 1 of 3'), findsOneWidget);
         expect(find.byType(GalleryDuration), findsNWidgets(9));
         expect(find.text('0:19'), findsOneWidget);
+        expect(find.text('12345'), owner == 1 ? findsNWidgets(9) : findsNothing);
         await tap('Next');
         expect(find.text('Page 2 of 3'), findsOneWidget);
         expect(find.text('0:10'), findsOneWidget);

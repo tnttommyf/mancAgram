@@ -1,3 +1,4 @@
+import 'own.dart' show StatusSticker;
 import 'media_days.dart';
 import 'protected_story_ios.dart';
 import 'story_reply.dart';
@@ -29,6 +30,7 @@ import 'telegram.dart';
 import 'timeline.dart';
 
 part 'story_hub.dart';
+part 'story_owner.dart';
 part 'story_gallery.dart';
 
 Future<void> publishTelegramStory(
@@ -377,78 +379,6 @@ class _Stories extends State<_StorySurface> {
     s.storyEvents.value++;
   }
 
-  Future<void> viewers(int story) async {
-    var offset = '';
-    do {
-      final result = await api.call('getStoryInteractions', {
-        'story_id': story,
-        'query': '',
-        'offset': offset,
-        'limit': 50,
-        'only_contacts': false,
-        'prefer_forwards': false,
-        'prefer_with_reaction': false,
-      });
-      if (!mounted) {
-        return;
-      }
-      offset = result['next_offset'] ?? '';
-      final more = await glassSheet<bool>(
-        context: context,
-
-        builder: (c) => SafeArea(
-          child: ListenableBuilder(
-            listenable: s,
-            builder: (_, _) => ListView(
-              shrinkWrap: true,
-              children: [
-                sheetOption(
-                  ListTile(
-                    leading: Icon(Icons.visibility_outlined),
-                    title: Text(
-                      '${t("Zuschauer und Interaktionen", "Viewers and interactions")} · ${result["total_count"]}',
-                    ),
-                  ),
-                ),
-                for (final item in result['interactions']) actor(item),
-                if (offset.isNotEmpty)
-                  TextButton(
-                    onPressed: () => Navigator.pop(c, true),
-                    child: Text(t('Weiter', 'Next')),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      );
-      if (more != true) {
-        break;
-      }
-    } while (offset.isNotEmpty && mounted);
-  }
-
-  Widget actor(Json item) {
-    final Json who = item['actor_id'];
-    final person = s.sender(who);
-    final reaction = item['type']?['chosen_reaction_type'];
-    final date = item['interaction_date'];
-    return Glass(
-      ListTile(
-        leading: Avatar(s, person, size: 36),
-        title: Text(display(person)),
-        subtitle: date is int && date > 0
-            ? Text('${day(context, date)} · ${clock(context, date)}')
-            : null,
-        trailing: reaction?['emoji'] is String
-            ? Text(reaction['emoji'], style: const TextStyle(fontSize: 22))
-            : null,
-        onTap: () => showUser(context, s, who),
-      ),
-      radius: 18,
-      blur: 4,
-    );
-  }
-
   late int cursor = widget.playlist?.indexOf(id) ?? 0;
   int direction = 0;
   Future<void> playActive() async {
@@ -565,6 +495,9 @@ class _Stories extends State<_StorySurface> {
                     mark,
                     key: playback,
                   ),
+                  if (own)
+                    _OwnerStory(s, story, data, playback)
+                  else
                   SafeArea(
                     child: Column(
                       children: [
@@ -633,8 +566,6 @@ class _Stories extends State<_StorySurface> {
                                     !own &&
                                     id < 0)
                                   'reply': t('Antworten', 'Reply'),
-                                if (data['can_get_interactions'] == true)
-                                  'views': t('Zuschauer', 'Viewers'),
                                 if (data['can_be_edited'] == true)
                                   'edit': t('Text bearbeiten', 'Edit caption'),
                                 if (data['can_set_privacy_settings'] == true)
@@ -723,8 +654,6 @@ class _Stories extends State<_StorySurface> {
             },
           });
         }
-      case 'views':
-        await viewers(story);
       case 'edit':
       case 'privacy':
       case 'toggle':
