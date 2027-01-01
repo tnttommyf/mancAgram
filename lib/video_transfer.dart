@@ -87,7 +87,8 @@ class VideoTransfer extends ChangeNotifier {
           resume = retried = true;
           clock.reset();
         }
-        await Future<void>.delayed(interval);
+        // Disposing a preview completes _done and cancels the polling timer.
+        await _done.future.timeout(interval, onTimeout: () {});
       }
     } catch (_) {
       if (_closed) return;
