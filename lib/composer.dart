@@ -1,3 +1,4 @@
+import 'app_style.dart';
 import 'gif_preview.dart';
 import 'creative_editor.dart';
 import 'creative_library.dart';
@@ -861,6 +862,8 @@ class _Composer extends State<Composer> with WidgetsBindingObserver {
                                   ? recordingBar(c)
                                   : TextField(
                                       controller: widget.input,
+                                      style: AppStyle.of(c).packageId == null ? null :
+                                          TextStyle(color: AppStyle.of(c).ink),
                                       onChanged: _typed,
                                       focusNode: focus,
                                       minLines: 1,
@@ -868,6 +871,8 @@ class _Composer extends State<Composer> with WidgetsBindingObserver {
                                       onTap: () => hidePanel(),
                                       decoration: InputDecoration(
                                         hintText: tr(c, 'Nachricht', 'Message'),
+                                        hintStyle: AppStyle.of(c).packageId == null ? null :
+                                            TextStyle(color: AppStyle.of(c).ink?.withValues(alpha: .8)),
                                         filled: false,
                                         border: InputBorder.none,
                                         enabledBorder: InputBorder.none,
@@ -950,12 +955,14 @@ class _Composer extends State<Composer> with WidgetsBindingObserver {
                                     ),
                                   ),
                                 ),
-                          icon: Icon(
+                          icon: (recording || active) && AppStyle.of(c) == AppStyle.academy
+                              ? AcademyQuill(tr(c, 'Senden', 'Send'))
+                              : Icon(
                             recording || active
                                 ? Icons.send_rounded
                                 : Icons.mic_rounded,
                             size: 26,
-                            color: Theme.of(c).colorScheme.primary,
+                            color: AppStyle.of(c).ink ?? Theme.of(c).colorScheme.primary,
                             semanticLabel: recording || active
                                 ? tr(c, 'Senden', 'Send')
                                 : tr(

@@ -751,7 +751,14 @@ class Bubble extends StatelessWidget {
       );
     }
     final appStyle = AppStyle.of(c);
-    if (appStyle != AppStyle.luxury && !selected && !bare) {
+    if (appStyle.packageId != null && !selected && !bare && !prefs.hasScopedBubbles) {
+      return StyleBody(appStyle,
+        DefaultTextStyle.merge(
+          style: TextStyle(fontSize: message ? chatTextSize(prefs) : null),
+          child: child,
+        ), outgoing: own);
+    }
+    if (appStyle != AppStyle.luxury && !selected && !bare && !prefs.hasScopedBubbles) {
       return MenuPanel(
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),

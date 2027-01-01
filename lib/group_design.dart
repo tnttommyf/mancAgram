@@ -1,3 +1,4 @@
+import 'app_style.dart';
 import 'layers.dart';
 import 'glass_sheet.dart';
 import 'catalog.dart';
@@ -168,7 +169,7 @@ class GroupSurface extends StatelessWidget {
         previewSkin: skin,
       );
       return Theme(
-        data: theme.copyWith(scaffoldBackgroundColor: Colors.transparent),
+        data: styledTheme(theme, AppStyle.of(c)).copyWith(scaffoldBackgroundColor: Colors.transparent),
         child: Stack(
           fit: StackFit.expand,
           children: [

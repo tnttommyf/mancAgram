@@ -32,7 +32,11 @@ void main() {
             await t.pumpAndSettle();
             expect(find.byType(Bubble), findsNWidgets(2));
             await t.enterText(find.byType(TextField), 'Preview only');
-            await t.tap(find.byIcon(Icons.arrow_upward));
+            await t.tap(
+              style == AppStyle.academy
+                  ? find.byType(AcademyQuill)
+                  : find.byIcon(Icons.arrow_upward),
+            );
             await t.pumpAndSettle();
             expect(find.text('Preview only'), findsOneWidget);
             expect(t.takeException(), isNull, reason: style.title);

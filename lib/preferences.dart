@@ -232,7 +232,19 @@ class Preferences extends ChangeNotifier {
     changed();
   }
 
+  void useCustomPaper({bool list = true, bool chat = true}) {
+    if (list) options.remove('styleList75');
+    if (chat) options.remove('styleChat75');
+  }
+
   void set(String key, dynamic value) {
+    if (key == 'skin' || key == 'localDesign74') useCustomPaper();
+    if (key == 'listArt' || key == 'listArtAuto' || key == 'listArtTint') {
+      useCustomPaper(chat: false);
+    }
+    if (key == 'wallpaper' || key == 'wallpaperAuto' || key == 'wallpaperTint') {
+      useCustomPaper(list: false);
+    }
     options[key] = value;
     changed();
   }
@@ -302,6 +314,12 @@ const roomKeys = {
 
 extension RoomPreferences on Preferences {
   bool get isRoomOverride => this is _Override;
+  bool get hasScopedBubbles {
+    final view = this;
+    if (view is! _Override) return false;
+    return view.explicit.contains('bubble') ||
+        view.parent.options['blitzLayers-${view.id}']?['layers']?['bubble']?['value'] != null;
+  }
 
   Json overridesFor(int id) {
     final raw = options['roomOverrides-$id'];
@@ -324,6 +342,13 @@ extension RoomPreferences on Preferences {
         ? shared
         : null;
     final result = _Override(this, id, overrides, incoming);
+    if (overrides['wallpaper'] != null ||
+        overrides['wallpaperAuto'] == false ||
+        layers?['paper']?['value'] != null ||
+        layers?['special']?['value'] != null ||
+        ['privateSkin', 'groupSkin', 'channelSkin', 'botSkin'].any((k) => options['$k-$id'] != null)) {
+      result.useCustomPaper(list: false);
+    }
     if (overrides.containsKey('wallpaper') &&
         !overrides.containsKey('wallpaperAuto')) {
       result.options.remove('wallpaperAuto');

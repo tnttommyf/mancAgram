@@ -1193,6 +1193,7 @@ extension SkinPrefs on Preferences {
         ),
       );
   void selectSkin(Skin s) {
+    useCustomPaper();
     options['skin'] = s.key;
     options.remove('customDesign');
     changed();

@@ -207,6 +207,10 @@ bool customized(Preferences p, int id, String k, {Json? chat}) {
 
 bool applyLayer(Preferences p, int? id, String k, Json? v, {Json? chat}) {
   if (id != null && locked(p, id, k)) return false;
+  if (id == null && (k == 'special' || k == 'colors') && v != null) {
+    p.useCustomPaper();
+  }
+  if (id == null && k == 'paper') p.useCustomPaper(list: false);
   final o = p.options;
   if (k == 'special') {
     if (id == null) {

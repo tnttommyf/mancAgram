@@ -184,6 +184,12 @@ void applyCoverParts(
       }
     }
   }
+  out.remove('styleList75');
+  if (selected.contains('paper') || all) {
+    out.remove('styleChat75');
+  } else if (old.options['styleChat75'] != null) {
+    out['styleChat75'] = old.options['styleChat75'];
+  }
   if (!selected.contains('paper')) {
     out['chatFallback42'] = old.options['chatFallback42'] ?? old.rawSkin.key;
   } else {
@@ -663,6 +669,10 @@ class DesignEditor extends State<DesignStage> {
           if (choice == null || !mounted) return;
           final ids = choice == 'pick' ? await select(only: limited) : limited;
           if (choice == 'pick' && ids == null) return;
+          if (paper && (ids != null || choice == 'keep') &&
+              before['styleChat75'] != null) {
+            staged['styleChat75'] = before['styleChat75'];
+          }
           final values = cover ? <String, dynamic>{} : cloneOptions(staged);
           for (final k in keys) {
             if (before.containsKey(k)) {

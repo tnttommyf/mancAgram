@@ -1346,9 +1346,9 @@ class _Home extends State<Home> {
         (prefs.classic || standardSkins.any((v) => v.key == prefs.rawSkin.key));
     final image = prefs.classic ? null : prefs.image(prefs.banner);
     final bg = prefs.color('list') ?? Theme.of(c).colorScheme.surface;
-    final fg = prefs.classic
+    final fg = AppStyle.of(c).ink ?? (prefs.classic
         ? Theme.of(c).colorScheme.onSurface
-        : readable(prefs.color('cardColor') ?? bg, prefs.color('font'));
+        : readable(prefs.color('cardColor') ?? bg, prefs.color('font')));
     Widget chip(Folder f) {
       final count = lists[f]!.fold<int>(
         0,

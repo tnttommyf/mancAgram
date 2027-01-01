@@ -340,6 +340,7 @@ extension Personal on Preferences {
           k.startsWith('roomOverrides-') ||
           RegExp(r'^(private|group|channel|bot)Skin-').hasMatch(k),
     );
+    useCustomPaper();
     options['skin'] = 'Manchester Luxury';
     changed();
   }
@@ -362,6 +363,7 @@ extension Personal on Preferences {
   }
 
   void restoreDesign(Json entry) {
+    useCustomPaper();
     leaveStandardDesign(this);
     for (final k in savedKeys) {
       if (entry.containsKey(k)) {

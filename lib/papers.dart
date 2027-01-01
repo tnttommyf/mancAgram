@@ -1,3 +1,4 @@
+import 'app_style.dart';
 import 'personal_design.dart';
 import 'power_mode.dart';
 import 'preview_identity.dart';
@@ -103,6 +104,17 @@ class BackdropScene extends StatelessWidget {
     }
     final key = area.option;
     final room = area == PaperArea.chat;
+    final stylePaper = AppStyle.paper(p, room);
+    if (!preview && stylePaper != null && skin.key == p.rawSkin.key) {
+      return IgnorePointer(child: RepaintBoundary(child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Image.asset(stylePaper, fit: BoxFit.cover, excludeFromSemantics: true),
+          if (!Energy.saving(c) && motionEnabled(p.options))
+            CoverMotion(p.options['coverMotion'], skin),
+        ],
+      )));
+    }
     final auto = paperAutomatic(p, key);
     final personal = !preview && skin.key == p.rawSkin.key &&
             (!room || auto)
@@ -524,6 +536,7 @@ class _PaperPickerState extends State<PaperPicker> {
                       icon: const Icon(Icons.restore),
                       label: Text(tr(c, 'Zurücksetzen', 'Reset')),
                       onPressed: () {
+                        p.useCustomPaper(list: !room, chat: room);
                         p.options.remove('${k}Auto');
                         if (room) p.options.remove('room');
                         for (final suffix in [

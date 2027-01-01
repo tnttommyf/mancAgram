@@ -1,3 +1,4 @@
+import 'app_style.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'appearance.dart';
@@ -144,13 +145,13 @@ Widget _styledProfile(Json style, Widget child, bool personal, String? family) {
   return ProfileStyle(
     palette,
     local,
-    child: Theme(
-      data: theme.copyWith(
+    child: Builder(builder: (context) => Theme(
+      data: styledTheme(theme, AppStyle.of(context)).copyWith(
         colorScheme: scheme.copyWith(onSurface: ink),
         textTheme: theme.textTheme.apply(bodyColor: ink, displayColor: ink),
         iconTheme: theme.iconTheme.copyWith(color: icon),
       ),
       child: Finish.from(local, child),
-    ),
+    )),
   );
 }

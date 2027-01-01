@@ -24,9 +24,9 @@ void main() {
       saved = json;
     }, {});
     expect(AppStyle.selected(p), AppStyle.luxury);
-    expect(AppStyle.values.length, 15);
+    expect(AppStyle.values.length, 23);
     for (final style in AppStyle.values) {
-      p.set('menuStyle74', style.name);
+      style.apply(p);
       p.set('accent', 0xff449955);
       p.set('skin', 'Graphite');
       await p.pending;
