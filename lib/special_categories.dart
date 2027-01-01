@@ -72,7 +72,8 @@ class SpecialGrid extends StatefulWidget {
   final Preferences preferences;
   final List<SpecialEntry> entries;
   final IndexedWidgetBuilder builder;
-  const SpecialGrid(this.preferences, this.entries, this.builder, {super.key});
+  final bool onlyFavorites;
+  const SpecialGrid(this.preferences, this.entries, this.builder, {super.key,this.onlyFavorites=false});
   @override
   State<SpecialGrid> createState() => _SpecialGrid();
 }
@@ -98,7 +99,7 @@ class _SpecialGrid extends State<SpecialGrid> {
             ? b.compareTo(a)
             : a.compareTo(b);
       });
-    } else if (mode == modes[2]) {
+    } else if (widget.onlyFavorites || mode == modes[2]) {
       indices.removeWhere((i) => !favorites.contains(entries[i].id));
     }
     Widget select(
@@ -118,7 +119,7 @@ class _SpecialGrid extends State<SpecialGrid> {
     );
     return SliverMainAxisGroup(
       slivers: [
-        SliverToBoxAdapter(
+        if (!widget.onlyFavorites) SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14),
             child: Column(

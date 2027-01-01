@@ -29,16 +29,17 @@ List<String> _library(Session s) {
 class PersonalArt extends InheritedWidget {
   final Preferences owner;
   final String? keyName;
-  PersonalArt(Session s, Widget body, {super.key})
-    : owner = s.preferences,
-      keyName = _current(s),
+  PersonalArt(Session s, Widget body, {super.key, Preferences? preview})
+    : owner = preview ?? s.preferences,
+      keyName = _current(s,preview),
       super(child: body);
-  static String? _current(Session s) {
-    final o = s.preferences.options;
+  static String? _current(Session s,[Preferences? preview]) {
+    final p = preview ?? s.preferences;
+    final o = p.options;
     final k = o['localDesign74'];
     if (k is! String ||
         !dashboardAllowed(s) ||
-        o['localDesignBase74'] != s.preferences.rawSkin.key ||
+        o['localDesignBase74'] != p.rawSkin.key ||
         !_library(s).contains(k) ||
         localArt(k)?.existsSync() != true) {
       return null;
@@ -46,10 +47,10 @@ class PersonalArt extends InheritedWidget {
     return k;
   }
 
-  static Json? palette(Session s) {
-    final p = s.preferences;
+  static Json? palette(Session s,[Preferences? preview]) {
+    final p = preview ?? s.preferences;
     if (p.classic || p.options['styleList75'] != null) return null;
-    final key = _current(s);
+    final key = _current(s,p);
     return key == null ? null : p.options['personalColors75']?[key] as Json?;
   }
 

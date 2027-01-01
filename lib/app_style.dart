@@ -7,6 +7,8 @@ import 'appearance.dart';
 import 'rotation.dart' show leaveStandardDesign;
 import 'skins.dart';
 import 'standard_banner.dart';
+import 'papers.dart';
+import 'chat_dimensions.dart';
 import 'finish.dart' show Finish;
 import 'designs.dart';
 import 'glass.dart';
@@ -582,7 +584,8 @@ class AppStylePicker extends StatelessWidget {
 class StylePreview extends StatefulWidget {
   final Preferences preferences;
   final AppStyle style;
-  const StylePreview(this.preferences, this.style, {super.key});
+  final String? savedName;
+  const StylePreview(this.preferences, this.style, {super.key, this.savedName});
   @override
   State<StylePreview> createState() => _StylePreviewState();
 }
@@ -599,7 +602,11 @@ class _StylePreviewState extends State<StylePreview> {
   @override
   void initState() {
     super.initState();
-    widget.style.apply(preview);
+    if (widget.savedName == null) {
+      widget.style.apply(preview);
+    } else {
+      preview.personalPalette = widget.preferences.personalPalette;
+    }
   }
 
   @override
@@ -619,7 +626,16 @@ class _StylePreviewState extends State<StylePreview> {
     );
     final reply =
         answer ?? tr(context, 'Ja, bis später!', 'Yes, see you later!');
-    final theme = p.theme(widget.style == AppStyle.luxury ? Brightness.dark : Theme.of(context).brightness);
+    final saved = widget.savedName != null;
+    final theme = p.theme(
+      !saved && widget.style == AppStyle.luxury || !p.classic && p.options['styleList75']=='luxury'
+        ? Brightness.dark
+        : saved ? switch(p.options['mode']){
+            'light'=>Brightness.light,
+            'dark'=>Brightness.dark,
+            _=>MediaQuery.platformBrightnessOf(context),
+          } : Theme.of(context).brightness,
+    );
     final ink = widget.style.packageId != null
         ? _tones(widget.style, true).ink
         : widget.style.ink ?? theme.colorScheme.onSurface;
@@ -635,7 +651,7 @@ class _StylePreviewState extends State<StylePreview> {
                 icon: const Icon(Icons.close),
                 onPressed: () => Navigator.pop(c, false),
               ),
-              title: Text(widget.style.label(c), maxLines: 2),
+              title: Text(widget.savedName ?? widget.style.label(c), maxLines: 2),
               actions: [
                 IconButton(
                   tooltip: tr(c, 'Übernehmen', 'Apply'),
@@ -646,13 +662,14 @@ class _StylePreviewState extends State<StylePreview> {
             ),
             body: Stack(
               children: [
-                Positioned.fill(child: SceneBackground(p)),
+                Positioned.fill(child: saved && tab == 1
+                    ? BackdropScene(p,p.skin,area: PaperArea.chat) : SceneBackground(p)),
                 SafeArea(
                   child: ListView(
                     padding: const EdgeInsets.all(14),
                     children: [
                       if (tab == 0) ...[
-                        if (widget.style == AppStyle.luxury && p.options['standardWordmark'] != false)
+                        if ((saved ? AppStyle.paper(p,false)==null && StandardBanner.applies(p) : widget.style == AppStyle.luxury) && p.options['standardWordmark'] != false)
                           StandardBanner(p),
                         Glass(
                           TextField(
@@ -670,7 +687,20 @@ class _StylePreviewState extends State<StylePreview> {
                           if ('${previewName(c)} $line'.toLowerCase().contains(
                             search.trim().toLowerCase(),
                           ))
-                            Padding(
+                            if (saved)
+                              ChatDimensions(p, child:Glass(
+                                InkWell(onTap:()=>setState(()=>tab=1),child:Row(children:[
+                                  PreviewAvatar(size: 34 * ((p.options['cardAvatar'] as num?)??100)/100),
+                                  const SizedBox(width:8),
+                                  Expanded(child: FittedBox(fit: BoxFit.scaleDown,alignment:Alignment.centerLeft,
+                                    child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+                                      PreviewLabel(style:TextStyle(color:p.color('cardInk'),
+                                        fontSize:16*((p.options['cardTextScale'] as num?)??100)/100,fontWeight:FontWeight.bold)),
+                                      Text(line,style:TextStyle(color:p.color('cardInk'),
+                                        fontSize:14*((p.options['cardTextScale'] as num?)??100)/100)),
+                                    ]))),
+                                ])),chatCard:p))
+                            else Padding(
                               padding: const EdgeInsets.only(bottom: 10),
                               child: Glass(
                                 ListTile(
@@ -683,7 +713,13 @@ class _StylePreviewState extends State<StylePreview> {
                               ),
                             ),
                       ] else ...[
-                        Glass(
+                        if (saved)
+                          ChatDimensions(p,header:true,child:Glass(
+                            ListTile(leading:PreviewAvatar(size:p.options['header']=='Compact'?30:36),
+                              title:PreviewLabel(style:TextStyle(fontSize:dimensionValue(p,'headerNameSize'))),
+                              subtitle:Text('Online',style:TextStyle(fontSize:dimensionValue(p,'headerStatusSize')))),
+                            headerAlpha:headerAlpha(p),color:p.color('headTone')))
+                        else Glass(
                           const ListTile(
                             leading: PreviewAvatar(),
                             title: PreviewLabel(),

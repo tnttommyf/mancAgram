@@ -174,6 +174,7 @@ Widget coverGrid(
   bool local = false,
   bool standards = false,
   Preferences? favorites,
+  bool onlyFavorites = false,
 }) {
   final rows = catalog.live('special');
   final skins = [
@@ -236,5 +237,5 @@ Widget coverGrid(
     );
   }
   return favorites==null?gallerySliver(rows.length+skins.length,tile):
-      SpecialGrid(favorites,specialEntries(rows,skins),tile);
+      SpecialGrid(favorites,specialEntries(rows,skins),tile, onlyFavorites: onlyFavorites);
 }

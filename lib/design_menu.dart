@@ -16,7 +16,6 @@ import 'public21.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'appearance.dart';
-import 'designs.dart';
 import 'glass.dart';
 import 'home_button.dart';
 import 'main.dart' show confirm;
@@ -32,12 +31,6 @@ List<DesignLink> designLinks(BuildContext c, Session s) {
   final p = s.preferences;
   void show(Widget page) =>
       Navigator.push(c, MaterialPageRoute(builder: (_) => page));
-  void gallery(int tab) => designEdit(
-    c,
-    s,
-    (d) => DesignPicker(d.preferences, d.slot, start: tab),
-    cover: true,
-  );
   return [
     (
       'Standarddesigns einstellen',
@@ -55,7 +48,7 @@ List<DesignLink> designLinks(BuildContext c, Session s) {
       'Meine Designs',
       'My Designs',
       Icons.collections_outlined,
-      () => show(MySchemes(s, () => gallery(2))),
+      () => show(MySchemes(s)),
     ),
     (
       'Darstellung & Effekte',
@@ -307,6 +300,11 @@ class DesignMenu extends StatelessWidget {
                         ),
                       ),
                     )),
+                    ListTile(
+                      leading: const Icon(Icons.star),
+                      title: Text(tr(c, 'Aktuelles Design speichern', 'Save current design')),
+                      onTap: () => saveCurrentDesign(c, p),
+                    ),
                     if (dashboardAllowed(session))
                       row((
                         'Persönliche Designs',

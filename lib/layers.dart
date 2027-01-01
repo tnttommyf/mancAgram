@@ -1,4 +1,7 @@
 import 'standard_banner.dart';
+import 'app_style.dart';
+import 'personal_design.dart';
+import 'finish.dart' show DisplayScale, Finish;
 import 'rotation.dart' show leaveStandardDesign;
 import 'cover_motion.dart';
 import 'design_draft.dart'
@@ -1435,31 +1438,110 @@ class _PublicLayers extends State<PublicLayers> {
   );
 }
 
+Future<void> saveCurrentDesign(BuildContext c, Preferences p) async {
+  final name = await ask(c,tr(c,'Aktuelles Design speichern','Save current design'));
+  if (!c.mounted || name == null || name.isEmpty) return;
+  if (p.savedDesigns.any((e)=>e['name']==name) &&
+      !await confirm(c,tr(c,'Gespeichertes Design ersetzen?', 'Replace saved design?'))) { return; }
+  if (!c.mounted) return;
+  p.saveCombination(name);
+  await p.pending;
+  if (p.failed && c.mounted) {
+    ScaffoldMessenger.of(c).showSnackBar(SnackBar(content:Text(tr(c,
+      'Design konnte nicht gespeichert werden.', 'Could not save design.'))));
+  }
+}
+
+class _Combination extends StatelessWidget {
+  final Session session;
+  final Json entry;
+  const _Combination(this.session,this.entry);
+
+  @override
+  Widget build(BuildContext c) {
+    final p = session.preferences;
+    final name = entry['name'] as String;
+    final draft = Preferences((_) async {}, {'options': Json.of(p.options)})
+      ..loadCombination(entry);
+    draft.personalPalette = PersonalArt.palette(session,draft);
+    final style = AppStyle.selected(draft);
+    final dark = !draft.classic && draft.options['styleList75']=='luxury';
+    final brightness = dark || draft.options['mode']=='dark'
+        ? Brightness.dark : draft.options['mode']=='light'
+        ? Brightness.light : MediaQuery.platformBrightnessOf(c);
+    return Glass(ListTile(
+      leading: SizedBox(
+        width: 52,height:56,
+        child: ClipRRect(borderRadius:BorderRadius.circular(9),
+          child: ExcludeSemantics(child:IgnorePointer(child:PersonalArt(session,
+            Theme(data:draft.theme(brightness),child:Finish.from(draft,MenuScope(style,
+              Stack(fit:StackFit.expand,children:[
+                SceneBackground(draft),
+                Center(child:FittedBox(child:SizedBox(width:134,child:
+                  Bubble(draft,true,const Text('Aa'),message:true)))),
+              ])))),
+            preview:draft)))),
+      ),
+      title: Text(name),
+      onTap: () async {
+        final uid=session.me?['id'];
+        final apply = await Navigator.push<bool>(c,MaterialPageRoute(
+          builder:(ctx)=>MediaQuery(data:MediaQueryData.fromView(View.of(ctx)),
+            child:DisplayScale(draft,PersonalArt(session,
+              StylePreview(draft,style,savedName:name),preview:draft))),
+        ));
+        if(apply==true && c.mounted && identical(session.preferences,p) &&
+            uid==session.me?['id'] && p.savedDesigns.contains(entry)){
+          p.restoreDesign(entry);
+        }
+      },
+      trailing: Row(mainAxisSize:MainAxisSize.min,children:[
+        IconButton(icon:const Icon(Icons.edit),tooltip:tr(c,'Umbenennen','Rename'),
+          onPressed:()async{
+            final result=await ask(c,tr(c,'Umbenennen','Rename'),name);
+            if(!c.mounted || result==null || result.isEmpty || result==name)return;
+            if(p.savedDesigns.any((v)=>v['name']==result)){
+              ScaffoldMessenger.of(c).showSnackBar(SnackBar(content:Text(tr(c,
+                'Name bereits vergeben.', 'Name already in use.'))));
+              return;
+            }
+            p.renameCombination(name,result);
+          }),
+        IconButton(icon:const Icon(Icons.star),
+          tooltip:tr(c,'Aus Favoriten entfernen','Remove from favorites'),
+          onPressed:()async{
+            if(await confirm(c,tr(c,'„$name“ aus Favoriten entfernen?', 'Remove “$name” from favorites?'))){
+              p.removeDesign(name);
+            }
+          }),
+      ]),
+    ));
+  }
+}
+
 class MySchemes extends StatelessWidget {
   final Session s;
-  final VoidCallback combinations;
-  const MySchemes(this.s, this.combinations, {super.key});
+  const MySchemes(this.s, {super.key});
   @override
   Widget build(BuildContext c) {
     final p = s.preferences;
     return Scaffold(
-      appBar: AppBar(title: const Text('Meine Designs')),
+      appBar: AppBar(title: Text(tr(c,'Meine Designs','My Designs'))),
       body: ListenableBuilder(
         listenable: p,
         builder: (_, a) {
           final values = p.options['mySchemes'] as Json? ?? {};
           final entries = values.entries.toList();
+          final saved=p.savedDesigns;
           return CustomScrollView(
             slivers: [
-              SliverToBoxAdapter(
-                child: Glass(
-                  ListTile(
-                    title: const Text('Gespeicherte Kombinationen'),
-                    onTap: combinations,
-                    trailing: const Icon(Icons.chevron_right),
-                  ),
-                ),
-              ),
+              SliverList.builder(itemCount:saved.length,itemBuilder:(_,i)=>Padding(
+                padding:const EdgeInsets.fromLTRB(10,6,10,0),
+                child:_Combination(s,saved[i]),
+              )),
+              if((p.options['specialFavorites'] as List?)?.isNotEmpty==true)
+                coverGrid(p,p.rawSkin.key,(skin)=>pickAssignment(c,s,'special',value:{'key':skin.key}),
+                  favorites:p,onlyFavorites:true),
               gallerySliver(entries.length, (_, i) {
                 final e = entries[i];
                 final skin = withScheme(standardSkins.first, e.value);
@@ -1507,6 +1589,7 @@ class MySchemes extends StatelessWidget {
                   ),
                 );
               }),
+              SliverList.list(children:personalArtworkControls(c,p,s.slot)),
             ],
           );
         },

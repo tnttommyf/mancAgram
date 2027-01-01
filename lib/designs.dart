@@ -1,4 +1,5 @@
 import 'preview_identity.dart';
+import 'effects.dart' show EffectPart;
 import 'rotation.dart' show leaveStandardDesign;
 import 'layers.dart' show SchemeEditor;
 import 'glass_sheet.dart';
@@ -280,6 +281,23 @@ const savedKeys = [
   'mode',
 ];
 
+// Only account-wide visual parameters. Never serialize account data,
+// per-chat overrides, public profiles or a nested copy of the library.
+final _appearanceKeys = {
+  ...savedKeys, ...roomKeys,
+  for (final part in EffectPart.values) ...part.keys,
+  'menuStyle74','styleList75','styleChat75','classic46','standardWordmark',
+  'localDesign74','localDesignBase74','chatFallback42','coverMotion',
+  'listArtShade','listArtBrightness','listArtStrength','listArtTint','listArtAuto',
+  'headerHeight','headerWidth','headerNameSize','headerStatusSize',
+  'headTone','headerTransparency','header','soft','uiTypeface','personalFontPercent',
+  'displayScale','dmBannerColor','orbColor','orbStrength','orbGloss','orbOverlay',
+  'orbs','density',
+};
+
+bool _visual(String key) =>
+    _appearanceKeys.contains(key) || key.startsWith('manualColors41-');
+
 extension Personal on Preferences {
   void restoreCrystal() {
     const visual = {
@@ -362,17 +380,60 @@ extension Personal on Preferences {
     changed();
   }
 
-  void restoreDesign(Json entry) {
+  void saveCombination(String name) {
+    final local = options['localDesign74'];
+    final entry = <String,dynamic>{
+      'name':name,
+      'snapshot76':true,
+      for (final pair in options.entries)
+        if (_visual(pair.key)) pair.key:pair.value,
+      if (local is String && options['localDesignBase74']==rawSkin.key)
+        'localPalette76':options['personalColors75']?[local],
+    };
+    options['customDesign']=name;
+    set('savedDesigns',[cloneOptions(entry),...savedDesigns.where((e)=>e['name']!=name)]);
+  }
+
+  void renameCombination(String old, String name) {
+    if(name.isEmpty || savedDesigns.any((e)=>e['name']==name)) return;
+    if(options['customDesign']==old) options['customDesign']=name;
+    set('savedDesigns',[
+      for(final e in savedDesigns)
+        if(e['name']==old) {...e,'name':name} else e,
+    ]);
+  }
+
+  void loadCombination(Json entry) {
     useCustomPaper();
     leaveStandardDesign(this);
-    for (final k in savedKeys) {
-      if (entry.containsKey(k)) {
-        options[k] = entry[k];
-      } else {
-        options.remove(k);
+    final copy=cloneOptions(entry);
+    if(copy['snapshot76']==true){
+      options.removeWhere((k,v)=>_visual(k));
+      options.addEntries(copy.entries.where((e)=>_visual(e.key)));
+      final local=copy['localDesign74'];
+      if(local is String && copy.containsKey('localPalette76')){
+        final palettes = <String,dynamic>{...?options['personalColors75'] as Json?};
+        if(copy['localPalette76']==null){
+          palettes.remove(local);
+        }else{
+          palettes[local]=copy['localPalette76'];
+        }
+        options['personalColors75']=palettes;
+      }
+    }else{
+      for(final k in savedKeys){
+        if(copy.containsKey(k)){
+          options[k]=copy[k];
+        }else{
+          options.remove(k);
+        }
       }
     }
-    options['customDesign'] = entry['name'];
+    personalPalette=null;
+    options['customDesign']=entry['name'];
+  }
+  void restoreDesign(Json entry) {
+    loadCombination(entry);
     changed();
   }
 
@@ -1001,71 +1062,7 @@ class DesignPicker extends StatelessWidget {
                                     'Select a design, adjust it in Designs and use the pencil to save the combination.',
                                   ),
                                 ),
-                                ListTile(
-                                  leading: const Icon(Icons.image_outlined),
-                                  title: Text(
-                                    tr(
-                                      c,
-                                      'Hintergrund der Chatliste',
-                                      'Chat list image',
-                                    ),
-                                  ),
-                                  onTap: () => importArt(c, p, slot, 'listArt'),
-                                  trailing: IconButton(
-                                    onPressed: () => p.set('listArt', null),
-                                    icon: const Icon(Icons.clear),
-                                  ),
-                                ),
-                                ListTile(
-                                  leading: const Icon(Icons.panorama),
-                                  title: Text(
-                                    tr(c, 'Eigenes Banner', 'Custom banner'),
-                                  ),
-                                  onTap: () => importArt(c, p, slot, 'banner'),
-                                ),
-                                if (p.hasPrivate)
-                                  ListTile(
-                                    leading: const Icon(Icons.delete_outline),
-                                    title: Text(
-                                      tr(
-                                        c,
-                                        'Private Motive entfernen',
-                                        'Remove private artwork',
-                                      ),
-                                    ),
-                                    onTap: () async {
-                                      if (!await confirm(
-                                        c,
-                                        tr(
-                                          c,
-                                          'Lokale Lisa-Bilder entfernen?',
-                                          'Remove local Lisa images?',
-                                        ),
-                                      )) {
-                                        return;
-                                      }
-                                      for (final k in [
-                                        'privateTop',
-                                        'privateBase',
-                                      ]) {
-                                        final file = localArt(
-                                          p.options.remove(k),
-                                        );
-                                        if (file != null &&
-                                            await file.exists()) {
-                                          await file.delete();
-                                        }
-                                      }
-                                      p.options['savedDesigns'] = p.savedDesigns
-                                          .where((e) => e['skin'] != 'Lisa')
-                                          .toList();
-                                      p.selectSkin(
-                                        p.skin.local
-                                            ? standardSkins.first
-                                            : p.skin,
-                                      );
-                                    },
-                                  ),
+                                ...personalArtworkControls(c,p,slot),
                                 FilledButton.icon(
                                   onPressed: () => save(c),
                                   icon: const Icon(Icons.add),
@@ -1140,3 +1137,71 @@ class DesignPicker extends StatelessWidget {
     ),
   );
 }
+
+List<Widget> personalArtworkControls(BuildContext c, Preferences p, int slot) => [
+  ListTile(
+    leading: const Icon(Icons.image_outlined),
+    title: Text(
+      tr(
+        c,
+        'Hintergrund der Chatliste',
+        'Chat list image',
+      ),
+    ),
+    onTap: () => importArt(c, p, slot, 'listArt'),
+    trailing: IconButton(
+      onPressed: () => p.set('listArt', null),
+      icon: const Icon(Icons.clear),
+    ),
+  ),
+  ListTile(
+    leading: const Icon(Icons.panorama),
+    title: Text(
+      tr(c, 'Eigenes Banner', 'Custom banner'),
+    ),
+    onTap: () => importArt(c, p, slot, 'banner'),
+  ),
+  if (p.hasPrivate)
+    ListTile(
+      leading: const Icon(Icons.delete_outline),
+      title: Text(
+        tr(
+          c,
+          'Private Motive entfernen',
+          'Remove private artwork',
+        ),
+      ),
+      onTap: () async {
+        if (!await confirm(
+          c,
+          tr(
+            c,
+            'Lokale Lisa-Bilder entfernen?',
+            'Remove local Lisa images?',
+          ),
+        )) {
+          return;
+        }
+        for (final k in [
+          'privateTop',
+          'privateBase',
+        ]) {
+          final file = localArt(
+            p.options.remove(k),
+          );
+          if (file != null &&
+              await file.exists()) {
+            await file.delete();
+          }
+        }
+        p.options['savedDesigns'] = p.savedDesigns
+            .where((e) => e['skin'] != 'Lisa')
+            .toList();
+        p.selectSkin(
+          p.skin.local
+              ? standardSkins.first
+              : p.skin,
+        );
+      },
+    ),
+];
