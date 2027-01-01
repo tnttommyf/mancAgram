@@ -2141,7 +2141,7 @@ class _Conversation extends StatefulWidget {
   State<_Conversation> createState() => _Room();
 }
 
-class _Room extends State<_Conversation> with WidgetsBindingObserver {
+class _Room extends State<_Conversation> with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   bool get isGroupRoom {
     final type = widget.chat['type'];
     return type?['@type'] == 'chatTypeBasicGroup' ||
@@ -2273,6 +2273,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       queued = false;
       if (mounted) {
+        startVisiblePulse();
         reportVisible();
       }
     });
@@ -2953,13 +2954,13 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                       Padding(
                         padding: const EdgeInsets.only(right: 6),
                         child: InkWell(
-                          onTap: () => findOriginal(pinned!['id']),
+                          onTap: () => findOriginal(pinned!['id'], glow: false),
                           child: RemoteImage(s, photo, size: 32),
                         ),
                       ),
                     Expanded(
                       child: InkWell(
-                        onTap: () => findOriginal(pinned!['id']),
+                        onTap: () => findOriginal(pinned!['id'], glow: false),
                         onLongPress: () => search('Pinned'),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
@@ -3682,6 +3683,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
     }
     final last = widget.highlight;
     if (last != null) {
+      if (!widget.fromAlert) preparePulse(last);
       jumpTarget = last;
       locating = true;
     }
@@ -3923,7 +3925,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
               messages[mid]?['unread_reactions'] = row['unread_reactions'];
             }
             mentionTarget = mid;
-            findOriginal(mid);
+            findOriginal(mid, glow: false);
             return;
           }
         }
@@ -3934,7 +3936,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
       if (first != null) {
         visited.clear();
         mentionTarget = first;
-        findOriginal(first);
+        findOriginal(first, glow: false);
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -4072,6 +4074,41 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
     });
   }
 
+  final pulseBounds = GlobalKey();
+  int? pulseTarget;
+  bool pulsePending = false;
+  AnimationController? pulse;
+
+  void preparePulse(int? mid) {
+    pulse?.reset();
+    pulseTarget = mid;
+    pulsePending = false;
+    if (mid != null) {
+      pulse ??= AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 2700),
+      );
+    }
+  }
+
+  void startVisiblePulse() {
+    if (!pulsePending || pulseTarget == null || pulseTarget != jumpTarget ||
+        locating || initialJump || opening?.isCompleted == false ||
+        ModalRoute.of(context)?.isCurrent != true ||
+        (WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed) !=
+            AppLifecycleState.resumed) {return;}
+    final view = viewport.currentContext?.findRenderObject();
+    final frame = pulseBounds.currentContext?.findRenderObject();
+    if (view is! RenderBox || !view.attached || !view.hasSize ||
+        frame is! RenderBox || !frame.attached || !frame.hasSize) {return;}
+    final area = view.localToGlobal(Offset.zero) & view.size;
+    final bounds = frame.localToGlobal(Offset.zero) & frame.size;
+    final visible = area.intersect(bounds);
+    if (visible.isEmpty || visible.height < math.min(area.height, bounds.height) * .5) return;
+    pulsePending = false;
+    pulse!.forward(from: 0);
+  }
+
   int? flash;
   Timer? flashEnd;
   void latest() {
@@ -4098,6 +4135,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
       draggingHistory = false;
       initialJump = false;
       locating = false;
+      preparePulse(null);
       jumpTarget = null;
     });
     if (historyScroll.hasClients &&
@@ -4110,6 +4148,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
     setState(() {
       locating = false;
       initialJump = false;
+      preparePulse(null);
       jumpTarget = null;
     });
     ScaffoldMessenger.of(context).showSnackBar(
@@ -4125,13 +4164,14 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
     );
   }
 
-  void findOriginal(int mid) {
+  void findOriginal(int mid, {bool glow = true}) {
     if (removed.contains(mid)) {
       unavailable();
       return;
     }
     setState(() {
       unreadBoundary = null;
+      preparePulse(glow ? mid : null);
       jumpTarget = mid;
       locating = true;
       initialJump = false;
@@ -4190,11 +4230,17 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
           );
           mentionTarget = null;
         }
-        setState(() => flash = jumpTarget);
         flashEnd?.cancel();
-        flashEnd = Timer(const Duration(milliseconds: 1300), () {
-          if (mounted) setState(() => flash = null);
-        });
+        if (pulseTarget != null && pulseTarget == jumpTarget) {
+          flash = null;
+          pulsePending = true;
+          WidgetsBinding.instance.ensureVisualUpdate();
+        } else {
+          setState(() => flash = jumpTarget);
+          flashEnd = Timer(const Duration(milliseconds: 1300), () {
+            if (mounted) setState(() => flash = null);
+          });
+        }
         checkViews();
         // A notification can initially yield only its own cached message.
         // No scroll event will follow when that page fits the viewport.
@@ -4402,6 +4448,7 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
     opening?.removeStatusListener(routeChanged);
     retryRead?.cancel();
     flashEnd?.cancel();
+    pulse?.dispose();
     warming?.cancel();
     historyScroll.dispose();
     sub.cancel();
@@ -4709,6 +4756,8 @@ class _Room extends State<_Conversation> with WidgetsBindingObserver {
                                         widget.session,
                                         m,
                                         content(c, m),
+                                        frameKey: pulseTarget == m['id'] ? pulseBounds : null,
+                                        jumpProgress: pulseTarget == m['id'] ? pulse : null,
                                         onOriginal: findOriginal,
                                         mediaHeight: b.maxHeight * .35,
                                         onPhoto: () => openPhotos(m),

@@ -4,3 +4,4 @@ Android erkennt neue Updates im Vordergrund und markiert Einstellungen und Updat
 Neujahrsbild vom 1. bis 5. Januar 2027 für zwei Sekunden beim Start.
 Letzte Aktionen mit automatischer Aktualisierung und aufklappbaren Löschgruppen.
 mancBox mit den Januar-Kampfpaarungen und zusätzlichen Quellen für Zeiten und Übertragungen.
+Verlinkte Nachrichten, Zitate und Suchtreffer leuchten nach dem Sprung dreimal auf.

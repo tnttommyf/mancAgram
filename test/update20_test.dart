@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mancagram/main.dart' as app;
 import 'package:mancagram/appearance.dart';
+import 'package:mancagram/timeline.dart' show MessageJumpFrame;
 import 'package:mancagram/finish.dart';
 import 'package:mancagram/telegram.dart';
 import 'package:mancagram/glass.dart';
@@ -352,6 +353,15 @@ void main() {
           unawaited(followLink(t.element(find.text('Message 100')), s, url));
           await t.pumpAndSettle();
           expect(find.text('Message 8').hitTestable(), findsOneWidget);
+          final frame = find.ancestor(
+            of: find.text('Message 8'),
+            matching: find.byWidgetPredicate(
+              (w) => w is CustomPaint && w.foregroundPainter is MessageJumpFrame,
+            ),
+          );
+          final paint = t.widget<CustomPaint>(frame).foregroundPainter! as MessageJumpFrame;
+          expect(paint.progress.isCompleted, isTrue);
+          expect(paint.intensity, 0);
           final pages = calls.where(
             (r) =>
                 r['@type'] == 'getChatHistory' && r['chat_id'] == source['id'],

@@ -1328,6 +1328,48 @@ class _Quote extends State<Quote> {
   );
 }
 
+// Paint above the actual bubble (including bare media), without changing
+// its constraints, content, hit testing or animation state.
+class MessageJumpFrame extends CustomPainter {
+  final Animation<double> progress;
+  final Color accent;
+  MessageJumpFrame(this.progress, this.accent) : super(repaint: progress);
+
+  double get intensity {
+    final t = progress.value * 3;
+    final phase = t - t.floor();
+    return Curves.easeInOut.transform(1 - (phase * 2 - 1).abs());
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final v = intensity;
+    if (v == 0 || size.shortestSide < 4) return;
+    final frame = RRect.fromRectAndRadius(
+      (Offset.zero & size).deflate(1.5),
+      Radius.circular(size.shortestSide.clamp(0, 36) / 2),
+    );
+    final stroke = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 5
+      ..color = accent.withValues(alpha: .78 * v)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5);
+    canvas.drawRRect(frame, stroke);
+    stroke
+      ..maskFilter = null
+      ..strokeWidth = 2.5
+      ..color = accent.withValues(alpha: v);
+    canvas.drawRRect(frame, stroke);
+  }
+
+  @override
+  bool shouldRepaint(MessageJumpFrame old) =>
+      progress != old.progress || accent != old.accent;
+
+  @override
+  bool? hitTest(Offset position) => false;
+}
+
 class MessageRow extends StatelessWidget {
   final Session session;
   final Json message;
@@ -1336,6 +1378,8 @@ class MessageRow extends StatelessWidget {
   final bool selected, showSender, log;
   final ValueChanged<int>? onOriginal;
   final VoidCallback? onPhoto;
+  final GlobalKey? frameKey;
+  final Animation<double>? jumpProgress;
   final double? mediaHeight;
   const MessageRow(
     this.session,
@@ -1344,6 +1388,8 @@ class MessageRow extends StatelessWidget {
     super.key,
     this.reactions,
     this.onOriginal,
+    this.frameKey,
+    this.jumpProgress,
     this.mediaHeight,
     this.onPhoto,
     this.selected = false,
@@ -1708,7 +1754,12 @@ class MessageRow extends StatelessWidget {
                     ? _chatGifWidth
                     : size.width * .76 * videoScale,
               ),
-              child: Bubble(
+              child: CustomPaint(
+                key: frameKey,
+                foregroundPainter: jumpProgress == null
+                    ? null
+                    : MessageJumpFrame(jumpProgress!, Theme.of(c).colorScheme.primary),
+                child: Bubble(
                 id is int &&
                         (session.preferences.options.containsKey('roomOverrides-$id') ||
                             layer?['locked'] == true ||
@@ -1891,6 +1942,7 @@ class MessageRow extends StatelessWidget {
                       'messageAnimation',
                     }.contains(m['content']['@type']),
                 selected: selected,
+                ),
               ),
             ),
           ),
