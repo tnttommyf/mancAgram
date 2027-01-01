@@ -1,3 +1,6 @@
+import 'media_days.dart';
+import 'media_selection.dart';
+import 'dart:convert';
 import 'people.dart';
 import 'glass_sheet.dart';
 
@@ -115,13 +118,15 @@ class _Search extends State<Search> {
     });
   }
 
-  Widget gridItem(BuildContext c, int i) => mediaGridItem(
-    c,
-    widget.session,
-    results,
-    i,
-    () => Navigator.pop(c, results[i]),
-  );
+  bool get mediaFilter => filter == 'PhotoAndVideo' || filter == 'Animation';
+  Widget mediaView(BuildContext c) {
+    final days=MediaDays(c,results);
+    return GridView.builder(
+      controller:scroll,gridDelegate:days,itemCount:days.entries.length,
+      itemBuilder:(context,index)=>days.build(context,index,(messages,i)=>
+        mediaGridItem(context,widget.session,messages,i,()=>Navigator.pop(context,messages[i]))),
+    );
+  }
 
   Future<void> move(int delta) async {
     final next = selected + delta;
@@ -146,7 +151,7 @@ class _Search extends State<Search> {
   void initState() {
     super.initState();
     scroll.addListener(() {
-      if (filter == 'PhotoAndVideo' &&
+      if (mediaFilter &&
           more &&
           !loading &&
           error == null &&
@@ -254,6 +259,7 @@ class _Search extends State<Search> {
         },
       );
       total = page['total_count'];
+      final priorLength = results.length;
       final known = results.map((m) => (m['chat_id'], m['id'])).toSet();
       results.addAll(
         (page['messages'] as List).cast<Json>().where(
@@ -273,15 +279,19 @@ class _Search extends State<Search> {
         }
       }
       offset = page['next_offset'] ?? '';
+      if (mediaFilter && append && results.length == priorLength) {
+        cursor=0;
+        offset='';
+      }
     } catch (e) {
       error = e.toString();
     }
     if (mounted) {
       setState(() => loading = false);
-      if (filter == 'PhotoAndVideo' && more && error == null) {
+      if (mediaFilter && more && error == null) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted &&
-              filter == 'PhotoAndVideo' &&
+              mediaFilter &&
               more &&
               !loading &&
               scroll.hasClients &&
@@ -492,7 +502,7 @@ class _Search extends State<Search> {
                       ],
                     ),
                   ),
-                  if (filter == 'PhotoAndVideo' || filter == 'Pinned')
+                  if (mediaFilter || filter == 'Pinned')
                     Row(
                       children: [
                         Expanded(
@@ -519,18 +529,8 @@ class _Search extends State<Search> {
                   Expanded(
                     child: ListenableBuilder(
                       listenable: s,
-                      builder: (_, _) => filter == 'PhotoAndVideo'
-                          ? GridView.builder(
-                              controller: scroll,
-                              gridDelegate:
-                                  const SliverGridDelegateWithFixedCrossAxisCount(
-                                    crossAxisCount: 3,
-                                    crossAxisSpacing: 3,
-                                    mainAxisSpacing: 3,
-                                  ),
-                              itemCount: results.length,
-                              itemBuilder: gridItem,
-                            )
+                      builder: (context, _) => mediaFilter
+                          ? mediaView(context)
                           : ListView.builder(
                               controller: scroll,
                               itemExtent: extent,
@@ -704,7 +704,7 @@ class _Search extends State<Search> {
                             ),
                     ),
                   ),
-                  if (filter != 'PhotoAndVideo')
+                  if (!mediaFilter)
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
@@ -800,6 +800,7 @@ Widget mediaGridItem(
   final m = results[i];
   final Json d = m['content'];
   final v = d['video'];
+  final animation=d['animation'];
   final int duration = v?['duration'] ?? 0;
   final locked =
       d['is_secret'] == true ||
@@ -812,7 +813,7 @@ Widget mediaGridItem(
           .toList()
         ..sort((a, b) => (a['width'] as int? ?? 0).compareTo(b['width'] ?? 0));
   final thumb =
-      v?['thumbnail']?['file'] ??
+      v?['thumbnail']?['file'] ?? animation?['thumbnail']?['file'] ??
       (thumbs
               .where(
                 (e) => (e['width'] ?? 0) >= 160 && (e['width'] ?? 0) <= 640,
@@ -835,7 +836,10 @@ Widget mediaGridItem(
             row['self_destruct_type'] != null) {
           continue;
         }
-        final Json? file = data['video'] != null
+        final a=data['animation'];
+        final Json? file = a is Json
+            ? a['mime_type']=='image/gif' ? a['animation'] : {'chatVideo':{...a,'video':a['animation'],'loopGif':true}}
+            : data['video'] != null
             ? {'chatVideo': data['video']}
             : best(data['photo']);
         if (file == null) continue;
@@ -860,8 +864,11 @@ Widget mediaGridItem(
       child: Stack(
         fit: StackFit.expand,
         children: [
+          ColoredBox(color:Theme.of(c).colorScheme.surfaceContainerHighest),
           if (!locked && thumb is Json)
             RemoteImage(session, thumb, size: 160)
+          else if (!locked && (v??animation??d['photo'])?['minithumbnail']?['data'] is String)
+            _mini((v??animation??d['photo'])['minithumbnail']['data'])
           else
             Icon(locked ? Icons.visibility_off : Icons.image_outlined),
           if (v != null)
@@ -891,4 +898,20 @@ Widget mediaGridItem(
       ),
     ),
   );
+}
+
+Widget _mini(String data){
+  try{
+    return Image.memory(base64Decode(data),fit:BoxFit.cover,
+      errorBuilder:(_,_,_)=>const Icon(Icons.image_outlined));
+  }on FormatException{
+    return const Icon(Icons.image_outlined);
+  }
+}
+
+Widget mediaDaySliver(BuildContext c, Session s, List<Json> rows,MediaSelection selection){
+ final days=MediaDays(c,rows);
+ return SliverGrid.builder(gridDelegate:days,itemCount:days.entries.length,
+   itemBuilder:(context,index)=>days.build(context,index,(messages,i)=>
+     selection.item(messages[i],mediaGridItem(context,s,messages,i,()=>showContext(context,s,messages[i])))));
 }

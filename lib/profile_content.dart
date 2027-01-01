@@ -113,7 +113,7 @@ class _Content extends State<ProfileContent> {
           'from_message_id': cursor,
           'offset': 0,
           'limit': 50,
-        });
+        }).timeout(const Duration(seconds: 20));
         next = r['next_from_message_id'] ?? 0;
         batch.addAll(
           (r['messages'] as List).whereType<Json>().where(
@@ -122,9 +122,10 @@ class _Content extends State<ProfileContent> {
         );
       }
       if (!mounted || token != generation) return;
+      final before=rows.length;
       final known = rows.map((r) => r['id']).toSet();
       rows.addAll(batch.where((r) => known.add(r['id'])));
-      more = next != 0 && next != cursor;
+      more = next != 0 && next != cursor && (page!=0 && page!=6 || rows.length>before);
       cursor = next;
     } catch (_) {
       if (mounted && token == generation) failed = true;
@@ -322,22 +323,8 @@ class _Content extends State<ProfileContent> {
           SliverToBoxAdapter(child: media.bar(c, filters[page])),
         SliverPadding(
           padding: EdgeInsets.fromLTRB(margin, 3, margin, 7),
-          sliver: page == 0
-              ? SliverGrid.builder(
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 3,
-                    mainAxisSpacing: 3,
-                    crossAxisSpacing: 3,
-                  ),
-                  itemCount: rows.length,
-                  itemBuilder: (c, i) => media.item(rows[i],mediaGridItem(
-                    c,
-                    s,
-                    rows,
-                    i,
-                    () => showContext(c, s, rows[i]),
-                  )),
-                )
+          sliver: page == 0 || page == 6
+              ? mediaDaySliver(c,s,rows,media)
               : SliverList.builder(
                   itemCount: rows.length,
                   itemBuilder: (c, i) =>

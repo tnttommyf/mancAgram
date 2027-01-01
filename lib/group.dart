@@ -252,7 +252,9 @@ class _GroupProfile extends State<GroupProfile> {
       Object? key(Json m) => member ? m['member_id'].toString() : m['id'];
       final seen = rows.map(key).toSet();
       if (member) s.notePeople(id, page.map((m) => m['member_id']?['user_id']));
+      final before = rows.length;
       rows.addAll(page.where((r) => seen.add(key(r))));
+      if (!channel && (tab==1 || tab==6) && rows.length==before) hasMore=false;
     } catch (e) {
       if (seq == revision) error = t('Laden fehlgeschlagen', 'Loading failed');
     } finally {
@@ -1651,6 +1653,17 @@ class _GroupProfile extends State<GroupProfile> {
           group['member_count'] ??
           info['members']?.length;
       final online = s.online[id];
+      final galleryTab=!channel && (tab==1 || tab==6);
+      Widget contentList({required EdgeInsets padding,required List<Widget> children}){
+        if(!galleryTab)return ListView(padding:padding,children:children);
+        return CustomScrollView(slivers:[
+          SliverPadding(padding:padding,sliver:SliverList.list(children:children)),
+          SliverPadding(padding:const EdgeInsets.symmetric(horizontal:12),
+            sliver:mediaDaySliver(c,s,rows,selection)),
+          if(hasMore && !busy) SliverToBoxAdapter(child:TextButton(
+            onPressed:()=>load(append:true),child:Text(t('Mehr','More')))),
+        ]);
+      }
       final labels = [
         t('Mitglieder', 'Members'),
         t('Medien', 'Media'),
@@ -1677,7 +1690,7 @@ class _GroupProfile extends State<GroupProfile> {
               }
               return false;
             },
-            child: ListView(
+            child: contentList(
               padding: const EdgeInsets.all(12),
               children: [
                 if (!widget.membersOnly) ...[
@@ -2035,7 +2048,7 @@ class _GroupProfile extends State<GroupProfile> {
                   )
                 else if (rows.isEmpty && !busy)
                   Text(t('Keine sichtbaren Einträge', 'No visible entries')),
-                for (final row in tab == 0 ? memberOrder(s, rows) : rows)
+                if (!galleryTab) for (final row in tab == 0 ? memberOrder(s, rows) : rows)
                   if (tab == 0)
                     memberTile(row)
                   else
@@ -2046,7 +2059,7 @@ class _GroupProfile extends State<GroupProfile> {
                       leading: thumb(row),
                       onTap: () => showContext(c, s, row),
                     );return channel?tile:selection.item(row,tile);}),
-                if (hasMore && !busy)
+                if (!galleryTab && hasMore && !busy)
                   TextButton(
                     onPressed: () => load(append: true),
                     child: Text(t("Mehr", "More")),
