@@ -852,8 +852,21 @@ private final class StorySurface: NSObject, FlutterPlatformView {
     NotificationCenter.default.addObserver(self, selector: #selector(pause), name: UIApplication.willResignActiveNotification, object: nil)
   }
 
+  @objc private func updateTile(_ event: Notification?) {
+    canvas.isHidden = event?.name == UIApplication.willResignActiveNotification ||
+      UIApplication.shared.applicationState != .active || (canvas.window?.screen ?? UIScreen.main).isCaptured
+  }
+
   private func load(_ args: [String: Any]) {
     guard !stopped, canvas.display.preventsCapture else { fail(); return }
+    if args["thumbnail"] as? Bool == true {
+      canvas.display.videoGravity = .resizeAspectFill
+      canvas.clipsToBounds = true
+      for name in [UIApplication.willResignActiveNotification, UIApplication.didBecomeActiveNotification, UIScreen.capturedDidChangeNotification] {
+        NotificationCenter.default.addObserver(self, selector: #selector(updateTile(_:)), name: name, object: nil)
+      }
+      updateTile(nil)
+    }
     let file = (args["path"] as? String).map { URL(fileURLWithPath: $0) }
     if args["video"] as? Bool == true {
       guard let url = file else { fail(); return }

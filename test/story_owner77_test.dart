@@ -1,3 +1,4 @@
+import 'package:mancagram/story_guard.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mancagram/session.dart';
@@ -76,6 +77,7 @@ void main() {
       expect(find.byIcon(Icons.favorite), findsNothing);
       await t.tap(find.byIcon(Icons.image_outlined));
       await t.pumpAndSettle();
+      expect(find.byType(StoryGuard), findsOneWidget);
       expect(find.text('Your story'), findsOneWidget);
       expect(find.text('Hello'), findsOneWidget);
       expect(find.text('Edit caption'), findsNothing);
@@ -107,6 +109,7 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.byIcon(Icons.close));
       await t.pumpAndSettle();
+      expect(find.byType(StoryGuard), findsNothing);
       expect(calls, contains('closeStory'));
       expect(calls, isNot(contains('deleteStory')));
     }, variant: TargetPlatformVariant.only(platform));

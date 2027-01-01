@@ -1,5 +1,6 @@
 import 'own.dart' show StatusSticker;
 import 'media_days.dart';
+import 'secure_thumbnail.dart';
 import 'protected_story_ios.dart';
 import 'story_reply.dart';
 import 'story_guard.dart';

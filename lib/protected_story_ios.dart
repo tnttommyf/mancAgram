@@ -13,6 +13,7 @@ class ProtectedStoryMedia extends StatefulWidget {
   final bool video;
   final bool gallery;
   final bool silentGif;
+  final bool thumbnail;
   final ValueListenable<bool>? playing;
   final VoidCallback onReady;
   final ValueChanged<double>? progress;
@@ -23,6 +24,7 @@ class ProtectedStoryMedia extends StatefulWidget {
     required this.video,
     this.gallery = false,
     this.silentGif = false,
+    this.thumbnail = false,
     required this.onReady,
     this.playing,
     this.progress,
@@ -112,6 +114,7 @@ class _ProtectedMediaState extends State<ProtectedStoryMedia> {
         'video': widget.video,
         if(widget.silentGif) 'silentGif':true,
         'bytes': widget.bytes,
+        if (widget.thumbnail) 'thumbnail': true,
       }),
     );
   }

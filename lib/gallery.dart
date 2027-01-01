@@ -212,7 +212,7 @@ class _Portraits extends State<Portraits> {
   }
 
   Widget viewer(BuildContext context, bool protected) =>
-      StoryGuard(media:true, content(context, protected));
+      widget.profile ? content(context, protected) : StoryGuard(media:true, content(context, protected));
 
   Widget content(BuildContext context, bool protected) => Scaffold(
     backgroundColor: Colors.black,

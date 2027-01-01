@@ -1,3 +1,4 @@
+import 'package:mancagram/story_guard.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mancagram/media_selection.dart';
@@ -53,6 +54,7 @@ void main() {
           }
         });
         await t.pumpAndSettle();
+        expect(find.byType(StoryGuard), findsNothing);
         Finder findTile(int id) => find.byKey(ValueKey(('media', 3, id)));
         final a = t.getRect(findTile(5)),
             b = t.getRect(findTile(4)),

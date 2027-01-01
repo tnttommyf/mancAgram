@@ -42,6 +42,7 @@ void main() {
           MaterialApp(
             home: ProtectedStoryMedia(
               video: video,
+              thumbnail: !video,
               silentGif: silent,
               path: '/test',
               playing: playing,
@@ -53,6 +54,7 @@ void main() {
         await t.pump();
         expect(calls.single.method, 'load');
         expect(calls.single.arguments['video'], video);
+        expect(calls.single.arguments['thumbnail'], video ? null : true);
         expect(calls.single.arguments['silentGif'], silent ? true : null);
         expect(frames, 0);
         Future<void> event(String name, [double? v]) async {

@@ -437,6 +437,7 @@ class MainActivity : AudioServiceFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        flutterEngine.platformViewsController.registry.registerViewFactory("com.mancagram.app/secure-thumbnail", SecureThumbnailFactory())
         registerLoops(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger,"com.mancagram.app/device68").setMethodCallHandler { call,result ->
             when (call.method) {

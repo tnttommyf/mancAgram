@@ -1,5 +1,5 @@
 import 'package:flutter/services.dart';
-import 'story_guard.dart';
+import 'secure_thumbnail.dart';
 import 'dart:io';
 import 'media_days.dart';
 import 'media_selection.dart';
@@ -854,6 +854,7 @@ Widget mediaGridItem(
                 if (entry['photo'] != thumb && (entry['width'] ?? 0)<=1280)
                   entry['photo'] as Json,
             ], (v??animation??d['photo'])?['minithumbnail']?['data'],
+            protect:animation==null,
             video:(v?['video']??animation?['animation'])?['local'],
             key: ValueKey((session,m['chat_id'],m['id'],thumb?['id'])))
           else
@@ -876,21 +877,19 @@ Widget mediaGridItem(
   );
 }
 
-Widget _mini(String data){
+Widget _mini(String data,bool protect){
   try{
-    return Image.memory(base64Decode(data),fit:BoxFit.cover,
-      errorBuilder:(_,_,_)=>const Icon(Icons.image_outlined));
+    if(!protect)return Image.memory(base64Decode(data),fit:BoxFit.cover,errorBuilder:(_,_,_)=>const Icon(Icons.image_outlined));
+    return SecureThumbnail(key:ValueKey(data),bytes:base64Decode(data),failure:()=>const Icon(Icons.image_outlined));
   }on FormatException{
     return const Icon(Icons.image_outlined);
   }
 }
 
-Widget _mediaGrid(List<Json> page,IndexedWidgetBuilder tile) => StoryGuard(
-  GridView.builder(padding:EdgeInsets.zero,shrinkWrap:true,primary:false,
+Widget _mediaGrid(List<Json> page,IndexedWidgetBuilder tile) => GridView.builder(padding:EdgeInsets.zero,shrinkWrap:true,primary:false,
     physics:const NeverScrollableScrollPhysics(),itemCount:page.length,
     gridDelegate:const SliverGridDelegateWithFixedCrossAxisCount(
-      crossAxisCount:3,mainAxisSpacing:3,crossAxisSpacing:3),itemBuilder:(c,i)=>KeyedSubtree(key:ValueKey(('media',page[i]['chat_id'] as int,page[i]['id'] as int)),child:tile(c,i))),
-  inline:true,media:true);
+      crossAxisCount:3,mainAxisSpacing:3,crossAxisSpacing:3),itemBuilder:(c,i)=>KeyedSubtree(key:ValueKey(('media',page[i]['chat_id'] as int,page[i]['id'] as int)),child:tile(c,i)));
 
 Widget mediaDaySliver(BuildContext c, Session s, List<Json> rows,MediaSelection selection,
     {Key? key, int? total,bool more=false,bool busy=false,bool failed=false,Future<void> Function()? load}){
@@ -908,7 +907,8 @@ class _MediaThumbnail extends StatefulWidget {
   final List<Json> candidates;
   final String? mini;
   final Json? video;
-  const _MediaThumbnail(this.session,this.candidates,this.mini,{this.video,super.key});
+  final bool protect;
+  const _MediaThumbnail(this.session,this.candidates,this.mini,{required this.protect,this.video,super.key});
   @override
   State<_MediaThumbnail> createState()=>_MediaThumbnailState();
 }
@@ -937,21 +937,19 @@ class _MediaThumbnailState extends State<_MediaThumbnail> {
   @override
   Widget build(BuildContext c){
     Widget placeholder(bool retry)=>widget.mini?.isNotEmpty==true
-      ? _mini(widget.mini!)
+      ? _mini(widget.mini!,widget.protect)
       : retry && widget.candidates.isNotEmpty
         ? Center(child:IconButton(icon:const Icon(Icons.refresh),onPressed:()=>setState(()=>path=fetch())))
         : const Center(child:Icon(Icons.image_outlined));
     Widget fallback(bool retry){
       if(!retry || widget.video?['is_downloading_completed']!=true)return placeholder(retry);
       return FutureBuilder<Uint8List?>(future:frame,builder:(_,shot)=>shot.data==null
-        ?placeholder(retry): Image.memory(shot.data!,fit:BoxFit.cover,
-          errorBuilder:(_,_,_)=>placeholder(true)));
+        ?placeholder(retry): !widget.protect ? Image.memory(shot.data!,fit:BoxFit.cover,errorBuilder:(_,_,_)=>placeholder(true)): SecureThumbnail(key:ObjectKey(shot.data),bytes:shot.data!,failure:()=>placeholder(true)));
     }
     return FutureBuilder<File?>(future:path,builder:(c,s){
       if(s.data==null)return fallback(s.connectionState==ConnectionState.done);
-      return Image.file(s.data!,fit:BoxFit.cover,cacheWidth:400,
-        frameBuilder:(_,child,frame,_)=>frame==null?fallback(false):child,
-        errorBuilder:(_,_,_)=>fallback(true));
+      if(!widget.protect)return Image.file(s.data!,fit:BoxFit.cover,cacheWidth:400,frameBuilder:(_,child,frame,_)=>frame==null?fallback(false):child,errorBuilder:(_,_,_)=>fallback(true));
+      return SecureThumbnail(key:ValueKey(s.data!.path),file:s.data!,loading:()=>fallback(false),failure:()=>fallback(true));
     });
   }
 }

@@ -1,3 +1,4 @@
+import 'package:mancagram/story_guard.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mancagram/stories.dart';
@@ -48,6 +49,7 @@ void main() {
           ),
         );
         await t.pumpAndSettle();
+        expect(find.byType(StoryGuard), findsNothing);
         Future<void> tap(String title) async {
           await t.ensureVisible(find.text(title));
           await t.pumpAndSettle();

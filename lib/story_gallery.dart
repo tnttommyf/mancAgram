@@ -350,9 +350,7 @@ class _StoryTiles extends StatelessWidget {
   Widget build(BuildContext c) {
     String t(String de, String en) => tr(c, de, en);
     final ids = list.map((e) => e['id'] as int).toList();
-    return StoryGuard(
-      inline: true,
-      GridView.builder(
+    return GridView.builder(
         padding: EdgeInsets.zero,
         shrinkWrap: true,
         primary: false,
@@ -400,6 +398,7 @@ class _StoryTiles extends StatelessWidget {
               fit: StackFit.expand,
               children: [
                 GestureDetector(
+                  behavior: HitTestBehavior.opaque,
                   onTap: () => open(ids[i], ids),
                   child: ColoredBox(
                     color: Theme.of(ctx).colorScheme.surfaceContainerHigh,
@@ -484,7 +483,6 @@ class _StoryTiles extends StatelessWidget {
             ),
           );
         },
-      ),
     );
   }
 }
@@ -511,18 +509,9 @@ class _ThumbState extends State<_StoryThumb> {
           ),
         );
       }
-      if (Platform.isIOS) {
-        return ProtectedStoryMedia(
-          path: snap.data!,
-          video: false,
-          onReady: () {},
-        );
-      }
-      return Image.file(
-        File(snap.data!),
-        fit: BoxFit.cover,
-        cacheWidth: 420,
-        errorBuilder: (_, _, _) => const Icon(Icons.broken_image_outlined),
+      return SecureThumbnail(
+        file: File(snap.data!), key: ValueKey(snap.data),
+        failure: () => const Icon(Icons.broken_image_outlined),
       );
     },
   );

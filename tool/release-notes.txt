@@ -2,5 +2,5 @@
 Vollflächige App-Stil-Vorschau mit Chatliste und geöffnetem Chat.
 Geschenke gemeinsam anzeigen oder verbergen. Beim Einschalten werden auch bisher verborgene Geschenke öffentlich.
 Storys und gemeinsame Medien auf Seiten mit je neun Vorschauen.
-Aufnahmeschutz in Galerien und Medienansichten im Rahmen der Möglichkeiten des Geräts.
+Aufnahmeschutz für Story- und Medienvorschauen sowie Vollbildmedien im Rahmen der Gerätemöglichkeiten. Normale Profile bleiben aufnehmbar.
 Kompakter eigener Story-Viewer mit Aufrufen und Reaktionen. Aufrufzahlen in der eigenen Story-Galerie.
