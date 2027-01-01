@@ -110,6 +110,33 @@ void main() {
 
   for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
     testWidgets(
+      'style previews use the matching wallpaper without saving $platform',
+      (t) async {
+        final p = previous((_) async => fail('Preview must not persist'));
+        final original = jsonEncode(p.options);
+        for (final style in AppStyle.values.skip(1)) {
+          await t.pumpWidget(
+            MaterialApp(
+              key: ValueKey(style),
+              theme: p.theme(Brightness.dark),
+              home: StylePreview(p, style),
+            ),
+          );
+          await t.pumpAndSettle();
+          final papers = t.widgetList<Image>(find.byType(Image))
+              .map((image) => image.image)
+              .whereType<AssetImage>()
+              .map((asset) => asset.assetName)
+              .where((name) => name.startsWith('assets/app_styles/'))
+              .toSet();
+          expect(papers, {style.background}, reason: style.title);
+          expect(jsonEncode(p.options), original);
+        }
+      },
+      variant: TargetPlatformVariant.only(platform),
+    );
+
+    testWidgets(
       'Luxury preview isolates both profiles and uses original banner $platform',
       (t) async {
         final p = previous((_) async {

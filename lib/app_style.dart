@@ -50,8 +50,15 @@ enum AppStyle {
   final String title;
   final String? packageId;
   const AppStyle(this.title, [this.packageId]);
-  String? get background =>
-      packageId == null ? null : 'assets/app_styles/$packageId.jpg';
+  String? get background => switch (this) {
+    frosted => 'assets/app_styles/frosted-glass.webp',
+    soft => 'assets/app_styles/soft-touch.webp',
+    porcelain => 'assets/app_styles/porzellan.webp',
+    galaxy => 'assets/app_styles/galaxy.webp',
+    hearts => 'assets/app_styles/pink-hearts-3d.webp',
+    roses => 'assets/app_styles/rose-garden-3d.webp',
+    _ => packageId == null ? null : 'assets/app_styles/$packageId.jpg',
+  };
   String label(BuildContext c) =>
       this == porcelain ? tr(c, title, 'Porcelain') : title;
 
@@ -115,7 +122,7 @@ enum AppStyle {
   static String? paper(Preferences p, bool room) {
     final id = p.options[room ? 'styleChat75' : 'styleList75'];
     if (id is! String) return null;
-    return values.where((s) => s.packageId == id).firstOrNull?.background;
+    return values.where((s) => (s.packageId ?? s.name) == id).firstOrNull?.background;
   }
 
   static AppStyle of(BuildContext c) =>

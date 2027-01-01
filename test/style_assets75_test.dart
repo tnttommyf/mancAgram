@@ -6,12 +6,62 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mancagram/app_style.dart';
+import 'package:mancagram/appearance.dart';
 import 'package:mancagram/glass.dart';
 import 'package:mancagram/layers.dart';
 import 'package:mancagram/preferences.dart';
 import 'package:mancagram/skins.dart';
 
 void main() {
+  test('built-in style wallpapers match the original WebP files', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    const images = {
+      AppStyle.frosted: (
+        'assets/app_styles/frosted-glass.webp',
+        '7f58c39c41f4efa6c0151cd2971397355017c64cff84f3c513383a6677c0e120',
+      ),
+      AppStyle.soft: (
+        'assets/app_styles/soft-touch.webp',
+        '4246ab750f058765fe2d0e010d91876f1f620c478b0b86e7cac0adc4c0f27069',
+      ),
+      AppStyle.porcelain: (
+        'assets/app_styles/porzellan.webp',
+        '8b2466d7e8d53149659b69f5f26fec37a7e02b593952f02a1e0c51f08ab1223a',
+      ),
+      AppStyle.galaxy: (
+        'assets/app_styles/galaxy.webp',
+        'e5d7561d608e7f9d7f604bbefcd11d1fda4748aa9712c2b3e692c9091eed5591',
+      ),
+      AppStyle.hearts: (
+        'assets/app_styles/pink-hearts-3d.webp',
+        '7304aa5e716e8ec4d8e95415c63137ba3de7008b95d8219ffa89a7a176d61800',
+      ),
+      AppStyle.roses: (
+        'assets/app_styles/rose-garden-3d.webp',
+        'a37b8684b74f9eb6a5ff7c61e0649c5583b32397de0b07abe949205f545eac6a',
+      ),
+    };
+    final prefs = Preferences((_) async {}, {});
+    for (final entry in images.entries) {
+      final (path, digest) = entry.value;
+      entry.key.apply(prefs);
+      expect(AppStyle.paper(prefs, false), path);
+      expect(AppStyle.paper(prefs.forChat(42), true), path);
+      final bytes = await rootBundle.load(path);
+      final data = bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes);
+      expect(sha256.convert(data).toString(), digest);
+      final codec = await ui.instantiateImageCodec(data);
+      final image = (await codec.getNextFrame()).image;
+      expect((image.width, image.height), (1024, 1536));
+      image.dispose();
+      codec.dispose();
+    }
+    AppStyle.luxury.apply(prefs);
+    expect(AppStyle.paper(prefs, true), isNull);
+    expect(AppStyle.paper(prefs, false), isNull);
+    expect(prefs.banner, 'assets/originals/black-gold.png');
+  });
+
   const package = {
     'zauberwolken': (
       'Zauberwolken 3D',
