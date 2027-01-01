@@ -40,6 +40,7 @@ void main() {
                 'date': 1700000000,
                 'is_outgoing': own,
               };
+              var opened = 0;
               await t.pumpWidget(
                 MaterialApp(
                   theme: ThemeData(platform: platform),
@@ -50,6 +51,7 @@ void main() {
                       const Text('Real caption'),
                       reactions: const Text('👍 3'),
                       mediaHeight: 200,
+                      onPhoto: () => opened++,
                       key: ValueKey('$kind$own$caption'),
                     ),
                   ),
@@ -93,6 +95,10 @@ void main() {
                 greaterThanOrEqualTo(t.getBottomLeft(media).dy),
               );
               if (kind == 'Video') {
+                expect(size.height, closeTo(own ? 220 : 375 * .75 * 1.1 / 2, .01));
+                expect(find.byIcon(Icons.fullscreen), findsNothing);
+                await t.tapAt(t.getTopLeft(media) + const Offset(10,10));
+                expect(opened, 1);
                 expect(
                   t.getCenter(find.byIcon(Icons.play_circle_fill)),
                   t.getCenter(media),

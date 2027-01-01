@@ -670,6 +670,12 @@ class _Playback extends State<Playback> {
                 size: 240,
                 fit: BoxFit.contain,
               ),
+            if (widget.expand != null)
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: widget.expand,
+                child: Semantics(label: tr(c, 'Vollbild', 'Full screen'), button: true),
+              ),
             Center(
               child: IconButton.filled(
                 icon: const Icon(Icons.play_circle_fill, size: 38),
@@ -679,25 +685,17 @@ class _Playback extends State<Playback> {
                 },
               ),
             ),
-            if (widget.expand != null)
-              Positioned(
-                top: 0,
-                right: 0,
-                child: IconButton(
-                  tooltip: tr(c, 'Vollbild', 'Full screen'),
-                  icon: const Icon(Icons.fullscreen, color: Colors.white),
-                  onPressed: widget.expand,
-                ),
-              ),
             if (seconds is int)
               Positioned(
                 right: 10,
                 bottom: 8,
-                child: ColoredBox(
-                  color: Colors.black54,
-                  child: Text(
-                    stamp(Duration(seconds: seconds)),
-                    style: const TextStyle(color: Colors.white),
+                child: IgnorePointer(
+                  child: ColoredBox(
+                    color: Colors.black54,
+                    child: Text(
+                      stamp(Duration(seconds: seconds)),
+                      style: const TextStyle(color: Colors.white),
+                    ),
                   ),
                 ),
               ),
@@ -1423,16 +1421,19 @@ class MessageRow extends StatelessWidget {
         : video
         ? 16 / 9
         : 1.0;
+    final videoPreview = video && compact && data['has_spoiler'] != true &&
+        data['is_secret'] != true && !timedMedia(m);
+    final videoScale = videoPreview ? 1.10 : 1.0;
     final maxHeight = sticker
         ? 140.0
         : gif
         ? _chatGifHeight
-        : (mediaHeight ?? size.height * .35).clamp(48.0, double.infinity);
+        : (mediaHeight ?? size.height * .35).clamp(48.0, double.infinity) * videoScale;
     final maxWidth = sticker
         ? 140.0
         : gif
         ? _chatGifWidth
-        : size.width * .75;
+        : size.width * .75 * videoScale;
     final previewWidth = (maxHeight * aspect).clamp(0.0, maxWidth).toDouble();
     Widget displayMedia(Widget child) {
       if (!compact ||
@@ -1613,7 +1614,7 @@ class MessageRow extends StatelessWidget {
                     ? photoWidth
                     : gif && compact
                     ? _chatGifWidth
-                    : size.width * .76,
+                    : size.width * .76 * videoScale,
               ),
               child: Bubble(
                 id is int &&
@@ -1705,13 +1706,13 @@ class MessageRow extends StatelessWidget {
                       displayMedia(
                         ConstrainedBox(
                           constraints: BoxConstraints(
-                            maxWidth: gif && compact
+                            maxWidth: videoPreview ? maxWidth : gif && compact
                                 ? _chatGifWidth
                                 : MediaQuery.sizeOf(c).width *
                                     (m['content']['@type'] == 'messagePhoto'
                                         ? .88
                                         : .75),
-                            maxHeight: m['content']['@type'] == 'messagePhoto'
+                            maxHeight: videoPreview ? maxHeight : m['content']['@type'] == 'messagePhoto'
                                 ? MediaQuery.sizeOf(c).height * .83
                                 : const {
                                     'messagePhoto',
