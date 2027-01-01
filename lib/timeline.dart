@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'video_transfer.dart';
 import 'silent_gif.dart';
 import 'power_mode.dart';
 import 'date_settings.dart';
@@ -521,6 +523,7 @@ class Playback extends StatefulWidget {
   final String kind;
   final bool once;
   final bool preview;
+  final bool streamVideo;
   final VoidCallback? expand;
   final Json? details;
   final Widget? emojiFallback;
@@ -533,6 +536,7 @@ class Playback extends StatefulWidget {
     this.once = false,
     this.preview = false,
     this.expand,
+    this.streamVideo = false,
     this.details,
   });
   @override
@@ -560,10 +564,81 @@ class _Playback extends State<Playback> {
     }
   }
 
+  VideoTransfer? transfer;
+  Timer? stall;
+  bool get normalVideo => widget.kind == 'video' && widget.details?['video'] is Json;
+
+  void watchPlayback(){
+    final v=video;
+    if(v==null || !mounted || loading || failed)return;
+    if(v.value.hasError || transfer?.failed==true){
+      stall?.cancel();
+      setState(()=>failed=true);
+      v.pause();
+      transfer?.stopStreaming();
+    }else if(v.value.isBuffering && v.value.isPlaying){
+      stall??=Timer(const Duration(seconds:45),(){
+        if(mounted && identical(v,video) && v.value.isBuffering){
+          v.pause();
+          transfer?.stopStreaming();
+          setState(()=>failed=true);
+        }
+      });
+    }else{
+      stall?.cancel();
+      stall=null;
+    }
+  }
+
+  Future<void> loadVideo()async{
+    stall?.cancel();
+    stall=null;
+    final old=video;
+    video=null;
+    old?.removeListener(watchPlayback);
+    transfer?.dispose();
+    final task=transfer=VideoTransfer(widget.session.api,widget.file['id']);
+    unawaited(task.start());
+    await old?.dispose();
+    if(!mounted)return;
+    if(widget.streamVideo && widget.details?['supports_streaming']==true &&
+       (widget.details?['mime_type']??'video/mp4')=='video/mp4'){
+      try{
+        final uri=await task.streamUrl();
+        if(!mounted)return;
+        if(uri!=null){
+          final v=video=VideoPlayerController.networkUrl(uri);
+          await v.initialize().timeout(const Duration(seconds:18));
+        }
+      }catch(_){
+        if(!mounted)return;
+        task.stopStreaming();
+        final broken=video;
+        video=null;
+        await broken?.dispose();
+      }
+    }
+    if(video==null){
+      final path=await task.file;
+      if(!mounted)return;
+      video=VideoPlayerController.file(File(path));
+      await video!.initialize().timeout(const Duration(seconds:25));
+    }
+    if(!mounted)return;
+    video!.addListener(watchPlayback);
+    task.addListener(watchPlayback);
+    await video!.play();
+  }
+
   Future<void> load() async {
     if (loading) return;
     loading = true;
+    failed = false;
     try {
+      if(normalVideo){
+        await loadVideo();
+        return;
+      }
       if (widget.kind == 'gif') {
         final silent = loop = ChatGif(
           widget.file,
@@ -603,6 +678,8 @@ class _Playback extends State<Playback> {
 
   @override
   void dispose() {
+    stall?.cancel();
+    transfer?.dispose();
     loop?.dispose();
     video?.dispose();
 
@@ -611,6 +688,12 @@ class _Playback extends State<Playback> {
 
   @override
   Widget build(BuildContext c) {
+    if(failed && normalVideo){
+      return Center(child:IconButton.filled(
+        tooltip:tr(c,'Video erneut laden','Retry video'),
+        icon:const Icon(Icons.refresh),onPressed:(){load();setState((){});},
+      ));
+    }
     if (failed) {
       return widget.emojiFallback ?? const Icon(Icons.broken_image_outlined);
     }
@@ -622,6 +705,7 @@ class _Playback extends State<Playback> {
       }));
     }
     if (loading) {
+      if(normalVideo && transfer!=null)return VideoProgress(transfer!);
       return widget.emojiFallback ??
           const SizedBox.square(
             dimension: 22,
@@ -662,7 +746,10 @@ class _Playback extends State<Playback> {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            const ColoredBox(color: Colors.black87),
+            if (normalVideo && thumb == null)
+              ColoredBox(color: Theme.of(c).colorScheme.surfaceContainerHighest)
+            else
+              const ColoredBox(color: Colors.black87),
             if (thumb is Json)
               RemoteImage(
                 widget.session,
@@ -738,6 +825,9 @@ class _Playback extends State<Playback> {
                   ),
           ),
         ),
+        if (normalVideo && transfer!=null)
+          ListenableBuilder(listenable:transfer!,builder:(c,_)=>transfer!.complete
+            ?const SizedBox.shrink():LinearProgressIndicator(value:transfer!.progress,minHeight:2)),
         VideoProgressIndicator(v, allowScrubbing: true),
       ],
     );
@@ -887,6 +977,8 @@ class MediaPart extends StatelessWidget {
           data['video']['video'],
           'video',
           details: data['video'],
+          streamVideo: message!=null && !timedMedia(message!) &&
+              !session.contentProtected(message!['chat_id']) && data['is_secret']!=true,
           expand: onPhoto,
         );
       case 'messageVideoNote':

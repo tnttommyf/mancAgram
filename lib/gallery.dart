@@ -1,3 +1,4 @@
+import 'video_transfer.dart';
 import 'timed_media.dart' show timedLabel;
 import 'voice.dart' show stamp;
 import 'chat_guard.dart';
@@ -258,6 +259,7 @@ class _Portraits extends State<Portraits> {
                               video['video'],
                               video['loopGif'] == true ? 'gif' : 'video',
                               details: video,
+                              streamVideo: !protected && video['loopGif'] != true,
                               key: ValueKey(i),
                             ),
                     ),
@@ -413,6 +415,13 @@ class _ProtectedClip extends StatefulWidget {
 }
 
 class _ProtectedClipState extends State<_ProtectedClip> {
+  VideoTransfer? transfer;
+  void load(){
+    transfer?.dispose();
+    final task=transfer=VideoTransfer(widget.session.api,widget.video['video']['id']);
+    unawaited(task.start());
+    setState(()=>path=task.file);
+  }
   Future<String>? path;
   ValueNotifier<bool>? loop;
 
@@ -427,6 +436,7 @@ class _ProtectedClipState extends State<_ProtectedClip> {
 
   @override
   void dispose() {
+    transfer?.dispose();
     loop?.dispose();
     super.dispose();
   }
@@ -458,6 +468,7 @@ class _ProtectedClipState extends State<_ProtectedClip> {
             );
           }
           if (result.connectionState == ConnectionState.waiting) {
+            if(transfer!=null)return VideoProgress(transfer!);
             return const Center(child: CircularProgressIndicator());
           }
           return Stack(
@@ -482,7 +493,7 @@ class _ProtectedClipState extends State<_ProtectedClip> {
                     result.hasError ? Icons.refresh : Icons.play_circle_fill,
                     size: 38,
                   ),
-                  onPressed: () => setState(
+                  onPressed: loop==null?load:() => setState(
                     () => path = widget.session.download(widget.video['video']),
                   ),
                 ),
