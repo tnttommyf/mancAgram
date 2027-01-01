@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'app_style.dart';
 import 'appearance.dart';
+import 'glass_sheet.dart';
 import 'main.dart' show confirm;
 import 'people.dart';
 import 'session.dart';
@@ -143,7 +144,7 @@ class GiftAccount {
       // For visitors Telegram always excludes unsaved gifts. is_saved is owner-only.
       all.addAll(page.where((e) => e['was_refunded'] != true));
       offset = result['next_offset'] as String;
-    } while (!first && offset.isNotEmpty);
+    } while (offset.isNotEmpty && (!first || all.isEmpty));
     return all;
   }
 
@@ -159,15 +160,24 @@ class GiftAccount {
         '@type': on ? '${_prefix}AllowAll' : '${_prefix}RestrictAll',
       },
     ];
-    await change(_auto, before, target);
-    if (!on) {
-      for (final item in await gifts(uid)) {
-        if (item['is_saved'] == true) await visible(item, false);
-      }
-      if ((await gifts(uid)).any((e) => e['is_saved'] == true)) {
-        throw StateError('partial');
-      }
+    // Snapshot every page before toggling. Telegram can reorder saved gifts.
+    final items = await gifts(uid);
+    final pending = <String, Json>{};
+    for (final item in items) {
+      if ((item['is_saved'] == true) == on) continue;
+      final id = item['received_gift_id'];
+      if (id is! String || id.isEmpty) throw StateError('id');
+      pending[id] = item;
     }
+    await change(_auto, before, target);
+    for (final item in pending.values) {
+      await visible(item, on);
+    }
+    for (final item in await gifts(uid)) {
+      if ((item['is_saved'] == true) != on) throw StateError('partial');
+      pending.remove(item['received_gift_id']);
+    }
+    if (pending.isNotEmpty) throw StateError('unconfirmed');
   }
 
   Future<void> pin(Json item, bool pinned) async {
@@ -258,7 +268,7 @@ class _Permissions extends State<GiftPermissions> {
   List<Json>? current;
   Json? settings;
   NoteRules? notes;
-  bool visible = false;
+  bool visible = false, mixed = false;
   @override
   void initState() {
     super.initState();
@@ -281,12 +291,15 @@ class _Permissions extends State<GiftPermissions> {
         notes = NoteRules(current!);
       } else {
         settings = await account.settings();
-        visible =
-            current!.any(
-              (e) => e['@type'].toString().startsWith('${_prefix}Allow'),
-            ) ||
-            (await account.gifts(account.uid))
-                .any((e) => e['is_saved'] == true);
+        final items = await account.gifts(account.uid);
+        final listed = items.where((g) => g['is_saved'] == true).length;
+        final autoAll = current!.length == 1 &&
+            current!.single['@type'] == '${_prefix}AllowAll';
+        final autoAny = current!.any(
+          (e) => e['@type'].toString().startsWith('${_prefix}Allow'),
+        );
+        visible = autoAll && listed == items.length;
+        mixed = !visible && (listed > 0 || autoAny);
       }
     } catch (_) {
       current = null;
@@ -296,6 +309,50 @@ class _Permissions extends State<GiftPermissions> {
   }
 
   String t(String de, String en) => tr(context, de, en);
+  Future<void> changeDisplay(bool on) async {
+    final show = t(
+      'Alle bisherigen und künftigen Geschenke öffentlich anzeigen? Das gilt auch für einzeln verborgene Geschenke.',
+      'Show all existing and future gifts publicly, including gifts you previously hid individually?',
+    );
+    final hide = t(
+      'Alle Geschenke im Profil verbergen? Anheftungen können verloren gehen.',
+      'Hide all gifts on your profile? Pins may be lost.',
+    );
+    // A previous client may have enabled autosave but left older gifts hidden.
+    // In a mixed state either direction must be possible without exposing gifts.
+    if (mixed) {
+      final choice = await showDialog<bool>(
+        context: context,
+        builder: (c) => GlassAlert(
+          title: Text(t('Geschenke im Profil anzeigen', 'Display gifts on profile')),
+          content: Text(t(
+            '„Alle anzeigen“ macht auch bisher verborgene und künftige Geschenke öffentlich. Beim Verbergen können Anheftungen verloren gehen.',
+            'Show all makes hidden and future gifts public too. Hiding all may remove pins.',
+          )),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c),
+              child: Text(t('Abbrechen', 'Cancel')),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: Text(t('Alle verbergen', 'Hide all')),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(c, true),
+              child: Text(t('Alle anzeigen', 'Show all')),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || choice == null) return;
+      on = choice;
+    } else if (!await confirm(context, on ? show : hide) || !mounted) {
+      return;
+    }
+    await load(() => account.display(on, current!));
+  }
+
   Future<void> exceptions(bool allow, String label) async {
     final n = notes!;
     final result = await people(
@@ -393,31 +450,13 @@ class _Permissions extends State<GiftPermissions> {
                           'Display gifts on profile',
                         ),
                       ),
-                      subtitle: Text(
-                        t(
-                          'Aus verbirgt alle Geschenke. An zeigt neue Geschenke automatisch.',
-                          'Off hides all gifts. On automatically shows new gifts.',
-                        ),
-                      ),
+                      subtitle: Text(mixed
+                          ? t('Unterschiedliche Freigaben. Zum Ändern antippen.',
+                              'Mixed visibility. Tap to change.')
+                          : t('Gilt für alle bisherigen und künftigen Geschenke.',
+                              'Applies to all existing and future gifts.')),
                       value: visible,
-                      onChanged: (v) async {
-                        if (!await confirm(
-                              c,
-                              v
-                                  ? t(
-                                      'Neue Geschenke automatisch öffentlich anzeigen?',
-                                      'Automatically display new gifts publicly?',
-                                    )
-                                  : t(
-                                      'Alle Geschenke im Profil verbergen? Anheftungen können verloren gehen.',
-                                      'Hide all gifts on your profile? Pins may be lost.',
-                                    ),
-                            ) ||
-                            !mounted) {
-                          return;
-                        }
-                        await load(() => account.display(v, current!));
-                      },
+                      onChanged: changeDisplay,
                     ),
                   ),
                   MenuPanel(
