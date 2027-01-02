@@ -585,10 +585,10 @@ void main() {
         );
         await t.pumpAndSettle();
         final c = t.element(find.byType(Quote));
-        final expected = Motif.of(
-          skin,
-          Theme.of(c).brightness == Brightness.dark,
-        )!.received;
+        // Both covers have a different secondary illustration colour.
+        // The group bubble and its quote must share the assigned fill.
+        final expected = Color(skin.surface);
+        expect(expected, isNot(Motif.of(skin, true)!.received));
         expect(bubbleColor(c, p, false), expected);
         expect(bubbleColor(c, p, true), const Color(0xff246abc));
         fills.add(expected);

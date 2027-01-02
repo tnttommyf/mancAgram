@@ -209,11 +209,16 @@ class _Finish78 extends CustomPainter {
     final key = side ?? (card != null ? 'card' : 'surface');
     double value(String name, double fallback) =>
         (opts?[name] as num?)?.toDouble() ?? fallback;
-    final manual = account?.color(side ?? '${key}Color');
     final automatic =
         account != null &&
         opts?['auto'] != false &&
         (account.skin.art != null || cover != null);
+    // A cover assigns an actual incoming fill, independent of accent sampling.
+    // Use the manual colour path to preserve texture luminance, not its old hue.
+    final coverFill = side == 'received' && cover?.fullCover == true
+        ? cover?.incoming
+        : null;
+    final fill = account?.color(side ?? '${key}Color') ?? coverFill;
     final useDesign =
         automatic ||
         account?.color('accent') != null ||
@@ -225,7 +230,7 @@ class _Finish78 extends CustomPainter {
         account?.color("accent") ??
         (automatic ? cover?.highlight : null) ??
         theme.colorScheme.primary;
-    final strength = !useDesign || manual != null
+    final strength = !useDesign || fill != null
         ? 1.0
         : s == AppStyle.blood
         ? .08
@@ -235,7 +240,7 @@ class _Finish78 extends CustomPainter {
     // The painter still applies the material's own tint strength and opacity.
     final incoming = side == 'received' && automatic ? cover?.incoming : null;
     final base =
-        manual ??
+        fill ??
         incoming ??
         (useDesign
             ? Color.lerp(tones.base, tintTarget, strength)!
@@ -244,7 +249,7 @@ class _Finish78 extends CustomPainter {
         account?.color(
           side == null ? (card == null ? 'font' : 'cardInk') : '${key}Font',
         ) ??
-        (manual == null && s.modeled ? tones.ink : readable(base, tones.ink));
+        (fill == null && s.modeled ? tones.ink : readable(base, tones.ink));
     final trim =
         c.dependOnInheritedWidgetOfExactType<Finish>()?.trim ??
         surface?.trim ??
@@ -323,7 +328,7 @@ class _Finish78 extends CustomPainter {
       1 - value('${key}RimTransparency', value('rimTransparency', 0)) / 100,
       compact,
       side != null || card != null,
-      manual != null || useDesign,
+      fill != null || useDesign,
       [
         'rimColor',
         'rimSecond',

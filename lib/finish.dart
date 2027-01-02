@@ -11,10 +11,11 @@ import 'skins.dart';
 class CoverLight extends ThemeExtension<CoverLight> {
   final Color highlight;
   final Color? panel, link, incoming;
-  const CoverLight(this.highlight, [this.panel, this.link, this.incoming]);
+  final bool fullCover;
+  const CoverLight(this.highlight, [this.panel, this.link, this.incoming, this.fullCover = false]);
   @override
   CoverLight copyWith({Color? highlight}) =>
-      CoverLight(highlight ?? this.highlight, panel, link, incoming);
+      CoverLight(highlight ?? this.highlight, panel, link, incoming, fullCover);
   @override
   CoverLight lerp(CoverLight? other, double t) => other == null
       ? this
@@ -23,6 +24,7 @@ class CoverLight extends ThemeExtension<CoverLight> {
           Color.lerp(panel, other.panel, t),
           Color.lerp(link, other.link, t),
           Color.lerp(incoming, other.incoming, t),
+          t < .5 ? fullCover : other.fullCover,
         );
 }
 

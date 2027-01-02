@@ -227,10 +227,17 @@ extension Design on Preferences {
               (motif == null
                   ? readable(neutral, accent)
                   : motifInk(neutral, accent)),
-          motif?.received ??
-              (preset == null
-                  ? Color.lerp(neutral, primary, .10)
-                  : toneOf(preset, 'incoming')),
+          // A cover's second sampled image colour is a decorative detail.
+          // Published covers specify the fill. Built-ins use their surface.
+          design.full && preset?['incoming'] is int
+              ? toneOf(preset!, 'incoming')
+              : design.full
+              ? design.tone(design.surface, brightness, base: true)
+              : motif?.received ??
+                    (preset == null
+                        ? Color.lerp(neutral, primary, .10)
+                        : toneOf(preset, 'incoming')),
+          design.full,
         ),
         OrbLook.from(this),
         ?effects,

@@ -1,2 +1,2 @@
-0.3.50+82
-Empfangene Nachrichtenblasen übernehmen die aktuelle Designfarbe im Chat und in der Live-Vorschau.
+0.3.51+83
+Empfangene Nachrichten verwenden in Privatchats und Gruppen die zugewiesene Farbpalette des Full-Cover-Designs.
