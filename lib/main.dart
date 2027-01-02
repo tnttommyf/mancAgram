@@ -275,9 +275,8 @@ void accountMenu(BuildContext c, {bool settings = false}) => glassSheet(
 Widget accountChoices(BuildContext c, BuildContext? ctx) => SafeArea(
     child: ListenableBuilder(
       listenable: accounts,
-      builder: (_, _) => ListView(
-        primary:false,shrinkWrap: true,
-        children: [
+      builder: (_, _) {
+        final rows = <Widget>[
           for (final s in accounts.sessions.values)
             sheetOption(
               ListTile(
@@ -331,8 +330,11 @@ Widget accountChoices(BuildContext c, BuildContext? ctx) => SafeArea(
                 },
               ),
             ),
-        ],
-      ),
+        ];
+        return ctx == null
+            ? Column(mainAxisSize: MainAxisSize.min, children: rows)
+            : ListView(primary: false, shrinkWrap: true, children: rows);
+      },
     ),
   );
 
@@ -1148,7 +1150,6 @@ class _Home extends State<Home> {
       final leading=AppStyle.of(c).emblem(e.$3.codePoint) ?? Icon(e.$3,color: AppStyle.of(c).ink ?? Theme.of(c).colorScheme.primary);
       final title=Text(tr(c,e.$1,e.$2),style:e.$1=='Designs'?const TextStyle(fontWeight:FontWeight.bold):null);
       final Widget? content=switch(e.$1) {
-        'Designs'=>DesignMenu(session,embedded:true),
         'Benachrichtigungen & Töne'=>AlertSettings(session),
         'Blockierte Nutzer'=>SecurityList(session,devices:false),
         'Aktive Sitzungen'=>SecurityList(session,devices:true),

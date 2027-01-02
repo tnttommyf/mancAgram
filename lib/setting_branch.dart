@@ -1,8 +1,65 @@
-import 'appearance.dart' show tr;
+import 'appearance.dart' show Design, tr;
 
 import 'package:material_ui/material_ui.dart';
 
-import 'app_style.dart' show MenuPanel;
+import 'app_style.dart' show MenuPanel, MenuScope;
+
+class SettingArrow extends StatelessWidget {
+  final bool open;
+  final double size;
+  final Color? closedColor;
+  const SettingArrow(this.open, {super.key, this.size = 32, this.closedColor});
+
+  static Color activeColor(BuildContext c) {
+    final scheme = Theme.of(c).colorScheme;
+    final prefs = c.dependOnInheritedWidgetOfExactType<MenuScope>()?.account;
+    bool turquoise(Color? color) {
+      if (color == null) return false;
+      final hsv = HSVColor.fromColor(color);
+      return hsv.saturation > .25 && hsv.hue >= 155 && hsv.hue <= 195;
+    }
+
+    final surface = prefs?.color('surfaceColor') ?? scheme.surface;
+    if ([
+      prefs?.color('accent'),
+      surface,
+      scheme.primary,
+      scheme.secondary,
+      IconTheme.of(c).color,
+    ].any(turquoise)) {
+      return surface.computeLuminance() > .36
+          ? const Color(0xff5b009e)
+          : const Color(0xffffd555);
+    }
+    return const Color(0xff00f5dc);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final color = open
+        ? activeColor(context)
+        : closedColor ?? Theme.of(context).colorScheme.primary;
+    return Icon(
+      open ? Icons.expand_less : Icons.expand_more,
+      size: size,
+      color: color,
+      shadows: open
+          ? [
+              const Shadow(color: Colors.black87, blurRadius: 3),
+              Shadow(color: color.withValues(alpha: .62), blurRadius: 7),
+            ]
+          : null,
+    );
+  }
+}
+
+Widget settingsTrailing(BuildContext c) {
+  final control = ExpansibleController.of(c);
+  return ListenableBuilder(
+    listenable: control,
+    builder: (c, _) => SettingArrow(control.isExpanded),
+  );
+}
 
 // Only the embedded settings page drops its duplicate toolbar. Pushed
 // routes and dialogs retain their own navigator and title.
@@ -161,10 +218,7 @@ class _Branch extends State<SettingBranch> {
                       child: ScrollConfiguration(
                         behavior: ScrollConfiguration.of(c)
                             .copyWith(physics: const ClampingScrollPhysics()),
-                        child: PageStorage(
-                          bucket: storage,
-                          child: widget.content,
-                        ),
+                        child: widget.content,
                       ),
                     ),
                   ),
@@ -186,10 +240,7 @@ class _Branch extends State<SettingBranch> {
           tileColor: controller.isExpanded
               ? Theme.of(c).colorScheme.primary.withValues(alpha: .11)
               : Colors.transparent,
-          trailing: RotationTransition(
-            turns: Tween<double>(begin: 0, end: .5).animate(animation),
-            child: const Icon(Icons.expand_more, size: 32),
-          ),
+          trailing: SettingArrow(controller.isExpanded),
           onTap: controller.isExpanded ? controller.collapse : expand,
         ),
         radius: 17,
@@ -199,14 +250,16 @@ class _Branch extends State<SettingBranch> {
         padding: const EdgeInsets.symmetric(vertical: 6),
         child: Column(
           children: [
-            content,
+            // The parent stores a bool. Descendant scroll views restore
+            // doubles, so they must never share the expansion key.
+            PageStorage(bucket: storage, child: content),
             if (widget.editor ||
                 widget.content is! Column ||
                 (widget.content as Column).children.length > 4)
               MenuPanel(
                 ListTile(
                   onTap: fold,
-                  trailing: const Icon(Icons.expand_less, size: 32),
+                  trailing: const SettingArrow(true),
                   title: Text(tr(c, 'Einklappen', 'Collapse')),
                 ),
                 radius: 17,
@@ -276,25 +329,13 @@ Widget settingTile({
   collapsedShape: collapsedShape ?? const Border(),
   initiallyExpanded: initiallyExpanded,
   onExpansionChanged: onExpansionChanged,
-  trailing: Builder(
-    builder: (c) {
-      final control = ExpansibleController.of(c);
-      return ListenableBuilder(
-        listenable: control,
-        builder: (c, _) => AnimatedRotation(
-          duration: const Duration(milliseconds: 200),
-          turns: control.isExpanded ? .5 : 0,
-          child: const Icon(Icons.expand_more, size: 32),
-        ),
-      );
-    },
-  ),
+  trailing: Builder(builder: settingsTrailing),
   children: [
     ...children,
     if (children.length > 4)
       Builder(
         builder: (c) => ListTile(
-          trailing: const Icon(Icons.expand_less, size: 32),
+          trailing: const SettingArrow(true),
           title: Text(tr(c, 'Einklappen', 'Collapse')),
           onTap: ExpansibleController.of(c).collapse,
         ),

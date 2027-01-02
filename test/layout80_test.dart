@@ -51,6 +51,16 @@ void main() {
           await t.tap(title);
           await t.pumpAndSettle();
           expect(title, findsOneWidget);
+          if(name!='Language'){
+            expect(find.byType(SettingBranch), findsNothing);
+            expect(find.byType(AppBar),findsOneWidget);
+          }
+          if(name=='App designs'){
+            await t.pageBack();
+            await t.pumpAndSettle();
+            await t.pageBack();
+            await t.pumpAndSettle();
+          }
         }
         expect(find.byType(SettingBranch), findsWidgets);
         final end = find.byType(AppInformation);

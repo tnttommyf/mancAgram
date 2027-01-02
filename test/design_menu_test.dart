@@ -66,9 +66,7 @@ void main() {
             await t.pumpAndSettle();
           }
           expect(t.takeException(), isNull);
-          await t.ensureVisible(link.first);
-          await t.pumpAndSettle();
-          await t.tap(link.first);
+          await t.pageBack();
           await t.pumpAndSettle();
           expect(find.textContaining(RegExp(r'^(Save|Speichern)$')),findsNothing);
           await t.pumpAndSettle();
@@ -152,7 +150,7 @@ void main() {
       await openRow('Chat appearance');
       await t.pumpAndSettle();
       expect(find.text('Show voice message button'), findsOneWidget);
-      await openRow('Chat appearance');
+      await t.pageBack();
       await t.pumpAndSettle();
       expect(find.byType(DesignMenu), findsOneWidget);
       final links = designLinks(t.element(find.byType(DesignMenu)), s);
@@ -170,7 +168,7 @@ void main() {
       await t.pumpAndSettle();
       expect(find.text('Profile banner'), findsOneWidget);
       expect(find.text('DM-Banner'), findsOneWidget);
-      await openRow('Appearance & effects');
+      await t.pageBack();
       await t.pumpAndSettle();
       await openRow('Background & adjustments');
       await t.pumpAndSettle();
@@ -181,9 +179,9 @@ void main() {
       expect(find.text('Winter Crystal'), findsNothing);
       expect(find.text('Use current design'), findsOneWidget);
       expect(s.preferences.options['wallpaper'], isNull);
-      await openRow('Background & adjustments');
+      await t.pageBack();
       await t.pumpAndSettle();
-      await openRow('Designs');
+      await t.pageBack();
       await t.pumpAndSettle();
       expect(find.byType(DesignMenu),findsNothing);
       for (final link in links) {

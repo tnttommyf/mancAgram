@@ -757,7 +757,6 @@ class _MotionSettings extends State<MotionSettings> {
               value: enabled,
               onChanged: (v) {
                 setState(() => cfg = {...cfg, 'enabled': v});
-                p.set('coverMotion', cfg);
               },
             ),
             Expanded(

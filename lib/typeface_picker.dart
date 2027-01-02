@@ -1,3 +1,4 @@
+import 'preview_draft.dart';
 import 'setting_branch.dart';
 import 'preview_identity.dart';
 import 'hsv.dart';
@@ -106,11 +107,7 @@ class _TypefacePicker extends State<TypefacePicker> {
       ),
     ),
     trailing: header
-        ? Icon(
-            expanded ? Icons.expand_less : Icons.expand_more,
-            size: 28,
-            color: Theme.of(context).colorScheme.onSurface,
-          )
+        ? SettingArrow(expanded,size:28)
         : choice == name
         ? const Icon(Icons.check)
         : null,
@@ -162,7 +159,7 @@ class _TypefacePicker extends State<TypefacePicker> {
         'personalFontPercent': percent,
         'uiTypeface': choice,
       },
-    });
+    })..personalPalette=prefs.personalPalette;
     final theme = p.theme(Theme.of(c).brightness);
     final media = MediaQuery.of(c);
     return MediaQuery(
@@ -172,7 +169,7 @@ class _TypefacePicker extends State<TypefacePicker> {
           percent / 100 / personalFontFactor(prefs),
         ),
       ),
-      child: Theme(
+      child: PreviewScope(p,
         data: theme,
         child: Material(
           type: MaterialType.transparency,

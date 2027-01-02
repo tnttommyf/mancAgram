@@ -1,3 +1,4 @@
+import 'settings_scroll.dart';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -81,6 +82,12 @@ void main() {
       final toggle = find.byType(SwitchListTile);
       expect(t.widget<SwitchListTile>(toggle).value, true);
       await t.tap(toggle);
+      await t.pumpAndSettle();
+      expect(p.options['showVoiceButton'],isNot(false));
+      expect(find.byIcon(Icons.mic),findsNothing);
+      final save=find.byKey(const ValueKey('confirmPreview'));
+      await revealAction(t,save);
+      await t.tap(save);
       await t.pumpAndSettle();
       await p.pending;
       await render(Preferences((_) async {}, jsonDecode(data)));

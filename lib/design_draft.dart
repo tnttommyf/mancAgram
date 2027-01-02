@@ -1,3 +1,4 @@
+import 'preview_draft.dart';
 import 'rotation.dart' show leaveStandardDesign;
 import 'cover_motion.dart';
 import 'color_mode.dart';
@@ -231,7 +232,12 @@ void applyCoverParts(
   }
 }
 
-Future<Set<String>?> chooseCoverParts(BuildContext c) {
+Future<Set<String>?> chooseCoverParts(BuildContext c, {Preferences? source,String? skinKey,Json? staged}) {
+  Widget preview(Set<String> parts) {
+    final values=cloneOptions(staged??source!.options);
+    applyCoverParts(c,source!,values,skinKey!,parts);
+    return ScaledSample(Preferences((_) async {},{'options':values}));
+  }
   final selected = coverParts.keys.toSet();
   bool individual = false;
   return showDialog<Set<String>>(
@@ -244,6 +250,7 @@ Future<Set<String>?> chooseCoverParts(BuildContext c) {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if(source!=null && skinKey!=null) preview(individual ? selected : completeCover),
             if (!individual) ...[
               FilledButton(
                 onPressed: () => Navigator.pop(d, completeCover),
@@ -380,7 +387,7 @@ class DesignEditor extends State<DesignStage> {
     ..me = real.me
     ..state = real.state
     ..api = Telegram((request) => real.api.invoke(request))
-    ..preferences = Preferences((_) async {}, {'options': cloneOptions(before)})
+    ..preferences = (Preferences((_) async {}, {'options': cloneOptions(before)})..personalPalette=real.preferences.personalPalette)
     ..users.addAll(real.users)
     ..chats.addAll(real.chats)
     ..supergroups.addAll(real.supergroups)
@@ -503,7 +510,7 @@ class DesignEditor extends State<DesignStage> {
       if (cover) {
         final parts = s.preferences.skin.art == null
             ? null
-            : await chooseCoverParts(context);
+            : await chooseCoverParts(context,source:real.preferences,skinKey:s.preferences.skin.key,staged:staged);
         if (!mounted || (s.preferences.skin.art != null && parts == null)) {
           return;
         }
@@ -775,8 +782,8 @@ class DesignEditor extends State<DesignStage> {
         onPopInvokedWithResult: (did, _) async {
           if (!did && await discard() && mounted) Navigator.pop(context);
         },
-        child: Theme(
-          data: p.theme(Theme.of(c).brightness, previewSkin: skin),
+        child: PreviewScope(p,
+          data: p.theme(Theme.of(c).brightness, previewSkin: room==null ? null : skin),
           child: Finish.from(
             p,
             Scaffold(

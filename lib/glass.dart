@@ -1,3 +1,4 @@
+import 'preview_draft.dart';
 import 'setting_branch.dart';
 import 'app_style.dart';
 import 'power_mode.dart';
@@ -1249,15 +1250,15 @@ class DensitySettings extends StatelessWidget {
   final Preferences p;
   const DensitySettings(this.p, {super.key});
   @override
-  Widget build(BuildContext c) => ListenableBuilder(
-    listenable: p,
-    builder: (c, _) => SettingPage(
-      appBar: AppBar(
-        title: Text(tr(c, 'Chat-Darstellung', 'Chat appearance')),
-        actions: const [HomeButton()],
-      ),
-      body: DesignBody(
-        ListView(
+  Widget build(BuildContext c) {
+    if (c.findAncestorStateOfType<DesignEditor>() != null) {
+      return ListenableBuilder(listenable:p,builder:(c,_)=>_page(c,p,null));
+    }
+    return PreviewDraft(p,const ['density','showVoiceButton'],_page);
+  }
+
+  Widget _page(BuildContext c, Preferences p, Widget? save) {
+    final controls = ListView(
           padding: const EdgeInsets.all(14),
           children: [
             ListTile(
@@ -1298,11 +1299,22 @@ class DensitySettings extends StatelessWidget {
                 ),
               ),
             ),
+            ?save,
           ],
-        ),
+        );
+    return SettingPage(
+      appBar: AppBar(
+        title: Text(tr(c, 'Chat-Darstellung', 'Chat appearance')),
+        actions: const [HomeButton()],
       ),
-    ),
-  );
+      body: save == null ? DesignBody(controls) : Column(children:[
+        SizedBox(height:(MediaQuery.sizeOf(c).height*.29).clamp(100,245),child:LayoutBuilder(
+          builder:(c,box)=>FittedBox(fit: BoxFit.scaleDown,child:SizedBox(width:box.maxWidth,child:MaterialSample(p,composer:true))),
+        )),
+        Expanded(child:controls),
+      ]),
+    );
+  }
 }
 
 bool unseenStory(Json? a) => (a?['stories'] as List? ?? []).any(

@@ -1,3 +1,4 @@
+import 'preview_draft.dart';
 import 'setting_branch.dart';
 import 'preview_identity.dart';
 import 'package:material_ui/material_ui.dart';
@@ -30,9 +31,7 @@ class DmBannerSettings extends StatelessWidget {
   ];
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: prefs,
-    builder: (c, _) {
+  Widget build(BuildContext context) => PreviewDraft(prefs, const ['dmBannerColor'], (c, prefs, save) {
       final current = dmBannerColor(prefs);
       void select(Color color) {
         if (color.toARGB32() != current.toARGB32()) {
@@ -113,6 +112,7 @@ class DmBannerSettings extends StatelessWidget {
                         ),
                       ),
                     ),
+                    save,
                   ],
                 ),
               ),

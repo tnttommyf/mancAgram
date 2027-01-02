@@ -1,3 +1,4 @@
+import 'material_settings.dart' show ScaledSample;
 import 'setting_branch.dart';
 
 import 'dart:async';
@@ -153,6 +154,7 @@ class CoverSchedule extends StatefulWidget {
 }
 
 class _CoverSchedule extends State<CoverSchedule> {
+  String? focusKey;
   late final p = widget.p;
   late final cfg = <String, dynamic>{
     'mode': 0,
@@ -183,6 +185,12 @@ class _CoverSchedule extends State<CoverSchedule> {
           : gallerySkin(skin, p, false),
     ),
   );
+  Preferences _sample(String key,DateTime now) {
+    final draft=Preferences((_)async {},{'options':cloneOptions(p.options)});
+    draft.options['rotation']={'mode':2,'week':List.filled(7,key)};
+    activateScheduled(draft,now,force:true);
+    return draft;
+  }
   Future<void> choose(String field, int i) async {
     final picked = await showModalBottomSheet<String>(
       context: context,
@@ -210,6 +218,7 @@ class _CoverSchedule extends State<CoverSchedule> {
     );
     if (!mounted || picked == null) return;
     setState(() {
+      focusKey=picked;
       if (i < 0) {
         if (!cfg[field].contains(picked)) cfg[field].add(picked);
       } else {
@@ -221,6 +230,9 @@ class _CoverSchedule extends State<CoverSchedule> {
   @override
   Widget build(BuildContext c) {
     final mode = cfg['mode'];
+    final now=DateTime.now();
+    final selected=mode==0?null:scheduledKey({...cfg,'start':now.millisecondsSinceEpoch},now);
+    final key=focusKey??selected;
     final t = List<int>.from(cfg['times']);
     final skins = availableSkins();
     Widget slot(String field, int i, String title, {Widget? trailing}) {
@@ -246,7 +258,9 @@ class _CoverSchedule extends State<CoverSchedule> {
         fit: StackFit.expand,
         children: [
           SceneBackground(p),
-          ListView(
+          Column(children:[
+            if(key!=null && skins.containsKey(key)) ScaledSample(_sample(key,now)),
+            Expanded(child:ListView(
             padding: const EdgeInsets.all(12),
             children: [
               Glass(
@@ -265,7 +279,7 @@ class _CoverSchedule extends State<CoverSchedule> {
                               : Icons.radio_button_unchecked,
                         ),
                         title: Text(label),
-                        onTap: () => setState(() => cfg['mode'] = i),
+                        onTap: () => setState(() {focusKey=null;cfg['mode'] = i;}),
                       ),
                   ],
                 ),
@@ -357,7 +371,7 @@ class _CoverSchedule extends State<CoverSchedule> {
                             trailing: IconButton(
                               icon: const Icon(Icons.close),
                               onPressed: () =>
-                                  setState(() => cfg['picks'].removeAt(i)),
+                                  setState(() {focusKey=null;cfg['picks'].removeAt(i);}),
                             ),
                           ),
                         TextButton.icon(
@@ -393,7 +407,7 @@ class _CoverSchedule extends State<CoverSchedule> {
                 child: const Text('Speichern'),
               ),
             ],
-          ),
+          )),]),
         ],
       ),
     );

@@ -1,8 +1,9 @@
+import 'preview_draft.dart';
 import 'setting_branch.dart';
 import 'preview_identity.dart';
 import 'skins.dart' show SkinPrefs;
 import 'chat_row.dart';
-import 'papers.dart' show paper;
+import 'papers.dart' show paper, PaperArea, BackdropScene;
 import 'color_mode.dart';
 import 'session.dart';
 import 'chat_dimensions.dart';
@@ -16,7 +17,6 @@ import 'hsv.dart';
 import 'profile_crest.dart';
 import 'material_settings.dart';
 import 'preferences.dart';
-import 'designs.dart';
 
 Widget glossLevel(String name, double v, ValueChanged<double> change) => Column(
   children: [
@@ -139,7 +139,7 @@ class _EffectsState extends State<Effects> {
       ...widget.prefs.options,
       if (widget.part == EffectPart.rim) 'effects37': true,
     },
-  });
+  })..personalPalette=widget.prefs.personalPalette;
   void put(String key, Object value) => setState(() => p.options[key] = value);
   late final previewSession = widget.session ?? Session(0);
   bool saving = false;
@@ -203,7 +203,7 @@ class _EffectsState extends State<Effects> {
                   82,
                   185,
                 ),
-                child: Theme(
+                child: PreviewScope(p,
                   data: theme,
                   child: Material(
                     type: MaterialType.transparency,
@@ -220,7 +220,7 @@ class _EffectsState extends State<Effects> {
                               child: SizedBox(
                                 width: 375,
                                 height: 812,
-                                child: SceneBackground(p),
+                                child: BackdropScene(p,p.skin,area:part==EffectPart.cards?PaperArea.list:PaperArea.chat),
                               ),
                             ),
                             ColoredBox(
@@ -246,7 +246,7 @@ class _EffectsState extends State<Effects> {
                                         child: PreviewPerson(session: previewSession),
                                       )),
                                     if (part == EffectPart.cards) ...[
-                                      Theme(
+                                      PreviewScope(p,
                                         data: theme,
                                         child: Column(
                                           children: [
@@ -318,7 +318,7 @@ class _EffectsState extends State<Effects> {
                                         ),
                                       ),
                                     ] else if (part == EffectPart.waves) ...[
-                                      Theme(
+                                      PreviewScope(p,
                                         data: theme,
                                         child: AspectRatio(
                                           aspectRatio: 3,

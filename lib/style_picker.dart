@@ -95,7 +95,6 @@ class OrbSettings extends StatelessWidget {
                         p,
                         p.skin,
                         area: PaperArea.list,
-                        preview: true,
                       ),
                       Center(child: FittedBox(fit: BoxFit.scaleDown, child: SizedBox(width: 290, child: PreviewPerson(session: s, size: 110)))),
                     ],

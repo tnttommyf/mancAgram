@@ -1,3 +1,4 @@
+import 'material_settings.dart' show ScaledSample;
 import 'setting_branch.dart';
 import 'standard_banner.dart';
 import 'app_style.dart';
@@ -461,7 +462,7 @@ Future<bool> pickAssignment(
   if (v == null || !c.mounted) return false;
   if (k == 'special') {
     final p = s.preferences, uid = s.me?['id'];
-    final parts = p.classic ? completeCover : await chooseCoverParts(c);
+    final parts = p.classic ? completeCover : await chooseCoverParts(c,source:p,skinKey:v['key']);
     if (parts == null ||
         !c.mounted ||
         uid != s.me?['id'] ||
@@ -734,6 +735,22 @@ class SchemeEditor extends StatefulWidget {
 }
 
 class _SchemeEditor extends State<SchemeEditor> {
+  late final initialWordmark = widget.p.options['standardWordmark'] != false;
+  late bool wordmark = initialWordmark;
+  void confirmScheme(BuildContext c, Json value) {
+    if (widget.appSession != null) {
+      if (!identical(widget.p, widget.appSession!.preferences)) return;
+      if (wordmark != initialWordmark) {
+        widget.p.set('standardWordmark',wordmark);
+        if (value == colors && !colorsEdited) {
+          Navigator.pop(c);
+          return;
+        }
+      }
+    }
+    Navigator.pop(c,value);
+  }
+  bool colorsEdited = false;
   late final skin = widget.personalImage == null
       ? widget.p.skin
       : withScheme(widget.p.rawSkin, widget.p.options['scheme']);
@@ -756,6 +773,13 @@ class _SchemeEditor extends State<SchemeEditor> {
   @override
   Widget build(BuildContext c) {
     final hsv = HSVColor.fromColor(Color(colors[field]));
+    final draft=Preferences((_)async {},{'options':<String,dynamic>{
+      ...widget.p.options,
+      'standardWordmark':wordmark,
+      'skin':standardSkins.where((v)=>fieldsMatch(colors,v)).firstOrNull?.key??'Graphite',
+      'scheme':{...colors},
+    }..remove('classic46')})..useCustomPaper();
+    if(widget.personalImage!=null) draft.personalPalette=colors;
     return Scaffold(
       appBar: AppBar(
         title: Text(
@@ -768,21 +792,28 @@ class _SchemeEditor extends State<SchemeEditor> {
         actions: [
           IconButton(
             onPressed: () => setState(
-              () => colors = {
+              () {colorsEdited=true; colors = {
                 'background': skin.background,
                 'surface': skin.surface,
                 'accent': skin.accent,
                 'border': skin.border,
                 'muted': skin.muted,
-              },
+              };},
             ),
             icon: const Icon(Icons.restore),
           ),
         ],
       ),
-      body: ListView(
+      body: Column(children:[
+        SizedBox(height:(MediaQuery.sizeOf(c).height*.27).clamp(74,220),child: Padding(padding:const EdgeInsets.symmetric(horizontal:14),child:
+          ScaledSample(draft,
+            image:widget.personalImage,
+            banner:widget.appSession==null?null:wordmark?StandardBanner(draft):const SizedBox(height:330*426/1280),
+          ),
+        )),
+        Expanded(child:SingleChildScrollView(
         padding: const EdgeInsets.all(14),
-        children: [
+        child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children: [
           if (widget.appSession != null)
             ListTile(
               leading: const Icon(Icons.chat_bubble_outline),
@@ -829,69 +860,13 @@ class _SchemeEditor extends State<SchemeEditor> {
           if (widget.appSession != null) ...[
             SwitchListTile(
               title: Text(tr(c, 'mancAgram-Schriftzug anzeigen', 'Show mancAgram wordmark')),
-              value: widget.p.options['standardWordmark'] != false,
+              value: wordmark,
               onChanged: (v) {
                 if (!identical(widget.p, widget.appSession?.preferences)) return;
-                widget.p.set('standardWordmark', v);
-                setState(() {});
+                setState(() => wordmark=v);
               },
             ),
           ],
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: Color(colors['background']),
-              image: widget.personalImage == null ? null : DecorationImage(
-                image: widget.personalImage!, fit: BoxFit.cover,
-              ),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: Color(colors['surface']),
-                  border: Border.all(color: Color(colors['border'])),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Material(
-                  type: MaterialType.transparency,
-                  child: ListTile(
-                    leading: Icon(
-                      Icons.palette,
-                      color: Color(colors['accent']),
-                    ),
-                    title: widget.appSession != null && widget.p.options['standardWordmark'] == false
-                        ? const SizedBox(height: 162 * 426 / 1280)
-                        : widget.appSession != null
-                        ? Align(
-                            alignment: Alignment.centerLeft,
-                            child: SizedBox(
-                              width: 162,
-                              child: FittedBox(
-                                child: SizedBox(
-                                  width: 390,
-                                  child: StandardBanner(Preferences((_) async {}, {
-                                    'options': <String, dynamic>{
-                                      'skin': standardSkins.where((v) => fieldsMatch(colors, v)).firstOrNull?.key ?? 'Graphite',
-                                      'scheme': colors,
-                                    },
-                                  })),
-                                ),
-                              ),
-                            ),
-                          )
-                        : Text(
-                            widget.appSession == null ? 'mancAgram' : tr(c, 'Vorschau', 'Preview'),
-                            style: TextStyle(color: Color(colors['accent'])),
-                          ),
-                    subtitle: Text(
-                      'Your Chats. Your Style.',
-                      style: TextStyle(color: Color(colors['muted'])),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
           Wrap(
             children: [
               for (final e in fields.entries)
@@ -908,10 +883,10 @@ class _SchemeEditor extends State<SchemeEditor> {
             pickerColor: hsv.toColor(),
 
             hexInputBar: true,
-            onColorChanged: (v) => setState(() => colors[field] = v.toARGB32()),
+            onColorChanged: (v) => setState(() {colorsEdited=true; colors[field] = v.toARGB32();}),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(c, colors),
+            onPressed: () => confirmScheme(c, colors),
             child: const Text('Speichern'),
           ),
           if (widget.personalImage == null) ...[
@@ -945,7 +920,7 @@ class _SchemeEditor extends State<SchemeEditor> {
                 () async {
                   final scheme = schemeFor(standard);
                   if (!widget.direct) {
-                    setState(() => colors = scheme);
+                    setState(() {colorsEdited=true; colors = scheme;});
                     return;
                   }
                   final yes = await showDialog<bool>(
@@ -966,7 +941,7 @@ class _SchemeEditor extends State<SchemeEditor> {
                   );
                   if (yes == true && c.mounted &&
                       identical(widget.p, widget.appSession?.preferences)) {
-                    Navigator.pop(c, scheme);
+                    confirmScheme(c, scheme);
                   }
                 },
                 marking: widget.direct,
@@ -975,7 +950,7 @@ class _SchemeEditor extends State<SchemeEditor> {
           ),
           ],
         ],
-      ),
+      ))),]),
     );
   }
 }

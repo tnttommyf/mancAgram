@@ -1,3 +1,4 @@
+import 'setting_branch.dart' show settingsTrailing;
 import 'portrait_swipe.dart';
 import 'media_selection.dart';
 import 'people.dart';
@@ -782,6 +783,7 @@ class _GroupProfile extends State<GroupProfile> {
                 ),
               if (!admin && media.isNotEmpty)
                 ExpansionTile(
+                  trailing: Builder(builder: settingsTrailing),
                   title: Text(
                     '${t("Medien senden", "Send media")} · ${media.where((k) => data[k] == true).length}/${media.length}',
                   ),

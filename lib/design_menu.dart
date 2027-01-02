@@ -1,4 +1,3 @@
-import 'setting_branch.dart';
 import 'app_style.dart';
 import 'personal_design.dart';
 import 'preview_identity.dart';
@@ -186,13 +185,13 @@ String designTerms(DesignLink e) => switch (e.$1) {
 
 class DesignMenu extends StatelessWidget {
   final Session session;
-  final bool glassOnly,embedded;
+  final bool glassOnly;
   final int sectionId;
   const DesignMenu(
     this.session, {
     super.key,
     this.sectionId = 0,
-    this.glassOnly = false,this.embedded=false,
+    this.glassOnly = false,
   });
   @override
   Widget build(BuildContext context) {
@@ -204,43 +203,26 @@ class DesignMenu extends StatelessWidget {
       builder: (c, _) {
         final entries = designLinks(c, session);
 
-        Widget row(DesignLink e) {
-          final leading=AppStyle.of(c).emblem(e.$3.codePoint) ?? Icon(e.$3,color: AppStyle.of(c).ink ?? Theme.of(c).colorScheme.primary);
-          final title=Text(tr(c,e.$1,e.$2));
-          final part=EffectPart.values.where((v)=>v.label==e.$1).firstOrNull;
-          final Widget? content=part!=null?Effects(p,part:part,session:session):switch(e.$1){
-            'Standarddesigns einstellen'||'Special Designs'=>SettingFlow((ctx)async{
-              await pickAssignment(ctx,session,e.$1=='Special Designs'?'special':'colors');
-            }),
-            'Hintergrund & Anpassung'=>SettingFlow((ctx)=>designEdit(ctx,session,(d)=>PaperPicker(d,PaperArea.chat,combined:true),paper:true)),
-            'Chat-Kopfzeile'=>SettingFlow((ctx)=>designEdit(ctx,session,(d)=>HeadPicker(d))),
-            'Sprechblasen & 3D-Effekte'=>SettingFlow((ctx)=>designEdit(ctx,session,(d)=>BubbleEffects(d))),
-            'App-Designs'=>DesignMenu(session,sectionId:1,embedded:true),
-            'Darstellung & Effekte'=>DesignMenu(session,sectionId:2,embedded:true),
-            'Meine Designs'=>MySchemes(session),
-            'Persönliche Designs' when dashboardAllowed(session)=>PersonalDesigns(session),
-            'Individuelle Designzuordnung'=>Targets(session),
-            'Schriftart'=>TypefacePicker(session),
-            'Automatischer Designwechsel'=>CoverSchedule(p),
-            'Animierte Effekte'=>MotionSettings(p),
-            'Profilbanner'=>BannerEditor(session),
-            'DM-Banner'=>DmBannerSettings(p),
-            'Chat-Darstellung'=>DensitySettings(p),
-            'Öffentliche Gruppendesigns'||'Öffentliche Gruppenentwürfe · Blitz offline'=>PublicGroups(session),
-            _=>null,
-          };
-          if(content==null) return ListTile(leading:leading,title:title,onTap:e.$4,trailing:const Icon(Icons.chevron_right));
-          return SettingBranch(key:ValueKey(e.$1),title:title,leading:leading,editor:content is! DesignMenu,content:content);
-        }
+        Widget row(DesignLink e) => ListTile(
+          leading:
+              AppStyle.of(c).emblem(e.$3.codePoint) ??
+              Icon(
+                e.$3,
+                color: AppStyle.of(c).ink ?? Theme.of(c).colorScheme.primary,
+              ),
+          title: Text(tr(c, e.$1, e.$2)),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: e.$4,
+        );
         Widget section(List<Widget> children) => Padding(
           padding: const EdgeInsets.only(bottom: 12),
-          child: AppStyle.of(c) != AppStyle.luxury || children.any((e)=>e is SettingBranch)
+          child: AppStyle.of(c) != AppStyle.luxury
               ? Column(
                   children: [
                     for (final (i, item) in children.indexed)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 7),
-                        child: item is SettingBranch ? item : MenuPanel(item, variant: i),
+                        child: MenuPanel(item, variant: i),
                       ),
                   ],
                 )
@@ -258,13 +240,55 @@ class DesignMenu extends StatelessWidget {
                   blur: 5,
                 ),
         );
-        final items=Column(
+        return Scaffold(
+          appBar: AppBar(
+            title: Text(
+              glassOnly
+                  ? tr(c, 'Glastransparenz', 'Glass transparency')
+                  : switch (sectionId) {
+                      1 => tr(c, 'App-Designs', 'App designs'),
+                      2 => tr(
+                        c,
+                        'Darstellung & Effekte',
+                        'Appearance & effects',
+                      ),
+                      _ => 'Designs',
+                    },
+            ),
+            actions: const [HomeButton()],
+          ),
+          body: SafeArea(
+            child: ListView(
+              padding: const EdgeInsets.all(12),
               children: [
                 if (!glassOnly && sectionId == 0)
                   section([
-                    SettingBranch(key:const ValueKey('app-style'),leading:AppStyle.of(c).emblem(1)??const Icon(Icons.style_outlined),
-                      title:Text(tr(c,'App-Stil','App style')),subtitle:Text(AppStyle.selected(p).label(c)),
-                      editor:true,content:AppStylePicker(p)),
+                    ListTile(
+                      leading:
+                          AppStyle.of(c).emblem(1) ??
+                          const Icon(Icons.style_outlined),
+                      title: Text(tr(c, 'App-Stil', 'App style')),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: MediaQuery.sizeOf(c).width * .3,
+                            ),
+                            child: Text(
+                              AppStyle.selected(p).label(c),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          const Icon(Icons.chevron_right),
+                        ],
+                      ),
+                      onTap: () => Navigator.push(
+                        c,
+                        MaterialPageRoute(builder: (_) => AppStylePicker(p)),
+                      ),
+                    ),
                     row((
                       'App-Designs',
                       'App designs',
@@ -307,29 +331,6 @@ class DesignMenu extends StatelessWidget {
                   ]),
                 if (sectionId == 1) section([row(entries.last)]),
               ],
-        );
-        if(embedded)return items;
-        return Scaffold(
-          appBar: AppBar(
-            title: Text(
-              glassOnly
-                  ? tr(c, 'Glastransparenz', 'Glass transparency')
-                  : switch (sectionId) {
-                      1 => tr(c, 'App-Designs', 'App designs'),
-                      2 => tr(
-                        c,
-                        'Darstellung & Effekte',
-                        'Appearance & effects',
-                      ),
-                      _ => 'Designs',
-                    },
-            ),
-            actions: const [HomeButton()],
-          ),
-          body: SafeArea(
-            child: ListView(
-              padding: const EdgeInsets.all(12),
-              children:[items],
             ),
           ),
         );

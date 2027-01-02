@@ -1,4 +1,5 @@
-0.3.48+80
-Luxury 3D mit der ursprünglichen Glasoptik aus Build 78.
-Kompakte Navigation, einheitliche Materialflächen und besser erreichbare Einstellungen.
-App-Stile übernehmen beim Wechsel ihre eigenen Farben.
+0.3.49+81
+Aufgeklappte Einstellungen zeigen ihre Inhalte wieder an.
+Deutlichere Pfeile für geöffnete Menüs.
+Live-Vorschau für Designänderungen vor dem Speichern.
+Designs und Unterkategorien öffnen wie in Build 78 auf eigenen Seiten.

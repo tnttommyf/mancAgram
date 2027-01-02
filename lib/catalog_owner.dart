@@ -1,3 +1,4 @@
+import 'setting_branch.dart' show settingsTrailing;
 import 'date_settings.dart';
 import 'message_contour.dart';
 import 'dart:typed_data';
@@ -742,6 +743,7 @@ class _Editor extends State<CatalogEditor> {
                           ].contains(k))
                         Glass(
                           ExpansionTile(
+                  trailing: Builder(builder: settingsTrailing),
                             title: Text(tones[k]!),
                             leading: Icon(Icons.circle, color: toneOf(p, k)),
                             children: [

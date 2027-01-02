@@ -1,3 +1,4 @@
+import 'setting_branch.dart' show settingsTrailing;
 import 'delta.dart';
 
 import 'dart:async';
@@ -353,6 +354,7 @@ class _Owner extends State<UpdateOwner> {
               ],
             ],
             ExpansionTile(
+                  trailing: Builder(builder: settingsTrailing),
               title: const Text('Manueller Upload'),
               children: [
                 Glass(

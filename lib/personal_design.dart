@@ -1,3 +1,5 @@
+import 'app_style.dart';
+import 'finish.dart' show DisplayScale;
 import 'setting_branch.dart';
 import 'package:flutter/foundation.dart' show compute;
 import 'package:material_ui/material_ui.dart';
@@ -87,6 +89,27 @@ class _PersonalDesigns extends State<PersonalDesigns> {
       mounted &&
       identical(widget.s.preferences, p) &&
       dashboardAllowed(widget.s);
+  Future<void> previewArt(String key, bool active) async {
+    if (!allowed || !_library(widget.s).contains(key) || localArt(key)?.existsSync()!=true) return;
+    final uid=widget.s.me?['id'];
+    final draft=Preferences((_) async {},{'options': <String,dynamic>{
+      ...p.options,
+      'localDesignBase74':p.rawSkin.key,
+      'localDesign74':active?null:key,
+    }})..useCustomPaper();
+    draft.personalPalette=PersonalArt.palette(widget.s,draft);
+    final apply=await Navigator.push<bool>(context,MaterialPageRoute(
+      builder:(ctx)=>MediaQuery(data:MediaQueryData.fromView(View.of(ctx)),
+        child:DisplayScale(draft,PersonalArt(widget.s,
+          StylePreview(draft,AppStyle.selected(draft),savedName:tr(ctx,'Persönliche Designs','Personal designs')),preview:draft))),
+    ));
+    if (apply!=true || !allowed || uid!=widget.s.me?['id'] ||
+        !_library(widget.s).contains(key) || localArt(key)?.existsSync()!=true) {return;}
+    p.options['localDesignBase74']=p.rawSkin.key;
+    p.set('localDesign74',active?null:key);
+    setState(() {});
+  }
+
   Future<void> editColors(String key) async {
     if (!allowed || !_library(widget.s).contains(key)) return;
     final file = localArt(key);
@@ -192,16 +215,7 @@ class _PersonalDesigns extends State<PersonalDesigns> {
                     return ClipRRect(
                       borderRadius: BorderRadius.circular(20),
                       child: GestureDetector(
-                        onTap: () {
-                          if (!allowed ||
-                              !_library(widget.s).contains(key) ||
-                              !localArt(key)!.existsSync()) {
-                            return;
-                          }
-                          p.options['localDesignBase74'] = p.rawSkin.key;
-                          p.set('localDesign74', active ? null : key);
-                          setState(() {});
-                        },
+                        onTap: () => previewArt(key,active),
                         child: Stack(
                           fit: StackFit.expand,
                           children: [

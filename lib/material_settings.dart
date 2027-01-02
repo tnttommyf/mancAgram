@@ -1,3 +1,4 @@
+import 'preview_draft.dart';
 import 'setting_branch.dart';
 import 'preview_identity.dart';
 import 'package:material_ui/material_ui.dart';
@@ -76,14 +77,35 @@ Widget transparency(
   );
 }
 
+class ScaledSample extends StatelessWidget {
+  final Preferences draft;
+  final Widget? banner;
+  final ImageProvider? image;
+  const ScaledSample(this.draft,{this.banner,this.image,super.key});
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width:320,
+    height:(MediaQuery.sizeOf(context).height*.29).clamp(115,230),
+    child:FittedBox(fit:BoxFit.contain,child:SizedBox(width:330,child:Column(mainAxisSize:MainAxisSize.min,children:[
+      ?banner,
+      MaterialSample(draft,image:image),
+    ]))),
+  );
+}
+
 class MaterialSample extends StatelessWidget {
   final Preferences p;
   final Session? session;
   final Skin? skin;
   final PaperArea area;
+  final ImageProvider? image;
+  final bool composer;
   const MaterialSample(
     this.p, {
     super.key,
+    this.image,
+    this.composer=false,
     this.session,
     this.skin,
     this.area = PaperArea.chat,
@@ -91,18 +113,17 @@ class MaterialSample extends StatelessWidget {
   @override
   Widget build(BuildContext c) {
     final s = session;
-    return Finish.from(
+    return PreviewScope(p,data:p.theme(Theme.of(c).brightness,previewSkin:skin?.key == p.skin.key ? null : skin),child:Finish.from(
       p,
       ClipRRect(
         borderRadius: BorderRadius.circular(18),
         child: Stack(
           children: [
             Positioned.fill(
-              child: BackdropScene(
+              child: image!=null?Image(image:image!,fit:BoxFit.cover):BackdropScene(
                 p,
                 skin ?? p.skin,
                 area: area,
-                preview: true,
               ),
             ),
             Padding(
@@ -164,6 +185,10 @@ class MaterialSample extends StatelessWidget {
                           message: true,
                         ),
                       ),
+                      if(composer) Glass(Padding(padding:const EdgeInsets.all(8),child:Row(children:[
+                        Expanded(child:Text(tr(c,'Nachricht','Message'))),
+                        if(p.options['showVoiceButton']!=false) const Icon(Icons.mic),
+                      ]))),
                     ],
                   ],
                 ),
@@ -172,7 +197,7 @@ class MaterialSample extends StatelessWidget {
           ],
         ),
       ),
-    );
+    ));
   }
 }
 
