@@ -1,3 +1,4 @@
+import 'setting_branch.dart';
 import 'gallery.dart' show best, gallery, samePortrait;
 import 'app_style.dart';
 import 'glass.dart';
@@ -351,7 +352,7 @@ class _Privacy extends State<Privacy> {
   );
 
   @override
-  Widget build(BuildContext c) => Scaffold(
+  Widget build(BuildContext c) => SettingPage(
     appBar: AppBar(
       title: Text(widget.title),
       actions: [
@@ -365,7 +366,7 @@ class _Privacy extends State<Privacy> {
     body: SafeArea(
       child: loading
           ? const LinearProgressIndicator()
-          : ListView(
+          : SettingList(
               padding: const EdgeInsets.all(14),
               children: [
                 if (error != null)

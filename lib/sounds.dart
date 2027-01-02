@@ -1,3 +1,4 @@
+import 'setting_branch.dart';
 import 'dart:async';
 
 import 'package:flutter/services.dart';
@@ -129,7 +130,7 @@ class SoundOptions extends StatelessWidget {
           (alarm ? o['alarmTone'] ?? 'pulse' : o['chatTone'] ?? 'default');
       return SoundScope(
         Glass(
-          ExpansionTile(
+          settingTile(
             initiallyExpanded: expanded,
             onExpansionChanged: (open) {
               if (!open) {

@@ -1,3 +1,4 @@
+import 'setting_branch.dart';
 import 'preview_identity.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -210,7 +211,7 @@ class MaterialSettings extends StatelessWidget {
                   ),
               ],
             ),
-            ExpansionTile(
+            settingTile(
               title: Text(t('Weitere Farben', 'More colors')),
               leading: CircleAvatar(backgroundColor: value, radius: 12),
               children: [

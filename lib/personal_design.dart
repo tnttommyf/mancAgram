@@ -1,3 +1,4 @@
+import 'setting_branch.dart';
 import 'package:flutter/foundation.dart' show compute;
 import 'package:material_ui/material_ui.dart';
 
@@ -153,7 +154,7 @@ class _PersonalDesigns extends State<PersonalDesigns> {
     builder: (c, _) {
       if (!allowed) return const SizedBox.shrink();
       final keys = _library(widget.s);
-      return Scaffold(
+      return SettingPage(
         appBar: AppBar(
           title: Text(tr(c, 'Persönliche Designs', 'Personal designs')),
         ),

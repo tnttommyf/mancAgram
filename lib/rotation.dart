@@ -240,7 +240,7 @@ class _CoverSchedule extends State<CoverSchedule> {
       3 => cfg['picks'].length >= 2 && cfg['picks'].every(skins.containsKey),
       _ => true,
     };
-    return Scaffold(
+    return SettingPage(
       appBar: AppBar(title: const Text('Automatischer Designwechsel')),
       body: Stack(
         fit: StackFit.expand,

@@ -1,3 +1,4 @@
+import 'setting_branch.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:timezone/data/latest.dart' as db;
 import 'package:timezone/timezone.dart' as tz;
@@ -74,13 +75,13 @@ class DateSettings extends StatelessWidget {
     builder: (c, _) {
       AppTime.configure(p.options);
       final zone = p.options['timeZone68'] ?? '';
-      return Scaffold(
+      return SettingPage(
         appBar: AppBar(title: const Text('Datum & Zeitzone')),
-        body: ListView(
+        body: SettingList(
           padding: const EdgeInsets.all(14),
           children: [
             Glass(
-              ExpansionTile(
+              settingTile(
                 title: const Text('Zeitzone'),
                 subtitle: Text(zone==''?'Automatisch · ${DateTime.now().timeZoneName}':zone),
                 children:[Builder(builder:(_){

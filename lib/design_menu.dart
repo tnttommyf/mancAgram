@@ -234,13 +234,13 @@ class DesignMenu extends StatelessWidget {
         }
         Widget section(List<Widget> children) => Padding(
           padding: const EdgeInsets.only(bottom: 12),
-          child: AppStyle.of(c) != AppStyle.luxury
+          child: AppStyle.of(c) != AppStyle.luxury || children.any((e)=>e is SettingBranch)
               ? Column(
                   children: [
                     for (final (i, item) in children.indexed)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 7),
-                        child: MenuPanel(item, variant: i),
+                        child: item is SettingBranch ? item : MenuPanel(item, variant: i),
                       ),
                   ],
                 )

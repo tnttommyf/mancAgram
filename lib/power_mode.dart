@@ -1,3 +1,4 @@
+import 'setting_branch.dart';
 import 'dart:async';
 
 import 'package:flutter/services.dart';
@@ -94,9 +95,9 @@ class PowerSettings extends StatelessWidget {
     listenable: p,
     builder: (c, _) {
       final level = p.options['powerLevel'] ?? 15;
-      return Scaffold(
+      return SettingPage(
         appBar: AppBar(title: const Text('Energiesparmodus')),
-        body: ListView(
+        body: SettingList(
           padding: const EdgeInsets.all(14),
           children: [
             for (final entry in {

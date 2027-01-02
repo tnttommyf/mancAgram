@@ -350,8 +350,7 @@ class UpdateTile extends StatelessWidget {
     listenable: source ?? updates,
     builder: (_, a) => Padding(
       padding: const EdgeInsets.only(bottom: 4),
-      child: Glass(
-        SettingBranch(key:const ValueKey("update-settings"),editor:true,content:const UpdatePage(),
+      child: SettingBranch(key:const ValueKey("update-settings"),editor:false,content:const UpdatePage(),
           leading: UpdateIndicator(
             const Icon(Icons.system_update_alt),
             source: source,
@@ -374,9 +373,6 @@ class UpdateTile extends StatelessWidget {
             ],
           ):null,
         ),
-        radius: 17,
-        blur: 4,
-      ),
     ),
   );
 }
@@ -639,14 +635,14 @@ class _UpdatePage extends State<UpdatePage> {
     child: Glass(TextButton(onPressed: onTap, child: Text(name))),
   );
   @override
-  Widget build(BuildContext c) => Scaffold(
+  Widget build(BuildContext c) => SettingPage(
     appBar: AppBar(leading: BackButton(onPressed:(){if(!SettingBranch.close(c))Navigator.maybePop(c);}), title: const Text('Update')),
     body: SafeArea(
       child: ListenableBuilder(
         listenable: updates,
         builder: (c, _) {
           final r = updates.latest;
-          return ListView(
+          return SettingList(
             padding: const EdgeInsets.all(14),
             children: [
               Glass(

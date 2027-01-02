@@ -1,3 +1,4 @@
+import 'setting_branch.dart';
 import 'account_options.dart';
 import 'dart:convert';
 import 'dart:io';
@@ -328,11 +329,11 @@ class ProtectionSettings extends StatelessWidget {
       return c.mounted;
     }
 
-    return Scaffold(
+    return SettingPage(
       appBar: AppBar(title: const Text('App-Sperre')),
       body: ListenableBuilder(
         listenable: p,
-        builder: (_, a) => ListView(
+        builder: (_, a) => SettingList(
           padding: const EdgeInsets.all(14),
           children: [
             Glass(
@@ -447,9 +448,9 @@ class _Data extends State<DataSettings> {
   Session get s => widget.s;
   late Future<Json> stats = s.api.call('getStorageStatisticsFast');
   @override
-  Widget build(BuildContext c) => Scaffold(
+  Widget build(BuildContext c) => SettingPage(
     appBar: AppBar(title: const Text('Daten & Speicher')),
-    body: ListView(
+    body: SettingList(
       padding: const EdgeInsets.all(14),
       children: [
         Glass(
@@ -602,11 +603,11 @@ class _Permissions extends State<PermissionsPage> with WidgetsBindingObserver {
   }
 
   @override
-  Widget build(BuildContext c) => Scaffold(
+  Widget build(BuildContext c) => SettingPage(
     appBar: AppBar(title: const Text('App-Berechtigungen')),
     body: FutureBuilder<Map<String, String>?>(
       future: result,
-      builder: (_, snapshot) => ListView(
+      builder: (_, snapshot) => SettingList(
         padding: const EdgeInsets.all(12),
         children: [
           if (snapshot.hasError) const Text('Status nicht verfügbar'),

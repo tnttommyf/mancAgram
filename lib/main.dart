@@ -1177,8 +1177,10 @@ class _Home extends State<Home> {
       };
       if(content==null) return ListTile(leading:leading,title:title,onTap:e.$4);
       return SettingBranch(key:ValueKey(e.$1),leading:leading,title:title,content:content,
-        editor:!const {'Designs','Sprache','Konten','Bio','Geburtstag'}.contains(e.$1));
+        editor:const {'Blockierte Nutzer','Aktive Sitzungen','Schnellreaktion','mancHub'}.contains(e.$1));
     }
+    Widget wrapSetting(Widget item,{required int variant,required double radius, required double blur}) =>
+      item is SettingBranch ? item : MenuPanel(item,variant:variant,radius:radius,blur:blur);
     const sections = [
       'Personalisierung',
       'Konto & Profil',
@@ -1225,9 +1227,9 @@ class _Home extends State<Home> {
           ),
         ),
         Expanded(
-          child: ListView(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            children: [
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(12,0,12,16),
+            child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children: [
               for (var i = 0; i < sections.length; i++) ...[
                 if (settingsQuery.trim().isEmpty && i != 4)
                   Padding(
@@ -1248,7 +1250,7 @@ class _Home extends State<Home> {
                       .contains(settingsQuery.trim()))
                     Padding(
                       padding: const EdgeInsets.only(bottom: 4),
-                      child: MenuPanel(
+                      child: wrapSetting(
                         setting(e),
                         variant: e.$3.codePoint,
                         radius: 17,
@@ -1256,30 +1258,24 @@ class _Home extends State<Home> {
                       ),
                     ),
                 if (i == 2 && settingsQuery.trim().isEmpty)
-                  MenuPanel(
-                    ExpansionTile(
+                  SettingBranch(
                       key: const PageStorageKey('telegram-permissions'),
                       leading: AppStyle.of(c).emblem(2) ?? Icon(
                         Icons.privacy_tip_outlined,
                         color: AppStyle.of(c).ink ?? Theme.of(c).colorScheme.primary,
                       ),
                       title: Text(tr(c, 'Berechtigungen', 'Permissions')),
-                      shape: const Border(),
-                      collapsedShape: const Border(),
-                      children: [
+                      content:Column(children: [
                         for (final rule in rules.entries)
                           SettingBranch(
                             key:ValueKey('privacy-${rule.key}'),
                             title: Text(tr(c, rule.value, english(rule.key))),
-                            editor:true,
+                            editor:false,
                             content: rule.key==voicePermission||rule.key=='Gifts'
                               ? GiftPermissions(session,voice:rule.key==voicePermission)
                               : Privacy(session,'userPrivacySetting${rule.key}',rule.value),
                           ),
-                      ],
-                    ),
-                    radius: 17,
-                    blur: 4,
+                      ]),
                   ),
                 if (i == 0 && 'update'.contains(settingsQuery.trim()))
                   const UpdateTile(),
@@ -1289,7 +1285,7 @@ class _Home extends State<Home> {
                     settingsQuery.trim(),
                   ))
                 const AppInformation(),
-            ],
+            ]),
           ),
         ),
       ],
@@ -1387,6 +1383,24 @@ class _Home extends State<Home> {
     final fg = AppStyle.of(c).cardInk(prefs,Theme.of(c)) ?? (prefs.classic
         ? Theme.of(c).colorScheme.onSurface
         : readable(prefs.color('cardColor') ?? bg, prefs.color('font')));
+    Widget folderSurface(BuildContext ctx,Widget chip,bool chosen){
+                if(prefs.classic || AppStyle.of(ctx)==AppStyle.luxury)return chip;
+                return MenuPanel(Builder(builder:(inner){
+                  final ink=DefaultTextStyle.of(inner).style.color??Theme.of(ctx).colorScheme.onSurface;
+                  final theme=ChipTheme.of(inner);
+                  return Theme(data:Theme.of(inner).copyWith(canvasColor:Colors.transparent),child:ChipTheme(data:theme.copyWith(
+                    backgroundColor:Colors.transparent,
+                    shape:const StadiumBorder(),
+                    color:const WidgetStatePropertyAll(Colors.transparent),
+                    selectedColor:Colors.transparent,
+                    side:BorderSide.none,
+                    elevation:0,
+                    pressElevation:0,
+                    labelStyle:theme.labelStyle?.copyWith(color:ink,fontWeight:chosen ? FontWeight.bold : null,decoration:chosen ? TextDecoration.underline : null),
+                    secondaryLabelStyle:theme.labelStyle?.copyWith(color:ink,fontWeight:FontWeight.bold),
+                  ),child:chip));
+                }),radius:22);
+    }
     Widget chip(Folder f) {
       final count = lists[f]!.fold<int>(
         0,
@@ -1431,19 +1445,7 @@ class _Home extends State<Home> {
                   });
                 },
               );
-                if(prefs.classic)return chip;
-                final chosen=!boxing && f==folder;
-                return MenuPanel(Builder(builder:(inner){
-                  final ink=DefaultTextStyle.of(inner).style.color??Theme.of(ctx).colorScheme.onSurface;
-                  final theme=ChipTheme.of(inner);
-                  return ChipTheme(data:theme.copyWith(
-                    backgroundColor:Colors.transparent,
-                    selectedColor:ink.withValues(alpha:.14),
-                    side:chosen?BorderSide(color:ink,width:1.6):BorderSide.none,
-                    labelStyle:theme.labelStyle?.copyWith(color:ink),
-                    secondaryLabelStyle:theme.labelStyle?.copyWith(color:ink,fontWeight:FontWeight.bold),
-                  ),child:chip);
-                }),radius:22);
+                return folderSurface(ctx,chip,!boxing && f==folder);
               }),
               if (!boxing &&
                   f == folder &&
@@ -1729,13 +1731,13 @@ class _Home extends State<Home> {
                                       horizontal: 4,
                                     ),
                                     child: switch (key) {
-                                      'new' => ActionChip(
+                                      'new' => folderSurface(c,ActionChip(
                                         chipAnimationStyle: folderChipMotion,
                                         label: folderLabel(
                                           tr(c, 'Neu', 'New'),
                                         ),
                                         onPressed: () => editFolder(),
-                                      ),
+                                      ),false),
                                       _ => chip(
                                         prefs.folders.firstWhere(
                                           (f) => f.key == key,

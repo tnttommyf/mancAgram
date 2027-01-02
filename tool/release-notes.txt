@@ -1,5 +1,4 @@
-0.3.47+79
-Überarbeitete Materialien, Lichtreflexe und Sprechblasen für die App-Stile.
-Aufklappbare Einstellungsmenüs und direkter App-Start ohne Neujahrsbild.
-Letzte Aktionen in zeitlicher Reihenfolge mit kompakten Rechteänderungen und Löschgruppen.
-Einblendbares Plus direkt am ausgewählten Chatordner.
+0.3.48+80
+Luxury 3D mit der ursprünglichen Glasoptik aus Build 78.
+Kompakte Navigation, einheitliche Materialflächen und besser erreichbare Einstellungen.
+App-Stile übernehmen beim Wechsel ihre eigenen Farben.

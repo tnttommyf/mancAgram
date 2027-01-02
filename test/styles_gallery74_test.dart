@@ -162,7 +162,10 @@ void main() {
       await t.pumpAndSettle();
       expect(find.byType(StylePreview), findsOneWidget);
       expect(AppStyle.selected(s.preferences), AppStyle.luxury);
-      await t.tap(find.byType(PreviewAvatar).at(1));
+      final avatar = find.byType(PreviewAvatar).at(1);
+      final row = find.ancestor(of: avatar, matching: find.byType(InkWell)).hitTestable();
+      expect(row, findsOneWidget);
+      await t.tap(row);
       await t.pumpAndSettle();
       expect(find.byType(Bubble), findsNWidgets(2));
       await t.tap(find.byTooltip('Cancel'));

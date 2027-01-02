@@ -609,7 +609,7 @@ class _Editor extends State<BannerEditor> {
             ),
           ),
         );
-    return Scaffold(
+    return SettingPage(
       appBar: AppBar(title: Text(tr(c, 'Profilbanner', 'Profile banner'))),
       body: SafeArea(
         child: ListView(

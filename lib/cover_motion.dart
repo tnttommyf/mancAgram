@@ -747,7 +747,7 @@ class _MotionSettings extends State<MotionSettings> {
       );
     }
 
-    return Scaffold(
+    return SettingPage(
       appBar: AppBar(title: const Text('Animierte Effekte')),
       body: SafeArea(
         child: Column(
@@ -793,7 +793,7 @@ class _MotionSettings extends State<MotionSettings> {
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                           child: Glass(
-                            ExpansionTile(
+                            settingTile(
                           controller: dropdown,
                           iconColor: Theme.of(c).colorScheme.primary,
                           collapsedIconColor: Theme.of(c).colorScheme.primary,

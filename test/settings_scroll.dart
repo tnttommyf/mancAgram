@@ -8,5 +8,8 @@ Future<void> revealAction(WidgetTester t, Finder action, {Finder? list}) async {
       .first;
   await t.scrollUntilVisible(action, 200, scrollable: scroll, maxScrolls: 150);
   await t.pumpAndSettle();
+  // Center the action in both the editor and its enclosing settings page.
+  await Scrollable.ensureVisible(t.element(action), alignment: .5);
+  await t.pumpAndSettle();
   expect(action.hitTestable(), findsOneWidget);
 }

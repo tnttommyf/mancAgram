@@ -189,7 +189,7 @@ class _EffectsState extends State<Effects> {
         ),
       ),
     );
-    return Scaffold(
+    return SettingPage(
       appBar: AppBar(leading:BackButton(onPressed:(){if(!SettingBranch.close(context)) Navigator.maybePop(context);}), title: Text(part.label)),
       body: SafeArea(
         child: Padding(

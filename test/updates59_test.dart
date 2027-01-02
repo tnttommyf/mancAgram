@@ -144,8 +144,10 @@ void main() {
           findsOneWidget,
         );
         expect(find.text('Jetzt aktualisieren'), findsNothing);
-        await t.pageBack();
+        await t.tap(find.text('Update'));
         await t.pumpAndSettle();
+        expect(find.text('Deine App ist auf dem neuesten Stand.'), findsNothing);
+        expect(indicator, findsNothing);
       },
     );
   }

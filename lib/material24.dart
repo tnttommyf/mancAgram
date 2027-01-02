@@ -321,7 +321,7 @@ class Material24Painter extends CustomPainter {
   final MaterialRecipe recipe;
   final Color base, accent, rim, rimSecond;
   final double radius, gloss, opacity, rimWidth, rimLight, glow;
-  final double edgeOpacity;
+  final double edgeOpacity, tintStrength;
   final bool rimEnabled, shadowEnabled, reservedOrnament, custom, customEdge;
   final Map<String, ui.Image> images;
   // Pass existing MessageContour or custom shape path builder here.
@@ -340,6 +340,7 @@ class Material24Painter extends CustomPainter {
     this.glow = 0,
     this.edgeOpacity = 1,
     this.custom = false,
+    this.tintStrength = 1,
     this.customEdge = false,
     this.reservedOrnament = false,
     this.rimEnabled = true,
@@ -397,12 +398,12 @@ class Material24Painter extends CustomPainter {
     final k = .60 + .37 * g;
     final pivot = recipe.pivot;
     return ColorFilter.matrix([
-      for (final v in [base.r, base.g, base.b]) ...[
-        .26 * k,
-        .62 * k,
-        .12 * k,
+      for (final (channel, v) in [base.r, base.g, base.b].indexed) ...[
+        .26 * k * tintStrength + (channel == 0 ? 1 - tintStrength : 0),
+        .62 * k * tintStrength + (channel == 1 ? 1 - tintStrength : 0),
+        .12 * k * tintStrength + (channel == 2 ? 1 - tintStrength : 0),
         0.0,
-        v * 255 - k * pivot,
+        (v * 255 - k * pivot) * tintStrength,
       ],
       0,
       0,
@@ -666,6 +667,7 @@ class Material24Painter extends CustomPainter {
   bool shouldRepaint(covariant Material24Painter old) =>
       old.recipe != recipe ||
       old.custom != custom ||
+      old.tintStrength != tintStrength ||
       old.customEdge != customEdge ||
       old.reservedOrnament != reservedOrnament ||
       old.base != base ||

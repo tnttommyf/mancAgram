@@ -1,3 +1,4 @@
+import 'setting_branch.dart';
 import 'preview_identity.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -53,7 +54,7 @@ class DmBannerSettings extends StatelessWidget {
             ),
         ],
       );
-      return Scaffold(
+      return SettingPage(
         appBar: AppBar(title: const Text('DM-Banner')),
         body: SafeArea(
           child: Column(

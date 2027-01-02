@@ -68,6 +68,10 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       await t.pumpAndSettle();
+      // Center the item after both scroll positions have settled.
+      await Scrollable.ensureVisible(t.element(tile), alignment: .5);
+      await t.pumpAndSettle();
+      expect(tile.hitTestable(), findsOneWidget);
       final key = t.widget<GalleryTile>(tile).name;
       await t.tap(tile);
       await t.pumpAndSettle();

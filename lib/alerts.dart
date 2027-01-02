@@ -1,3 +1,4 @@
+import 'setting_branch.dart';
 import 'group_voice.dart';
 import 'security_settings.dart' show deviceProtection;
 import 'push_relay.dart';
@@ -1060,13 +1061,13 @@ class AlertSettings extends StatelessWidget {
         iosPermissions,
         appleDiagnostics,
       ]),
-      builder: (c, _) => Scaffold(
+      builder: (c, _) => SettingPage(
         appBar: AppBar(
           actions: const [HomeButton()],
           title: Text(t('Benachrichtigungen & Töne', 'Notifications & Sounds')),
         ),
         body: SafeArea(
-          child: ListView(
+          child: SettingList(
             padding: const EdgeInsets.all(12),
             children: [
               Glass(

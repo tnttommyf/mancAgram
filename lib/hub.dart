@@ -69,7 +69,7 @@ class HubSettings extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = s.preferences;
-    return Scaffold(
+    return SettingPage(
       appBar: AppBar(title: const Text('mancHub')),
       body: Stack(
         fit: StackFit.expand,

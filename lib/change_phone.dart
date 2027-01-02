@@ -1,3 +1,4 @@
+import 'setting_branch.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -167,10 +168,10 @@ class OwnPhone extends StatelessWidget {
       final phone = s.initialized && raw is String && raw.isNotEmpty
           ? (raw.startsWith('+') ? raw : '+$raw')
           : '';
-      return Scaffold(
+      return SettingPage(
         appBar: AppBar(title: Text(tr(c, 'Telefonnummer', 'Phone number'))),
         body: SafeArea(
-          child: ListView(children: [
+          child: SettingList(children: [
             ListTile(
               leading: const Icon(Icons.phone_outlined),
               title: Text(phone.isEmpty ? tr(c, 'Nicht verfügbar', 'Unavailable') : phone),

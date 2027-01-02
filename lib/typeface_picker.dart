@@ -271,7 +271,7 @@ class _TypefacePicker extends State<TypefacePicker> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => SettingPage(
     appBar: AppBar(title: Text(tr(context, 'Schriftart', 'Font family'))),
     body: SafeArea(
       child: Padding(

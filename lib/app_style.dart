@@ -1,3 +1,4 @@
+import 'setting_branch.dart';
 import 'material24.dart';
 import 'material_settings.dart' show bubbleAlpha;
 import 'dart:ui' as ui;
@@ -11,7 +12,7 @@ import 'skins.dart';
 import 'standard_banner.dart';
 import 'papers.dart';
 import 'chat_dimensions.dart';
-import 'finish.dart' show ClassicScope, Finish, fixedControls, CoverLight, SurfaceValues, defaultTrim, Trim;
+import 'finish.dart' show Finish, fixedControls, CoverLight, SurfaceValues, defaultTrim, Trim;
 import 'chat_row.dart';
 import 'hub.dart' show navigationOrder;
 import 'session.dart';
@@ -79,7 +80,7 @@ enum AppStyle {
   bool adaptive(BuildContext c) {
     if(!approvedMaterials.containsKey(name))return false;
     final p=c.dependOnInheritedWidgetOfExactType<MenuScope>()?.account;
-    if(this==luxury)return p!=null;
+    if(this==luxury)return false;
     if(this!=frosted && this!=soft)return true;
     return p!=null && (p.skin.art!=null || p.options['styleList75']==null || const [
       'sent','received','sentWidth','receivedWidth','sentRadius','receivedRadius','accent','surfaceColor','surfaceRadius','surfaceGloss','glassTransparency','rimColor','rimWidth','rimLight','cardColor','cardRadius','cardOpacity','rimEnabled'
@@ -118,14 +119,8 @@ enum AppStyle {
   void apply(Preferences p) {
     final o = p.options;
     final id = packageId ?? name;
-    // The new materials ship without wallpaper. A deliberately chosen
-    // cover or private background stays in place.
-    if (choices.contains(this) && !p.classic && o['styleList75']==null &&
-        (p.skin.art!=null || o['localDesignBase74']!=null || o['listArt']!=null || o['wallpaper']!=null)) {
-      p.useCustomPaper();
-      p.set('menuStyle74',id);
-      return;
-    }
+    final retainPaper = choices.contains(this) && !p.classic && o['styleList75']==null &&
+        (p.skin.art!=null || o['localDesignBase74']!=null || o['listArt']!=null || o['wallpaper']!=null);
     // Park only the previous global choices. Room overrides, personal files,
     // the public profile and saved design libraries are separate records.
     final previous = <String, dynamic>{
@@ -134,12 +129,32 @@ enum AppStyle {
     void park(String key) {
       if (o.containsKey(key)) previous[key] = o.remove(key);
     }
+    if (choices.contains(this)) {
+      // Reset only global colour channels on explicit selection. Overrides
+      // belonging to chats, profiles, saved combinations and files stay put.
+      for (final k in const [
+        'accent','derived','rimColor','rimSecond','rimMulti','surfaceColor',
+        'cardColor','cardInk','cardRimColor','font','icon','headTone','linkColor',
+        'room','list','orbColor','sent','received','sentRim','receivedRim',
+        'sentFont','receivedFont','surfaceRimColor','sentRimColor','receivedRimColor',
+        'waveA','waveB','waveC','waveManual','scheme',
+      ]) {
+        park(k);
+      }
+      p.personalPalette=null;
+    }
+    if (retainPaper) {
+      if(previous.isNotEmpty)o['priorAppearance76']=previous;
+      p.useCustomPaper();
+      p.set('menuStyle74',id);
+      return;
+    }
     leaveStandardDesign(p);
     p.personalPalette = null;
     for (final k in ['chatFallback42', 'localDesignBase74', 'privateDefaultSkin', 'groupDefaultSkin']) {
       park(k);
     }
-    if (packageId == null) {
+    if (packageId == null || this==neon) {
       for (final k in ['skin','customDesign','scheme','banner','listArtAuto','wallpaperAuto',
         'listArtShade','listArtBrightness','listArtStrength','wallpaperShade',
         'wallpaperBrightness','wallpaperStrength']) {
@@ -270,17 +285,7 @@ class StyleSurface extends StatelessWidget {
 }
 
 ThemeData styledTheme(ThemeData theme, AppStyle style) {
-  if (style == AppStyle.luxury) {
-    ButtonStyle wrapped(ButtonStyle? old)=>(old??const ButtonStyle()).copyWith(
-      backgroundBuilder:(c,states,content)=>style.adaptive(c) && !ClassicScope.of(c)
-        ? CustomPaint(painter:_Finish78.of(c,style,false,compact:true),child:content)
-        : content??const SizedBox.shrink());
-    return theme.copyWith(
-      textButtonTheme:TextButtonThemeData(style:wrapped(theme.textButtonTheme.style)),
-      filledButtonTheme:FilledButtonThemeData(style:wrapped(theme.filledButtonTheme.style)),
-      outlinedButtonTheme:OutlinedButtonThemeData(style:wrapped(theme.outlinedButtonTheme.style)),
-      elevatedButtonTheme:ElevatedButtonThemeData(style:wrapped(theme.elevatedButtonTheme.style)));
-  }
+  if (style == AppStyle.luxury) return theme;
   final material = style.packageId == null && !style.modeled ? null : _tones(style, false);
   final (palette, rim) = material == null
       ? _material(style, theme, 0)
@@ -304,6 +309,8 @@ ThemeData styledTheme(ThemeData theme, AppStyle style) {
               ? ink.withValues(alpha: .45)
               : ink,
         ),
+        side: const WidgetStatePropertyAll(BorderSide.none),
+        elevation: const WidgetStatePropertyAll(0),
         shape: WidgetStatePropertyAll(border),
         backgroundBuilder: (c, states, content) => material != null || style.adaptive(c)
             ? CustomPaint(
@@ -354,7 +361,7 @@ ThemeData styledTheme(ThemeData theme, AppStyle style) {
       ),
     ),
     navigationBarTheme: theme.navigationBarTheme.copyWith(
-      backgroundColor: material == null ? surface : Colors.transparent,
+      backgroundColor: Colors.transparent,
       indicatorColor: ink.withValues(alpha: .17),
       iconTheme: WidgetStatePropertyAll(IconThemeData(color: ink)),
       labelTextStyle: WidgetStatePropertyAll(
@@ -416,6 +423,33 @@ class MenuPanel extends StatelessWidget {
         opacity: opacity,
       );
     }
+    final control = child is SizedBox ? (child as SizedBox).child : child;
+    if (control is IconButton || control is ButtonStyleButton || control is SearchBar) {
+      // The panel already paints the interactive surface.
+      final theme = Theme.of(context);
+      final ink = s.adaptive(context) ? _Finish78.of(context,s,false,card:card).ink : s.ink;
+      ButtonStyle plain(ButtonStyle? style) => (style ?? const ButtonStyle()).copyWith(
+        backgroundBuilder: (_, _, content) => content ?? const SizedBox.shrink(),
+        backgroundColor: const WidgetStatePropertyAll(Colors.transparent),
+        side: const WidgetStatePropertyAll(BorderSide.none),
+        elevation: const WidgetStatePropertyAll(0),
+      );
+      return _panel(context,s,Theme(data: theme.copyWith(
+        searchBarTheme: theme.searchBarTheme.copyWith(
+          hintStyle: WidgetStatePropertyAll(TextStyle(color:ink?.withValues(alpha:.82))),
+          textStyle: WidgetStatePropertyAll(TextStyle(color:ink))),
+        iconTheme: theme.iconTheme.copyWith(color:ink),
+        iconButtonTheme: IconButtonThemeData(style: plain(theme.iconButtonTheme.style).copyWith(
+          foregroundColor:WidgetStatePropertyAll(ink),iconColor:WidgetStatePropertyAll(ink))),
+        textButtonTheme: TextButtonThemeData(style: plain(theme.textButtonTheme.style)),
+        elevatedButtonTheme: ElevatedButtonThemeData(style: plain(theme.elevatedButtonTheme.style)),
+        filledButtonTheme: FilledButtonThemeData(style: plain(theme.filledButtonTheme.style)),
+        outlinedButtonTheme: OutlinedButtonThemeData(style: plain(theme.outlinedButtonTheme.style)),
+      ),child: child));
+    }
+    return _panel(context,s,child);
+  }
+  Widget _panel(BuildContext context, AppStyle s, Widget child) {
     if (s.adaptive(context)) {
       return _Surface78(s, child, radius:radius,card:card, tint:color);
     }
@@ -610,7 +644,7 @@ class AppStylePicker extends StatelessWidget {
   final bool publicProfile;
   const AppStylePicker(this.p, {super.key, this.publicProfile = false});
   @override
-  Widget build(BuildContext c) => Scaffold(
+  Widget build(BuildContext c) => SettingPage(
     appBar: AppBar(title: Text(publicProfile
         ? tr(c, 'Öffentlicher App-Stil', 'Public app style')
         : tr(c, 'App-Stil', 'App style'))),

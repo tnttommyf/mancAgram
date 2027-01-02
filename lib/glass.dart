@@ -1,3 +1,4 @@
+import 'setting_branch.dart';
 import 'app_style.dart';
 import 'power_mode.dart';
 import 'date_settings.dart';
@@ -101,10 +102,6 @@ class Glass extends StatelessWidget {
         child: this.child,
       );
     }
-    if (!bubble && AppStyle.of(c)==AppStyle.luxury && AppStyle.luxury.adaptive(c)) {
-      return liveLuxury(c, this.edge ? _singleButtonEdge(c) : this.child,
-          chatCard, radius, this.color, headerAlpha, this.edge);
-    }
     if (AppStyle.of(c) != AppStyle.luxury && !bubble) {
       return MenuPanel(this.child, card:chatCard, radius: radius, blur: blur, opacity: opacity,
           metal: metal, color: this.color);
@@ -180,7 +177,6 @@ class Glass extends StatelessWidget {
                 painter: FinishPainter(
                   material,
                   scheme.outline,
-                  base: color ?? scheme.surface,
                   edge: this.edge,
                 ),
                 child: IconButtonTheme(
@@ -211,7 +207,6 @@ class Glass extends StatelessWidget {
                         painter: FinishPainter(
                           material,
                           scheme.outline,
-                          base: color ?? scheme.surface,
                           edge: false,
                         ),
                       ),
@@ -389,13 +384,7 @@ class Glass extends StatelessWidget {
                 trim.light,
               )
             : edge && (!soft || trim != defaultTrim)
-            ? Rim(accent, radius, ratio, trim, soft, light?.highlight,
-                soft ? null : Luxury3DPainter(
-                  base: bg, accent: trim.color ?? accent, radius: radius,
-                  gloss: ((Theme.of(c).extension<SurfaceValues>()?.gloss ?? .65) *
-                      (bg.computeLuminance() > .5 ? .52 : 1.48)).clamp(0,1).toDouble(),
-                  opacity: alpha,
-                ))
+            ? Rim(accent, radius, ratio, trim, soft, light?.highlight)
             : null,
         child: IconButtonTheme(
           data: const IconButtonThemeData(
@@ -822,7 +811,7 @@ class Bubble extends StatelessWidget {
         alpha: values.opacity * (1 - .28 * values.frost),
       );
       final surface = CustomPaint(
-        painter: contour == null ? FinishPainter(values, Theme.of(c).colorScheme.outline, base: AppStyle.of(c)==AppStyle.luxury ? tone : null) : null,
+        painter: contour == null ? FinishPainter(values, Theme.of(c).colorScheme.outline) : null,
         child: Padding(
           padding: builtin
               ? const EdgeInsets.symmetric(horizontal: 24, vertical: 21)
@@ -975,7 +964,7 @@ class Bubble extends StatelessWidget {
       opacity: bubbleAlpha(prefs, own),
       blur: value('blur', style == 'Liquid Glass' ? 12 : 0, 0, 30),
       edge:
-          selected || (o['edge'] is bool ? o['edge'] : style == 'Liquid Glass'|| (style=='Standard' && appStyle==AppStyle.luxury && prefs.options['styleList75']=='luxury')),
+          selected || (o['edge'] is bool ? o['edge'] : style == 'Liquid Glass'),
       metal: style == 'Metallic 3D',
       color: selected ? Theme.of(c).colorScheme.primaryContainer : bg,
     );
@@ -1109,7 +1098,7 @@ class _BubbleSettingsState extends State<BubbleSettings> {
                       children: [
                         ListenableBuilder(listenable:catalog,builder:(context,_) {
                           final shapes=catalog.saved.values.where((r)=>r['kind']=='contour');
-                          return ExpansionTile(title:const Text('Sprechblasenformen'),children:[
+                          return settingTile(title:const Text('Sprechblasenformen'),children:[
                             ListTile(title:const Text('Standardform'),onTap:()=>p.set('messageContour',null)),
                             for (final entry in builtinContours.entries)
                               ListTile(
@@ -1262,7 +1251,7 @@ class DensitySettings extends StatelessWidget {
   @override
   Widget build(BuildContext c) => ListenableBuilder(
     listenable: p,
-    builder: (c, _) => Scaffold(
+    builder: (c, _) => SettingPage(
       appBar: AppBar(
         title: Text(tr(c, 'Chat-Darstellung', 'Chat appearance')),
         actions: const [HomeButton()],

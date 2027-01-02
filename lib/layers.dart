@@ -1,3 +1,4 @@
+import 'setting_branch.dart';
 import 'standard_banner.dart';
 import 'app_style.dart';
 import 'personal_design.dart';
@@ -539,7 +540,7 @@ class _Targets extends State<Targets> {
   @override
   Widget build(BuildContext c) {
     final s = widget.s, p = s.preferences;
-    return Scaffold(
+    return SettingPage(
       appBar: AppBar(title: const Text('Individuelle Designzuordnung')),
       body: SafeArea(
         child: Column(
@@ -1525,7 +1526,7 @@ class MySchemes extends StatelessWidget {
   @override
   Widget build(BuildContext c) {
     final p = s.preferences;
-    return Scaffold(
+    return SettingPage(
       appBar: AppBar(title: Text(tr(c,'Meine Designs','My Designs'))),
       body: ListenableBuilder(
         listenable: p,

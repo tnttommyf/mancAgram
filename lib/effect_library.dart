@@ -1,3 +1,4 @@
+import 'setting_branch.dart';
 import 'preview_identity.dart';
 import 'message_contour.dart';
 import 'package:material_ui/material_ui.dart';
@@ -146,7 +147,7 @@ class LibraryEffects extends StatelessWidget {
       );
       final sections = [
         if(shapes.isNotEmpty)
-          ExpansionTile(title:const Text('Sprechblasenformen'),children:[
+          settingTile(title:const Text('Sprechblasenformen'),children:[
             for(final row in shapes)
               ListTile(leading:ContourIcon(row['contour']),title:Text(row['name']),
                 trailing: Icon(catalog.saved.containsKey(catalogKey(row)) ? Icons.check : Icons.download),
@@ -159,13 +160,13 @@ class LibraryEffects extends StatelessWidget {
           if (group.key == 'animation')
             ...group.value.map(entry)
           else
-            ExpansionTile(
+            settingTile(
               title: Text(group.key),
               children: group.value.map(entry).toList(),
             ),
       ];
       return kind == null
-          ? ExpansionTile(
+          ? settingTile(
               title: const Text('3D-Seifenblasen & Animationen'),
               children: sections,
             )

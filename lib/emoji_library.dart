@@ -1,3 +1,4 @@
+import 'setting_branch.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:emoji_picker_flutter/locales/emoji_set_de.dart';
 import 'package:emoji_picker_flutter/locales/emoji_set_en.dart';
@@ -212,7 +213,7 @@ class _Quick extends State<QuickSettings> {
   Widget build(BuildContext c) {
     final p = widget.p, list = quick(p);
     void save() => setState(() => p.set('quick21', list));
-    return Scaffold(
+    return SettingPage(
       appBar: AppBar(
         title: Text(tr(c, 'Schnellreaktionen', 'Quick reactions')),
       ),

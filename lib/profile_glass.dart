@@ -34,7 +34,7 @@ class ActionPair extends StatelessWidget {
               children: [
                 Icon(
                   a.icon,
-                  color: safety ? Colors.redAccent : scheme.primary,
+                  color: safety ? Colors.redAccent : AppStyle.of(context).ink ?? scheme.primary,
                   size: 18,
                 ),
                 const SizedBox(width: 5),
@@ -43,7 +43,7 @@ class ActionPair extends StatelessWidget {
                     a.label,
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                      color: scheme.onSurface,
+                      color: AppStyle.of(context)==AppStyle.luxury ? scheme.onSurface : null,
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
                     ),

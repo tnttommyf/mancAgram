@@ -42,6 +42,34 @@ Future<void> loadBanners() async {
   }
 }
 
+// Median body samples from the approved, unmodified surfaces. The image
+// itself supplies the full range of colours, reflections and ornaments.
+const _materialColors = <String,(int,int)>{
+  'frosted':(0xffeaf4ff,0xffd4edfa),
+  'soft':(0xff344762,0xff83c7f5),
+  'hearts':(0xfff0a8cb,0xffec609e),
+  'roses':(0xffecb8be,0xffca3a5c),
+  'neon-ink-3d':(0xff08050a,0xffff009d),
+  'chrome':(0xff929397,0xfffcffff),
+  'neumorphic':(0xffbdcce0,0xffdfebfc),
+  'inset':(0xff405164,0xff90a5ba),
+  'pillow':(0xff8197b1,0xffdfedff),
+  'crystal':(0xff0f2136,0xffc7efff),
+  'bubbleGlass':(0xff183452,0xff86d3ff),
+  'sculpted':(0xff2e303b,0xff565662),
+  'ceramic':(0xff99a3b6,0xfff8fbff),
+  'cloud':(0xffb9b2dd,0xfff7f3ff),
+  'plush':(0xffdabed6,0xffffedf8),
+  'shaggy':(0xffb8d4f7,0xfff7faff),
+  'knit':(0xffc4aac9,0xffffdaf9),
+  'puffer':(0xffb6c2d9,0xffeff8ff),
+  'snowPuff':(0xffd4d8e4,0xffffffff),
+  'jelly':(0xfff39f9a,0xffffe793),
+  'velvet':(0xff2f010c,0xffb42142),
+  'silk':(0xffa06168,0xffffdcce),
+  'blood':(0xfff8fafc,0xff92001b),
+};
+
 extension Design on Preferences {
   Color? color(String key) => options[key] is int ? Color(options[key]) : null;
   String? get banner => options.containsKey('banner')
@@ -83,7 +111,15 @@ extension Design on Preferences {
         splashFactory: NoSplash.splashFactory,
       );
     }
-    final design = previewSkin ?? skin;
+    final active = previewSkin ?? skin;
+    final palette = previewSkin == null && active.art == null &&
+            options['scheme'] == null && personalPalette == null &&
+            options['menuStyle74'] == options['styleList75']
+        ? _materialColors[options['styleList75']]
+        : null;
+    final design = palette == null ? active : Skin(
+      active.name, active.background, palette.$1, palette.$2, palette.$2, active.muted,
+    );
     if (design.pale && options['mode'] != 'dark') {
       brightness = Brightness.light;
     }

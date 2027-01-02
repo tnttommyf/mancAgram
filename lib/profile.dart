@@ -1,3 +1,4 @@
+import 'setting_branch.dart';
 import 'gift_permissions.dart';
 import 'public_look.dart';
 import 'app_style.dart';
@@ -1392,7 +1393,7 @@ class _SecurityList extends State<SecurityList> {
 
   late Future<List<Json>> data = load();
   @override
-  Widget build(BuildContext c) => Scaffold(
+  Widget build(BuildContext c) => SettingPage(
     appBar: AppBar(
       actions: const [HomeButton()],
       title: Text(

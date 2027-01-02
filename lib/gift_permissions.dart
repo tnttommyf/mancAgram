@@ -1,3 +1,4 @@
+import 'setting_branch.dart';
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
@@ -389,7 +390,7 @@ class _Permissions extends State<GiftPermissions> {
     final types = settings?['accepted_gift_types'];
     final yes = t('Immer erlauben', 'Always allow'),
         no = t('Niemals erlauben', 'Never allow');
-    return Scaffold(
+    return SettingPage(
       appBar: AppBar(
         title: Text(
           widget.voice
@@ -399,7 +400,7 @@ class _Permissions extends State<GiftPermissions> {
       ),
       body: busy
           ? const Center(child: CircularProgressIndicator())
-          : ListView(
+          : SettingList(
               padding: const EdgeInsets.all(14),
               children: [
                 if (failed)

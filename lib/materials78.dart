@@ -60,7 +60,9 @@ class _Surface78 extends StatelessWidget {
     );
     final theme = Theme.of(context);
     final ink = face.ink;
-    final extra = approvedMaterials[style.name]!.textileOverhang * .74;
+    final extra = side == null
+        ? 0.0
+        : approvedMaterials[style.name]!.textileOverhang * .45;
     final blur =
         const {
           AppStyle.frosted,
@@ -152,6 +154,7 @@ class _Finish78 extends CustomPainter {
   final bool compact, decorated, custom, customEdge;
   final Color accent;
   final bool saving;
+  final double tintStrength;
   final double glow;
   _Finish78(
     this.style,
@@ -169,6 +172,7 @@ class _Finish78 extends CustomPainter {
     this.customEdge,
     this.accent,
     this.saving,
+    this.tintStrength,
     this.glow,
   );
   static _Tones _retained(AppStyle s, ThemeData theme) {
@@ -205,40 +209,38 @@ class _Finish78 extends CustomPainter {
     final key = side ?? (card != null ? 'card' : 'surface');
     double value(String name, double fallback) =>
         (opts?[name] as num?)?.toDouble() ?? fallback;
-    final manual =
-        account?.color(side ?? '${key}Color') ??
-        (s == AppStyle.luxury ? tint : null) ??
-        cover?.panel ??
-        (s == AppStyle.luxury && side != null && account != null
-            ? bubbleColor(c, account, out)
-            : null);
-    final useDesign =
+    final manual = account?.color(side ?? '${key}Color');
+    final automatic =
         account != null &&
-        (account.skin.art != null ||
-            account.skin.preset != null ||
-            opts?['accent'] != null ||
-            opts?['styleList75'] == null && opts?['menuStyle74'] == s.name);
+        opts?['auto'] != false &&
+        (account.skin.art != null || cover != null);
+    final useDesign =
+        automatic ||
+        account?.color('accent') != null ||
+        (account != null &&
+            account.skin.art == null &&
+            account.skin.preset != null &&
+            opts?['styleList75'] == null);
     final accent =
         account?.color("accent") ??
-        cover?.highlight ??
+        (automatic ? cover?.highlight : null) ??
         theme.colorScheme.primary;
+    final strength = !useDesign || manual != null
+        ? 1.0
+        : s == AppStyle.blood
+        ? .08
+        : .32;
+    final tintTarget = (automatic ? cover?.panel : null) ?? accent;
     final base =
         manual ??
-        (useDesign && s != AppStyle.luxury
-            ? Color.lerp(
-                tones.base,
-                accent,
-                tones.base.computeLuminance() > .42 &&
-                        accent.computeLuminance() < .28
-                    ? .16
-                    : .37,
-              )!
+        (useDesign
+            ? Color.lerp(tones.base, tintTarget, strength)!
             : tones.base);
     final fg =
         account?.color(
           side == null ? (card == null ? 'font' : 'cardInk') : '${key}Font',
         ) ??
-        readable(base, tones.ink);
+        (manual == null && s.modeled ? tones.ink : readable(base, tones.ink));
     final trim =
         c.dependOnInheritedWidgetOfExactType<Finish>()?.trim ??
         surface?.trim ??
@@ -317,12 +319,7 @@ class _Finish78 extends CustomPainter {
       1 - value('${key}RimTransparency', value('rimTransparency', 0)) / 100,
       compact,
       side != null || card != null,
-      (account?.color(side ?? '${key}Color') != null ||
-          cover?.panel != null ||
-          useDesign ||
-          (s == AppStyle.luxury &&
-              account != null &&
-              account.skin.name != 'Black & Champagne')),
+      manual != null || useDesign,
       [
         'rimColor',
         'rimSecond',
@@ -335,6 +332,7 @@ class _Finish78 extends CustomPainter {
       ].any((k) => opts?.containsKey(k) ?? false),
       accent,
       Energy.saving(c),
+      strength,
       value('${key}Glow', value('rimGlow', 0)) / 100,
     );
   }
@@ -351,6 +349,7 @@ class _Finish78 extends CustomPainter {
       recipe: approvedMaterials[style.name]!,
       base: tone ?? base,
       custom: custom || tone != null,
+      tintStrength: tone == null ? tintStrength : 1,
       customEdge: customEdge || values != null,
       accent: accent,
       rim: t.color ?? rim,
@@ -374,29 +373,6 @@ class _Finish78 extends CustomPainter {
   bool shouldRepaint(_Finish78 old) => renderer().shouldRepaint(old.renderer());
   @override
   void paint(Canvas canvas, Size size) => renderer().paint(canvas, size);
-}
-
-Widget liveLuxury(
-  BuildContext c,
-  Widget child,
-  Preferences? card,
-  double radius,
-  Color? color,
-  double? opacity,
-  bool edge,
-) {
-  final face = _Finish78.of(
-    c,
-    AppStyle.luxury,
-    false,
-    card: card,
-    radius: radius,
-    tint: color,
-  );
-  return CustomPaint(
-    painter: face.renderer(edge: edge, opacity: opacity),
-    child: child,
-  );
 }
 
 CustomPainter contourMaterial(

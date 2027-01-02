@@ -1,3 +1,4 @@
+import 'setting_branch.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -188,7 +189,7 @@ class _TelegramSecurity extends State<TelegramSecurity>
   }
 
   @override
-  Widget build(BuildContext c) => Scaffold(
+  Widget build(BuildContext c) => SettingPage(
     appBar: AppBar(
       title: Text(
         widget.keys ? 'Passkeys' : 'Automatische Nachrichtenlöschung',
@@ -201,7 +202,7 @@ class _TelegramSecurity extends State<TelegramSecurity>
           return const Center(child: CircularProgressIndicator());
         }
         final data = snap.data;
-        return ListView(
+        return SettingList(
           padding: const EdgeInsets.all(14),
           children: [
             if (widget.keys) ...[

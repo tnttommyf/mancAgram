@@ -1,3 +1,4 @@
+import 'setting_branch.dart';
 import 'app_style.dart';
 import 'personal_design.dart';
 import 'power_mode.dart';
@@ -458,7 +459,7 @@ class _PaperPickerState extends State<PaperPicker> {
                         },
                       ),
                     if (room)
-                      ExpansionTile(
+                      settingTile(
                         title: Text(
                           t('Einfarbige Hintergründe', 'Solid backgrounds'),
                         ),
