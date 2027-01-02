@@ -135,10 +135,12 @@ class StyleBody extends StatelessWidget {
   });
   @override
   Widget build(BuildContext context) {
-    if (style.modeled) {
+    if (style.adaptive(context)) {
       return _Surface78(style, child, side: outgoing ? 'sent' : 'received', card:preferences);
     }
+    final face=style==AppStyle.neon ? _Finish78.of(context,style,outgoing,card:preferences,side:framed?(outgoing?'sent':'received'):null) : null;
     final t = _tones(style, outgoing);
+    final ink=face?.ink??t.ink;
     final theme = Theme.of(context);
     final wide = const {
       AppStyle.gothic,
@@ -153,7 +155,7 @@ class StyleBody extends StatelessWidget {
     if (child is IconButton && !framed) return child;
     return RepaintBoundary(
       child: CustomPaint(
-        painter: _Sculpt(style, outgoing, face:style==AppStyle.neon ? _Finish78.of(context,style,outgoing,card:preferences,side:framed?(outgoing?'sent':'received'):null) : null),
+        painter: _Sculpt(style, outgoing, face:face),
         child: Padding(
           padding: control
               ? const EdgeInsets.symmetric(vertical: 10, horizontal: 5)
@@ -169,38 +171,38 @@ class StyleBody extends StatelessWidget {
           child: Theme(
             data: theme.copyWith(
               searchBarTheme: theme.searchBarTheme.copyWith(
-                textStyle: WidgetStatePropertyAll(TextStyle(color: t.ink)),
+                textStyle: WidgetStatePropertyAll(TextStyle(color: ink)),
                 hintStyle: WidgetStatePropertyAll(
-                  TextStyle(color: t.ink.withValues(alpha: .77)),
+                  TextStyle(color: ink.withValues(alpha: .77)),
                 ),
               ),
               listTileTheme: theme.listTileTheme.copyWith(
-                textColor: t.ink,
-                iconColor: t.ink,
+                textColor: ink,
+                iconColor: ink,
               ),
               expansionTileTheme: theme.expansionTileTheme.copyWith(
-                textColor: t.ink,
-                collapsedTextColor: t.ink,
-                iconColor: t.ink,
-                collapsedIconColor: t.ink,
+                textColor: ink,
+                collapsedTextColor: ink,
+                iconColor: ink,
+                collapsedIconColor: ink,
               ),
               textTheme: theme.textTheme.apply(
-                bodyColor: t.ink,
-                displayColor: t.ink,
+                bodyColor: ink,
+                displayColor: ink,
               ),
               colorScheme: theme.colorScheme.copyWith(
-                onSurface: t.ink,
-                onSurfaceVariant: t.ink,
+                onSurface: ink,
+                onSurfaceVariant: ink,
               ),
             ),
             child: DefaultTextStyle.merge(
-              style: TextStyle(color: t.ink),
+              style: TextStyle(color: ink),
               child: IconTheme.merge(
-                data: IconThemeData(color: t.ink),
+                data: IconThemeData(color: ink),
                 child: Material(
                   type: MaterialType.transparency,
                   textStyle: DefaultTextStyle.of(context).style
-                      .copyWith(color: t.ink),
+                      .copyWith(color: ink),
                   child: child,
                 ),
               ),

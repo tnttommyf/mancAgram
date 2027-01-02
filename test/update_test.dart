@@ -228,7 +228,7 @@ void main() {
         ],
       },
     );
-    await t.pumpWidget(MaterialApp(home: EventLog(s, 1)));
+    await t.pumpWidget(MaterialApp(home: EventLog(s, 1,now:()=>110)));
     await t.pumpAndSettle();
     expect(find.text('Before edit'), findsOneWidget);
     expect(find.text('After edit'), findsOneWidget);

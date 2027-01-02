@@ -29,7 +29,7 @@ List<Json> visibilityRules(bool bio, Set<int> ids) {
   ];
 }
 
-Future<void> profileRules(BuildContext c, Session s, bool bio) async {
+Future<void> profileRules(BuildContext c, Session s, bool bio,{bool? restricted}) async {
   String t(String de, String en) => tr(c, de, en);
   final title = bio ? 'Bio' : t('Geburtstag', 'Birthday');
   final label = bio
@@ -75,7 +75,7 @@ Future<void> profileRules(BuildContext c, Session s, bool bio) async {
         found.containsAll(ids);
   }
 
-  final choice = await showDialog<bool>(
+  final choice = restricted ?? await showDialog<bool>(
     context: c,
     builder: (d) => SimpleDialog(
       title: Text(title),

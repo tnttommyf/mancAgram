@@ -55,6 +55,8 @@ void main() {
         await t.tap(find.text('Font family'));
         await t.pumpAndSettle();
         expect(find.text('Outfit'), findsNothing);
+        await Scrollable.ensureVisible(t.element(find.text('Roboto')),alignment:.5);
+        await t.pumpAndSettle();
         await t.tap(find.text('Roboto'));
         await t.pumpAndSettle();
         await t.ensureVisible(find.text('Outfit'));
@@ -68,7 +70,13 @@ void main() {
             'Outfit',
           );
         }
-        await t.tap(find.text('Save'));
+        Future<void> tapControl(String title)async{
+          final scroll=find.descendant(of:find.byKey(const ValueKey('typeface-controls')),matching:find.byType(Scrollable)).first;
+          await t.scrollUntilVisible(find.text(title),100,scrollable:scroll);
+          await t.pumpAndSettle();
+          await t.tap(find.text(title));
+        }
+        await tapControl('Save');
         await t.pumpAndSettle();
         expect(
           Preferences((_) async {}, jsonDecode(saved)).options['uiTypeface'],
@@ -83,9 +91,9 @@ void main() {
         );
         await t.tap(find.text('Font family'));
         await t.pumpAndSettle();
-        await t.tap(find.text('Restore defaults'));
+        await tapControl('Restore defaults');
         await t.pumpAndSettle();
-        await t.tap(find.text('Save'));
+        await tapControl('Save');
         await t.pumpAndSettle();
         expect(appThemes(p).dark.textTheme.bodyMedium!.fontFamily, 'Roboto');
         expect(p.options['cardTextScale'], 120);

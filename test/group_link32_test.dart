@@ -160,9 +160,11 @@ void main() {
         if (r['invite_link'] == 'private') throw StateError('denied');
         return {'name': 'Cinema', 'invite_link': 'example'};
       });
-      await t.pumpWidget(MaterialApp(home: EventLog(s, -10)));
+      await t.pumpWidget(MaterialApp(home: EventLog(s, -10,now:()=>110)));
       await t.pumpAndSettle();
-      expect(calls, ['example', 'private']);
+      expect(calls, ['private', 'example']);
+      expect(t.getTopLeft(find.textContaining('joined · private',findRichText:true)).dy,
+        greaterThan(t.getTopLeft(find.textContaining('Cinema · example',findRichText:true).first).dy));
       expect(
         find.textContaining('Cinema · example', findRichText: true),
         findsNWidgets(2),

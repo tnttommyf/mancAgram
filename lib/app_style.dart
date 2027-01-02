@@ -1,3 +1,5 @@
+import 'material24.dart';
+import 'material_settings.dart' show bubbleAlpha;
 import 'dart:ui' as ui;
 import 'dart:math' as math;
 
@@ -9,7 +11,7 @@ import 'skins.dart';
 import 'standard_banner.dart';
 import 'papers.dart';
 import 'chat_dimensions.dart';
-import 'finish.dart' show Finish, fixedControls, CoverLight, SurfaceValues, defaultTrim, Trim;
+import 'finish.dart' show ClassicScope, Finish, fixedControls, CoverLight, SurfaceValues, defaultTrim, Trim;
 import 'chat_row.dart';
 import 'hub.dart' show navigationOrder;
 import 'session.dart';
@@ -75,11 +77,12 @@ enum AppStyle {
     chrome, neumorphic, inset, pillow, crystal, bubbleGlass, sculpted, ceramic, cloud, plush, shaggy, knit, puffer, snowPuff, jelly, velvet, silk, blood
   ];
   bool adaptive(BuildContext c) {
-    if(modeled)return true;
-    if(this!=frosted && this!=soft && this!=hearts)return false;
+    if(!approvedMaterials.containsKey(name))return false;
     final p=c.dependOnInheritedWidgetOfExactType<MenuScope>()?.account;
+    if(this==luxury)return p!=null;
+    if(this!=frosted && this!=soft)return true;
     return p!=null && (p.skin.art!=null || p.options['styleList75']==null || const [
-      'accent','surfaceColor','surfaceRadius','surfaceGloss','glassTransparency','rimColor','rimWidth','rimLight','cardColor','cardRadius','cardOpacity','rimEnabled'
+      'sent','received','sentWidth','receivedWidth','sentRadius','receivedRadius','accent','surfaceColor','surfaceRadius','surfaceGloss','glassTransparency','rimColor','rimWidth','rimLight','cardColor','cardRadius','cardOpacity','rimEnabled'
     ].any(p.options.containsKey));
   }
   bool get modeled => index >= chrome.index || this == roses;
@@ -117,7 +120,7 @@ enum AppStyle {
     final id = packageId ?? name;
     // The new materials ship without wallpaper. A deliberately chosen
     // cover or private background stays in place.
-    if (index >= chrome.index && !p.classic && o['styleList75']==null &&
+    if (choices.contains(this) && !p.classic && o['styleList75']==null &&
         (p.skin.art!=null || o['localDesignBase74']!=null || o['listArt']!=null || o['wallpaper']!=null)) {
       p.useCustomPaper();
       p.set('menuStyle74',id);
@@ -177,8 +180,17 @@ enum AppStyle {
     hearts || roses => _Ornament(this, variant % 4, size),
     _ => null,
   };
+  Color? cardInk(Preferences p, ThemeData theme) {
+    if(this==luxury)return null;
+    final manual=p.color('cardInk');
+    if(manual!=null)return manual;
+    final fill=p.color('cardColor')??theme.extension<CoverLight>()?.panel;
+    return fill==null ? ink : readable(fill,ink);
+  }
+
   Color? get ink => switch (this) {
     luxury => null,
+    hearts => const Color(0xff510929),
     porcelain || frosted => const Color(0xff102950),
     _ when modeled => _tones(this,false).ink,
     _ when packageId != null => _tones(this, false).ink,
@@ -203,9 +215,9 @@ class MenuScope extends InheritedWidget {
     AppStyle.frosted => const [Color(0xeaffffff), Color(0xcfd4edfa)],
     AppStyle.porcelain => const [Colors.white, Color(0xffc7d7e9), Colors.white],
     AppStyle.hearts => const [
-      Color(0xffdd216a),
-      Color(0xff870539),
-      Color(0xffc40555),
+      Color(0xffffe6f0),
+      Color(0xffffb3d2),
+      Color(0xffffd6e8),
     ],
     AppStyle.roses => const [
       Color(0xffffeff2),
@@ -258,7 +270,17 @@ class StyleSurface extends StatelessWidget {
 }
 
 ThemeData styledTheme(ThemeData theme, AppStyle style) {
-  if (style == AppStyle.luxury) return theme;
+  if (style == AppStyle.luxury) {
+    ButtonStyle wrapped(ButtonStyle? old)=>(old??const ButtonStyle()).copyWith(
+      backgroundBuilder:(c,states,content)=>style.adaptive(c) && !ClassicScope.of(c)
+        ? CustomPaint(painter:_Finish78.of(c,style,false,compact:true),child:content)
+        : content??const SizedBox.shrink());
+    return theme.copyWith(
+      textButtonTheme:TextButtonThemeData(style:wrapped(theme.textButtonTheme.style)),
+      filledButtonTheme:FilledButtonThemeData(style:wrapped(theme.filledButtonTheme.style)),
+      outlinedButtonTheme:OutlinedButtonThemeData(style:wrapped(theme.outlinedButtonTheme.style)),
+      elevatedButtonTheme:ElevatedButtonThemeData(style:wrapped(theme.elevatedButtonTheme.style)));
+  }
   final material = style.packageId == null && !style.modeled ? null : _tones(style, false);
   final (palette, rim) = material == null
       ? _material(style, theme, 0)
@@ -303,6 +325,9 @@ ThemeData styledTheme(ThemeData theme, AppStyle style) {
               ),
       );
   return theme.copyWith(
+    appBarTheme: theme.appBarTheme.copyWith(
+      backgroundColor:surface.withValues(alpha:.94),foregroundColor:ink,
+      titleTextStyle:theme.textTheme.titleLarge?.copyWith(color:ink)),
     textButtonTheme: TextButtonThemeData(
       style: button(theme.textButtonTheme.style),
     ),
@@ -532,6 +557,7 @@ class _Finish extends CustomPainter {
         ).createShader(rect),
     );
     paint.shader = null;
+
     if (s == AppStyle.galaxy) {
       final rng = math.Random(variant);
       for (int i = 0; i < 55; i++) {
@@ -711,7 +737,7 @@ class _StylePreviewState extends State<StylePreview> {
     );
     final nav=navigationOrder(p);
     final bg=p.color('list')??theme.colorScheme.surface;
-    final fg=p.color('cardInk')??switch(widget.style){
+    final fg=widget.style.cardInk(p,theme)??p.color('cardInk')??switch(widget.style){
       AppStyle.porcelain=>Colors.white,
       AppStyle.hearts=>const Color(0xff510929),
       _=>widget.style.ink??readable(p.color('cardColor')??bg,p.color('font')),

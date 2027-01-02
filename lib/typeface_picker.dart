@@ -1,3 +1,4 @@
+import 'setting_branch.dart';
 import 'preview_identity.dart';
 import 'hsv.dart';
 import 'finish.dart';
@@ -141,7 +142,7 @@ class _TypefacePicker extends State<TypefacePicker> {
     await prefs.pending;
     if (!mounted) return;
     if (!prefs.failed) {
-      Navigator.pop(context);
+      { if(!SettingBranch.close(context)) Navigator.pop(context); }
     } else {
       setState(() => saving = false);
       ScaffoldMessenger.of(context).showSnackBar(

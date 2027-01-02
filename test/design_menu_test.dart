@@ -48,6 +48,8 @@ void main() {
           await t.pumpAndSettle();
           await t.tap(link);
           await t.pumpAndSettle();
+          await Scrollable.ensureVisible(t.element(find.byType(ListView).last),alignment:.5);
+          await t.pumpAndSettle();
           await revealAction(
             t,
             find.textContaining(RegExp(r'^(Save|Speichern)$')),
@@ -58,11 +60,17 @@ void main() {
             reason: item.$1,
           );
           if (item.$1 == 'Sprechblasen & 3D-Effekte') {
+            await Scrollable.ensureVisible(t.element(find.text('Glass Bubble Avatars')),alignment:.5);
+            await t.pumpAndSettle();
             await t.tap(find.text('Glass Bubble Avatars'));
             await t.pumpAndSettle();
           }
           expect(t.takeException(), isNull);
-          await t.pageBack();
+          await t.ensureVisible(link.first);
+          await t.pumpAndSettle();
+          await t.tap(link.first);
+          await t.pumpAndSettle();
+          expect(find.textContaining(RegExp(r'^(Save|Speichern)$')),findsNothing);
           await t.pumpAndSettle();
         }
       },
@@ -132,13 +140,19 @@ void main() {
       expect(find.text('Notifications & Sounds'), findsOneWidget);
       expect(find.text('Group designs'), findsNothing);
       expect(find.text('Chat appearance'), findsNothing);
+      Future<void> openRow(String label)async{
+        final row=find.text(label).first;
+        await t.ensureVisible(row);
+        await t.pumpAndSettle();
+        await t.tap(row);
+      }
       await t.tap(find.text('Designs'));
       await t.pumpAndSettle();
       expect(find.text('Chat appearance'), findsOneWidget);
-      await t.tap(find.text('Chat appearance'));
+      await openRow('Chat appearance');
       await t.pumpAndSettle();
       expect(find.text('Show voice message button'), findsOneWidget);
-      await t.pageBack();
+      await openRow('Chat appearance');
       await t.pumpAndSettle();
       expect(find.byType(DesignMenu), findsOneWidget);
       final links = designLinks(t.element(find.byType(DesignMenu)), s);
@@ -152,13 +166,13 @@ void main() {
       }
       expect(find.text('Profile banner'), findsNothing);
       expect(find.text('Animated effects'), findsOneWidget);
-      await t.tap(find.text('Appearance & effects'));
+      await openRow('Appearance & effects');
       await t.pumpAndSettle();
       expect(find.text('Profile banner'), findsOneWidget);
       expect(find.text('DM-Banner'), findsOneWidget);
-      await t.pageBack();
+      await openRow('Appearance & effects');
       await t.pumpAndSettle();
-      await t.tap(find.text('Background & adjustments'));
+      await openRow('Background & adjustments');
       await t.pumpAndSettle();
       expect(
         t.widget<PaperPicker>(find.byType(PaperPicker)).area,
@@ -167,10 +181,11 @@ void main() {
       expect(find.text('Winter Crystal'), findsNothing);
       expect(find.text('Use current design'), findsOneWidget);
       expect(s.preferences.options['wallpaper'], isNull);
-      await t.pageBack();
+      await openRow('Background & adjustments');
       await t.pumpAndSettle();
-      await t.pageBack();
+      await openRow('Designs');
       await t.pumpAndSettle();
+      expect(find.byType(DesignMenu),findsNothing);
       for (final link in links) {
         await t.enterText(find.byType(EditableText), link.$1);
         await t.pumpAndSettle();

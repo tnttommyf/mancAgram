@@ -1,3 +1,4 @@
+import 'setting_branch.dart';
 import 'date_settings.dart';
 import 'delta.dart';
 
@@ -350,13 +351,13 @@ class UpdateTile extends StatelessWidget {
     builder: (_, a) => Padding(
       padding: const EdgeInsets.only(bottom: 4),
       child: Glass(
-        ListTile(
+        SettingBranch(key:const ValueKey("update-settings"),editor:true,content:const UpdatePage(),
           leading: UpdateIndicator(
             const Icon(Icons.system_update_alt),
             source: source,
           ),
           title: const Text('Update'),
-          trailing: Row(
+          subtitle: (source ?? updates).available && !_androidIndicator(c) ? Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               if ((source ?? updates).available && !_androidIndicator(c))
@@ -369,10 +370,9 @@ class UpdateTile extends StatelessWidget {
                     child: const Text('1'),
                   ),
                 ),
-              const Icon(Icons.chevron_right),
+
             ],
-          ),
-          onTap: () => openUpdates(c, false),
+          ):null,
         ),
         radius: 17,
         blur: 4,
@@ -640,7 +640,7 @@ class _UpdatePage extends State<UpdatePage> {
   );
   @override
   Widget build(BuildContext c) => Scaffold(
-    appBar: AppBar(leading: const BackButton(), title: const Text('Update')),
+    appBar: AppBar(leading: BackButton(onPressed:(){if(!SettingBranch.close(c))Navigator.maybePop(c);}), title: const Text('Update')),
     body: SafeArea(
       child: ListenableBuilder(
         listenable: updates,
@@ -707,7 +707,7 @@ class _UpdatePage extends State<UpdatePage> {
               else ...[
                 if (updates.available) ...[
                   action('Jetzt aktualisieren', install),
-                  action('Später', () => Navigator.pop(c)),
+                  action('Später', () { if(!SettingBranch.close(c)) Navigator.pop(c); }),
                 ],
                 action(
                   'Nach Updates suchen',

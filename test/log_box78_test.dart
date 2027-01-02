@@ -60,7 +60,7 @@ void main() {
         };
       });
       t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-      await t.pumpWidget(MaterialApp(home: EventLog(s, 1)));
+      await t.pumpWidget(MaterialApp(home: EventLog(s, 1,now:()=>110)));
       await t.pumpAndSettle();
       expect(find.text('Cherry deleted 100 messages.'), findsOneWidget);
       expect(find.text('Message 1'), findsOneWidget);
@@ -68,9 +68,18 @@ void main() {
       await t.tap(find.text('Show 99 more messages'));
       await t.pumpAndSettle();
       expect(find.text('Message 2'), findsOneWidget);
+      final before=t.getTopLeft(find.text('Message 2'));
       latest++;
       await t.pump(const Duration(seconds: 21));
       await t.pumpAndSettle();
+      // A refresh must not pull the reader out of an expanded deletion.
+      expect(t.getTopLeft(find.text('Message 2')),before);
+      final scroll=t.widget<CustomScrollView>(find.byType(CustomScrollView)).controller!;
+      for(int i=0;i<8;i++){
+        scroll.jumpTo(scroll.position.maxScrollExtent);
+        await t.pumpAndSettle();
+        if(scroll.position.extentAfter==0)break;
+      }
       expect(find.text('Message 101'), findsOneWidget);
       denied = true;
       await t.pump(const Duration(seconds: 21));

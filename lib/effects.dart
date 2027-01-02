@@ -1,3 +1,4 @@
+import 'setting_branch.dart';
 import 'preview_identity.dart';
 import 'skins.dart' show SkinPrefs;
 import 'chat_row.dart';
@@ -189,7 +190,7 @@ class _EffectsState extends State<Effects> {
       ),
     );
     return Scaffold(
-      appBar: AppBar(leading: const BackButton(), title: Text(part.label)),
+      appBar: AppBar(leading:BackButton(onPressed:(){if(!SettingBranch.close(context)) Navigator.maybePop(context);}), title: Text(part.label)),
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -719,7 +720,7 @@ class _EffectsState extends State<Effects> {
                                   );
                                   return;
                                 }
-                                Navigator.pop(context);
+                                if(!SettingBranch.close(context)) Navigator.pop(context);
                               },
                         child: const Text('Speichern'),
                       ),

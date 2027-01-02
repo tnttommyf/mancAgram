@@ -1,3 +1,4 @@
+import 'setting_branch.dart';
 
 import 'dart:async';
 import 'dart:math';
@@ -387,7 +388,7 @@ class _CoverSchedule extends State<CoverSchedule> {
                         } else {
                           activateScheduled(p, DateTime.now(), force: true);
                         }
-                        Navigator.pop(c);
+                        if(!SettingBranch.close(c)) Navigator.pop(c);
                       },
                 child: const Text('Speichern'),
               ),

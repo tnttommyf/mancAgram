@@ -1,3 +1,4 @@
+import 'setting_branch.dart';
 import 'package:flutter/gestures.dart'
     show ScaleGestureRecognizer, GestureDisposition;
 
@@ -502,7 +503,7 @@ class _Editor extends State<BannerEditor> {
         if (mounted) {
           run(() async {
             await pick();
-            if (mounted && image == null) Navigator.pop(context);
+            if (mounted && image == null) { if(!SettingBranch.close(context)) Navigator.pop(context); }
           });
         }
       });
@@ -578,7 +579,7 @@ class _Editor extends State<BannerEditor> {
     final data = await painter?.render();
     if (data != null && data.length > 800000) throw StateError('size');
     await saveBanner(share, data);
-    if (mounted) Navigator.pop(context);
+    if (mounted) { if(!SettingBranch.close(context)) Navigator.pop(context); }
   }
 
   @override
@@ -690,7 +691,7 @@ class _Editor extends State<BannerEditor> {
             if (painter == null && repositioned)
               action(tr(c, 'Speichern', 'Save'), Icons.check, () async {
                 await savePosition(share, position, hash, shared: shared);
-                if (mounted) Navigator.pop(context);
+                if (mounted) { if(!SettingBranch.close(context)) Navigator.pop(context); }
               }),
             if (painter != null || current != null)
               Center(

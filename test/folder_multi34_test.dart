@@ -55,6 +55,16 @@ void main() {
         await t.pumpAndSettle();
       }
 
+      await tap(find.byKey(const ValueKey('all')));
+      expect(plus,findsOneWidget);
+      await tap(plus);
+      expect(find.text('Entry 4'),findsOneWidget);
+      expect(find.text('Entry 2'),findsNothing);
+      await tap(find.byType(BackButton));
+      await tap(find.byKey(const ValueKey('all')));
+      expect(plus,findsNothing);
+      await tap(find.byKey(const ValueKey('private')));
+      expect(plus,findsOneWidget);
       await tap(find.text('Training'));
       expect(plus, findsOneWidget);
       await tap(plus);

@@ -1,4 +1,4 @@
-import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -6,7 +6,7 @@ import 'package:mancagram/app_style.dart';
 import 'package:mancagram/appearance.dart';
 import 'package:mancagram/finish.dart';
 import 'package:mancagram/glass.dart';
-import 'package:mancagram/new_year.dart';
+
 import 'package:mancagram/preferences.dart';
 import 'package:mancagram/skins.dart';
 import 'package:mancagram/updates.dart';
@@ -29,19 +29,14 @@ class Feed extends MobileUpdates {
 }
 
 void main() {
-  test('Only the five local calendar dates in 2027', () {
-    for (final date in [
-      DateTime(2026, 12, 31, 23, 59, 59),
-      DateTime(2027, 1, 6),
-      DateTime(2027, 2, 1),
-      DateTime(2028, 1, 1),
-    ]) {
-      expect(newYearActive(date), isFalse);
-    }
-    for (int i = 1; i <= 5; i++) {
-      expect(newYearActive(DateTime(2027, 1, i)), isTrue);
-      expect(newYearActive(DateTime(2027, 1, i, 23, 59, 59, 999)), isTrue);
-    }
+  test('Launch uses the normal application without a seasonal overlay', () {
+    final app = File('lib/main.dart').readAsStringSync();
+    expect(app, contains('final boot = _initializeApp();'));
+    expect(app, contains('runApp(MaterialResources(await boot));'));
+    expect(app, isNot(contains('new_year.dart')));
+    expect(app, isNot(contains('NewYear')));
+    expect(File('pubspec.yaml').readAsStringSync(), isNot(contains('happy-new-year-2027')));
+    expect(File('assets/happy-new-year-2027.webp').existsSync(),isFalse);
   });
   testWidgets('Foreground checks, pause and immediate resume', (t) async {
     final feed = Feed();
@@ -101,29 +96,6 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
   for (final os in [TargetPlatform.android, TargetPlatform.iOS]) {
-    testWidgets('Artwork starts together with app and clears at 2000 ms $os', (
-      t,
-    ) async {
-      const asset = AssetImage('assets/happy-new-year-2027.webp');
-      await t.pumpWidget(const MaterialApp(home: SizedBox()));
-      await t.runAsync(
-        () async =>
-            precacheImage(asset, t.element(find.byType(ScaffoldMessenger))),
-      );
-      final app = Completer<Widget>();
-      await t.pumpWidget(NewYearStart(app.future));
-      await t.pump();
-      expect(find.byType(Image), findsOneWidget);
-      app.complete(const MaterialApp(home: Text('ready')));
-      await t.pump();
-      await t.pump(const Duration(milliseconds: 1999));
-      expect(find.text('ready'), findsOneWidget);
-      expect(find.byType(Image), findsOneWidget);
-      await t.pump(const Duration(milliseconds: 1));
-      expect(find.byType(Image), findsNothing);
-      await t.pump(const Duration(seconds: 5));
-      expect(find.text('ready'), findsOneWidget);
-    }, variant: TargetPlatformVariant.only(os));
     testWidgets(
       '24 styles with full covers, custom edges, colours, typography $os',
       (t) async {

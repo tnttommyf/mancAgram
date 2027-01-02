@@ -101,6 +101,10 @@ class Glass extends StatelessWidget {
         child: this.child,
       );
     }
+    if (!bubble && AppStyle.of(c)==AppStyle.luxury && AppStyle.luxury.adaptive(c)) {
+      return liveLuxury(c, this.edge ? _singleButtonEdge(c) : this.child,
+          chatCard, radius, this.color, headerAlpha, this.edge);
+    }
     if (AppStyle.of(c) != AppStyle.luxury && !bubble) {
       return MenuPanel(this.child, card:chatCard, radius: radius, blur: blur, opacity: opacity,
           metal: metal, color: this.color);
@@ -176,6 +180,7 @@ class Glass extends StatelessWidget {
                 painter: FinishPainter(
                   material,
                   scheme.outline,
+                  base: color ?? scheme.surface,
                   edge: this.edge,
                 ),
                 child: IconButtonTheme(
@@ -206,6 +211,7 @@ class Glass extends StatelessWidget {
                         painter: FinishPainter(
                           material,
                           scheme.outline,
+                          base: color ?? scheme.surface,
                           edge: false,
                         ),
                       ),
@@ -383,7 +389,13 @@ class Glass extends StatelessWidget {
                 trim.light,
               )
             : edge && (!soft || trim != defaultTrim)
-            ? Rim(accent, radius, ratio, trim, soft, light?.highlight)
+            ? Rim(accent, radius, ratio, trim, soft, light?.highlight,
+                soft ? null : Luxury3DPainter(
+                  base: bg, accent: trim.color ?? accent, radius: radius,
+                  gloss: ((Theme.of(c).extension<SurfaceValues>()?.gloss ?? .65) *
+                      (bg.computeLuminance() > .5 ? .52 : 1.48)).clamp(0,1).toDouble(),
+                  opacity: alpha,
+                ))
             : null,
         child: IconButtonTheme(
           data: const IconButtonThemeData(
@@ -754,7 +766,9 @@ class Bubble extends StatelessWidget {
     final customBubble = prefs.hasScopedBubbles || previewContour != null ||
       prefs.options['messageContour'] != null ||
       (prefs.options['bubble'] != null && prefs.options['bubble'] != 'Standard');
-    if (appStyle.modeled && !selected && !bare && !customBubble) {
+    if (appStyle.adaptive(c) && !selected && !bare &&
+        (!customBubble || (previewContour==null && prefs.options['messageContour']==null &&
+         (prefs.options['bubble']==null || prefs.options['bubble']=='Standard')))) {
       return StyleBody(appStyle, preferences:prefs, outgoing:own, DefaultTextStyle.merge(
         style: TextStyle(fontSize: message ? chatTextSize(prefs) : null),child:child));
     }
@@ -808,7 +822,7 @@ class Bubble extends StatelessWidget {
         alpha: values.opacity * (1 - .28 * values.frost),
       );
       final surface = CustomPaint(
-        painter: contour == null ? FinishPainter(values, Theme.of(c).colorScheme.outline) : null,
+        painter: contour == null ? FinishPainter(values, Theme.of(c).colorScheme.outline, base: AppStyle.of(c)==AppStyle.luxury ? tone : null) : null,
         child: Padding(
           padding: builtin
               ? const EdgeInsets.symmetric(horizontal: 24, vertical: 21)
@@ -855,6 +869,10 @@ class Bubble extends StatelessWidget {
           : ColoredBox(color: fill, child: surface);
       if (contour != null) {
         final clip = MessageContour(contour);
+        if(appStyle.adaptive(c)){
+          return CustomPaint(painter:contourMaterial(c,prefs,own,clip.getClip,values,tone),
+            child:surface);
+        }
         return ClipPath(
           clipper: clip,
           child: CustomPaint(
@@ -957,7 +975,7 @@ class Bubble extends StatelessWidget {
       opacity: bubbleAlpha(prefs, own),
       blur: value('blur', style == 'Liquid Glass' ? 12 : 0, 0, 30),
       edge:
-          selected || (o['edge'] is bool ? o['edge'] : style == 'Liquid Glass'),
+          selected || (o['edge'] is bool ? o['edge'] : style == 'Liquid Glass'|| (style=='Standard' && appStyle==AppStyle.luxury && prefs.options['styleList75']=='luxury')),
       metal: style == 'Metallic 3D',
       color: selected ? Theme.of(c).colorScheme.primaryContainer : bg,
     );

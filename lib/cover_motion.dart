@@ -1,3 +1,4 @@
+import 'setting_branch.dart';
 import 'appearance.dart' show tr;
 import 'power_mode.dart';
 import 'preview_identity.dart';
@@ -893,7 +894,7 @@ class _MotionSettings extends State<MotionSettings> {
                             ),
                           );
                         } else {
-                          Navigator.pop(c);
+                          if(!SettingBranch.close(c)) Navigator.pop(c);
                         }
                       },
                       child: const Text('Speichern'),

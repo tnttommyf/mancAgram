@@ -1,3 +1,4 @@
+import 'setting_branch.dart';
 import 'hub_topics.dart';
 import 'appearance.dart' show tr;
 import 'mma.dart';
@@ -87,7 +88,7 @@ class HubSettings extends StatelessWidget {
                         title: const Text('mancHub öffnen'),
                         trailing: const Icon(Icons.chevron_right),
                         onTap: () {
-                          Navigator.pop(c);
+                          if(!SettingBranch.close(c)) Navigator.pop(c);
                           open();
                         },
                       ),

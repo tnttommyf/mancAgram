@@ -1,7 +1,5 @@
-0.3.46+78
-24 auswählbare App-Stile mit Live-Vorschau, darunter 18 neue Materialien und das überarbeitete Rose Garden 3D.
-Android erkennt neue Updates im Vordergrund und markiert Einstellungen und Update-Menü.
-Neujahrsbild vom 1. bis 5. Januar 2027 für zwei Sekunden beim Start.
-Letzte Aktionen mit automatischer Aktualisierung und aufklappbaren Löschgruppen.
-mancBox mit den Januar-Kampfpaarungen und zusätzlichen Quellen für Zeiten und Übertragungen.
-Verlinkte Nachrichten, Zitate und Suchtreffer leuchten nach dem Sprung dreimal auf.
+0.3.47+79
+Überarbeitete Materialien, Lichtreflexe und Sprechblasen für die App-Stile.
+Aufklappbare Einstellungsmenüs und direkter App-Start ohne Neujahrsbild.
+Letzte Aktionen in zeitlicher Reihenfolge mit kompakten Rechteänderungen und Löschgruppen.
+Einblendbares Plus direkt am ausgewählten Chatordner.

@@ -100,7 +100,9 @@ String eventText(BuildContext c, Json a) {
             invite['invite_link'],
           ].whereType<String>().where((s) => s.trim().isNotEmpty).join(' · ')
         : '';
-    final label = tr(c, 'ist beigetreten', 'joined');
+    final label = type == 'chatEventMemberJoinedByRequest'
+        ? tr(c, 'ist nach Genehmigung beigetreten', 'joined after approval')
+        : tr(c, 'ist beigetreten', 'joined');
     return via.isEmpty ? label : '$label · $via';
   }
   return switch (type) {
@@ -145,6 +147,17 @@ String eventText(BuildContext c, Json a) {
           ? tr(c, 'hat die Sperre aufgehoben', 'lifted the ban')
           : a['new_status']?['@type'] == 'chatMemberStatusBanned'
           ? tr(c, 'hat ein Mitglied gesperrt', 'banned a member')
+          : a['new_status']?['@type'] == 'chatMemberStatusLeft'
+          ? tr(c, 'hat ein Mitglied entfernt', 'removed a member')
+          : a['new_status']?['@type'] == 'chatMemberStatusRestricted' &&
+                a['new_status']?['permissions']?['can_send_basic_messages'] ==
+                    false &&
+                a['old_status']?['permissions']?['can_send_basic_messages'] !=
+                    false
+          ? tr(c, 'hat ein Mitglied stummgeschaltet', 'muted a member')
+          : a['old_status']?['@type'] == 'chatMemberStatusRestricted' &&
+                a['new_status']?['@type'] == 'chatMemberStatusMember'
+          ? tr(c, 'hat die Einschränkung aufgehoben', 'lifted restrictions')
           : tr(c, 'hat Mitgliedsrechte geändert', 'changed member permissions'),
     'chatEventPhotoChanged' => tr(
       c,
@@ -292,7 +305,7 @@ String eventText(BuildContext c, Json a) {
     ),
     'chatEventForumTopicDeleted' => tr(c, 'Thema gelöscht', 'deleted topic'),
     'chatEventForumTopicPinned' => tr(c, 'Angeheftetes Thema', 'pinned topic'),
-    _ => type.replaceFirst('chatEvent', ''),
+    _ => tr(c, 'hat die Gruppe verwaltet', 'managed the group'),
   };
 }
 
@@ -318,50 +331,252 @@ List<List<Json>> logGroups(Iterable<Json> events) {
   return groups;
 }
 
-String logValue(BuildContext c, dynamic v) {
-  if (v is bool) return v ? tr(c, 'Ja', 'Yes') : tr(c, 'Nein', 'No');
-  if (v is List) return v.map((x) => logValue(c, x)).join(', ');
-  if (v is Map) {
-    final type = v['@type']?.toString() ?? '';
-    if (type == 'file' ||
-        type == 'localFile' ||
-        type == 'remoteFile' ||
-        type == 'minithumbnail') {
-      return '';
+const _permissions = {
+  'can_send_basic_messages': 'Textnachrichten senden',
+  'can_send_audios': 'Musik senden',
+  'can_send_documents': 'Dateien senden',
+  'can_send_photos': 'Fotos senden',
+  'can_send_videos': 'Videos senden',
+  'can_send_video_notes': 'Videonachrichten senden',
+  'can_send_voice_notes': 'Sprachnachrichten senden',
+  'can_send_polls': 'Umfragen senden',
+  'can_send_other_messages': 'Sticker, GIFs und Spiele senden',
+  'can_add_link_previews': 'Linkvorschauen einbetten',
+  'can_react_to_messages': 'Auf Nachrichten reagieren',
+  'can_edit_tag': 'Eigene Mitgliedsbezeichnung ändern',
+  'can_change_info': 'Gruppeninformationen ändern',
+  'can_invite_users': 'Mitglieder einladen',
+  'can_pin_messages': 'Nachrichten anheften',
+  'can_create_topics': 'Themen erstellen',
+  'can_manage_chat': 'Gruppe verwalten',
+  'can_post_messages': 'Nachrichten veröffentlichen',
+  'can_edit_messages': 'Nachrichten bearbeiten',
+  'can_delete_messages': 'Nachrichten löschen',
+  'can_restrict_members': 'Mitglieder einschränken',
+  'can_manage_topics': 'Themen verwalten',
+  'can_promote_members': 'Administratoren ernennen',
+  'can_manage_video_chats': 'Sprachchats verwalten',
+  'can_post_stories': 'Storys veröffentlichen',
+  'can_edit_stories': 'Storys bearbeiten',
+  'can_delete_stories': 'Storys löschen',
+  'can_manage_direct_messages': 'Direktnachrichten verwalten',
+  'can_manage_tags': 'Mitgliedsbezeichnungen verwalten',
+  'can_send_welcome_messages': 'Begrüßungen senden',
+  'is_anonymous': 'Anonym bleiben',
+};
+
+Map<String, bool> changedLogRights(Json a, {Json? defaults}) {
+  final admin = a['@type'] == 'chatEventMemberPromoted';
+  Json? rights(String prefix) {
+    final direct = a['${prefix}_permissions'];
+    if (direct is Json) return direct;
+    final status = a['${prefix}_status'];
+    if (status is! Json) return null;
+    final flags = status[admin ? 'rights' : 'permissions'];
+    if (flags is Json) return flags;
+    switch (status['@type']) {
+      case 'chatMemberStatusMember':
+      case 'chatMemberStatusLeft':
+        if (!admin) return defaults;
+        return {for (final k in _permissions.keys) k: false};
+      case 'chatMemberStatusBanned':
+        return {for (final k in _permissions.keys) k: false};
+      default:
+        return null;
     }
-    return [
-      if (type.startsWith('chatMemberStatus'))
-        type.substring('chatMemberStatus'.length),
-      for (final k in v.keys)
-        if (![
-              '@type',
-              'sizes',
-              'local',
-              'remote',
-              'minithumbnail',
-              'thumbnail',
-              'data',
-              'file',
-              'animation',
-              'small_animation',
-            ].contains(k) &&
-            v[k] != null)
-          '${k.toString().replaceAll('_', ' ')}: ${logValue(c, v[k])}',
-    ].join(' · ');
   }
-  return v?.toString() ?? '—';
+
+  final before = rights('old'), after = rights('new');
+  return {
+    for (final e in _permissions.entries)
+      if (before?[e.key] is bool &&
+          after?[e.key] is bool &&
+          before![e.key] != after![e.key])
+        e.value: after[e.key] as bool,
+  };
+}
+
+String _duration(int seconds) {
+  if (seconds <= 0) return 'Unbefristet';
+  return [
+    if (seconds >= 86400) '${seconds ~/ 86400} Tage',
+    if (seconds % 86400 >= 3600) '${seconds % 86400 ~/ 3600} Std.',
+    if (seconds % 3600 >= 60) '${seconds % 3600 ~/ 60} Min.',
+    if (seconds % 60 != 0) '${seconds % 60} Sek.',
+  ].join(' ');
+}
+
+// Telegram documents a rolling two-day window for Recent Actions.
+// https://telegram.org/blog/admin-revolution
+const logRetention = Duration(hours: 48);
+bool inLogWindow(Json event, int now) =>
+    event['date'] is int &&
+    (event['date'] as int) > now - logRetention.inSeconds;
+
+class _LogDetails extends StatelessWidget {
+  final Json action;
+  final int date;
+  final Json? defaults;
+  const _LogDetails(this.action, this.date, this.defaults, {super.key});
+  @override
+  Widget build(BuildContext c) {
+    final a = action;
+    final changes = changedLogRights(a, defaults: defaults);
+    final status = a['new_status'] ?? a['status'];
+    final until =
+        status?['restricted_until_date'] ??
+        status?['banned_until_date'] ??
+        status?['member_until_date'];
+    final details = <String>[];
+    void add(dynamic value) {
+      if (value is String && value.trim().isNotEmpty) details.add(value.trim());
+    }
+
+    if (until is int && (until == 0 || until > date)) {
+      add(
+        until == 0
+            ? 'Unbefristet'
+            : '${_duration(until - date)} · bis ${day(c, until)} ${clock(c, until)}',
+      );
+    }
+    if (status?['@type'] == 'chatMemberStatusRestricted' &&
+        changes.isEmpty &&
+        a['old_status']?['@type'] != 'chatMemberStatusRestricted' &&
+        defaults == null) {
+      add('Einschränkung aktiv');
+    }
+    for (final k in ['title', 'description', 'username', 'tag']) {
+      if (a['new_$k'] is String) {
+        add(a['new_$k'] == '' ? 'Entfernt' : a['new_$k']);
+      }
+    }
+    if (a['new_usernames'] case final List names) {
+      add(names.whereType<String>().join(' · '));
+    }
+    for (final k in ['new_slow_mode_delay', 'new_message_auto_delete_time']) {
+      if (a[k] case final int seconds) {
+        add(seconds == 0 ? 'Aus' : _duration(seconds));
+      }
+    }
+    for (final k in [
+      'has_protected_content',
+      'can_invite_users',
+      'is_all_history_available',
+      'has_aggressive_anti_spam_enabled',
+      'sign_messages',
+      'show_message_sender',
+      'has_automatic_translation',
+      'mute_new_participants',
+      'is_muted',
+      'is_forum',
+    ]) {
+      if (a[k] case final bool active) {
+        add(active ? 'Aktiviert' : 'Deaktiviert');
+      }
+    }
+    if (a['volume_level'] case final int volume) add('${volume / 100} %');
+    final topic = a['topic_info'] ?? a['new_topic_info'];
+    if (topic is Json) {
+      add(topic['name']);
+      if (a['@type'] == 'chatEventForumTopicToggleIsClosed') {
+        add(topic['is_closed'] == true ? 'Geschlossen' : 'Geöffnet');
+      }
+      if (a['@type'] == 'chatEventForumTopicToggleIsHidden') {
+        add(topic['is_hidden'] == true ? 'Ausgeblendet' : 'Sichtbar');
+      }
+    }
+    final link = a['new_invite_link'] ?? a['invite_link'];
+    if (link is Json &&
+        !(a['@type'] as String).startsWith('chatEventMemberJoined')) {
+      add(link['name']);
+      add(link['invite_link']);
+    }
+    add(a['new_location']?['address']);
+    final children = <Widget>[
+      for (final detail in details) Text(detail),
+      for (final right in changes.entries)
+        Row(
+          children: [
+            Icon(
+              right.value ? Icons.check_circle : Icons.cancel,
+              semanticLabel: right.value ? 'Erteilt' : 'Entzogen',
+              color: right.value
+                  ? const Color(0xff15b65e)
+                  : const Color(0xffee3645),
+              size: 19,
+            ),
+            const SizedBox(width: 7),
+            Expanded(child: Text(right.key)),
+          ],
+        ),
+    ];
+    if (children.isEmpty) return const SizedBox.shrink();
+    return Glass(
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        child: children.length > 4 || details.any((v) => v.length > 150)
+            ? ExpansionTile(
+                title: Text(
+                  changes.isNotEmpty
+                      ? '${changes.length} geänderte Rechte'
+                      : 'Details',
+                ),
+                subtitle: until is int && details.isNotEmpty
+                    ? Text(details.first)
+                    : null,
+                children: children,
+              )
+            : Column(mainAxisSize: MainAxisSize.min, children: children),
+      ),
+    );
+  }
 }
 
 class EventLog extends StatefulWidget {
   final Session s;
   final int group;
-  const EventLog(this.s, this.group, {super.key});
+  final int Function()? now;
+  const EventLog(this.s, this.group, {super.key, this.now});
   @override
   State<EventLog> createState() => _EventLog();
 }
 
 class _EventLog extends State<EventLog> with WidgetsBindingObserver {
-  Timer? timer;
+  final scroll = ScrollController(keepScrollOffset:false);
+  final center = GlobalKey();
+  // The split separates the upward-growing history from new rows below it.
+  String? pivot;
+  int get now =>
+      widget.now?.call() ?? DateTime.now().millisecondsSinceEpoch ~/ 1000;
+  bool get atEnd => !scroll.hasClients || scroll.position.extentAfter < 2;
+  Timer? timer, expiry;
+  void prune() {
+    expiry?.cancel();
+    final time = now;
+    final removed = events.where((e) => !inLogWindow(e, time)).toList();
+    if (removed.isNotEmpty) {
+      events.removeWhere((e) => !inLogWindow(e, time));
+      final ids = {for (final e in events) e['id'].toString()};
+      expanded.removeWhere((k) => !ids.contains(k));
+      final urls = {
+        for (final e in events) e['action']['invite_link']?['invite_link'],
+      };
+      _linkNames.removeWhere((key, _) => !urls.contains(key));
+      _requestedLinks.removeWhere((key) => !urls.contains(key));
+      if (!ids.contains(pivot)) pivot = null;
+    }
+    if (events.isNotEmpty) {
+      expiry = Timer(
+        Duration(
+          seconds: (events.last['date'] as int) + logRetention.inSeconds - time,
+        ),
+        () {
+          if (mounted) setState(prune);
+        },
+      );
+    }
+  }
+
   final expanded = <String>{};
   int? account;
   void refresh() {
@@ -375,12 +590,17 @@ class _EventLog extends State<EventLog> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) refresh();
+    if (state == AppLifecycleState.resumed) {
+      setState(prune);
+      refresh();
+    }
   }
 
   @override
   void dispose() {
     timer?.cancel();
+    expiry?.cancel();
+    scroll.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -426,6 +646,7 @@ class _EventLog extends State<EventLog> with WidgetsBindingObserver {
       if (mounted &&
           revision == seq &&
           s.me?['id'] == account &&
+          _requestedLinks.contains(url) &&
           result['invite_link'] == url &&
           name is String &&
           name.trim().isNotEmpty) {
@@ -453,6 +674,8 @@ class _EventLog extends State<EventLog> with WidgetsBindingObserver {
   }
 
   void clearLog() {
+    expiry?.cancel();
+    pivot = null;
     events.clear();
     expanded.clear();
     _requestedLinks.clear();
@@ -463,6 +686,7 @@ class _EventLog extends State<EventLog> with WidgetsBindingObserver {
     if (account != s.me?['id']) return;
     if (reset) {
       revision++;
+      if (scroll.hasClients) scroll.jumpTo(0);
       clearLog();
       more = true;
     } else if (busy || (!latest && !more)) {
@@ -492,15 +716,25 @@ class _EventLog extends State<EventLog> with WidgetsBindingObserver {
         if (!mounted || seq != revision || account != s.me?['id']) return;
         final batch = (page['events'] as List).cast<Json>();
         final before = pending.length;
+        final cutoffTime = now;
+        var expired = false;
         var overlap = false;
         for (final e in batch) {
           final id = e['id'].toString();
+          if (!inLogWindow(e, cutoffTime)) {
+            expired = true;
+            continue;
+          }
           if (id == cursor) continue;
           if (seen.add(id)) {
             pending.add(e);
           } else {
             overlap = true;
           }
+        }
+        if (expired) {
+          if (!latest || events.isEmpty) more = false;
+          break;
         }
         if (pending.length == before) {
           if (!latest || events.isEmpty) more = false;
@@ -515,11 +749,23 @@ class _EventLog extends State<EventLog> with WidgetsBindingObserver {
           break;
         }
       }
-      if (latest) {
-        events.insertAll(0, pending);
-      } else {
-        events.addAll(pending);
+      if (latest && pending.isNotEmpty && events.isNotEmpty) {
+        if (atEnd) {
+          pivot = null;
+          if (scroll.hasClients && scroll.offset != 0) scroll.jumpTo(0);
+        } else {
+          pivot ??= events.first['id'].toString();
+        }
       }
+      events.addAll(pending);
+      events.sort((a, b) {
+        final order = (b['date'] as int).compareTo(a['date'] as int);
+        if (order != 0) return order;
+        return (int.tryParse(b['id'].toString()) ?? 0).compareTo(
+          int.tryParse(a['id'].toString()) ?? 0,
+        );
+      });
+      prune();
     } catch (e) {
       if (seq == revision && mounted) {
         if (RegExp(
@@ -558,10 +804,11 @@ class _EventLog extends State<EventLog> with WidgetsBindingObserver {
     );
   }
 
-  List<WidgetBuilder> logRows(BuildContext c) {
+  (List<WidgetBuilder>, int) logRows(BuildContext c) {
+    int split = 0;
     final items = <WidgetBuilder>[];
     String? last;
-    for (final group in logGroups(events)) {
+    for (final group in logGroups(events.reversed)) {
       final e = group.first;
       final stamp = day(c, e['date']);
       if (last != stamp) {
@@ -575,6 +822,7 @@ class _EventLog extends State<EventLog> with WidgetsBindingObserver {
       last = stamp;
       if (group.length == 1) {
         items.add((c) => single(c, e));
+        if (pivot == e["id"].toString()) split = items.length;
         continue;
       }
       group.sort((x, y) {
@@ -582,6 +830,7 @@ class _EventLog extends State<EventLog> with WidgetsBindingObserver {
         return ((a?['id'] ?? 0) as int).compareTo(b?['id'] ?? 0);
       });
       final key = group.first['id'].toString();
+      final anchored = group.any((item) => item['id'].toString() == pivot);
       final open = expanded.contains(key);
       final count = group.length - 1;
       items.add((c) {
@@ -611,6 +860,19 @@ class _EventLog extends State<EventLog> with WidgetsBindingObserver {
                       expanded.remove(key);
                     } else {
                       expanded.add(key);
+                      pivot = key;
+                      final height = scroll.position.viewportDimension;
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (!mounted || !scroll.hasClients || pivot != key) {
+                          return;
+                        }
+                        scroll.jumpTo(
+                          (height * .42).clamp(
+                            0,
+                            scroll.position.maxScrollExtent,
+                          ),
+                        );
+                      });
                     }
                   }),
                   child: Text(
@@ -634,13 +896,14 @@ class _EventLog extends State<EventLog> with WidgetsBindingObserver {
           ),
         );
       });
+      if (anchored) split = items.length;
       if (open) {
         for (final ev in group.skip(1)) {
           items.add((_) => deletion(ev));
         }
       }
     }
-    return items;
+    return (items, split == 0 ? items.length : split);
   }
 
   @override
@@ -649,10 +912,10 @@ class _EventLog extends State<EventLog> with WidgetsBindingObserver {
       '': tr(c, 'Alle', 'All'),
       'message_edits': tr(c, 'Bearbeitet', 'Edits'),
       'message_deletions': tr(c, 'Gelöscht', 'Deleted'),
-      'message_pins': 'Pins',
+      'message_pins': tr(c, 'Angeheftete Nachrichten', 'Pins'),
       'member_joins': tr(c, 'Beitritte', 'Joins'),
       'member_invites': tr(c, 'Eingeladene Mitglieder', 'Invited members'),
-      'member_tag_changes': tr(c, 'Mitgliedstags', 'Member tags'),
+      'member_tag_changes': tr(c, 'Mitgliedsbezeichnungen', 'Member tags'),
       'subscription_extensions': tr(c, 'Verlängerungen', 'Subscriptions'),
       'video_chat_changes': tr(c, 'Sprachchats', 'Voice chats'),
       'member_leaves': tr(c, 'Austritte', 'Leaves'),
@@ -742,44 +1005,70 @@ class _EventLog extends State<EventLog> with WidgetsBindingObserver {
             Expanded(
               child: NotificationListener<ScrollNotification>(
                 onNotification: (n) {
-                  if (n.metrics.extentAfter < 220 && error == null) load();
+                  if (n.depth == 0 &&
+                      n.metrics.extentBefore < 220 &&
+                      error == null &&
+                      !busy &&
+                      more &&
+                      (n is ScrollUpdateNotification &&
+                              (n.scrollDelta ?? 0) < 0 ||
+                          n is OverscrollNotification && n.overscroll < 0)) {
+                    load();
+                  }
                   return false;
                 },
                 child: ListenableBuilder(
                   listenable: s,
                   builder: (c, _) {
                     if (s.me?['id'] != account) return const SizedBox.shrink();
-                    final rows = logRows(c);
-                    return ListView.builder(
-                      padding: const EdgeInsets.all(10),
-                      itemCount: rows.length + 1,
-                      itemBuilder: (c, i) {
-                        if (i == rows.length) {
-                          return busy
-                              ? const LinearProgressIndicator()
-                              : more || error != null
-                              ? TextButton(
-                                  onPressed: () => load(latest: error != null),
-                                  child: Text(
-                                    error ??
-                                        tr(
-                                          c,
-                                          'Weitere Aktionen',
-                                          'More actions',
-                                        ),
-                                  ),
-                                )
-                              : Center(
-                                  child: Text(
-                                    events.isEmpty
-                                        ? tr(c, 'Keine Aktionen', 'No events')
-                                        : '',
-                                  ),
-                                );
-                        }
-
-                        return rows[i](c);
-                      },
+                    final (rows, split) = logRows(c);
+                    return CustomScrollView(
+                      controller: scroll,
+                      center: center,
+                      anchor: 1,
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      slivers: [
+                        SliverList.builder(
+                          itemCount: split + 1,
+                          itemBuilder: (context, index) {
+                            if (index < split) {
+                              return Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                ),
+                                child: rows[split - 1 - index](context),
+                              );
+                            }
+                            if (busy) return const LinearProgressIndicator();
+                            if (more || error != null) {
+                              return TextButton(
+                                onPressed: () => load(
+                                  latest: error != null && events.isEmpty,
+                                ),
+                                child: Text(
+                                  error ??
+                                      tr(c, 'Weitere Aktionen', 'More actions'),
+                                ),
+                              );
+                            }
+                            return Center(
+                              child: Text(
+                                events.isEmpty
+                                    ? tr(c, 'Keine Aktionen', 'No events')
+                                    : '',
+                              ),
+                            );
+                          },
+                        ),
+                        SliverList.builder(
+                          key: center,
+                          itemCount: rows.length - split,
+                          itemBuilder: (context, i) => Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            child: rows[split + i](context),
+                          ),
+                        ),
+                      ],
                     );
                   },
                 ),
@@ -824,7 +1113,7 @@ class _EventLog extends State<EventLog> with WidgetsBindingObserver {
                         TextSpan(
                           children: [
                             TextSpan(
-                              text: label.isEmpty ? '…' : label,
+                              text: label.isEmpty ? name(who) : label,
                               style: TextStyle(
                                 color: senderColor(c, who['user_id'] ?? 0),
                                 fontWeight: FontWeight.w600,
@@ -832,7 +1121,7 @@ class _EventLog extends State<EventLog> with WidgetsBindingObserver {
                             ),
                             TextSpan(
                               text:
-                                  ' ${eventText(c, a)} ${subject == null ? '' : display(s.sender(subject))} · ${clock(c, e['date'])}',
+                                  ' ${eventText(c, a)} ${subject == null ? '' : name(subject)} · ${clock(c, e['date'])}',
                             ),
                           ],
                         ),
@@ -857,7 +1146,7 @@ class _EventLog extends State<EventLog> with WidgetsBindingObserver {
           ),
         ),
         for (final key in ['old_message', 'new_message', 'message'])
-          if (a[key] != null) ...[
+          if (a[key] is Json && a[key]['content'] is Json) ...[
             if (key != 'message')
               Text(
                 key == 'old_message'
@@ -875,26 +1164,12 @@ class _EventLog extends State<EventLog> with WidgetsBindingObserver {
 
         if (a['approver_user_id'] case final int id)
           Text('${tr(c, "Genehmigt von", "Approved by")} ${name(user(id))}'),
-        for (final k in a.keys)
-          if (![
-                '@type',
-                'approver_user_id',
-                'user_id',
-                'member_id',
-                'participant_id',
-                'message',
-                'old_message',
-                'new_message',
-              ].contains(k) &&
-              !(k == 'invite_link' &&
-                  a['@type'].startsWith('chatEventMemberJoined')) &&
-              !k.startsWith('new_'))
-            if (k.startsWith('old_'))
-              Text(
-                '${logValue(c, a[k])} → ${logValue(c, a["new_${k.substring(4)}"])}',
-              )
-            else
-              Text(logValue(c, a[k])),
+        _LogDetails(
+          a,
+          e['date'],
+          s.chats[widget.group]?['permissions'] as Json?,
+          key: ValueKey('details-${e['id']}'),
+        ),
       ],
     );
   }

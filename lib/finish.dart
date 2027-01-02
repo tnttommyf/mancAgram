@@ -229,6 +229,73 @@ class Orb extends CustomPainter {
 
 // A single contour, with fixed reflections in surface-local coordinates.
 // The broad highlights fade into the face before the text baseline.
+// Reflection of a broad overhead light and a narrow, curved lower rim.
+class Luxury3DPainter extends CustomPainter {
+  final Color base, accent;
+  final double radius, gloss, opacity;
+  const Luxury3DPainter({
+    required this.base, required this.accent,
+    this.radius = 28, this.gloss = 1, this.opacity = 1,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final a = opacity.clamp(0.0, 1.0).toDouble();
+    final g = gloss.clamp(0.0, 1.0).toDouble();
+    if (a == 0 || size.shortestSide <= 2) return;
+    final rect = Offset.zero & size;
+    final shape = RRect.fromRectAndRadius(rect.deflate(1), Radius.circular(radius)).scaleRadii();
+    Color mix(Color color,double strength) =>
+        Color.lerp(base,color,strength)!.withValues(alpha:a);
+    canvas.drawRRect(shape,Paint()..shader=LinearGradient(
+      begin:Alignment.topCenter,end:Alignment.bottomCenter,
+      colors:[mix(Colors.white,.28*g),mix(Colors.white,.12*g),
+        mix(Colors.black,.12*g),mix(Colors.black,.62*g),
+        mix(Colors.black,.45*g),mix(Colors.white,.20*g)],
+      stops:const [0,.12,.28,.60,.86,1],
+    ).createShader(rect));
+    canvas.save();
+    canvas.clipRRect(shape);
+    canvas.drawRect(rect,Paint()..shader=LinearGradient(
+      begin:Alignment.topCenter,end:Alignment.bottomCenter,
+      colors:[Colors.white.withValues(alpha:.85*g*a),Colors.white.withValues(alpha:.30*g*a),
+        Colors.transparent,Colors.transparent,accent.withValues(alpha:.35*g*a)],
+      stops:const [0,.08,.35,.83,1],
+    ).createShader(rect));
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(Luxury3DPainter old) =>
+      old.base!=base || old.accent!=accent || old.radius!=radius ||
+      old.gloss!=gloss || old.opacity!=opacity;
+}
+
+void domeReflection(Canvas c, RRect shape, Color tint, double gloss) {
+  final b = shape.outerRect;
+  if (b.shortestSide < 8 || gloss <= 0) return;
+  final d = (b.shortestSide * .46).clamp(3.0, 36.0);
+  Color light(double a) => Colors.white.withValues(alpha:(a*gloss).clamp(0,1));
+  c.save();
+  c.clipRRect(shape);
+  final crown = Path()..moveTo(b.left,b.top)..lineTo(b.right,b.top)
+    ..lineTo(b.right,b.top+d*.31)
+    ..cubicTo(b.right-b.width*.18,b.top+d*1.05,b.left+b.width*.13,b.top+d*.51,b.left,b.top+d*.92)..close();
+  c.drawPath(crown,Paint()..shader=LinearGradient(begin:Alignment.topCenter,end:Alignment.bottomCenter,
+    colors:[light(.74),light(.26),light(.035),light(0)],stops:const [0,.24,.8,1])
+    .createShader(Rect.fromLTWH(b.left,b.top,b.width,d)));
+  final edge = Paint()..style=PaintingStyle.stroke..strokeWidth=d*.27
+    ..maskFilter=MaskFilter.blur(BlurStyle.normal,d*.14)
+    ..shader=LinearGradient(begin:Alignment.topCenter,end:Alignment.bottomCenter,colors:[
+      light(.84),light(.06),Colors.black.withValues(alpha:.42*gloss),tint.withValues(alpha:.45*gloss)
+    ],stops:const [0,.28,.84,1]).createShader(b);
+  c.drawRRect(shape.deflate(d*.12),edge);
+  c.drawRRect(shape.deflate(d*.105), Paint()..style=PaintingStyle.stroke..strokeWidth=.92
+    ..shader=LinearGradient(colors:[light(.03),light(.96),light(.05),light(.4),light(.08),light(.9),light(.04)],
+      stops:const [0,.09,.19,.53,.78,.95,1]).createShader(b));
+  c.restore();
+}
+
 class Rim extends CustomPainter {
   final Color accent;
   final double radius;
@@ -236,6 +303,7 @@ class Rim extends CustomPainter {
   final Trim trim;
   final bool matte;
   final Color? highlight;
+  final Luxury3DPainter? body;
   Rim(
     this.accent,
     this.radius, [
@@ -243,12 +311,14 @@ class Rim extends CustomPainter {
     this.trim = defaultTrim,
     this.matte = false,
     this.highlight,
+    this.body,
   ]);
 
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width, h = size.height;
     if (!size.isFinite || size.shortestSide < 8) return;
+    body?.paint(canvas,size);
     if (!trim.enabled) return;
     final stroke = (dpr * trim.width).round().clamp(1, 32) / dpr;
     final rect = (Offset.zero & size).deflate(stroke / 2);
@@ -256,6 +326,7 @@ class Rim extends CustomPainter {
       rect,
       Radius.circular(radius),
     ).scaleRadii();
+    if (!matte) domeReflection(canvas, shape, trim.color ?? accent, body == null ? .93 : body!.gloss * body!.opacity);
     final blue = highlight == null
         ? Color.lerp(const Color(0xff139aff), accent, .24)!
         : accent;
@@ -356,6 +427,19 @@ class Rim extends CustomPainter {
       brush.color = Colors.white.withValues(alpha: trim.light);
     }
     canvas.drawRRect(shape, brush);
+    if (!matte && trim.light > 0 && trim.width > 0) {
+      final metal=trim.color ?? accent;
+      final intensity=(trim.light*(body?.opacity ?? 1)).clamp(0,1).toDouble();
+      final inset=stroke+1.25;
+      if(shape.outerRect.shortestSide>inset*3) {
+        final highlight=Paint()..style=PaintingStyle.stroke..strokeWidth=stroke.clamp(.65,1.4).toDouble()
+          ..shader=LinearGradient(begin:Alignment.topCenter,end:Alignment.bottomCenter,colors:[
+            pearl.withValues(alpha:intensity),metal.withValues(alpha:.28*intensity),
+            metal.withValues(alpha:.10*intensity),metal.withValues(alpha:.95*intensity),
+            pearl.withValues(alpha:intensity)],stops:const [0,.16,.68,.94,1]).createShader(rect);
+        canvas.drawRRect(shape.deflate(inset),highlight);
+      }
+    }
     if (!small) {
       brush.style = PaintingStyle.fill;
       light(w * .59, .65, w * .079, 1.65, pearl, .99);
@@ -365,6 +449,7 @@ class Rim extends CustomPainter {
 
   @override
   bool shouldRepaint(Rim old) =>
+      body != old.body ||
       old.highlight != highlight ||
       old.trim != trim ||
       old.matte != matte ||
@@ -745,22 +830,7 @@ void paintFinish(
   final shape = RRect.fromRectAndRadius(bounds, radius).scaleRadii();
   if (!sample && v.gloss > 0) {
     final g = v.gloss;
-    c.drawRRect(
-      shape,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            Colors.white.withValues(alpha: .58 * g),
-            Colors.white.withValues(alpha: .13 * g),
-            Colors.transparent,
-            Colors.black.withValues(alpha: .24 * g),
-            Colors.white.withValues(alpha: .18 * g),
-          ],
-          stops: const [0, .16, .51, .88, 1],
-        ).createShader(bounds),
-    );
+    domeReflection(c,shape,v.trim.color ?? accent,g);
   }
   final t = v.trim;
   if (!sample && (!edge || !t.enabled)) return;
@@ -797,14 +867,21 @@ class FinishPainter extends CustomPainter {
   final SurfaceValues values;
   final Color accent;
   final bool edge, sample;
+  final Color? base;
   FinishPainter(
     this.values,
     this.accent, {
+    this.base,
     this.edge = true,
     this.sample = false,
   });
   @override
-  void paint(Canvas canvas, Size size) => paintFinish(
+  void paint(Canvas canvas, Size size) {
+    if (base!=null && !sample && values.gloss>0) {
+      Luxury3DPainter(base:base!,accent:values.trim.color ?? accent,
+        radius:values.radius,opacity:values.opacity,gloss:values.gloss).paint(canvas,size);
+    }
+    paintFinish(
     canvas,
     Offset.zero & size,
     values,
@@ -812,8 +889,10 @@ class FinishPainter extends CustomPainter {
     edge: edge,
     sample: sample,
   );
+  }
   @override
   bool shouldRepaint(FinishPainter old) =>
+      base != old.base ||
       values != old.values ||
       accent != old.accent ||
       edge != old.edge ||

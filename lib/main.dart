@@ -1,5 +1,7 @@
+import 'setting_branch.dart';
 import 'gift_permissions.dart';
 import 'app_style.dart';
+import 'material24.dart';
 import 'personal_design.dart';
 import 'people.dart';
 import 'group_voice.dart';
@@ -15,7 +17,7 @@ import 'rotation.dart';
 import 'typefaces.dart';
 import 'chat_dimensions.dart';
 import 'updates.dart';
-import 'new_year.dart';
+
 import 'chat_candidates.dart';
 import 'chat_exit.dart';
 import 'folder_picker.dart';
@@ -97,13 +99,9 @@ final accounts = Accounts();
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   registerFontLicenses();
-  final seasonal = newYearActive(DateTime.now());
-  final app = _initializeApp();
-  if (seasonal) {
-    runApp(NewYearStart(app));
-  } else {
-    runApp(await app);
-  }
+  final boot = _initializeApp();
+  await Future.wait(approvedMaterials.values.map(materialImages.preload));
+  runApp(MaterialResources(await boot));
 }
 
 Future<Widget> _initializeApp() async {
@@ -272,11 +270,13 @@ Future<bool> confirm(BuildContext c, String text) async =>
 void accountMenu(BuildContext c, {bool settings = false}) => glassSheet(
   context: c,
 
-  builder: (ctx) => SafeArea(
+  builder: (ctx) => accountChoices(c,ctx),
+);
+Widget accountChoices(BuildContext c, BuildContext? ctx) => SafeArea(
     child: ListenableBuilder(
       listenable: accounts,
       builder: (_, _) => ListView(
-        shrinkWrap: true,
+        primary:false,shrinkWrap: true,
         children: [
           for (final s in accounts.sessions.values)
             sheetOption(
@@ -293,7 +293,7 @@ void accountMenu(BuildContext c, {bool settings = false}) => glassSheet(
                   child: const Icon(Icons.person),
                 ),
                 onTap: () {
-                  Navigator.pop(ctx);
+                  if(ctx!=null) Navigator.pop(ctx);
                   accounts.select(s.slot);
                 },
                 trailing: IconButton(
@@ -309,7 +309,7 @@ void accountMenu(BuildContext c, {bool settings = false}) => glassSheet(
                     )) {
                       return;
                     }
-                    if (ctx.mounted) Navigator.pop(ctx);
+                    if (ctx!=null && ctx.mounted) Navigator.pop(ctx);
                     await accounts.current.guard(() => accounts.remove(s.slot));
                   },
                 ),
@@ -321,7 +321,7 @@ void accountMenu(BuildContext c, {bool settings = false}) => glassSheet(
                 leading: const Icon(Icons.add),
                 title: Text(tr(c, 'Konto hinzufügen', 'Add account')),
                 onTap: () {
-                  Navigator.pop(ctx);
+                  if(ctx!=null) Navigator.pop(ctx);
                   accounts.select(
                     List.generate(
                       6,
@@ -334,8 +334,7 @@ void accountMenu(BuildContext c, {bool settings = false}) => glassSheet(
         ],
       ),
     ),
-  ),
-);
+  );
 
 bool canRemoveChat(Json chat, bool both, int? self) => both
     ? (chat['type']?['@type']) == 'chatTypePrivate' &&
@@ -425,6 +424,7 @@ class _Home extends State<Home> {
     setState(() {
       page = 1;
       selected = null;
+      addAt=null;
       boxing = false;
       query = '';
       settingsQuery = '';
@@ -462,6 +462,7 @@ class _Home extends State<Home> {
   bool draggingFolder = false;
   final movingTab = GlobalKey();
 
+  String? addAt;
   Folder? selected;
   Folder get folder =>
       prefs.folders.contains(selected) ? selected! : prefs.folders.first;
@@ -1143,6 +1144,41 @@ class _Home extends State<Home> {
             () => openRule(rule),
           ),
     ];
+    Widget setting((String,String,IconData,VoidCallback) e) {
+      final leading=AppStyle.of(c).emblem(e.$3.codePoint) ?? Icon(e.$3,color: AppStyle.of(c).ink ?? Theme.of(c).colorScheme.primary);
+      final title=Text(tr(c,e.$1,e.$2),style:e.$1=='Designs'?const TextStyle(fontWeight:FontWeight.bold):null);
+      final Widget? content=switch(e.$1) {
+        'Designs'=>DesignMenu(session,embedded:true),
+        'Benachrichtigungen & Töne'=>AlertSettings(session),
+        'Blockierte Nutzer'=>SecurityList(session,devices:false),
+        'Aktive Sitzungen'=>SecurityList(session,devices:true),
+        'Sprache'=>Column(children:[
+          for(final entry in {'system':'System',...languages}.entries)
+            ListTile(title:Text(entry.value),trailing:(prefs.options['lang']??'system')==entry.key?const Icon(Icons.check):null,
+              onTap:()=>prefs.set('lang',entry.key=='system'?null:entry.key)),
+        ]),
+        'Konten'=>accountChoices(c,null),
+        'Datum & Zeitzone'=>DateSettings(prefs),
+        'Telefonnummer' when e.$3==Icons.phone_outlined=>OwnPhone(accounts),
+        'mancHub'=>HubSettings(session,()=>setState(()=>page=4)),
+        'Schnellreaktion'=>QuickSettings(prefs),
+        'App-Sperre'=>ProtectionSettings(session),
+        'Passkeys'=>TelegramSecurity(session,keys:true),
+        'Automatische Nachrichtenlöschung'=>TelegramSecurity(session,keys:false),
+        'App-Berechtigungen'=>const PermissionsPage(),
+        'Daten & Speicher'=>DataSettings(session),
+        'Energiesparmodus'=>PowerSettings(prefs),
+        'Bio'||'Geburtstag' when settingsQuery.trim().isEmpty=>Column(children:[
+          for(final restricted in [false,true]) ListTile(
+            title:Text(!restricted?tr(c,'Jeder','Everyone'):e.$1=='Bio'?tr(c,'Gruppen ausschließen','Exclude groups'):tr(c,'Ausgewählte Personen','Selected people')),
+            onTap:()=>session.guard(()=>profileRules(c,session,e.$1=='Bio',restricted:restricted))),
+        ]),
+        _=>null,
+      };
+      if(content==null) return ListTile(leading:leading,title:title,onTap:e.$4);
+      return SettingBranch(key:ValueKey(e.$1),leading:leading,title:title,content:content,
+        editor:!const {'Designs','Sprache','Konten','Bio','Geburtstag'}.contains(e.$1));
+    }
     const sections = [
       'Personalisierung',
       'Konto & Profil',
@@ -1213,19 +1249,7 @@ class _Home extends State<Home> {
                     Padding(
                       padding: const EdgeInsets.only(bottom: 4),
                       child: MenuPanel(
-                        ListTile(
-                          leading: AppStyle.of(c).emblem(e.$3.codePoint) ?? Icon(
-                            e.$3,
-                            color: AppStyle.of(c).ink ?? Theme.of(c).colorScheme.primary,
-                          ),
-                          title: Text(
-                            tr(c, e.$1, e.$2),
-                            style: e.$1 == 'Designs'
-                                ? const TextStyle(fontWeight: FontWeight.bold)
-                                : null,
-                          ),
-                          onTap: e.$4,
-                        ),
+                        setting(e),
                         variant: e.$3.codePoint,
                         radius: 17,
                         blur: 4,
@@ -1244,10 +1268,13 @@ class _Home extends State<Home> {
                       collapsedShape: const Border(),
                       children: [
                         for (final rule in rules.entries)
-                          ListTile(
+                          SettingBranch(
+                            key:ValueKey('privacy-${rule.key}'),
                             title: Text(tr(c, rule.value, english(rule.key))),
-                            trailing: const Icon(Icons.chevron_right),
-                            onTap: () => openRule(rule),
+                            editor:true,
+                            content: rule.key==voicePermission||rule.key=='Gifts'
+                              ? GiftPermissions(session,voice:rule.key==voicePermission)
+                              : Privacy(session,'userPrivacySetting${rule.key}',rule.value),
                           ),
                       ],
                     ),
@@ -1357,7 +1384,7 @@ class _Home extends State<Home> {
         (prefs.classic || standardSkins.any((v) => v.key == prefs.rawSkin.key));
     final image = prefs.classic || styleBackground ? null : prefs.image(prefs.banner);
     final bg = prefs.color('list') ?? Theme.of(c).colorScheme.surface;
-    final fg = (AppStyle.of(c).modeled ? prefs.color("cardInk") : null) ?? AppStyle.of(c).ink ?? (prefs.classic
+    final fg = AppStyle.of(c).cardInk(prefs,Theme.of(c)) ?? (prefs.classic
         ? Theme.of(c).colorScheme.onSurface
         : readable(prefs.color('cardColor') ?? bg, prefs.color('font')));
     Widget chip(Folder f) {
@@ -1390,7 +1417,8 @@ class _Home extends State<Home> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              ChoiceChip(
+              Builder(builder:(ctx){
+                final chip=ChoiceChip(
                 chipAnimationStyle: folderChipMotion,
                 label: folderLabel(title, count: count),
                 selected: !boxing && f == folder,
@@ -1398,17 +1426,36 @@ class _Home extends State<Home> {
                 onSelected: (_) {
                   setState(() {
                     boxing = false;
+                    addAt=selected==f && addAt==f.key ? null : f.key;
                     selected = f;
                   });
                 },
-              ),
+              );
+                if(prefs.classic)return chip;
+                final chosen=!boxing && f==folder;
+                return MenuPanel(Builder(builder:(inner){
+                  final ink=DefaultTextStyle.of(inner).style.color??Theme.of(ctx).colorScheme.onSurface;
+                  final theme=ChipTheme.of(inner);
+                  return ChipTheme(data:theme.copyWith(
+                    backgroundColor:Colors.transparent,
+                    selectedColor:ink.withValues(alpha:.14),
+                    side:chosen?BorderSide(color:ink,width:1.6):BorderSide.none,
+                    labelStyle:theme.labelStyle?.copyWith(color:ink),
+                    secondaryLabelStyle:theme.labelStyle?.copyWith(color:ink,fontWeight:FontWeight.bold),
+                  ),child:chip);
+                }),radius:22);
+              }),
               if (!boxing &&
                   f == folder &&
-                  (f.key.startsWith('custom-') || f.telegramId != null))
+                  moving==null && addAt==f.key)
                 Glass(
                   IconButton(
                     key: const ValueKey('folder-add-chats'),
-                    tooltip: tr(c, 'Chats hinzufügen', 'Add chats'),
+                    tooltip:switch(f.key){
+                      'all'=>tr(c,'Aus Archiv holen','Unarchive'),
+                      'archive'=>tr(c,'Archivieren','Archive'),
+                      _=>tr(c,'Chats hinzufügen','Add chats'),
+                    },
                     padding: EdgeInsets.zero,
                     constraints: const BoxConstraints(
                       minWidth: 36,
@@ -1500,10 +1547,11 @@ class _Home extends State<Home> {
                           ].contains(banners[prefs.banner])))
                     Visibility.maintain(
                       visible: !hideWordmark,
-                      child: Center(
+                      child: Padding(
+                      padding: const EdgeInsets.only(right: 150),
                       child: Padding(
                         padding: const EdgeInsets.all(14),
-                        child: Text(
+                        child: FittedBox(fit: BoxFit.scaleDown,child: Text(
                           'mancAgram',
                           style: Theme.of(c).textTheme.headlineSmall?.copyWith(
                             fontWeight: FontWeight.bold,
@@ -1511,7 +1559,7 @@ class _Home extends State<Home> {
                                 ? Theme.of(c).colorScheme.primary
                                 : Colors.white,
                           ),
-                        ),
+                        )),
                       ),
                     )),
                   Positioned(
@@ -1684,7 +1732,7 @@ class _Home extends State<Home> {
                                       'new' => ActionChip(
                                         chipAnimationStyle: folderChipMotion,
                                         label: folderLabel(
-                                          tr(c, '+ Neu', '+ New'),
+                                          tr(c, 'Neu', 'New'),
                                         ),
                                         onPressed: () => editFolder(),
                                       ),
@@ -1871,6 +1919,7 @@ class _Home extends State<Home> {
                           return;
                         }
                         setState(() {
+                          addAt=null;
                           page = i;
                           query = '';
                           settingsQuery = '';

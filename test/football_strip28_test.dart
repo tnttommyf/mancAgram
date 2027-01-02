@@ -169,7 +169,7 @@ void main() {
         await t.pumpAndSettle();
         expect(s.preferences.strip.indexOf(key), isNot(old), reason: key);
       }
-      await t.tap(find.text('+ New'));
+      await t.tap(find.text('New'));
       await t.pumpAndSettle();
       expect(find.text('Folder name'), findsOneWidget);
     });

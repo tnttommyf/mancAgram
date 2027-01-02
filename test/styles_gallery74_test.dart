@@ -25,7 +25,7 @@ void main() {
     }, {});
     expect(AppStyle.selected(p), AppStyle.luxury);
     expect(AppStyle.choices.length, 24);
-      expect(AppStyle.values.length, 45);
+    expect(AppStyle.values.length, 45);
     for (final style in AppStyle.values) {
       style.apply(p);
       p.set('accent', 0xff449955);
@@ -153,16 +153,26 @@ void main() {
             .first,
       );
       await t.pumpAndSettle();
+      await Scrollable.ensureVisible(
+        t.element(find.text('Rose Garden 3D')),
+        alignment: .5,
+      );
+      await t.pumpAndSettle();
       await t.tap(find.text('Rose Garden 3D'));
       await t.pumpAndSettle();
       expect(find.byType(StylePreview), findsOneWidget);
       expect(AppStyle.selected(s.preferences), AppStyle.luxury);
-      await t.tap(find.byType(PreviewAvatar).first);
+      await t.tap(find.byType(PreviewAvatar).at(1));
       await t.pumpAndSettle();
       expect(find.byType(Bubble), findsNWidgets(2));
       await t.tap(find.byTooltip('Cancel'));
       await t.pumpAndSettle();
       expect(AppStyle.selected(s.preferences), AppStyle.luxury);
+      await Scrollable.ensureVisible(
+        t.element(find.text('Rose Garden 3D')),
+        alignment: .5,
+      );
+      await t.pumpAndSettle();
       await t.tap(find.text('Rose Garden 3D'));
       await t.pumpAndSettle();
       await t.tap(find.byTooltip('Apply'));
@@ -179,8 +189,13 @@ void main() {
           '@type': 'stories',
           'stories': [
             if (r['from_story_id'] == 0)
-              {'poster_chat_id': r['chat_id'], 'id': 5, 'date': 600,
-               'content': <String, dynamic>{}, 'is_posted_to_chat_page': false},
+              {
+                'poster_chat_id': r['chat_id'],
+                'id': 5,
+                'date': 600,
+                'content': <String, dynamic>{},
+                'is_posted_to_chat_page': false,
+              },
             if (r['from_story_id'] == 0)
               {
                 'poster_chat_id': r['chat_id'],
@@ -211,15 +226,18 @@ void main() {
         expect(calls.last['@type'], 'getChatPostedToChatPageStories');
         expect(calls.last['chat_id'], id);
         expect(find.byType(GridView), findsOneWidget);
-        expect(t.widget<GridView>(find.byType(GridView)).childrenDelegate.estimatedChildCount, 1);
+        expect(
+          t
+              .widget<GridView>(find.byType(GridView))
+              .childrenDelegate
+              .estimatedChildCount,
+          1,
+        );
         expect(
           find.byIcon(Icons.more_horiz),
           id == 42 ? findsOneWidget : findsNothing,
         );
-        expect(
-          find.byIcon(Icons.history),
-          findsNothing,
-        );
+        expect(find.byIcon(Icons.history), findsNothing);
         if (id == 42) {
           await t.tap(find.byIcon(Icons.more_horiz));
           await t.pumpAndSettle();
@@ -242,7 +260,10 @@ void main() {
           expect(toggle['story_id'], 3);
           expect(toggle['story_poster_chat_id'], 42);
           expect(calls.where((r) => r['@type'] == 'deleteStory'), isEmpty);
-          expect(calls.where((r) => r['@type'] == 'getChatArchivedStories'), isEmpty);
+          expect(
+            calls.where((r) => r['@type'] == 'getChatArchivedStories'),
+            isEmpty,
+          );
         }
       }
       expect(t.takeException(), isNull);

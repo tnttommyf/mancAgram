@@ -350,7 +350,10 @@ void main() {
         ),
       );
       Future<void> tap(String label) async {
-        await t.tap(find.text(label).first);
+        final item=find.text(label).first;
+        await Scrollable.ensureVisible(t.element(item),alignment:.5);
+        await t.pumpAndSettle();
+        await t.tap(item);
         await t.pumpAndSettle();
       }
 
@@ -429,7 +432,10 @@ void main() {
         home: DesignMenu(s, sectionId: 1),
       ));
       Future<void> tap(String label) async {
-        await t.tap(find.text(label).first);
+        final item=find.text(label).first;
+        await Scrollable.ensureVisible(t.element(item),alignment:.5);
+        await t.pumpAndSettle();
+        await t.tap(item);
         await t.pumpAndSettle();
       }
       await tap('Special Designs');

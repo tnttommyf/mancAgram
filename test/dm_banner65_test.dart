@@ -50,7 +50,7 @@ void main() {
         expect(stored, isEmpty);
         Future<void> tapChoice(int i) async {
           final chip = find.byType(ChoiceChip).at(i);
-          await t.ensureVisible(chip);
+          await Scrollable.ensureVisible(t.element(chip), alignment: .5);
           await t.pumpAndSettle();
           await t.tap(chip);
           await t.pump();
@@ -82,7 +82,7 @@ void main() {
         await tapChoice(1);
         await tapChoice(9);
         final spectrum = find.byType(Spectrum);
-        await t.ensureVisible(spectrum);
+        await Scrollable.ensureVisible(t.element(spectrum), alignment: .5);
         await t.pumpAndSettle();
         await t.tapAt(t.getTopLeft(spectrum) + const Offset(91, 28));
         await t.pumpAndSettle();
@@ -92,8 +92,11 @@ void main() {
           prefs.options.keys,
           unorderedEquals(['skin', 'accent', 'dmBannerColor']),
         );
-        await t.pageBack();
+        await t.ensureVisible(entry.first);
         await t.pumpAndSettle();
+        await t.tap(entry.first);
+        await t.pumpAndSettle();
+        expect(find.byType(DmBannerSettings), findsNothing);
         prefs.set('skin', 'Broken Glass');
         await prefs.pending;
         final restored = Preferences((_) async {}, jsonDecode(stored));

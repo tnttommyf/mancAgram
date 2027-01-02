@@ -80,37 +80,21 @@ class DateSettings extends StatelessWidget {
           padding: const EdgeInsets.all(14),
           children: [
             Glass(
-              ListTile(
+              ExpansionTile(
                 title: const Text('Zeitzone'),
-                subtitle: Text(
-                  zone == ''
-                      ? 'Automatisch · ${DateTime.now().timeZoneName}'
-                      : zone,
-                ),
-                onTap: () async {
+                subtitle: Text(zone==''?'Automatisch · ${DateTime.now().timeZoneName}':zone),
+                children:[Builder(builder:(_){
                   AppTime.init();
-                  final zones = [
-                    '',
-                    ...tz.timeZoneDatabase.locations.keys.toList()..sort(),
-                  ];
-                  final value = await Navigator.push<String>(
-                    c,
-                    MaterialPageRoute(
-                      builder: (ctx) => Scaffold(
-                        appBar: AppBar(title: const Text('Zeitzone')),
-                        body: ListView.builder(
-                          itemCount: zones.length,
-                          itemBuilder: (_, i) => ListTile(
-                            title: Text(i == 0 ? 'Automatisch' : zones[i]),
-                            selected: zone == zones[i],
-                            onTap: () => Navigator.pop(ctx, zones[i]),
-                          ),
-                        ),
-                      ),
+                  final zones=['',...tz.timeZoneDatabase.locations.keys.toList()..sort()];
+                  return SizedBox(height:240,child:ListView.builder(
+                    primary:false,itemCount:zones.length,
+                    itemBuilder:(_,i)=>ListTile(
+                      title:Text(i==0?'Automatisch':zones[i]),
+                      selected:zone==zones[i],
+                      onTap:()=>p.set('timeZone68',zones[i]),
                     ),
-                  );
-                  if (value != null) p.set('timeZone68', value);
-                },
+                  ));
+                })],
               ),
             ),
             Glass(
