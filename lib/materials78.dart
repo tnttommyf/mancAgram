@@ -231,8 +231,12 @@ class _Finish78 extends CustomPainter {
         ? .08
         : .32;
     final tintTarget = (automatic ? cover?.panel : null) ?? accent;
+    // Match Bubble's incoming colour from the nearest chat or preview theme.
+    // The painter still applies the material's own tint strength and opacity.
+    final incoming = side == 'received' && automatic ? cover?.incoming : null;
     final base =
         manual ??
+        incoming ??
         (useDesign
             ? Color.lerp(tones.base, tintTarget, strength)!
             : tones.base);

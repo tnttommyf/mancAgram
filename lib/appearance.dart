@@ -618,6 +618,9 @@ final _themes = Expando<({String key, ThemeData light, ThemeData dark})>();
     p.classic,
     p.rawSkin.key,
     p.rawSkin.preset,
+    // These select the material palette even if the underlying skin is unchanged.
+    p.options['menuStyle74'],
+    p.options['styleList75'],
     p.personalPalette,
     p.options['uiTypeface'],
     for (final k in const [

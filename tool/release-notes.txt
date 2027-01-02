@@ -1,5 +1,2 @@
-0.3.49+81
-Aufgeklappte Einstellungen zeigen ihre Inhalte wieder an.
-Deutlichere Pfeile für geöffnete Menüs.
-Live-Vorschau für Designänderungen vor dem Speichern.
-Designs und Unterkategorien öffnen wie in Build 78 auf eigenen Seiten.
+0.3.50+82
+Empfangene Nachrichtenblasen übernehmen die aktuelle Designfarbe im Chat und in der Live-Vorschau.
